@@ -8,7 +8,7 @@ const yesterday = () => new Date(Date.now() - 864e5).toISOString().slice(0, 10);
 const lv = e => ({ level: Math.floor(e / LVL) + 1, into: e % LVL });
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const ago = t => { const s = Math.max(0, (Date.now() - t) / 1e3); return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`; };
-const S = { board: 'day', db: null, user: null, uid: null, doc: null, players: [], names: {}, ready: false, admins: new Set(), badgeMap: new Map(), adminAt: 0, pinFails: 0, pinLock: 0, bans: new Map(), isAdmin: false, banned: false, ann: null };
+const S = { board: 'day', db: null, user: null, uid: null, doc: null, players: [], playersReady: false, playersLoading: false, playersUnsub: null, playersError: '', names: {}, ready: false, admins: new Set(), badgeMap: new Map(), adminAt: 0, pinFails: 0, pinLock: 0, bans: new Map(), isAdmin: false, banned: false, ann: null };
 
 function view() { // the signed-in player's stats as the UI expects them
   const d = S.doc; if (!d) return null;
@@ -1673,12 +1673,53 @@ function showFtab() {
   S.ftabs.replaceChildren();
   Adm.sync();
 }
+const SOCIAL_SCREENS = new Set(['friends', 'admin', 'duels', 'shop', 'me']);
+
+function startPlayersListener() {
+  if (!S.db || !S.uid || S.playersUnsub || S.playersLoading) return;
+  S.playersLoading = true;
+  S.playersReady = false;
+  S.playersError = '';
+  S.playersUnsub = S.db.collection('players').onSnapshot(snap => {
+    S.players = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const mine = S.players.find(player => player.id === S.uid);
+    if (mine && S.doc) {
+      // Keep the profile snapshot authoritative, but reflect it in the cached social list.
+      Object.assign(mine, S.doc);
+    }
+    S.playersLoading = false;
+    S.playersReady = true;
+    S.playersError = '';
+    renderFriends();
+    Adm.paint();
+  }, error => {
+    S.playersLoading = false;
+    S.playersReady = true;
+    S.playersError = (error && error.code) || 'players-unavailable';
+    S.players = [];
+    renderFriends();
+    Adm.paint();
+  });
+}
+
+function stopPlayersListener() {
+  if (S.playersUnsub) {
+    S.playersUnsub();
+    S.playersUnsub = null;
+  }
+  S.playersLoading = false;
+  S.playersReady = false;
+  S.playersError = '';
+  // Drop the large player cache while the user is back in the study area.
+  S.players = [];
+}
+
 function renderFriends() {
   const body = $('friends-body'); if (!body) return;
-  if (!S.db || S.banned || !S.ready) {
+  if (!S.db || S.banned || !S.ready || !S.playersReady) {
     const c = o('div', 'card friends-gate');
     c.append(o('h2', '', S.banned ? 'Account access paused' : 'Your social features are loading'),
-      o('p', 'muted', S.banned ? 'Your account cannot access the friends board, duels or shop right now.' : 'Connect to the friends service and reload to use profiles, duels and the coin shop. Your quizzes and notes remain available.'));
+      o('p', 'muted', S.banned ? 'Your account cannot access the friends board, duels or shop right now.' : S.playersError ? 'The player list could not be loaded. Check your connection and open this section again.' : 'Your player information is loading. Your quizzes and notes are ready to use while this finishes.'));
     body.replaceChildren(c);
     ['duels-body', 'shop-body', 'me-body'].forEach(id => { const host = $(id); if (host) host.replaceChildren(c.cloneNode(true)); });
     return;
@@ -4092,10 +4133,22 @@ window.Gems = Gems;
 async function init() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
   renderAccount(); renderDaily(); renderAchievements();
-  App.on('screen', s => { if (['friends', 'admin', 'duels', 'shop', 'me'].includes(s)) renderFriends(); });
+  App.on('screen', s => {
+    if (SOCIAL_SCREENS.has(s)) {
+      startPlayersListener();
+      if (s === 'duels') Duel.start();
+      renderFriends();
+    } else {
+      stopPlayersListener();
+    }
+  });
   try {
     const fb = await connectFirebase();
-    S.db = fb.db; S.uid = fb.uid; Duel.start();
+    S.db = fb.db; S.uid = fb.uid;
+    if (SOCIAL_SCREENS.has(App.screen)) {
+      startPlayersListener();
+      if (App.screen === 'duels') Duel.start();
+    }
     // overseer layer: all optional; if the Firestore rules aren't set up yet these just stay empty
     // admin = a PIN-unlocked session that lasts 2 hours (adminSessions/<uid>); adminBadges/<uid> shows the tag to everyone else
     S.db.collection('adminBadges').onSnapshot(sn => { S.badgeMap = new Map(); S.badgeRole = new Map(); sn.docs.forEach(d => { const x = d.data(), u = x.until; S.badgeMap.set(d.id, u && u.toMillis ? u.toMillis() : 0); S.badgeRole.set(d.id, x.role === 'owner' ? 'owner' : 'admin'); }); refreshAdmin(true); }, () => {});
@@ -4108,18 +4161,42 @@ async function init() {
     S.db.collection('staffRoster').onSnapshot(sn => { S.roster = new Map(sn.docs.map(d => [d.id, d.data().role === 'owner' ? 'owner' : 'admin'])); S.rosterData = new Map(sn.docs.map(d => [d.id, d.data()])); refreshBans(); refreshAdmin(true); Adm.paint(); }, () => {});
     S.db.doc('settings/app').onSnapshot(sn => { S.settings = sn.exists ? sn.data() : {}; Adm.paint(); Shop.render(); }, () => {});
     Bugs.start();
-    S.db.collection('players').onSnapshot(async snap => {
-      S.players = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      const mine = S.players.find(p => p.id === S.uid); S.doc = mine ? { ...mine } : S.doc || {}; delete S.doc.id; if (S.pend) S.doc = { ...S.doc, ...S.pend };
-      S.ready = true; renderAccount(); renderDaily(); renderAchievements(); renderFriends(); Adm.paint();
+    // Keep only this player's full profile live during normal startup. The all-player
+    // collection listener is started lazily when Friends, Duels, Shop, Me or Admin opens.
+    S.db.doc('players/' + S.uid).onSnapshot(sn => {
+      const profile = sn.exists ? { ...sn.data() } : {};
+      delete profile.id;
+      S.doc = profile;
+      if (S.pend) S.doc = { ...S.doc, ...S.pend };
+      const mine = (S.players || []).find(player => player.id === S.uid);
+      if (mine) Object.assign(mine, S.doc);
+      S.ready = true;
+      renderAccount();
+      renderDaily();
+      renderAchievements();
+      if (SOCIAL_SCREENS.has(App.screen) && S.playersReady) renderFriends();
+      if (S.isAdmin) Adm.paint();
       if (!S.asked && !(S.doc && S.doc.displayName)) {
         S.asked = true;
         setTimeout(() => {
           const n = (window.prompt('Welcome! What name should show on the friends board? (Use the name your friends know you by)') || '').trim().slice(0, 30);
-          if (n.length >= 2) { const nd = { ...(S.doc || {}), displayName: n }; S.db.doc('players/' + S.uid).set(nd).then(() => { S.doc = nd; renderAccount(); renderFriends(); }).catch(() => {}); }
+          if (n.length >= 2) {
+            const nd = { ...(S.doc || {}), displayName: n };
+            S.db.doc('players/' + S.uid).set(nd, { merge: true }).then(() => {
+              S.doc = nd;
+              renderAccount();
+              if (SOCIAL_SCREENS.has(App.screen)) renderFriends();
+            }).catch(() => {});
+          }
         }, 1200);
       }
-    }, () => { S.ready = true; S.db = null; renderAccount(); renderFriends(); });
+    }, () => {
+      S.ready = true;
+      S.doc = S.doc || {};
+      renderAccount();
+      renderDaily();
+      renderAchievements();
+    });
     setTimeout(() => { if (!S.ready) { S.ready = true; renderFriends(); } }, 10000);
   } catch { S.db = null; renderAccount(); renderFriends(); }
 }
