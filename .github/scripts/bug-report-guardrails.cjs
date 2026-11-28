@@ -84,4 +84,17 @@ assert.match(rules, /request\.resource\.data\.redactedOriginal is bool/);
 assert.match(app, /batch\.delete\(ref\.collection\('attachments'\)\.doc\('screenshot'\)\)/);
 assert.match(app, /b\.delete\(ref\.collection\('attachments'\)\.doc\('screenshot'\)\)/);
 
-console.log('Bug-report guardrails passed: exact-marker fail-closed sync, public/private data boundary, live staff sessions, migration paging, screenshot redaction, and attachment access/cleanup.');
+// Startup performance: the normal Home load reads only the signed-in player's
+// profile. The full player collection listener is started only on social screens
+// and is detached (with its in-memory cache cleared) when returning to study.
+const appInit = section(app, 'async function init() {', '\n}\ninit();', 'app startup');
+assert.match(appInit, /S\.db\.doc\('players\/' \+ S\.uid\)\.onSnapshot/);
+assert.doesNotMatch(appInit, /S\.db\.collection\('players'\)\.onSnapshot/);
+assert.match(app, /function startPlayersListener\(\)/);
+assert.match(app, /S\.db\.collection\('players'\)\.onSnapshot/);
+assert.match(app, /if \(SOCIAL_SCREENS\.has\(s\)\)/);
+assert.match(app, /function stopPlayersListener\(\)/);
+assert.match(app, /S\.playersUnsub\(\)/);
+assert.match(app, /S\.players = \[\]/);
+
+console.log('Performance and bug-report guardrails passed: exact-marker fail-closed sync, public/private data boundary, live staff sessions, migration paging, screenshot redaction, and attachment access/cleanup.');
