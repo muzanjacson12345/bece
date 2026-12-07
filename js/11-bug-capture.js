@@ -160,6 +160,8 @@
     let interaction = null;
     let gesture = null;
     let resizeObserver = null;
+    let lastViewportWidth = 0;
+    let lastViewportHeight = 0;
 
     viewport.style.position = 'relative';
     viewport.style.overflow = 'hidden';
@@ -204,14 +206,35 @@
       stage.style.transform = 'translate3d(' + state.panX + 'px,' + state.panY + 'px,0) scale(' + scale + ')';
       setControls();
     }
-    function fit() {
-      const size = viewSize();
+    function fitScaleFor(size) {
       const availableWidth = Math.max(1, size.width - 24);
       const availableHeight = Math.max(1, size.height - 24);
-      state.fitScale = Math.max(0.01, Math.min(1, availableWidth / state.width, availableHeight / state.height));
+      return Math.max(0.01, Math.min(1, availableWidth / state.width, availableHeight / state.height));
+    }
+    function fit() {
+      const size = viewSize();
+      lastViewportWidth = size.width;
+      lastViewportHeight = size.height;
+      state.fitScale = fitScaleFor(size);
       state.zoom = 1;
       state.panX = (size.width - state.width * state.fitScale) / 2;
       state.panY = (size.height - state.height * state.fitScale) / 2;
+      render();
+    }
+    function resizeViewport() {
+      const size = viewSize();
+      if (Math.abs(size.width - lastViewportWidth) < 1 && Math.abs(size.height - lastViewportHeight) < 1) return;
+      const previousWidth = lastViewportWidth || size.width;
+      const previousHeight = lastViewportHeight || size.height;
+      const previousScale = Math.max(0.01, displayScale());
+      const imageAtCenterX = (previousWidth / 2 - state.panX) / previousScale;
+      const imageAtCenterY = (previousHeight / 2 - state.panY) / previousScale;
+      state.fitScale = fitScaleFor(size);
+      const nextScale = displayScale();
+      state.panX = size.width / 2 - imageAtCenterX * nextScale;
+      state.panY = size.height / 2 - imageAtCenterY * nextScale;
+      lastViewportWidth = size.width;
+      lastViewportHeight = size.height;
       render();
     }
     function pointInViewport(event) {
@@ -372,10 +395,13 @@
     if (controls.fit) controls.fit.addEventListener('click', fit);
 
     if (typeof ResizeObserver === 'function') {
-      resizeObserver = new ResizeObserver(() => fit());
+      // A late first ResizeObserver notification must not reset a pinch or drag
+      // that has already started. Recalculate the fit scale while preserving
+      // the user's zoom factor and the image point at the viewport centre.
+      resizeObserver = new ResizeObserver(() => resizeViewport());
       resizeObserver.observe(viewport);
     } else {
-      window.addEventListener('resize', fit);
+      window.addEventListener('resize', resizeViewport);
     }
     setImage(width, height);
     return {
@@ -385,7 +411,7 @@
       getScale: displayScale,
       destroy() {
         if (resizeObserver) resizeObserver.disconnect();
-        else window.removeEventListener('resize', fit);
+        else window.removeEventListener('resize', resizeViewport);
         viewport.removeEventListener('pointerdown', pointerDown);
         viewport.removeEventListener('pointermove', pointerMove);
         viewport.removeEventListener('pointerup', pointerFinish);
