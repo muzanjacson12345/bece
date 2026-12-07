@@ -423,7 +423,8 @@ service cloud.firestore {
         && request.resource.data.at is timestamp
         && request.resource.data.at == request.time
         && request.resource.data.status == 'open'
-        && request.resource.data.get('hasScreenshot', false) is bool;
+        && request.resource.data.get('hasScreenshot', false) is bool
+        && request.resource.data.get('hasScreenshot', false) == false;
 
       allow update: if isStaff()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
