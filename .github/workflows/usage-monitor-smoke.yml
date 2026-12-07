@@ -5,11 +5,13 @@ on:
     branches: [main]
     paths:
       - 'index.html'
+      - 'cloudflare/usage-monitor/**'
       - '.github/workflows/usage-monitor-smoke.yml'
   push:
     branches: [main]
     paths:
       - 'index.html'
+      - 'cloudflare/usage-monitor/**'
       - '.github/workflows/usage-monitor-smoke.yml'
   workflow_dispatch:
 

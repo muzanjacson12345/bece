@@ -772,13 +772,34 @@
       capture.textContent = 'Capturing…';
       panel.hidden = true;
       bubble.hidden = true;
+      let captureStage = 'load-library';
       try {
         const html2canvas = await loadCaptureLibrary();
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        captureStage = 'render-page';
         const scale = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
-        const colour = getComputedStyle(document.documentElement).backgroundColor;
+        // html2canvas 1.4.x cannot parse every CSS Color 4 value (for example
+        // computed color(srgb ...) values from color-mix()). Resolve the page's
+        // actual body background with the browser canvas parser so the library
+        // receives a compatible rgba() colour instead of the unsupported value.
+        const bodyColour = getComputedStyle(document.body).backgroundColor
+          || getComputedStyle(document.documentElement).backgroundColor
+          || '#ffffff';
+        const colourCanvas = document.createElement('canvas');
+        colourCanvas.width = colourCanvas.height = 1;
+        const colourContext = colourCanvas.getContext('2d', { willReadFrequently: true });
+        let safeBackground = '#ffffff';
+        if (colourContext) {
+          colourContext.fillStyle = '#ffffff';
+          colourContext.fillRect(0, 0, 1, 1);
+          colourContext.fillStyle = bodyColour;
+          colourContext.fillRect(0, 0, 1, 1);
+          const pixel = colourContext.getImageData(0, 0, 1, 1).data;
+          safeBackground = 'rgba(' + pixel[0] + ', ' + pixel[1] + ', ' + pixel[2] + ', ' + (pixel[3] / 255) + ')';
+        }
         const screenshot = await html2canvas(document.body, {
-          backgroundColor: colour && colour !== 'rgba(0, 0, 0, 0)' ? colour : '#ffffff',
+          backgroundColor: safeBackground,
+          foreignObjectRendering: true,
           scale,
           width: window.innerWidth,
           height: window.innerHeight,
@@ -793,6 +814,7 @@
           ignoreElements: element => element.hasAttribute('data-bug-capture-ignore')
             || !!element.closest('[data-bug-capture-ignore]')
         });
+        captureStage = 'encode-image';
         const source = screenshot.toDataURL('image/jpeg', 0.82);
         const current = session;
         if (!current) return;
@@ -802,15 +824,21 @@
           screen: String(document.body && document.body.dataset && document.body.dataset.screen || ''),
           route: String(window.location.hash || '')
         };
+        captureStage = 'open-editor';
         openEditor(source, payload => current.onDone && current.onDone(payload), () => current.onCancel && current.onCancel(), sourceMeta);
       } catch (error) {
         bubble.hidden = false;
         panel.hidden = false;
         capture.disabled = false;
         capture.textContent = 'Try capture again';
-        panelCopy.textContent = error && error.message === 'SCREEN_CAPTURE_LIBRARY_UNAVAILABLE'
-          ? 'Screen capture could not load. Use Add screenshot to choose an image instead.'
-          : 'This screen could not be captured in this browser. Try an uploaded screenshot instead.';
+        const detail = String(error && error.message ? error.message : error || 'Unknown capture error')
+          .replace(/[\\r\\n]+/g, ' ')
+          .slice(0, 140);
+        console.warn('[BECE bug capture] Failed during ' + captureStage + ': ' + detail);
+        panelCopy.textContent = detail === 'SCREEN_CAPTURE_LIBRARY_UNAVAILABLE'
+          ? 'The screenshot library could not load. Check your connection, then try again or upload an image.'
+          : 'Capture failed during ' + captureStage + ': ' + detail +
+            '. Try again or use Add screenshot to upload an image.';
       }
     });
   }

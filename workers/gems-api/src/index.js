@@ -388,6 +388,7 @@ async function githubJson(path, token, options = {}) {
   if (!response.ok) {
     const error = new Error('GITHUB_API_REQUEST_FAILED');
     error.status = response.status;
+    error.source = 'github';
     throw error;
   }
   return data;
@@ -452,7 +453,7 @@ async function createOrFindGithubBugIssue(reportId, report, githubToken, accessT
   // Search by the exact hidden report marker, then verify it in the returned body.
   // A failed search must stop the request: treating an API/rate-limit failure as
   // "no match" would create a duplicate issue on retry.
-  const query = 'repo:muzanjacson12345/bece in:body "' + marker + '"';
+  const query = 'repo:muzanjacson12345/bece is:issue in:body "' + marker + '"';
   const found = await githubJson('search/issues?q=' + encodeURIComponent(query) + '&per_page=10', githubToken);
   if (!Array.isArray(found.items)) throw new Error('GITHUB_IDEMPOTENCY_CHECK_FAILED');
   issue = found.items.find(item => String(item.body || '').includes('<!-- ' + marker + ' -->')) || null;
@@ -967,6 +968,28 @@ export default {
             : await applyGemChange(identity.uid, action, amount, operationId, accessToken);
       return json({ ok: true, ...outcome }, 200, origin);
     } catch (error) {
+      if (url.pathname === '/bugs') {
+        const status = Number(error && error.status) || 0;
+        const isGithubFailure = error && error.source === 'github';
+        let code = 'BUG_SYNC_FAILED';
+        let message = 'The report remains saved privately, but its GitHub link could not be updated. You can retry Sync to GitHub.';
+        if (isGithubFailure) {
+          code = 'GITHUB_SYNC_FAILED';
+          if (status === 401) {
+            message = 'GitHub rejected the sync credential. The report is still saved privately; the Owner needs to check the GitHub token in Cloudflare.';
+          } else if (status === 403) {
+            message = 'GitHub denied permission to create or update Issues in the BECE repository. Check the token permissions.';
+          } else if (status === 404) {
+            message = 'GitHub could not find the BECE repository or the linked issue. Check that the token can access the repository.';
+          } else if (status === 422) {
+            message = 'GitHub rejected the issue-search or issue-update request. The report is still saved privately; try syncing again.';
+          } else if (status === 429) {
+            message = 'GitHub is temporarily rate-limiting issue sync. The report is saved privately; retry later.';
+          }
+        }
+        console.error('Bug report sync failed:', code, status || 'unknown', error && error.message ? error.message : 'unknown error');
+        return json({ ok: false, code, upstreamStatus: status || null, error: message }, 502, origin);
+      }
       if (error && error.message === 'INSUFFICIENT_GEMS') {
         return json({ ok: false, code: 'INSUFFICIENT_GEMS', error: 'You do not have enough Gems.' }, 409, origin);
       }
