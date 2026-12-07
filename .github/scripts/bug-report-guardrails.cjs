@@ -79,6 +79,8 @@ assert.match(capture, /function createImageNavigator/);
 assert.match(capture, /captureStage = 'render-page'/);
 assert.ok(capture.includes("[BECE bug capture] Failed during"));
 assert.ok(capture.includes("Capture failed during "));
+assert.match(capture, /foreignObjectRendering: true/);
+assert.match(capture, /safeBackground/);
 const imageNavigation = section(capture, 'function createImageNavigator', 'function openEditor', 'image navigation');
 assert.match(imageNavigation, /viewport\.style\.touchAction = 'none'/);
 assert.match(imageNavigation, /viewport\.addEventListener\('pointerdown', pointerDown\)/);
