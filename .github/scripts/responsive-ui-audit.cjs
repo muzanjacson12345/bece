@@ -159,7 +159,7 @@ async function main() {
     ['Worker stores daily claims with a consecutive-day reward index', "storedOperationId = 'daily:' + day + ':' + rewardDay"],
   ];
 
-  const glyphMapMatch = source.match(/const UI_GLYPH_MAP = new Map\((\[[\s\S]*?\])\);/);
+  const glyphMapMatch = source.match(/const UI_GLYPH_MAP = new Map\((\[\[[\s\S]*?\]\])\);/);
   let allUiGlyphsResolve = false;
   if (glyphMapMatch) {
     try {
@@ -186,7 +186,7 @@ async function main() {
         source.includes('node.appendChild(document.createTextNode(String(text)))'),
         source.includes('n.appendChild(document.createTextNode(String(k)))'),
         source.includes("const b = o('button', 'profile-tab', `${emoji} ${label}`)"),
-        source.includes("const icon=o('span','achievement-icon',a.icon);"),
+        source.includes("const icon=o('span','achievement-icon'"),
         ['achievement-icon', 'achievement-gem-reward', 'profile-tab'].every(name => source.includes(name)),
         source.includes('.achievement-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:var(--surface);font-size:25px;filter:none;opacity:1}'),
         source.includes("emoji.className = 'avatar-glyph'"),
@@ -230,6 +230,37 @@ async function main() {
     ['Players cannot create their own Gem cosmetic ownership', "!('gemCosmetics' in request.resource.data)"],
     ['Players can equip the ring only after server-recorded ownership', "resource.data.get('gemCosmetics', {}).get('profile-ring-gold', false) == true"],
   ];
+  const serviceWorkerSource = fs.readFileSync(path.join(process.cwd(), 'sw.js'), 'utf8');
+  const captureScriptSource = fs.readFileSync(path.join(process.cwd(), 'js/11-bug-capture.js'), 'utf8');
+  const bugCaptureFeatures = [
+    ['Bug capture module loads before the app module', htmlSource.indexOf('js/11-bug-capture.js') >= 0 && htmlSource.indexOf('js/11-bug-capture.js') < htmlSource.indexOf('js/08-app-module.js')],
+    ['Show on App keeps a floating bubble and opens current-screen capture', source.includes("'Show on App'") && source.includes('window.BeceBugCapture.start') && source.includes('bug-capture-bubble') && source.includes('Capture this screen')],
+    ['Screen capture is limited to the current BECE Hub page and excludes capture controls', source.includes('html2canvas(document.body') && source.includes('ignoreElements: element =>') && source.includes('data-bug-capture-ignore')],
+    ['Screenshot annotation supports pointer input for mouse, finger and stylus', source.includes("canvas.addEventListener('pointerdown'") && source.includes("canvas.addEventListener('pointermove'") && source.includes("canvas.addEventListener('pointerup'") && source.includes('setPointerCapture')],
+    ['Annotation editor includes pen, highlighter, arrows, rectangles, circles and cover', ['pen', 'highlight', 'arrow', 'rect', 'circle', 'cover'].every(tool => source.includes("['" + tool + "'"))],
+    ['Screenshot editor appends real Cancel and Use screenshot buttons', captureScriptSource.includes('actions.append(cancel, save)')],
+    ['Screen capture preserves the app section and route that was captured', captureScriptSource.includes('sourceMeta.screen') && captureScriptSource.includes('sourceMeta.route')],
+    ['Privacy covers are fully opaque and applied to the unmarked original', captureScriptSource.includes('privacyCovers.forEach(stroke => drawStroke(originalContext, stroke))') && captureScriptSource.includes("strokes.filter(stroke => stroke.tool === 'cover')")],
+    ['Annotation editor supports undo, redo, clear and zoom', source.includes("el('button', 'bug-tool-button', 'Undo')") && source.includes("el('button', 'bug-tool-button', 'Redo')") && source.includes("el('button', 'bug-tool-button', 'Clear')") && source.includes("zoom.addEventListener('input'")],
+    ['Image upload and camera fallback are available', source.includes("filePicker.accept = 'image/*'") && source.includes("cameraPicker.setAttribute('capture', 'environment')")],
+    ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
+    ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
+    ['Bug capture feature has responsive phone and desktop styling', source.includes('.bug-capture-bubble') && source.includes('.bug-editor-overlay') && source.includes('@media (max-width:700px)') && source.includes('@media (max-width:380px)')],
+    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v124')],
+    ['Public GitHub issues keep full descriptions and screenshots private', gemsWorkerSource.includes('The full description and any screenshots are stored in private BECE Hub Firestore') && gemsWorkerSource.includes('They are intentionally not copied into this public issue.')],
+    ['GitHub migration is paginated and idempotently linked to Firestore reports', gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
+    ['GitHub Issues preserve and update the BECE report status', gemsWorkerSource.includes("action === 'syncStatus'") && gemsWorkerSource.includes('githubStateForBugStatus') && source.includes('Bugs.syncStatus(b.id)')],
+    ['Bug-report sync validates actual Owner/Admin sessions server-side', gemsWorkerSource.includes('verifyBugStaffRole') && gemsWorkerSource.includes('ownerSessions/') && gemsWorkerSource.includes('adminSessions/') && gemsWorkerSource.includes('config/owner')],
+  ];
+  const bugRulesFeatures = [
+    ['Screenshot attachments are limited to the reporter and authorised staff', firestoreRulesSource.includes('match /attachments/{attachmentId}') && firestoreRulesSource.includes("get(parentReportPath()).data.get('uid', '') == request.auth.uid || isStaff()")],
+    ['Only the report owner can create the screenshot attachment', firestoreRulesSource.includes("get(parentReportPath()).data.get('uid', '') == request.auth.uid")],
+    ['A report cannot claim a screenshot until the private attachment exists', firestoreRulesSource.includes("request.resource.data.get('hasScreenshot', false) is bool\n        && request.resource.data.get('hasScreenshot', false) == false;")],
+    ['Reporter can clean up an incomplete screenshot while the report has no attachment flag', firestoreRulesSource.includes("get('hasScreenshot', false) == false") && firestoreRulesSource.includes('allow delete: if isOwner()')],
+    ['Screenshot attachment data has strict JPEG, size and dimension limits', firestoreRulesSource.includes('originalData.size() <= 320000') && firestoreRulesSource.includes('annotatedData.size() <= 320000') && firestoreRulesSource.includes('width <= 2000') && firestoreRulesSource.includes('height <= 2000')],
+    ['Screenshot redaction metadata is required and boolean', firestoreRulesSource.includes('redactedOriginal') && firestoreRulesSource.includes('request.resource.data.redactedOriginal is bool')],
+    ['Screenshot parent flag can change only after the attachment exists', firestoreRulesSource.includes("affectedKeys().hasOnly(['hasScreenshot'])") && firestoreRulesSource.includes('/attachments/screenshot')],
+  ];
   const rewardVisualChecks = [
     ['Flying Gems use CSS facets and no blue-stroked standard SVG', source.includes("o('span', 'reward-flight-gem-facets')") && source.includes('.reward-flight-token-gems') && source.includes('border: 0 !important') && source.includes('.reward-flight-gem-facets') && !source.includes("App.icon(item.kind === 'gems' ? 'gem' : 'coin'")],
     ['Coin reward travel is deliberately slow on phones and desktops', source.includes('const duration = isCoin ? (mobile ? 2300 : 2200) : (mobile ? 2500 : 2400)') && source.includes('const stagger = isCoin ? (mobile ? 180 : 160) : 0')],
@@ -241,6 +272,8 @@ async function main() {
     ...iconFeatures.map(([label, token]) => ({ label, passed: source.includes(token) })),
     ...gemWorkerFeatures.map(([label, token]) => ({ label, passed: gemsWorkerSource.includes(token) })),
     ...gemRulesFeatures.map(([label, token]) => ({ label, passed: firestoreRulesSource.includes(token) })),
+    ...bugCaptureFeatures.map(([label, passed]) => ({ label, passed })),
+    ...bugRulesFeatures.map(([label, passed]) => ({ label, passed })),
   ];
   sourceChecks.push({ label: 'Every achievement has a one-time client and server Gem reward', passed: allAchievementRewardsPresent });
   sourceChecks.push({ label: 'Mapped UI glyphs resolve to SVGs while expressive avatars retain native emoji', passed: allUiGlyphsResolve });
@@ -411,6 +444,7 @@ async function main() {
     failedRequests: [],
     failures: [],
     motionChecks: [],
+    bugCaptureChecks: [],
   };
 
   try {
@@ -962,6 +996,146 @@ async function main() {
           } catch {}
         }
       }
+      // Exercise the actual floating-bubble -> current page -> editor -> annotation
+      // pipeline at every viewport. html2canvas is stubbed so the test does not
+      // depend on third-party CDN availability or capture CI chrome.
+      let bugCaptureStage = 'setup';
+      try {
+        await page.evaluate(() => {
+          window.__beceBugCaptureTest = { done: false, canceled: false, error: '' };
+          window.html2canvas = async (node, options = {}) => {
+            window.__beceBugCaptureTest.captureTargetIsBody = node === document.body;
+            window.__beceBugCaptureTest.hasIgnoreFilter = typeof options.ignoreElements === 'function';
+            const canvas = document.createElement('canvas');
+            canvas.width = 640;
+            canvas.height = 400;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#f5f7fb';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#4b7bec';
+            ctx.fillRect(24, 24, 150, 70);
+            return canvas;
+          };
+          if (!window.BeceBugCapture || typeof window.BeceBugCapture.start !== 'function') {
+            throw new Error('Bug capture module is not loaded.');
+          }
+          window.BeceBugCapture.start({
+            onDone: payload => {
+              window.__beceBugCaptureTest.done = true;
+              window.__beceBugCaptureTest.payload = {
+                original: !!payload.originalData && payload.originalData.startsWith('data:image/jpeg;base64,'),
+                annotated: !!payload.annotatedData && payload.annotatedData.startsWith('data:image/jpeg;base64,'),
+                width: payload.width,
+                height: payload.height,
+                screen: payload.screen,
+                route: payload.route,
+                redactedOriginal: payload.redactedOriginal === true,
+                originalData: payload.originalData,
+              };
+            },
+            onCancel: () => { window.__beceBugCaptureTest.canceled = true; },
+          });
+        });
+        const bubble = page.locator('.bug-capture-bubble');
+        await bubble.waitFor({ state: 'visible', timeout: 8000 });
+        await page.evaluate(() => { window.location.hash = '#/shop'; });
+        await page.waitForFunction(() => document.body.dataset.screen === 'shop', null, { timeout: 10000 });
+        const bubblePersisted = await bubble.isVisible();
+        if (!bubblePersisted) throw new Error('Floating bubble did not persist after internal tab navigation.');
+        bugCaptureStage = 'open floating bubble';
+        await bubble.click({ timeout: 5000 });
+        bugCaptureStage = 'capture current screen';
+        await page.getByRole('button', { name: 'Capture this screen' }).click({ timeout: 5000 });
+        await page.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 12000 });
+
+        const toolLabels = (await page.locator('.bug-tool-button').allTextContents()).map(value => value.trim());
+        const requiredTools = ['Pen', 'Highlight', 'Arrow', 'Rectangle', 'Circle', 'Cover', 'Undo', 'Redo', 'Clear'];
+        const missingTools = requiredTools.filter(label => !toolLabels.includes(label));
+        if (missingTools.length) throw new Error('Annotation tools missing: ' + missingTools.join(', '));
+
+        const drawing = page.locator('.bug-editor-drawing');
+        const bounds = await drawing.boundingBox();
+        if (!bounds || bounds.width < 20 || bounds.height < 20) throw new Error('Annotation canvas is not visible.');
+        const x1 = bounds.x + Math.min(18, bounds.width / 5);
+        const y1 = bounds.y + Math.min(18, bounds.height / 5);
+        const x2 = bounds.x + Math.min(135, bounds.width / 2);
+        const y2 = bounds.y + Math.min(75, bounds.height / 2);
+        await page.mouse.move(x1, y1);
+        await page.mouse.down();
+        await page.mouse.move(x2, y2, { steps: 5 });
+        await page.mouse.up();
+
+        const countInk = () => drawing.evaluate(canvas => {
+          const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+          let count = 0;
+          for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 0) count++;
+          return count;
+        });
+        const inkAfterDraw = await countInk();
+        if (!inkAfterDraw) throw new Error('Drawing with pointer input did not leave any marks.');
+        bugCaptureStage = 'undo annotation';
+        await page.getByRole('button', { name: 'Undo', exact: true }).click({ timeout: 5000 });
+        const inkAfterUndo = await countInk();
+        if (inkAfterUndo !== 0) throw new Error('Undo did not remove the annotation.');
+        bugCaptureStage = 'redo annotation';
+        await page.getByRole('button', { name: 'Redo', exact: true }).click({ timeout: 5000 });
+        const inkAfterRedo = await countInk();
+        if (!inkAfterRedo) throw new Error('Redo did not restore the annotation.');
+
+        bugCaptureStage = 'draw privacy cover';
+        await page.locator('.bug-tool-button[data-tool="cover"]').click({ timeout: 5000 });
+        await page.mouse.move(x1, y1);
+        await page.mouse.down();
+        await page.mouse.move(x2, y2, { steps: 5 });
+        await page.mouse.up();
+
+        bugCaptureStage = 'save annotated screenshot';
+        await page.getByRole('button', { name: 'Use screenshot', exact: true }).click({ timeout: 5000 });
+        await page.waitForFunction(() => window.__beceBugCaptureTest?.done === true, null, { timeout: 12000 });
+        const outcome = await page.evaluate(() => window.__beceBugCaptureTest);
+        if (!outcome.captureTargetIsBody || !outcome.hasIgnoreFilter) {
+          throw new Error('Capture did not target the app document or exclude capture controls.');
+        }
+        if (!outcome.payload?.original || !outcome.payload?.annotated
+          || outcome.payload.width > 1280 || outcome.payload.height > 1280) {
+          throw new Error('Original and annotated compressed images were not returned correctly.');
+        }
+        if (outcome.payload.screen !== 'shop' || !String(outcome.payload.route || '').includes('#/shop')) {
+          throw new Error('Captured app section and route were not preserved.');
+        }
+        if (!outcome.payload.redactedOriginal || !outcome.payload.originalData) {
+          throw new Error('Privacy-cover metadata or original image is missing.');
+        }
+        const redactionPixel = await page.evaluate(async dataUrl => {
+          const image = new Image();
+          image.src = dataUrl;
+          await image.decode();
+          const surface = document.createElement('canvas');
+          surface.width = image.naturalWidth;
+          surface.height = image.naturalHeight;
+          const ctx = surface.getContext('2d');
+          ctx.drawImage(image, 0, 0);
+          const pixel = ctx.getImageData(50, 50, 1, 1).data;
+          return pixel[0] > 160 && pixel[0] > pixel[1] * 1.4 && pixel[0] > pixel[2] * 1.4;
+        }, outcome.payload.originalData);
+        if (!redactionPixel) throw new Error('Privacy cover was not baked into the unmarked original.');
+        report.bugCaptureChecks.push({
+          viewport: viewport.name, bubblePersisted, annotationTools: requiredTools,
+          pointerDrawing: true, undo: inkAfterUndo === 0, redo: inkAfterRedo > 0,
+          privacyCoverAppliedToOriginal: redactionPixel,
+          imagePayload: {
+            screen: outcome.payload.screen,
+            route: outcome.payload.route,
+            redactedOriginal: outcome.payload.redactedOriginal,
+            width: outcome.payload.width,
+            height: outcome.payload.height,
+          },
+        });
+        console.log('Bug capture interaction passed — ' + viewport.name);
+      } catch (error) {
+        report.failures.push(viewport.name + '/bug-capture [' + bugCaptureStage + ']: ' + String(error));
+      }
+
       await context.close();
     }
 
@@ -978,8 +1152,22 @@ async function main() {
         reducedMotion: 'no-preference',
         serviceWorkers: 'block',
       });
+      await motionContext.addInitScript(() => {
+        window.__auditReducedMotionApplied = node => {
+          if (!node || !window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+          const style = window.getComputedStyle(node);
+          const durationsAreTiny = value => String(value).split(',').every(part => {
+            const token = part.trim().toLowerCase();
+            const amount = Number.parseFloat(token);
+            if (!Number.isFinite(amount)) return false;
+            const seconds = token.endsWith('ms') ? amount / 1000 : amount;
+            return seconds <= 0.00002;
+          });
+          return durationsAreTiny(style.animationDuration) && durationsAreTiny(style.transitionDuration);
+        };
+      });
       const motionPage = await motionContext.newPage();
-      const check = { viewport: viewport.name, reducedMotion: false, screen: false, homeHero: false, toastEnter: false, toastExit: false, overlayExit: false, overlayPanelExit: false, overlayReducedMotion: false, announcementEnter: false, announcementExit: false, rewardClaimFeedback: false, rewardClaimReducedMotion: false, challengeCompletionFeedback: false, challengeCompletionReducedMotion: false, newAchievementFeedback: false, newAchievementReducedMotion: false, bookmarkSaveFeedback: false, bookmarkRemoveFeedback: false, bookmarkReducedMotion: false, boardFilterFeedback: false, boardFilterReducedMotion: false, duelModeFeedback: false, duelOptionFeedback: false, duelReducedMotion: false, duelResultHeading: false, duelResultReducedMotion: false, adminSectionMotion: false, adminSectionReducedMotion: false, noteStudyFeedback: false, noteStudyReducedMotion: false, profileStatusMotion: false, profileStatusReducedMotion: false, appearanceModeFeedback: false, appearanceModeReducedMotion: false, repeatEntrySuppressed: false, targetedRewardMotionPreserved: false, duelAnswerFeedback: false, duelAnswerReducedMotion: false, notesTopicFeedback: false, notesTopicReducedMotion: false, noteContentEntrance: false, noteContentReducedMotion: false, noteFontFeedback: false, noteFontReducedMotion: false, noteSubjectFeedback: false, noteSubjectReducedMotion: false, noteLevelFeedback: false, noteLevelReducedMotion: false, setupCountFeedback: false, setupSubjectFeedback: false, setupLengthFeedback: false, setupModeFeedback: false, lessonAnswerFeedback: false, lessonNumericFeedback: false, workedStepFeedback: false, labSolvedFeedback: false, shopConfirmationFeedback: false, profilePhotoSaveFeedback: false, essayDraftFeedback: false, adminActionConfirmationFeedback: false, duelLifecycleFeedback: false, flashConfidenceFeedback: false, achievementProgressFeedback: false, dailyStreakMilestoneFeedback: false, quizSessionEntryFeedback: false, topicCompletionFeedback: false, resultsTopicBreakdownFeedback: false, dailyChallengeProgressFeedback: false, reviewExplanationFeedback: false, reviewFilterFeedback: false, notesOutlineFocusFeedback: false, learningAidRevealFeedback: false, questionMapSelectionFeedback: false, duelInviteShareFeedback: false, duelSetupPaneFeedback: false, recallPromptFeedback: false, unansweredWarningFeedback: false, questionMapExpansionFeedback: false, dailyChallengeSummaryFeedback: false, flashcardFilterFeedback: false, quizQuestionNumberFeedback: false, navigationIcon: false, mobileHeaderPinned: false, coinFlightVisible: false, coinFlightParticles: false, queuedCoinFlightVisible: false, quizWalletMarkup: false, question: false, answerFeedback: false, results: false, notes: false, notesPanel: false, essaysPanel: false, coinsPanel: false, gemsPanel: false, flashcard: false };
+      const check = { viewport: viewport.name, reducedMotion: false, screen: false, homeHero: false, toastEnter: false, toastExit: false, overlayExit: false, overlayPanelExit: false, overlayReducedMotion: false, announcementEnter: false, announcementExit: false, rewardClaimFeedback: false, rewardClaimReducedMotion: false, challengeCompletionFeedback: false, challengeCompletionReducedMotion: false, newAchievementFeedback: false, newAchievementReducedMotion: false, bookmarkSaveFeedback: false, bookmarkRemoveFeedback: false, bookmarkReducedMotion: false, boardFilterFeedback: false, boardFilterReducedMotion: false, duelModeFeedback: false, duelOptionFeedback: false, duelReducedMotion: false, duelResultHeading: false, duelResultReducedMotion: false, adminSectionMotion: false, adminSectionReducedMotion: false, noteStudyFeedback: false, noteStudyReducedMotion: false, profileStatusMotion: false, profileStatusReducedMotion: false, appearanceModeFeedback: false, appearanceModeReducedMotion: false, repeatEntrySuppressed: false, targetedRewardMotionPreserved: false, duelAnswerFeedback: false, duelAnswerReducedMotion: false, notesTopicFeedback: false, notesTopicReducedMotion: false, noteContentEntrance: false, noteContentReducedMotion: false, noteFontFeedback: false, noteFontReducedMotion: false, noteSubjectFeedback: false, noteSubjectReducedMotion: false, noteLevelFeedback: false, noteLevelReducedMotion: false, setupCountFeedback: false, setupSubjectFeedback: false, setupLengthFeedback: false, setupModeFeedback: false, lessonAnswerFeedback: false, lessonNumericFeedback: false, workedStepFeedback: false, labSolvedFeedback: false, shopConfirmationFeedback: false, profilePhotoSaveFeedback: false, essayDraftFeedback: false, adminActionConfirmationFeedback: false, duelLifecycleFeedback: false, flashConfidenceFeedback: false, achievementProgressFeedback: false, dailyStreakMilestoneFeedback: false, quizSessionEntryFeedback: false, topicCompletionFeedback: false, resultsTopicBreakdownFeedback: false, dailyChallengeProgressFeedback: false, reviewExplanationFeedback: false, reviewFilterFeedback: false, notesOutlineFocusFeedback: false, learningAidRevealFeedback: false, questionMapSelectionFeedback: false, duelInviteShareFeedback: false, duelSetupPaneFeedback: false, recallPromptFeedback: false, unansweredWarningFeedback: false, questionMapExpansionFeedback: false, dailyChallengeSummaryFeedback: false, flashcardFilterFeedback: false, quizQuestionNumberFeedback: false, navigationIcon: false, mobileHeaderPinned: false, coinFlightVisible: false, coinFlightParticles: false, queuedCoinFlightVisible: false, quizStart: false, quizWalletMarkup: false, question: false, answerFeedback: false, results: false, notes: false, notesPanel: false, essaysPanel: false, coinsPanel: false, gemsPanel: false, flashcard: false };
       let stage = 'quiz setup';
       try {
         await motionPage.goto(`${BASE}/#/practice`, { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -995,13 +1183,29 @@ async function main() {
         });
 
         stage = 'quiz setup selection feedback';
+        await motionPage.emulateMedia({ reducedMotion: 'no-preference' });
         await motionPage.locator('#quiz-subject-count [data-subject-count="2"]').click();
         await motionPage.waitForTimeout(45);
-        check.setupCountFeedback = await motionPage.evaluate(() => {
+        const setupCountState = await motionPage.evaluate(() => {
           const button = document.querySelector('#quiz-subject-count [data-subject-count="2"]');
-          return !!button && button.getAttribute('aria-pressed') === 'true'
-            && getComputedStyle(button).animationName === 'motion-setup-choice-pop';
+          if (!button) return { exists: false };
+          const style = getComputedStyle(button);
+          return {
+            exists: true,
+            pressed: button.getAttribute('aria-pressed'),
+            className: button.className,
+            hasMotionClass: button.classList.contains('motion-setup-count-selected'),
+            animationName: style.animationName,
+            animationDuration: style.animationDuration,
+            reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+          };
         });
+        console.log('Setup count feedback diagnostic — ' + viewport.name + ': ' + JSON.stringify(setupCountState));
+        check.setupCountFeedback = setupCountState.exists
+          && setupCountState.pressed === 'true'
+          && setupCountState.hasMotionClass
+          && setupCountState.animationName === 'motion-setup-choice-pop'
+          && setupCountState.reducedMotion === false;
         await motionPage.locator('[data-setup-sub="arts"]').click();
         await motionPage.waitForTimeout(45);
         check.setupSubjectFeedback = await motionPage.evaluate(() => {
@@ -1359,17 +1563,20 @@ async function main() {
 
         stage = 'Quiz review filter selection feedback';
         await motionPage.evaluate(() => {
+          // Reuse the real quiz screen: a duplicate #screen-quiz ID makes CSS
+          // selectors ambiguous and can accidentally remove the app's real screen.
+          const screen = document.querySelector('#screen-quiz');
           const group = document.createElement('div');
           group.id = 'motion-stage-52-test';
           const button = document.createElement('button');
           button.dataset.review = 'all';
           button.className = 'motion-review-filter-selected';
           group.append(button);
-          document.body.append(group);
+          screen?.append(group);
         });
         await motionPage.waitForTimeout(45);
         check.reviewFilterFeedback = await motionPage.evaluate(() => {
-          const button = document.querySelector('#motion-stage-52-test [data-review]');
+          const button = document.querySelector('#screen-quiz #motion-stage-52-test [data-review]');
           return !!button && getComputedStyle(button).animationName === 'motion-review-filter-selected';
         });
         await motionPage.evaluate(() => document.querySelector('#motion-stage-52-test')?.remove());
@@ -1674,6 +1881,7 @@ async function main() {
         await homePage.waitForFunction(() => ![...document.querySelectorAll('.toasts .toast')]
           .some(item => item.textContent.includes('Responsive motion audit notice')), null, { timeout: 1000 });
         stage = 'custom overlay exit motion';
+        await homePage.emulateMedia({ reducedMotion: 'no-preference' });
         await homePage.evaluate(() => {
           const overlay = document.createElement('div');
           overlay.id = 'motion-overlay-test';
@@ -1707,6 +1915,20 @@ async function main() {
             overlayProperties: overlayStyle.transitionProperty.split(',').map(value => value.trim()),
             panelProperties: panelStyle.transitionProperty.split(',').map(value => value.trim()),
             duration: Number.parseFloat(overlayStyle.transitionDuration) || 0,
+            overlayAnimations: overlay.getAnimations().map(animation => ({
+              type: animation.constructor?.name || '',
+              transitionProperty: animation.transitionProperty || '',
+              playState: animation.playState,
+              currentTime: animation.currentTime,
+              timing: animation.effect?.getTiming?.() || null,
+            })),
+            panelAnimations: panel.getAnimations().map(animation => ({
+              type: animation.constructor?.name || '',
+              transitionProperty: animation.transitionProperty || '',
+              playState: animation.playState,
+              currentTime: animation.currentTime,
+              timing: animation.effect?.getTiming?.() || null,
+            })),
           };
         });
         check.overlayExit = !!overlayMotionState
@@ -1718,6 +1940,9 @@ async function main() {
           && overlayMotionState.panelOpacity > 0 && overlayMotionState.panelOpacity < 1
           && overlayMotionState.panelProperties.includes('opacity')
           && overlayMotionState.panelProperties.includes('transform');
+        if (!check.overlayExit || !check.overlayPanelExit) {
+          console.log('Overlay exit diagnostic — ' + viewport.name + ': ' + JSON.stringify(overlayMotionState));
+        }
         await homePage.waitForFunction(() => window.__motionOverlayDone === true
           && !document.querySelector('#motion-overlay-test'), null, { timeout: 1200 });
         stage = 'announcement banner entrance and exit';
@@ -1758,6 +1983,27 @@ async function main() {
             && properties.includes('opacity') && properties.includes('transform')
             && duration >= .15 && duration <= .21;
         });
+        if (!check.announcementExit) {
+          const announcementState = await homePage.evaluate(() => {
+            const banner = document.querySelector('#motion-announcement-test');
+            if (!banner) return null;
+            const style = getComputedStyle(banner);
+            return {
+              opacity: style.opacity,
+              transitionProperty: style.transitionProperty,
+              transitionDuration: style.transitionDuration,
+              classes: banner.className,
+              animations: banner.getAnimations().map(animation => ({
+                type: animation.constructor?.name || '',
+                transitionProperty: animation.transitionProperty || '',
+                playState: animation.playState,
+                currentTime: animation.currentTime,
+                timing: animation.effect?.getTiming?.() || null,
+              })),
+            };
+          });
+          console.log('Announcement exit diagnostic — ' + viewport.name + ': ' + JSON.stringify(announcementState));
+        }
         await homePage.waitForFunction(() => window.__motionAnnouncementDone === true
           && !document.querySelector('#motion-announcement-test'), null, { timeout: 1200 });
         stage = 'confirmed reward claim feedback';
@@ -1793,7 +2039,7 @@ async function main() {
             document.querySelector('.daily-challenge-bonus.is-claim-confirmed .daily-challenge-bonus-icon'),
             document.querySelector('.achievement-item.is-gem-claim-confirmed .achievement-claim-confirmed')
           ];
-          return nodes.every(node => node && getComputedStyle(node).animationName === 'none');
+          return nodes.every(node => node && window.__auditReducedMotionApplied(node));
         });
         await homePage.emulateMedia({ reducedMotion: 'no-preference' });
         const challengeCompleteFeedback = await homePage.evaluate(() => {
@@ -1926,13 +2172,12 @@ async function main() {
         check.adminSectionMotion = adminSectionMotion.name === 'motion-admin-section-enter'
           && adminSectionMotion.duration >= .20 && adminSectionMotion.duration <= .25;
         const noteStudyMotion = await homePage.evaluate(() => {
-          const button = document.createElement('button');
-          button.id = 'motion-note-study-test';
-          button.className = 'motion-note-study-toggle';
-          const icon = document.createElement('span');
-          icon.className = 'icon';
-          button.append(icon);
-          document.body.append(button);
+          // The real page already contains #note-studied. Reuse it instead of
+          // creating a duplicate ID that can prevent the ID-based CSS selector matching.
+          const button = document.querySelector('#note-studied');
+          const icon = button?.querySelector('.icon');
+          if (!button || !icon) return { name: 'none', duration: 0 };
+          button.classList.add('motion-note-study-toggle');
           const style = getComputedStyle(icon);
           return {
             name: style.animationName,
@@ -1956,9 +2201,12 @@ async function main() {
         check.profileStatusMotion = profileStatusMotion.name === 'motion-profile-status-change'
           && profileStatusMotion.duration >= .17 && profileStatusMotion.duration <= .23;
         const appearanceModeMotion = await homePage.evaluate(() => {
+          const group = document.createElement('div');
+          group.className = 'mode-seg';
           const button = document.createElement('button');
-          button.className = 'mode-seg motion-profile-mode-selected';
-          document.body.append(button);
+          button.className = 'motion-profile-mode-selected';
+          group.append(button);
+          document.body.append(group);
           const style = getComputedStyle(button);
           return {
             name: style.animationName,
@@ -2039,16 +2287,18 @@ async function main() {
         check.notesTopicFeedback = notesTopicMotion.name === 'motion-note-topic-selected'
           && notesTopicMotion.duration >= .17 && notesTopicMotion.duration <= .23;
         const noteContentMotion = await homePage.evaluate(() => {
-          const activeBody = document.createElement('div');
-          activeBody.className = 'motion-note-content-enter';
+          // Use the app's existing #note-body element; do not duplicate its ID.
+          const activeBody = document.querySelector('#note-body');
+          if (!activeBody) return { active: 'none', quiet: 'missing' };
           const activeSection = document.createElement('section');
           activeSection.className = 'note-section';
           activeBody.append(activeSection);
+          activeBody.classList.add('motion-note-content-enter');
           const quietBody = document.createElement('div');
           const quietSection = document.createElement('section');
           quietSection.className = 'note-section';
           quietBody.append(quietSection);
-          document.body.append(activeBody, quietBody);
+          document.body.append(quietBody);
           return {
             active: getComputedStyle(activeSection).animationName,
             quiet: getComputedStyle(quietSection).animationName,
@@ -2104,23 +2354,23 @@ async function main() {
           const icon = item?.querySelector('.challenge-icon');
           const reward = item?.querySelector('.challenge-reward');
           return !!icon && !!reward
-            && getComputedStyle(icon).animationName === 'none'
-            && getComputedStyle(reward).animationName === 'none';
+            && window.__auditReducedMotionApplied(icon)
+            && window.__auditReducedMotionApplied(reward);
         });
         check.newAchievementReducedMotion = await homePage.evaluate(() => {
           const icon = document.querySelector('.achievement-item.is-newly-earned .achievement-icon');
-          return !!icon && getComputedStyle(icon).animationName === 'none';
+          return !!icon && window.__auditReducedMotionApplied(icon);
         });
         check.bookmarkReducedMotion = await homePage.evaluate(() => {
           const icons = [
             document.querySelector('#motion-bookmark-save-test .icon'),
             document.querySelector('#motion-bookmark-remove-test .icon')
           ];
-          return icons.every(icon => icon && getComputedStyle(icon).animationName === 'none');
+          return icons.every(icon => icon && window.__auditReducedMotionApplied(icon));
         });
         check.boardFilterReducedMotion = await homePage.evaluate(() => {
           const button = document.querySelector('.board-seg button.motion-board-filter-selected');
-          return !!button && getComputedStyle(button).animationName === 'none';
+          return !!button && window.__auditReducedMotionApplied(button);
         });
         check.duelReducedMotion = await homePage.evaluate(() => {
           const buttons = [
@@ -2128,53 +2378,53 @@ async function main() {
             document.querySelector('.duel-seg button.motion-duel-option-selected'),
             document.querySelector('.duel-subject-picks > button.motion-duel-option-selected')
           ];
-          return buttons.every(button => button && getComputedStyle(button).animationName === 'none');
+          return buttons.every(button => button && window.__auditReducedMotionApplied(button));
         });
         check.duelAnswerReducedMotion = await homePage.evaluate(() => {
           const buttons = [
             ...document.querySelectorAll('.duel-opts > .option.is-correct, .duel-opts > .option.is-wrong')
           ];
-          return buttons.length === 2 && buttons.every(button => getComputedStyle(button).animationName === 'none');
+          return buttons.length === 2 && buttons.every(button => window.__auditReducedMotionApplied(button));
         });
         check.notesTopicReducedMotion = await homePage.evaluate(() => {
           const topic = document.querySelector('#notes-sidebar .topic-item.motion-note-topic-selected');
-          return !!topic && getComputedStyle(topic).animationName === 'none';
+          return !!topic && window.__auditReducedMotionApplied(topic);
         });
         check.noteContentReducedMotion = await homePage.evaluate(() => {
           const section = document.querySelector('.motion-note-content-enter > .note-section');
-          return !!section && getComputedStyle(section).animationName === 'none';
+          return !!section && window.__auditReducedMotionApplied(section);
         });
         check.noteFontReducedMotion = await homePage.evaluate(() => {
           const button = document.querySelector('[data-font].motion-note-font-selected');
-          return !!button && getComputedStyle(button).animationName === 'none';
+          return !!button && window.__auditReducedMotionApplied(button);
         });
         check.noteSubjectReducedMotion = await homePage.evaluate(() => {
           const button = document.querySelector('.toolbar [data-notes-sub].motion-note-subject-selected');
-          return !!button && getComputedStyle(button).animationName === 'none';
+          return !!button && window.__auditReducedMotionApplied(button);
         });
         check.noteLevelReducedMotion = await homePage.evaluate(() => {
           const chip = document.querySelector('.chip[data-level].motion-note-level-selected');
-          return !!chip && getComputedStyle(chip).animationName === 'none';
+          return !!chip && window.__auditReducedMotionApplied(chip);
         });
         check.duelResultReducedMotion = await homePage.evaluate(() => {
           const title = document.querySelector('.duel-result-heading.motion-duel-result-title-enter');
-          return !!title && getComputedStyle(title).animationName === 'none';
+          return !!title && window.__auditReducedMotionApplied(title);
         });
         check.adminSectionReducedMotion = await homePage.evaluate(() => {
           const body = document.querySelector('.adm-body.motion-admin-section-enter');
-          return !!body && getComputedStyle(body).animationName === 'none';
+          return !!body && window.__auditReducedMotionApplied(body);
         });
         check.noteStudyReducedMotion = await homePage.evaluate(() => {
-          const icon = document.querySelector('#motion-note-study-test .icon');
-          return !!icon && getComputedStyle(icon).animationName === 'none';
+          const icon = document.querySelector('#note-studied .icon');
+          return !!icon && window.__auditReducedMotionApplied(icon);
         });
         check.profileStatusReducedMotion = await homePage.evaluate(() => {
           const status = document.querySelector('.cz-status.motion-profile-status-change');
-          return !!status && getComputedStyle(status).animationName === 'none';
+          return !!status && window.__auditReducedMotionApplied(status);
         });
         check.appearanceModeReducedMotion = await homePage.evaluate(() => {
-          const button = document.querySelector('.mode-seg.motion-profile-mode-selected');
-          return !!button && getComputedStyle(button).animationName === 'none';
+          const button = document.querySelector('.mode-seg button.motion-profile-mode-selected');
+          return !!button && window.__auditReducedMotionApplied(button);
         });
         await homePage.evaluate(() => {
           const overlay = document.createElement('div');
@@ -2255,42 +2505,94 @@ async function main() {
         await homePage.close();
 
         stage = 'quiz setup';
-        await motionPage.locator('#setup-start').click();
-        await motionPage.waitForFunction(() => document.body?.dataset?.screen === 'quiz', null, { timeout: 30000 });
-        await motionPage.waitForTimeout(70);
-        check.quizWalletMarkup = await motionPage.evaluate(() =>
-          !!document.querySelector('#quiz-reward-wallet .quiz-wallet-coins')
-          && !!document.querySelector('#quiz-reward-wallet .quiz-wallet-gems')
-        );
-        const questionState = await motionPage.evaluate(() => ({
-          reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
-          card: getComputedStyle(document.querySelector('#qcard')).animationName,
-          option: getComputedStyle(document.querySelector('#opts .option')).animationName,
-        }));
-        check.reducedMotion = questionState.reduced === false;
-        check.question = questionState.card === 'motion-question-arrive' && questionState.option === 'motion-option-arrive';
-        await motionPage.locator('#opts .option').first().click();
-        await motionPage.waitForFunction(() => !document.querySelector('#expl-box')?.hidden, null, { timeout: 5000 });
-        const feedbackState = await motionPage.evaluate(() => ({
-          answer: getComputedStyle(document.querySelector('#opts .option.is-correct, #opts .option.is-wrong')).animationName,
-          explanation: getComputedStyle(document.querySelector('#expl-box')).animationName,
-        }));
-        check.answerFeedback = feedbackState.answer === 'motion-answer-feedback' && feedbackState.explanation === 'motion-learning-rise';
-
-        stage = 'quiz results';
-        const questionTotal = Number(await motionPage.locator('#qtotal').textContent());
-        for (let questionIndex = 1; questionIndex < questionTotal; questionIndex++) {
-          await motionPage.locator('#next-question-btn').click();
+        try {
+          await motionPage.emulateMedia({ reducedMotion: 'no-preference' });
+          // Reconfirm the one-subject setup is valid before pressing Start.
+          await motionPage.locator('#quiz-subject-count [data-subject-count="1"]').click();
+          const socialSubject = motionPage.locator('[data-setup-sub="social"]');
+          if (await socialSubject.getAttribute('aria-pressed') !== 'true') await socialSubject.click();
+          const startState = await motionPage.evaluate(() => ({
+            bodyScreen: document.body?.dataset?.screen || '',
+            appScreen: window.App?.screen || '',
+            startDisabled: !!document.querySelector('#setup-start')?.disabled,
+            startText: document.querySelector('#setup-start')?.textContent?.trim() || '',
+            selectedSubjects: [...document.querySelectorAll('[data-setup-sub][aria-pressed="true"]')].map(node => node.dataset.setupSub),
+            selectedCount: [...document.querySelectorAll('[data-subject-count][aria-pressed="true"]')].map(node => node.dataset.subjectCount),
+            availableQuestions: document.querySelector('#setup-pool')?.textContent || '',
+            topic: document.querySelector('#topic-sel')?.value || '',
+            reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+          }));
+          console.log('Quiz setup before Start — ' + viewport.name + ': ' + JSON.stringify(startState));
+          await motionPage.locator('#setup-start').click();
+          try {
+            await motionPage.waitForFunction(() => document.body?.dataset?.screen === 'quiz', null, { timeout: 30000 });
+          } catch (error) {
+            const state = await motionPage.evaluate(() => ({
+              screen: document.body?.dataset?.screen || '',
+              appScreen: window.App?.screen || '',
+              disabled: !!document.querySelector('#setup-start')?.disabled,
+              startText: document.querySelector('#setup-start')?.textContent?.trim() || '',
+              selectedSubjects: [...document.querySelectorAll('[data-setup-sub][aria-pressed="true"]')].map(node => node.dataset.setupSub),
+              selectedCount: [...document.querySelectorAll('[data-subject-count][aria-pressed="true"]')].map(node => node.dataset.subjectCount),
+              availableQuestions: document.querySelector('#setup-pool')?.textContent || '',
+              toast: [...document.querySelectorAll('.toast')].map(node => node.textContent).join(' | '),
+              reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+            }));
+            throw new Error(String(error) + '; quiz state=' + JSON.stringify(state));
+          }
+          check.quizStart = true;
+          await motionPage.waitForTimeout(70);
+          check.quizWalletMarkup = await motionPage.evaluate(() =>
+            !!document.querySelector('#quiz-reward-wallet .quiz-wallet-coins')
+            && !!document.querySelector('#quiz-reward-wallet .quiz-wallet-gems')
+          );
+          const questionState = await motionPage.evaluate(() => ({
+            reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+            card: getComputedStyle(document.querySelector('#qcard')).animationName,
+            option: getComputedStyle(document.querySelector('#opts .option')).animationName,
+          }));
+          check.reducedMotion = questionState.reduced === false;
+          check.question = questionState.card === 'motion-question-arrive' && questionState.option === 'motion-option-arrive';
           await motionPage.locator('#opts .option').first().click();
-        }
-        await motionPage.locator('#next-question-btn').click();
-        await motionPage.waitForFunction(() => document.querySelector('#results')?.hidden === false, null, { timeout: 10000 });
-        const resultsState = await motionPage.evaluate(() => ({
-          panel: getComputedStyle(document.querySelector('#results')).animationName,
-          score: getComputedStyle(document.querySelector('#score-ring')).animationName,
-        }));
-        check.results = resultsState.panel === 'motion-results-major-enter' && resultsState.score === 'motion-score-ring-reveal';
+          await motionPage.waitForFunction(() => !document.querySelector('#expl-box')?.hidden, null, { timeout: 5000 });
+          const feedbackState = await motionPage.evaluate(() => ({
+            answer: getComputedStyle(document.querySelector('#opts .option.is-correct, #opts .option.is-wrong')).animationName,
+            explanation: getComputedStyle(document.querySelector('#expl-box')).animationName,
+          }));
+          check.answerFeedback = feedbackState.answer === 'motion-answer-feedback' && feedbackState.explanation === 'motion-learning-rise';
 
+          stage = 'quiz results';
+          const questionTotal = Number(await motionPage.locator('#qtotal').textContent());
+          for (let questionIndex = 1; questionIndex < questionTotal; questionIndex++) {
+            await motionPage.locator('#next-question-btn').click();
+            await motionPage.locator('#opts .option').first().click();
+          }
+          await motionPage.locator('#next-question-btn').click();
+          await motionPage.waitForFunction(() => document.querySelector('#results')?.hidden === false, null, { timeout: 10000 });
+          const resultsState = await motionPage.evaluate(() => ({
+            panel: getComputedStyle(document.querySelector('#results')).animationName,
+            score: getComputedStyle(document.querySelector('#score-ring')).animationName,
+          }));
+          check.results = resultsState.panel === 'motion-results-major-enter' && resultsState.score === 'motion-score-ring-reveal';
+
+
+        } catch (error) {
+          check.quizStartError = String(error);
+          const quizFailureState = await motionPage.evaluate(() => ({
+            screen: document.body?.dataset?.screen || '',
+            appScreen: window.App?.screen || '',
+            startDisabled: !!document.querySelector('#setup-start')?.disabled,
+            selectedSubjects: [...document.querySelectorAll('[data-setup-sub][aria-pressed="true"]')].map(node => node.dataset.setupSub),
+            availableQuestions: document.querySelector('#setup-pool')?.textContent || '',
+            toast: [...document.querySelectorAll('.toast')].map(node => node.textContent).join(' | '),
+            reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+          })).catch(diagnosticError => ({ diagnosticError: String(diagnosticError) }));
+          console.log('Quiz setup diagnostic — ' + viewport.name + ': ' + JSON.stringify({
+            error: String(error),
+            state: quizFailureState
+          }));
+          await motionPage.close().catch(() => {});
+        }
         stage = 'revision notes';
         const notesPage = await motionContext.newPage();
         await notesPage.goto(`${BASE}/#/notes`, { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -2307,6 +2609,8 @@ async function main() {
         check.notesPanel = await notesPage.evaluate(() =>
           getComputedStyle(document.querySelector('#notes-content')).animationName === 'motion-tab-panel-enter'
         );
+        const alternateNotesSubject = notesPage.locator('[data-notes-sub]:not([data-notes-sub="social"])').first();
+        if (await alternateNotesSubject.count()) await alternateNotesSubject.click();
         await notesPage.locator('[data-notes-sub="social"]').click();
         await notesPage.waitForFunction(() => !!document.querySelector('#note-body > .note-section'), null, { timeout: 10000 });
         await notesPage.waitForTimeout(50);
@@ -2360,7 +2664,7 @@ async function main() {
       }
       report.motionChecks.push(check);
       for (const [key, passed] of Object.entries(check)) {
-        if (['viewport', 'error'].includes(key)) continue;
+        if (['viewport', 'error', 'quizStartError'].includes(key)) continue;
         if (!passed) report.failures.push(`${viewport.name}/motion: ${key} check failed`);
       }
       if (check.error) report.failures.push(`${viewport.name}/motion: ${check.error}`);

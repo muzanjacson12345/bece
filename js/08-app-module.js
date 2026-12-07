@@ -8,7 +8,7 @@ const yesterday = () => new Date(Date.now() - 864e5).toISOString().slice(0, 10);
 const lv = e => ({ level: Math.floor(e / LVL) + 1, into: e % LVL });
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const ago = t => { const s = Math.max(0, (Date.now() - t) / 1e3); return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`; };
-const S = { board: 'day', db: null, user: null, uid: null, doc: null, players: [], names: {}, ready: false, admins: new Set(), badgeMap: new Map(), adminAt: 0, pinFails: 0, pinLock: 0, bans: new Map(), isAdmin: false, banned: false, ann: null };
+const S = { board: 'day', db: null, user: null, uid: null, doc: null, players: [], playersReady: false, playersLoading: false, playersUnsub: null, playersError: '', names: {}, ready: false, admins: new Set(), badgeMap: new Map(), adminAt: 0, pinFails: 0, pinLock: 0, bans: new Map(), isAdmin: false, banned: false, ann: null };
 
 function view() { // the signed-in player's stats as the UI expects them
   const d = S.doc; if (!d) return null;
@@ -1673,12 +1673,53 @@ function showFtab() {
   S.ftabs.replaceChildren();
   Adm.sync();
 }
+const SOCIAL_SCREENS = new Set(['friends', 'admin', 'duels', 'shop', 'me']);
+
+function startPlayersListener() {
+  if (!S.db || !S.uid || S.playersUnsub || S.playersLoading) return;
+  S.playersLoading = true;
+  S.playersReady = false;
+  S.playersError = '';
+  S.playersUnsub = S.db.collection('players').onSnapshot(snap => {
+    S.players = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const mine = S.players.find(player => player.id === S.uid);
+    if (mine && S.doc) {
+      // Keep the profile snapshot authoritative, but reflect it in the cached social list.
+      Object.assign(mine, S.doc);
+    }
+    S.playersLoading = false;
+    S.playersReady = true;
+    S.playersError = '';
+    renderFriends();
+    Adm.paint();
+  }, error => {
+    S.playersLoading = false;
+    S.playersReady = true;
+    S.playersError = (error && error.code) || 'players-unavailable';
+    S.players = [];
+    renderFriends();
+    Adm.paint();
+  });
+}
+
+function stopPlayersListener() {
+  if (S.playersUnsub) {
+    S.playersUnsub();
+    S.playersUnsub = null;
+  }
+  S.playersLoading = false;
+  S.playersReady = false;
+  S.playersError = '';
+  // Drop the large player cache while the user is back in the study area.
+  S.players = [];
+}
+
 function renderFriends() {
   const body = $('friends-body'); if (!body) return;
-  if (!S.db || S.banned || !S.ready) {
+  if (!S.db || S.banned || !S.ready || !S.playersReady || S.playersError) {
     const c = o('div', 'card friends-gate');
     c.append(o('h2', '', S.banned ? 'Account access paused' : 'Your social features are loading'),
-      o('p', 'muted', S.banned ? 'Your account cannot access the friends board, duels or shop right now.' : 'Connect to the friends service and reload to use profiles, duels and the coin shop. Your quizzes and notes remain available.'));
+      o('p', 'muted', S.banned ? 'Your account cannot access the friends board, duels or shop right now.' : S.playersError ? 'The player list could not be loaded. Check your connection and open this section again.' : 'Your player information is loading. Your quizzes and notes are ready to use while this finishes.'));
     body.replaceChildren(c);
     ['duels-body', 'shop-body', 'me-body'].forEach(id => { const host = $(id); if (host) host.replaceChildren(c.cloneNode(true)); });
     return;
@@ -2000,7 +2041,7 @@ const Duel = (() => {
   const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   const SUBS = { mixed: 'Mixed subjects', social: 'Social Studies', arts: 'Creative Arts', maths: 'Mathematics', computing: 'Computing', rme: 'RME', integratedScience: 'Integrated Science', french: 'French', careerTechnology: 'Career Technology' };
   const LENS = [5, 8, 10, 15, 20], TIMES = [10, 15, 20, 30];
-  const D = { open: [], code: null, doc: null, unsub: null, started: false, cd: false, idx: 0, me: null, log: [], timer: null, locked: false, card: null, list: null, err: null, cfg: { subjects: ['social'], subjectCount: 1, len: 8, secs: 15, vis: 'public' } };
+  const D = { open: [], code: null, doc: null, unsub: null, started: false, cd: false, idx: 0, me: null, log: [], timer: null, os: null, publicTimer: null, locked: false, card: null, list: null, err: null, cfg: { subjects: ['social'], subjectCount: 1, len: 8, secs: 15, vis: 'public' } };
   const mix = a => [...a].sort(() => Math.random() - .5);
   const col = () => S.db.collection('duels');
   const myName = () => (S.doc && S.doc.displayName) || 'Player';
@@ -2453,9 +2494,16 @@ const Duel = (() => {
       D.raw.forEach(d => { const k = D.seen[d.code]; if (!k || k.hb !== d.hb) D.seen[d.code] = { hb: d.hb, at: Date.now() }; });
       calc();
     }, e => { D.err = (e && e.code) || 'error'; paint(); });
-    setInterval(calc, 15000);
+    D.publicTimer = setInterval(calc, 15000);
   }
-  return { card, start, paint };
+  function stop() {
+    if (D.os) { D.os(); D.os = null; }
+    if (D.publicTimer !== null) { clearInterval(D.publicTimer); D.publicTimer = null; }
+    D.raw = [];
+    D.open = [];
+    D.err = null;
+  }
+  return { card, start, stop, paint };
 })();
 
 /* ===== Overseer layer: two roles =====
@@ -2769,6 +2817,7 @@ function openPin(mode, renew) {
 })();
 
 /* ===== Bug reports: players send them, staff triage them ===== */
+const BUGS_API_URL = 'https://bece-hub-gems-api.abeikcrentsil.workers.dev/bugs';
 const BUG_CATS = [['bug', '\u{1F41E} Something is broken'], ['display', '\u{1F4F1} Looks wrong on my phone'], ['content', '\u{1F4DA} Wrong answer or note'], ['idea', '\u{1F4A1} Idea or suggestion'], ['other', 'Something else']];
 const BUG_STATUS = { open: ['Received', '\u{1F4EC}'], fixing: ['Being fixed', '\u{1F6E0}\uFE0F'], done: ['Fixed', '\u2705'], wontfix: ['Closed', '\u{1F4D5}'] };
 const Bugs = (() => {
@@ -2778,6 +2827,51 @@ const Bugs = (() => {
     const app = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone ? 'app' : 'web';
     return `${os} ${br} ${app} ${innerWidth}x${innerHeight} @${Math.round((devicePixelRatio || 1) * 10) / 10}x v21`.slice(0, 150);
   };
+  async function githubRequest(payload) {
+    const user = firebase.auth().currentUser;
+    if (!user || user.uid !== S.uid) throw new Error('SIGN_IN_REQUIRED');
+    const token = await user.getIdToken();
+    const response = await fetch(BUGS_API_URL, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload), credentials: 'omit', cache: 'no-store'
+    });
+    let data = {};
+    try { data = await response.json(); } catch {}
+    if (!response.ok || !data.ok) throw new Error(data.error || data.code || 'GitHub sync is unavailable.');
+    return data;
+  }
+  async function syncOne(reportId) {
+    if (!reportId) throw new Error('REPORT_ID_REQUIRED');
+    return githubRequest({ action: 'syncOne', reportId: String(reportId) });
+  }
+  async function syncStatus(reportId) {
+    if (!reportId) throw new Error('REPORT_ID_REQUIRED');
+    return githubRequest({ action: 'syncStatus', reportId: String(reportId) });
+  }
+  async function migrateExisting(onProgress) {
+    let pageToken = '', totals = { scanned: 0, synced: 0, skipped: 0, failed: 0 }, pages = 0;
+    do {
+      const result = await githubRequest({ action: 'migrate', pageToken: pageToken || undefined, pageSize: 10 });
+      totals.scanned += Number(result.scanned) || 0;
+      totals.synced += Number(result.synced) || 0;
+      totals.skipped += Number(result.skipped) || 0;
+      totals.failed += Number(result.failed) || 0;
+      pageToken = result.nextPageToken || '';
+      pages++;
+      if (onProgress) onProgress({ ...totals, pages, hasMore: !!pageToken });
+      if (pages > 500) throw new Error('MIGRATION_PAGE_LIMIT');
+    } while (pageToken);
+    return totals;
+  }
+  async function viewScreenshot(report) {
+    if (!report || !report.id) return;
+    try {
+      const snapshot = await S.db.collection('bugReports').doc(report.id).collection('attachments').doc('screenshot').get();
+      if (!snapshot.exists) return App.toast('The screenshot attachment is not available.', 'warn');
+      window.BeceBugCapture.viewAttachment(snapshot.data());
+    } catch (error) { App.toast('Could not load the private screenshot attachment.', 'warn'); }
+  }
   // Watch this player's own reports so they hear back (toast when staff reply or change the status).
   function start() {
     if (!S.db || !S.uid) return;
@@ -2796,8 +2890,54 @@ const Bugs = (() => {
   function open() {
     if ($('bug-ov')) return;
     if (!S.db) return App.toast('Reporting needs an internet connection. Reload and try again.', 'warn');
-    const ov = elx('div', 'pin-ov bug-ov'); ov.id = 'bug-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Report a bug');
+    const ov = elx('div', 'pin-ov bug-ov'); ov.id = 'bug-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Report a bug'); ov.setAttribute('data-bug-capture-ignore', '');
     const f = elx('form', 'card pin-card bug-card'), cat = document.createElement('select'), ta = document.createElement('textarea');
+    let screenshot = null;
+    const filePicker = document.createElement('input');
+    filePicker.type = 'file'; filePicker.accept = 'image/*'; filePicker.hidden = true;
+    const cameraPicker = document.createElement('input');
+    cameraPicker.type = 'file'; cameraPicker.accept = 'image/*'; cameraPicker.setAttribute('capture', 'environment'); cameraPicker.hidden = true;
+    const attachBtn = elx('button', 'btn btn-ghost btn-sm', 'Upload screenshot');
+    const cameraBtn = elx('button', 'btn btn-ghost btn-sm', 'Take photo');
+    const showAppBtn = elx('button', 'btn btn-primary btn-sm', 'Show on App');
+    [attachBtn, cameraBtn, showAppBtn].forEach(button => { button.type = 'button'; });
+    const shotPreview = elx('div', 'bug-shot-preview'); shotPreview.hidden = true;
+    const shotActions = elx('div', 'bug-attach-actions', attachBtn, cameraBtn, showAppBtn);
+    const shotHint = elx('p', 'adm-info bug-shot-hint', 'Upload an image, take a photo, or press Show on App to browse BECE Hub and capture the screen where the problem appears.');
+    const showShot = () => {
+      shotPreview.replaceChildren();
+      if (!screenshot) { shotPreview.hidden = true; return; }
+      shotPreview.hidden = false;
+      const preview = elx('img'); preview.src = screenshot.annotatedData; preview.alt = 'Annotated bug screenshot preview';
+      const remove = elx('button', 'btn btn-ghost btn-sm', 'Remove image'); remove.type = 'button';
+      remove.onclick = () => { screenshot = null; showShot(); };
+      shotPreview.append(preview, elx('div', 'bug-shot-preview-meta',
+        elx('strong', '', 'Screenshot ready'),
+        elx('span', 'muted', 'Both versions are private. Any privacy covers are applied to both copies.'), remove));
+    };
+    const setShot = data => { screenshot = data || null; showShot(); };
+    const pickImage = file => {
+      if (!file) return;
+      if (!window.BeceBugCapture) return App.toast('Screenshot editor is not available. Reload and try again.', 'warn');
+      window.BeceBugCapture.editFile(file, setShot, () => {});
+    };
+    filePicker.addEventListener('change', () => { const selected = filePicker.files && filePicker.files[0]; pickImage(selected); filePicker.value = ''; });
+    cameraPicker.addEventListener('change', () => { const selected = cameraPicker.files && cameraPicker.files[0]; pickImage(selected); cameraPicker.value = ''; });
+    attachBtn.onclick = () => filePicker.click();
+    cameraBtn.onclick = () => cameraPicker.click();
+    showAppBtn.onclick = () => {
+      if (!window.BeceBugCapture) return App.toast('App capture is not available. Reload and try again.', 'warn');
+      document.removeEventListener('keydown', esc);
+      ov.hidden = true;
+      const restoreReportForm = () => {
+        ov.hidden = false;
+        document.addEventListener('keydown', esc);
+      };
+      window.BeceBugCapture.start({
+        onDone: data => { setShot(data); restoreReportForm(); },
+        onCancel: restoreReportForm
+      });
+    };
     cat.className = 'adm-sel'; cat.setAttribute('aria-label', 'What kind of problem'); BUG_CATS.forEach(([v, t]) => cat.append(new Option(t, v)));
     ta.className = 'adm-ta'; ta.rows = 5; ta.maxLength = 600; ta.placeholder = 'What happened? What were you doing when it went wrong?'; ta.setAttribute('aria-label', 'Describe the problem');
     const cnt = elx('span', 'adm-info', '0 / 600'); ta.oninput = () => { cnt.textContent = `${ta.value.length} / 600`; };
@@ -2805,8 +2945,8 @@ const Bugs = (() => {
     const no = elx('button', 'btn btn-ghost', 'Close'), go = elx('button', 'btn btn-primary', 'Send report'); no.type = 'button'; go.type = 'submit';
     const close = () => { document.removeEventListener('keydown', esc); App.dismissOverlay(ov); }, esc = e => { if (e.key === 'Escape') close(); };
     no.onclick = close; ov.addEventListener('click', e => { if (e.target === ov) close(); }); document.addEventListener('keydown', esc);
-    f.append(elx('h3', '', '\u{1F41E} Report a bug'), elx('p', 'muted', 'Tell us what went wrong. A real person reads every report.'), elx('label', 'adm-lbl', 'What kind of problem?'), cat, elx('label', 'adm-lbl', 'What happened?'), ta, cnt,
-      elx('p', 'adm-info', `We also send your name, the page you are on and your device (${deviceInfo()}). No passwords or private data.`), msg, elx('div', 'cz-row pin-row', no, go));
+    f.append(elx('h3', '', '\u{1F41E} Report a bug'), elx('p', 'muted', 'Tell us what went wrong. A real person reads every report.'), elx('label', 'adm-lbl', 'What kind of problem?'), cat, elx('label', 'adm-lbl', 'What happened?'), ta, cnt, elx('label', 'adm-lbl', 'Add a screenshot (optional)'), shotActions, filePicker, cameraPicker, shotHint, shotPreview,
+      elx('p', 'adm-info', `We also send your name, the page you are on and your device (${deviceInfo()}). Only an anonymous tracking summary is sent to our public GitHub project. Your full description and screenshots stay private in BECE Hub and are visible only to you and authorised staff.`), msg, elx('div', 'cz-row pin-row', no, go));
     const mine = S.myBugs.slice(0, 5);
     if (mine.length) {
       const box = elx('div', 'bug-mine'); box.append(elx('label', 'adm-lbl', 'Your recent reports'));
@@ -2822,9 +2962,61 @@ const Bugs = (() => {
       if (day.n >= 5) { msg.textContent = 'You\u2019ve sent 5 reports today. Thank you! Try again tomorrow.'; return; }
       go.disabled = true; go.textContent = 'Sending\u2026'; msg.textContent = '';
       try {
-        await S.db.collection('bugReports').add({ uid: S.uid, name: String(nameOf(S.uid) || 'Player').slice(0, 40), cat: cat.value, text, screen: String(App.screen || '').slice(0, 30), device: deviceInfo(), at: fsv().FieldValue.serverTimestamp(), status: 'open' });
+        const reportRef = S.db.collection('bugReports').doc();
+        const reportData = {
+          uid: S.uid,
+          name: String(nameOf(S.uid) || 'Player').slice(0, 40),
+          cat: cat.value,
+          text,
+          screen: String((screenshot && screenshot.screen) || App.screen || '').slice(0, 30),
+          device: deviceInfo(),
+          at: fsv().FieldValue.serverTimestamp(),
+          status: 'open'
+        };
+        let screenshotSchemaReady = false;
+        if (screenshot) {
+          try {
+            await reportRef.set({ ...reportData, hasScreenshot: false });
+            screenshotSchemaReady = true;
+          } catch (schemaError) {
+            // Keep text-only reporting working during a staged rules rollout.
+            // Screenshot upload remains disabled until the new attachment rules are active.
+            await reportRef.set(reportData);
+          }
+        } else {
+          await reportRef.set(reportData);
+        }
+        let screenshotSaved = !screenshot;
+        if (screenshot && screenshotSchemaReady) {
+          try {
+            await reportRef.collection('attachments').doc('screenshot').set({
+              originalData: screenshot.originalData, annotatedData: screenshot.annotatedData,
+              mimeType: 'image/jpeg',
+              redactedOriginal: screenshot.redactedOriginal === true, width: screenshot.width, height: screenshot.height,
+              createdAt: fsv().FieldValue.serverTimestamp()
+            });
+            await reportRef.update({ hasScreenshot: true });
+            screenshotSaved = true;
+          } catch (imageError) {
+            console.warn('Bug screenshot attachment failed:', imageError && imageError.message);
+            await reportRef.collection('attachments').doc('screenshot').delete().catch(() => {});
+            screenshotSaved = false;
+          }
+        }
         lsSet('bug-last', String(Date.now())); day.n++; lsSet('bug-day', JSON.stringify(day));
-        App.toast('Thanks! Your report was sent.', 'good'); close();
+        let githubSynced = false;
+        try {
+          const issue = await syncOne(reportRef.id);
+          githubSynced = !!issue.issueUrl;
+          if (githubSynced) App.toast('Report sent and added to GitHub #' + (issue.issueNumber || '') + '.', 'good');
+        } catch (syncError) {
+          console.warn('Bug report GitHub sync pending:', syncError && syncError.message);
+        }
+        if (!githubSynced) App.toast(screenshot && !screenshotSaved
+          ? 'Your report was saved, but screenshot storage is not available yet or the upload failed. GitHub sync is pending.'
+          : 'Your report was saved. GitHub sync is pending and can be retried by staff.', 'good');
+        else if (screenshot && !screenshotSaved) App.toast('The report reached GitHub, but its screenshot could not be saved.', 'warn');
+        close();
       } catch (er) {
         msg.textContent = er && er.code === 'permission-denied' ? 'Couldn\u2019t send. Banned accounts can\u2019t send reports, and the newest firestore.rules must be published.' : 'Couldn\u2019t send: ' + ((er && er.message) || 'network problem');
         go.disabled = false; go.textContent = 'Send report';
@@ -2833,7 +3025,7 @@ const Bugs = (() => {
     ov.append(f); document.body.append(ov); setTimeout(() => ta.focus(), 60);
   }
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#bug-open')) open(); });
-  return { open, start };
+  return { open, start, syncOne, syncStatus, migrateExisting, viewScreenshot };
 })();
 
 const Adm = (() => {
@@ -3183,7 +3375,14 @@ const Adm = (() => {
   const bugCat = c => (BUG_CATS.find(x => x[0] === c) || BUG_CATS[4])[1];
   const bugStatus = b => b.status || 'open';
   async function bugSet(b, status) {
-    if (await run(() => S.db.doc('bugReports/' + b.id).update({ status, replyBy: String(nameOf(S.uid)).slice(0, 40), doneAt: status === 'open' ? 0 : Date.now() }), `Marked: ${BUG_STATUS[status][0]}.`)) logAct('bug-' + status, b.uid, String(b.text || '').slice(0, 80));
+    const saved = await run(() => S.db.doc('bugReports/' + b.id).update({ status, replyBy: String(nameOf(S.uid)).slice(0, 40), doneAt: status === 'open' ? 0 : Date.now() }), `Marked: ${BUG_STATUS[status][0]}.`);
+    if (!saved) return;
+    logAct('bug-' + status, b.uid, String(b.text || '').slice(0, 80));
+    try {
+      await Bugs.syncStatus(b.id);
+    } catch (error) {
+      App.toast('The BECE Hub status changed, but GitHub could not be updated yet. Use Sync status to retry.', 'warn');
+    }
   }
   async function bugReply(b) {
     const v = await ask({ title: `Reply to ${b.name || 'player'}`, intro: 'They see this under their report. Max 300 characters.', fields: [{ key: 't', label: 'Reply', multiline: true, max: 300, value: b.reply || '' }], ok: 'Send reply', validate: x => x.t.trim().length < 2 ? 'Write a reply first.' : '' });
@@ -3192,17 +3391,29 @@ const Adm = (() => {
   }
   async function bugDelete(b) {
     if (!await ask({ title: 'Delete this report?', intro: 'It disappears for you and for the player. This can\u2019t be undone.', ok: 'Delete', danger: true })) return;
-    if (await run(() => S.db.doc('bugReports/' + b.id).delete(), 'Report deleted.')) logAct('bug-delete', b.uid, String(b.text || '').slice(0, 80));
+    if (await run(() => {
+      const batch = S.db.batch();
+      const ref = S.db.doc('bugReports/' + b.id);
+      batch.delete(ref.collection('attachments').doc('screenshot'));
+      batch.delete(ref);
+      return batch.commit();
+    }, 'Report deleted.')) logAct('bug-delete', b.uid, String(b.text || '').slice(0, 80));
   }
   async function bugClearDone() {
     const ids = S.bugs.filter(b => ['done', 'wontfix'].includes(bugStatus(b))).map(b => b.id);
     if (!ids.length) return App.toast('No fixed or closed reports to clear.', 'warn');
     if (!await ask({ title: `Delete ${ids.length} fixed/closed reports?`, ok: 'Delete them', danger: true })) return;
-    if (await run(() => chunked(ids.map(id => b => b.delete(S.db.doc('bugReports/' + id)))), `Deleted ${ids.length} reports.`)) logAct('bug-delete', '', `${ids.length} fixed/closed reports cleared`);
+    if (await run(() => chunked(ids.flatMap(id => {
+      const ref = S.db.doc('bugReports/' + id);
+      return [
+        b => b.delete(ref.collection('attachments').doc('screenshot')),
+        b => b.delete(ref)
+      ];
+    })), `Deleted ${ids.length} reports.`)) logAct('bug-delete', '', `${ids.length} fixed/closed reports cleared`);
   }
   function bugCsv() {
-    const head = ['when', 'player', 'playerId', 'type', 'status', 'screen', 'device', 'report', 'reply'];
-    const rows = S.bugs.map(b => [new Date(b.at).toISOString(), b.name || '', b.uid || '', b.cat || '', bugStatus(b), b.screen || '', b.device || '', b.text || '', b.reply || '']);
+    const head = ['when', 'player', 'playerId', 'type', 'status', 'screen', 'device', 'report', 'reply', 'hasScreenshot', 'githubIssueNumber', 'githubIssueUrl'];
+    const rows = S.bugs.map(b => [new Date(b.at).toISOString(), b.name || '', b.uid || '', b.cat || '', bugStatus(b), b.screen || '', b.device || '', b.text || '', b.reply || '', !!b.hasScreenshot, b.githubIssueNumber || '', b.githubIssueUrl || '']);
     const blob = new Blob(['\uFEFF' + [head, ...rows].map(r => r.map(csvCell).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }), a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = `bece-bug-reports-${today()}.csv`; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
     ok('Bug reports exported.'); logAct('export', '', `${rows.length} bug reports to CSV`);
@@ -3228,12 +3439,39 @@ const Adm = (() => {
         if (s0 !== 'open') acts.push(btn('Reopen', 'btn-ghost btn-sm', () => bugSet(b, 'open')));
         acts.push(btn('\u{1F4AC} Reply\u2026', 'btn-ghost btn-sm', () => bugReply(b)));
         if (S.isOwner) acts.push(btn('\u{1F5D1}\uFE0F Delete', 'btn-ghost btn-sm adm-danger', () => bugDelete(b)));
-        card.append(top, chip, elx('p', 'adm-bug-text', b.text), elx('p', 'adm-info', b.device || ''), b.reply ? elx('p', 'adm-info', `Reply by ${b.replyBy || 'staff'}: ${b.reply}`) : null, elx('div', 'adm-btns', ...acts));
+        if (b.hasScreenshot) acts.push(btn('View screenshot', 'btn-ghost btn-sm', () => Bugs.viewScreenshot(b)));
+        if (b.githubIssueUrl) {
+          acts.push(btn('GitHub #' + (b.githubIssueNumber || ''), 'btn-ghost btn-sm', () => window.open(b.githubIssueUrl, '_blank', 'noopener,noreferrer')));
+          acts.push(btn('Sync status', 'btn-ghost btn-sm', async () => {
+            try { await Bugs.syncStatus(b.id); App.toast('GitHub status is up to date.', 'good'); }
+            catch (error) { App.toast(error && error.message ? error.message : 'GitHub status sync is not ready.', 'warn'); }
+          }));
+        } else acts.push(btn('Sync to GitHub', 'btn-ghost btn-sm', async () => {
+          try { const result = await Bugs.syncOne(b.id); App.toast('Created GitHub issue #' + (result.issueNumber || '') + '.', 'good'); }
+          catch (error) { App.toast(error && error.message ? error.message : 'GitHub sync is not ready.', 'warn'); }
+        }));
+        const issueInfo = b.githubIssueUrl
+          ? elx('p', 'adm-info bug-github-link', 'GitHub issue #' + (b.githubIssueNumber || '') + ' · synced')
+          : elx('p', 'adm-info bug-github-pending', 'GitHub issue not linked yet');
+        card.append(top, chip, elx('p', 'adm-bug-text', b.text), elx('p', 'adm-info', b.device || ''), issueInfo, b.reply ? elx('p', 'adm-info', 'Reply by ' + (b.replyBy || 'staff') + ': ' + b.reply) : null, elx('div', 'adm-btns', ...acts));
         return card;
       }) : [elx('p', 'muted', S.bugs.length ? 'No reports match.' : 'No bug reports yet. When players send one it shows up here.')]));
     }
     fill(); w.append(q, chips, info, list);
-    if (S.isOwner && S.bugs.length) w.append(elx('div', 'adm-card', elx('h4', '', '\u{1F451} Owner tools'), elx('div', 'adm-btns', btn('Export CSV', 'btn-ghost btn-sm', bugCsv), btn('Clear fixed/closed\u2026', 'btn-ghost btn-sm adm-danger', bugClearDone))));
+    if (S.isOwner) {
+      const migrate = btn('Migrate existing reports to GitHub', 'btn-primary btn-sm', async () => {
+        migrate.disabled = true; migrate.textContent = 'Migrating…';
+        try {
+          const result = await Bugs.migrateExisting(progress => {
+            migrate.textContent = 'Migrating… ' + progress.scanned + ' checked · ' + progress.synced + ' created';
+          });
+          App.toast('Migration finished: ' + result.synced + ' created, ' + result.skipped + ' already linked, ' + result.failed + ' failed.', result.failed ? 'warn' : 'good');
+        } catch (error) {
+          App.toast(error && error.message ? error.message : 'GitHub migration could not start.', 'warn');
+        } finally { migrate.disabled = false; migrate.textContent = 'Migrate existing reports to GitHub'; }
+      });
+      w.append(elx('div', 'adm-card', elx('h4', '', '\\u{1F451} Owner tools'), elx('div', 'adm-btns', migrate, btn('Export CSV', 'btn-ghost btn-sm', bugCsv), btn('Clear fixed/closed\\u2026', 'btn-ghost btn-sm adm-danger', bugClearDone))));
+    }
     return w;
   }
 
@@ -3902,10 +4140,23 @@ window.Gems = Gems;
 async function init() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
   renderAccount(); renderDaily(); renderAchievements();
-  App.on('screen', s => { if (['friends', 'admin', 'duels', 'shop', 'me'].includes(s)) renderFriends(); });
+  App.on('screen', s => {
+    if (s === 'duels') Duel.start();
+    else Duel.stop();
+    if (SOCIAL_SCREENS.has(s)) {
+      startPlayersListener();
+      renderFriends();
+    } else {
+      stopPlayersListener();
+    }
+  });
   try {
     const fb = await connectFirebase();
-    S.db = fb.db; S.uid = fb.uid; Duel.start();
+    S.db = fb.db; S.uid = fb.uid;
+    if (SOCIAL_SCREENS.has(App.screen)) {
+      startPlayersListener();
+      if (App.screen === 'duels') Duel.start();
+    }
     // overseer layer: all optional; if the Firestore rules aren't set up yet these just stay empty
     // admin = a PIN-unlocked session that lasts 2 hours (adminSessions/<uid>); adminBadges/<uid> shows the tag to everyone else
     S.db.collection('adminBadges').onSnapshot(sn => { S.badgeMap = new Map(); S.badgeRole = new Map(); sn.docs.forEach(d => { const x = d.data(), u = x.until; S.badgeMap.set(d.id, u && u.toMillis ? u.toMillis() : 0); S.badgeRole.set(d.id, x.role === 'owner' ? 'owner' : 'admin'); }); refreshAdmin(true); }, () => {});
@@ -3918,18 +4169,42 @@ async function init() {
     S.db.collection('staffRoster').onSnapshot(sn => { S.roster = new Map(sn.docs.map(d => [d.id, d.data().role === 'owner' ? 'owner' : 'admin'])); S.rosterData = new Map(sn.docs.map(d => [d.id, d.data()])); refreshBans(); refreshAdmin(true); Adm.paint(); }, () => {});
     S.db.doc('settings/app').onSnapshot(sn => { S.settings = sn.exists ? sn.data() : {}; Adm.paint(); Shop.render(); }, () => {});
     Bugs.start();
-    S.db.collection('players').onSnapshot(async snap => {
-      S.players = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      const mine = S.players.find(p => p.id === S.uid); S.doc = mine ? { ...mine } : S.doc || {}; delete S.doc.id; if (S.pend) S.doc = { ...S.doc, ...S.pend };
-      S.ready = true; renderAccount(); renderDaily(); renderAchievements(); renderFriends(); Adm.paint();
+    // Keep only this player's full profile live during normal startup. The all-player
+    // collection listener is started lazily when Friends, Duels, Shop, Me or Admin opens.
+    S.db.doc('players/' + S.uid).onSnapshot(sn => {
+      const profile = sn.exists ? { ...sn.data() } : {};
+      delete profile.id;
+      S.doc = profile;
+      if (S.pend) S.doc = { ...S.doc, ...S.pend };
+      const mine = (S.players || []).find(player => player.id === S.uid);
+      if (mine) Object.assign(mine, S.doc);
+      S.ready = true;
+      renderAccount();
+      renderDaily();
+      renderAchievements();
+      if (SOCIAL_SCREENS.has(App.screen) && S.playersReady) renderFriends();
+      if (S.isAdmin) Adm.paint();
       if (!S.asked && !(S.doc && S.doc.displayName)) {
         S.asked = true;
         setTimeout(() => {
           const n = (window.prompt('Welcome! What name should show on the friends board? (Use the name your friends know you by)') || '').trim().slice(0, 30);
-          if (n.length >= 2) { const nd = { ...(S.doc || {}), displayName: n }; S.db.doc('players/' + S.uid).set(nd).then(() => { S.doc = nd; renderAccount(); renderFriends(); }).catch(() => {}); }
+          if (n.length >= 2) {
+            const nd = { ...(S.doc || {}), displayName: n };
+            S.db.doc('players/' + S.uid).set(nd, { merge: true }).then(() => {
+              S.doc = nd;
+              renderAccount();
+              if (SOCIAL_SCREENS.has(App.screen)) renderFriends();
+            }).catch(() => {});
+          }
         }, 1200);
       }
-    }, () => { S.ready = true; S.db = null; renderAccount(); renderFriends(); });
+    }, () => {
+      S.ready = true;
+      S.doc = S.doc || {};
+      renderAccount();
+      renderDaily();
+      renderAchievements();
+    });
     setTimeout(() => { if (!S.ready) { S.ready = true; renderFriends(); } }, 10000);
   } catch { S.db = null; renderAccount(); renderFriends(); }
 }
