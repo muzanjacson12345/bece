@@ -154,6 +154,248 @@
     ctx.restore();
   }
 
+  function createImageNavigator(viewport, stage, width, height, getMode, onDrawStart, onDrawMove, onDrawEnd, controls = {}) {
+    const state = { width, height, fitScale: 1, zoom: 1, panX: 0, panY: 0 };
+    const pointers = new Map();
+    let interaction = null;
+    let gesture = null;
+    let resizeObserver = null;
+
+    viewport.style.position = 'relative';
+    viewport.style.overflow = 'hidden';
+    viewport.style.padding = '0';
+    viewport.style.touchAction = 'none';
+    viewport.tabIndex = 0;
+    stage.style.position = 'absolute';
+    stage.style.left = '0';
+    stage.style.top = '0';
+    stage.style.margin = '0';
+    stage.style.transformOrigin = '0 0';
+    stage.style.willChange = 'transform';
+    stage.style.userSelect = 'none';
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+    function viewSize() {
+      return { width: Math.max(1, viewport.clientWidth), height: Math.max(1, viewport.clientHeight) };
+    }
+    function displayScale() {
+      return state.fitScale * state.zoom;
+    }
+    function setControls() {
+      if (controls.slider) controls.slider.value = String(Math.round(state.zoom * 100));
+      if (controls.readout) controls.readout.textContent = Math.round(state.zoom * 100) + '%';
+    }
+    function clampPan() {
+      const size = viewSize();
+      const scale = displayScale();
+      const displayWidth = state.width * scale;
+      const displayHeight = state.height * scale;
+      const minVisible = Math.min(56, Math.max(18, Math.min(size.width, size.height) * 0.14));
+      if (displayWidth <= size.width) state.panX = (size.width - displayWidth) / 2;
+      else state.panX = clamp(state.panX, minVisible - displayWidth, size.width - minVisible);
+      if (displayHeight <= size.height) state.panY = (size.height - displayHeight) / 2;
+      else state.panY = clamp(state.panY, minVisible - displayHeight, size.height - minVisible);
+    }
+    function render() {
+      clampPan();
+      const scale = displayScale();
+      stage.style.width = state.width + 'px';
+      stage.style.height = state.height + 'px';
+      stage.style.transform = 'translate3d(' + state.panX + 'px,' + state.panY + 'px,0) scale(' + scale + ')';
+      setControls();
+    }
+    function fit() {
+      const size = viewSize();
+      const availableWidth = Math.max(1, size.width - 24);
+      const availableHeight = Math.max(1, size.height - 24);
+      state.fitScale = Math.max(0.01, Math.min(1, availableWidth / state.width, availableHeight / state.height));
+      state.zoom = 1;
+      state.panX = (size.width - state.width * state.fitScale) / 2;
+      state.panY = (size.height - state.height * state.fitScale) / 2;
+      render();
+    }
+    function pointInViewport(event) {
+      const rect = viewport.getBoundingClientRect();
+      return {
+        x: event.clientX - rect.left - viewport.clientLeft,
+        y: event.clientY - rect.top - viewport.clientTop
+      };
+    }
+    function imagePoint(event) {
+      const point = pointInViewport(event);
+      const scale = displayScale();
+      return {
+        x: (point.x - state.panX) / scale,
+        y: (point.y - state.panY) / scale
+      };
+    }
+    function zoomTo(nextZoom, anchor) {
+      const size = viewSize();
+      const center = anchor || { x: size.width / 2, y: size.height / 2 };
+      const oldScale = displayScale();
+      const imageX = (center.x - state.panX) / oldScale;
+      const imageY = (center.y - state.panY) / oldScale;
+      state.zoom = clamp(nextZoom, 0.25, 4);
+      const nextScale = displayScale();
+      state.panX = center.x - imageX * nextScale;
+      state.panY = center.y - imageY * nextScale;
+      render();
+    }
+    function setImage(nextWidth, nextHeight) {
+      state.width = Math.max(1, Number(nextWidth) || 1);
+      state.height = Math.max(1, Number(nextHeight) || 1);
+      fit();
+    }
+    function beginGesture() {
+      const pair = Array.from(pointers.values()).slice(0, 2);
+      if (pair.length < 2) return;
+      const center = { x: (pair[0].x + pair[1].x) / 2, y: (pair[0].y + pair[1].y) / 2 };
+      const dx = pair[1].x - pair[0].x;
+      const dy = pair[1].y - pair[0].y;
+      const scale = displayScale();
+      gesture = {
+        distance: Math.max(1, Math.hypot(dx, dy)),
+        zoom: state.zoom,
+        anchorX: (center.x - state.panX) / scale,
+        anchorY: (center.y - state.panY) / scale
+      };
+      interaction = null;
+      viewport.classList.add('is-dragging');
+    }
+    function updateGesture() {
+      const pair = Array.from(pointers.values()).slice(0, 2);
+      if (pair.length < 2 || !gesture) return;
+      const center = { x: (pair[0].x + pair[1].x) / 2, y: (pair[0].y + pair[1].y) / 2 };
+      const dx = pair[1].x - pair[0].x;
+      const dy = pair[1].y - pair[0].y;
+      const distance = Math.max(1, Math.hypot(dx, dy));
+      state.zoom = clamp(gesture.zoom * distance / gesture.distance, 0.25, 4);
+      const scale = displayScale();
+      state.panX = center.x - gesture.anchorX * scale;
+      state.panY = center.y - gesture.anchorY * scale;
+      render();
+    }
+    function pointerDown(event) {
+      if (event.button !== undefined && event.button !== 0) return;
+      event.preventDefault();
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, type: event.pointerType });
+      try { viewport.setPointerCapture(event.pointerId); } catch {}
+      if (pointers.size >= 2) {
+        if (interaction && interaction.type === 'draw' && onDrawEnd) onDrawEnd(event);
+        beginGesture();
+        return;
+      }
+      if (getMode() === 'move') {
+        interaction = {
+          type: 'pan',
+          id: event.pointerId,
+          startX: event.clientX,
+          startY: event.clientY,
+          panX: state.panX,
+          panY: state.panY
+        };
+        viewport.classList.add('is-dragging');
+      } else {
+        const point = imagePoint(event);
+        if (point.x < 0 || point.y < 0 || point.x > state.width || point.y > state.height) return;
+        interaction = { type: 'draw', id: event.pointerId };
+        if (onDrawStart && onDrawStart(event, point, displayScale()) === false) interaction = null;
+      }
+    }
+    function pointerMove(event) {
+      if (!pointers.has(event.pointerId)) return;
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, type: event.pointerType });
+      if (pointers.size >= 2 && gesture) {
+        event.preventDefault();
+        updateGesture();
+        return;
+      }
+      if (!interaction || interaction.id !== event.pointerId) return;
+      event.preventDefault();
+      if (interaction.type === 'pan') {
+        state.panX = interaction.panX + event.clientX - interaction.startX;
+        state.panY = interaction.panY + event.clientY - interaction.startY;
+        render();
+      } else if (interaction.type === 'draw' && onDrawMove) {
+        onDrawMove(event, imagePoint(event), displayScale());
+      }
+    }
+    function pointerFinish(event) {
+      if (!pointers.has(event.pointerId)) return;
+      const wasGesture = !!gesture;
+      const finished = interaction;
+      pointers.delete(event.pointerId);
+      if (wasGesture) {
+        if (pointers.size >= 2) beginGesture();
+        else {
+          gesture = null;
+          interaction = null;
+          if (pointers.size === 1 && getMode() === 'move') {
+            const remaining = Array.from(pointers.entries())[0];
+            interaction = {
+              type: 'pan', id: remaining[0],
+              startX: remaining[1].x, startY: remaining[1].y,
+              panX: state.panX, panY: state.panY
+            };
+          }
+        }
+      } else if (finished && finished.id === event.pointerId) {
+        interaction = null;
+        if (finished.type === 'draw' && onDrawEnd) onDrawEnd(event);
+      }
+      if (!pointers.size) {
+        gesture = null;
+        interaction = null;
+        viewport.classList.remove('is-dragging');
+      }
+    }
+
+    viewport.addEventListener('pointerdown', pointerDown);
+    viewport.addEventListener('pointermove', pointerMove);
+    viewport.addEventListener('pointerup', pointerFinish);
+    viewport.addEventListener('pointercancel', pointerFinish);
+    viewport.addEventListener('wheel', event => {
+      event.preventDefault();
+      const point = pointInViewport(event);
+      zoomTo(state.zoom * Math.exp(-event.deltaY * 0.0015), point);
+    }, { passive: false });
+
+    if (controls.slider) {
+      controls.slider.min = '25';
+      controls.slider.max = '400';
+      controls.slider.step = '5';
+      controls.slider.value = '100';
+      controls.slider.addEventListener('input', () => zoomTo(Number(controls.slider.value) / 100));
+    }
+    if (controls.zoomIn) controls.zoomIn.addEventListener('click', () => zoomTo(state.zoom * 1.2));
+    if (controls.zoomOut) controls.zoomOut.addEventListener('click', () => zoomTo(state.zoom / 1.2));
+    if (controls.fit) controls.fit.addEventListener('click', fit);
+
+    if (typeof ResizeObserver === 'function') {
+      resizeObserver = new ResizeObserver(() => fit());
+      resizeObserver.observe(viewport);
+    } else {
+      window.addEventListener('resize', fit);
+    }
+    setImage(width, height);
+    return {
+      fit,
+      setImage,
+      zoomTo,
+      getScale: displayScale,
+      destroy() {
+        if (resizeObserver) resizeObserver.disconnect();
+        else window.removeEventListener('resize', fit);
+        viewport.removeEventListener('pointerdown', pointerDown);
+        viewport.removeEventListener('pointermove', pointerMove);
+        viewport.removeEventListener('pointerup', pointerFinish);
+        viewport.removeEventListener('pointercancel', pointerFinish);
+      }
+    };
+  }
+
   function openEditor(source, onDone, onCancel, sourceMeta = {}) {
     loadImage(source).then(image => {
       const overlay = el('section', 'bug-editor-overlay');
@@ -165,18 +407,22 @@
       const shell = el('div', 'bug-editor-shell');
       const header = el('header', 'bug-editor-header');
       const heading = el('div', 'bug-editor-heading');
-      heading.append(el('strong', '', 'Mark the problem'), el('span', '', 'Draw around the part you want us to inspect.'));
+      heading.append(
+        el('strong', '', 'Mark the problem'),
+        el('span', '', 'Move around first, then choose a drawing tool to point things out.')
+      );
       const close = el('button', 'bug-editor-close', 'Close');
       close.type = 'button';
       header.append(heading, close);
 
       const toolbar = el('div', 'bug-editor-toolbar');
       const tools = [
-        ['pen', 'Pen'], ['highlight', 'Highlight'], ['arrow', 'Arrow'],
+        ['move', 'Move'], ['pen', 'Pen'], ['highlight', 'Highlight'], ['arrow', 'Arrow'],
         ['rect', 'Rectangle'], ['circle', 'Circle'], ['cover', 'Cover']
       ];
-      let currentTool = 'pen';
+      let currentTool = 'move';
       const toolButtons = new Map();
+      const help = el('div', 'bug-editor-help', 'Move mode: drag with one finger or mouse. Pinch with two fingers to zoom and move.');
       tools.forEach(([key, label]) => {
         const button = el('button', 'bug-tool-button', label);
         button.type = 'button';
@@ -185,6 +431,10 @@
         button.addEventListener('click', () => {
           currentTool = key;
           toolButtons.forEach((node, name) => node.setAttribute('aria-pressed', String(name === key)));
+          help.textContent = key === 'move'
+            ? 'Move mode: drag with one finger or mouse. Pinch with two fingers to zoom and move.'
+            : 'Drawing mode: drag to mark the screenshot. You can still use two fingers to pan and zoom.';
+          viewport.dataset.navigationMode = key;
         });
         toolButtons.set(key, button);
         toolbar.append(button);
@@ -210,38 +460,49 @@
       [undo, redo, clear].forEach(button => { button.type = 'button'; toolbar.append(button); });
       toolbar.append(colourLabel, widthLabel);
 
+      const zoomBar = el('div', 'bug-editor-zoombar');
       const zoomLabel = el('label', 'bug-editor-zoom', 'Zoom');
+      const zoomOut = el('button', 'bug-zoom-button', '−');
       const zoom = document.createElement('input');
       zoom.type = 'range';
-      zoom.min = '60';
-      zoom.max = '150';
-      zoom.step = '10';
-      zoom.value = '100';
       zoom.setAttribute('aria-label', 'Screenshot zoom');
+      const zoomReadout = el('output', 'bug-zoom-readout', '100%');
+      const zoomIn = el('button', 'bug-zoom-button', '+');
+      const fitButton = el('button', 'bug-zoom-button bug-zoom-fit', 'Fit');
+      [zoomOut, zoomIn, fitButton].forEach(button => { button.type = 'button'; });
       zoomLabel.append(zoom);
+      zoomBar.append(zoomLabel, zoomOut, zoomReadout, zoomIn, fitButton);
 
       const viewport = el('div', 'bug-editor-viewport');
+      viewport.dataset.navigationMode = currentTool;
       const stage = el('div', 'bug-editor-stage');
       const baseImage = el('img', 'bug-editor-image');
       baseImage.alt = 'Screenshot being annotated';
       baseImage.src = source;
+      baseImage.draggable = false;
       const canvas = document.createElement('canvas');
       canvas.className = 'bug-editor-drawing';
       canvas.width = image.naturalWidth;
       canvas.height = image.naturalHeight;
       canvas.setAttribute('aria-label', 'Drawing surface');
+      canvas.style.width = image.naturalWidth + 'px';
+      canvas.style.height = image.naturalHeight + 'px';
+      baseImage.style.width = image.naturalWidth + 'px';
+      baseImage.style.height = image.naturalHeight + 'px';
+      baseImage.style.maxWidth = 'none';
       stage.append(baseImage, canvas);
       viewport.append(stage);
 
       const footer = el('footer', 'bug-editor-footer');
       const note = el('p', 'bug-editor-note', 'Your original image is kept separately. Cover private information before sending.');
+      note.setAttribute('aria-live', 'polite');
       const cancel = el('button', 'btn btn-ghost', 'Cancel');
       const save = el('button', 'btn btn-primary', 'Use screenshot');
       cancel.type = save.type = 'button';
       const actions = el('div', 'bug-editor-actions');
       actions.append(cancel, save);
       footer.append(note, actions);
-      shell.append(header, toolbar, zoomLabel, viewport, footer);
+      shell.append(header, toolbar, help, zoomBar, viewport, footer);
       overlay.append(shell);
       document.body.append(overlay);
       overlay.tabIndex = -1;
@@ -263,52 +524,62 @@
         undo.disabled = strokes.length === 0;
         redo.disabled = redoStack.length === 0;
       };
-      const coords = event => {
-        const rect = canvas.getBoundingClientRect();
-        return {
-          x: Math.max(0, Math.min(canvas.width, (event.clientX - rect.left) * canvas.width / Math.max(1, rect.width))),
-          y: Math.max(0, Math.min(canvas.height, (event.clientY - rect.top) * canvas.height / Math.max(1, rect.height)))
-        };
-      };
-      canvas.addEventListener('pointerdown', event => {
-        if (event.button !== undefined && event.button !== 0) return;
-        event.preventDefault();
-        canvas.setPointerCapture(event.pointerId);
-        const rect = canvas.getBoundingClientRect();
-        const scale = canvas.width / Math.max(1, rect.width);
-        activeStroke = {
-          tool: currentTool, color: colour.value,
-          width: Math.max(1, Number(width.value) * scale),
-          points: [coords(event)]
-        };
-        redraw();
-      });
-      canvas.addEventListener('pointermove', event => {
+      const finishStroke = () => {
         if (!activeStroke) return;
-        event.preventDefault();
-        const point = coords(event);
-        const previous = activeStroke.points[activeStroke.points.length - 1];
-        if (Math.hypot(point.x - previous.x, point.y - previous.y) > 1.5) activeStroke.points.push(point);
-        redraw();
-      });
-      const finishStroke = event => {
-        if (!activeStroke) return;
-        if (event && event.pointerId !== undefined && canvas.hasPointerCapture(event.pointerId)) {
-          try { canvas.releasePointerCapture(event.pointerId); } catch {}
-        }
         const stroke = activeStroke;
         activeStroke = null;
         if (stroke.points.length === 1) {
-          const p = stroke.points[0];
-          stroke.points.push({ x: p.x + 0.1, y: p.y + 0.1 });
+          const point = stroke.points[0];
+          stroke.points.push({ x: point.x + 0.1, y: point.y + 0.1 });
         }
         strokes.push(stroke);
         if (strokes.length > 60) strokes.shift();
         redoStack = [];
         redraw();
       };
-      canvas.addEventListener('pointerup', finishStroke);
-      canvas.addEventListener('pointercancel', finishStroke);
+      const navigator = createImageNavigator(
+        viewport, stage, image.naturalWidth, image.naturalHeight,
+        () => currentTool,
+        (event, point, scale) => {
+          activeStroke = {
+            tool: currentTool,
+            color: colour.value,
+            width: Math.max(1, Number(width.value) / Math.max(0.05, scale)),
+            points: [point]
+          };
+          redraw();
+          return true;
+        },
+        (event, point) => {
+          if (!activeStroke) return;
+          const previous = activeStroke.points[activeStroke.points.length - 1];
+          const distance = Math.hypot(point.x - previous.x, point.y - previous.y);
+          if (distance > 0.7) activeStroke.points.push(point);
+          redraw();
+        },
+        finishStroke,
+        { slider: zoom, readout: zoomReadout, zoomIn, zoomOut, fit: fitButton }
+      );
+
+      let closed = false;
+      const cleanup = () => {
+        if (closed) return false;
+        closed = true;
+        navigator.destroy();
+        overlay.remove();
+        return true;
+      };
+      const cancelEditor = () => {
+        if (cleanup() && onCancel) onCancel();
+      };
+      close.addEventListener('click', cancelEditor);
+      cancel.addEventListener('click', cancelEditor);
+      overlay.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          cancelEditor();
+        }
+      });
       undo.addEventListener('click', () => {
         if (!strokes.length) return;
         redoStack.push(strokes.pop());
@@ -325,33 +596,10 @@
         strokes = [];
         redraw();
       });
-      const resizeStage = () => {
-        const factor = Number(zoom.value) / 100;
-        stage.style.width = Math.round(image.naturalWidth * factor) + 'px';
-      };
-      zoom.addEventListener('input', resizeStage);
-      resizeStage();
       redraw();
 
-      let closed = false;
-      const cleanup = () => {
-        if (closed) return false;
-        closed = true;
-        overlay.remove();
-        return true;
-      };
-      const cancelEditor = () => {
-        if (cleanup() && onCancel) onCancel();
-      };
-      close.addEventListener('click', cancelEditor);
-      cancel.addEventListener('click', cancelEditor);
-      overlay.addEventListener('keydown', event => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          cancelEditor();
-        }
-      });
       save.addEventListener('click', async () => {
+        if (activeStroke) finishStroke();
         save.disabled = true;
         save.textContent = 'Preparing…';
         try {
@@ -359,6 +607,7 @@
           result.width = image.naturalWidth;
           result.height = image.naturalHeight;
           const out = result.getContext('2d', { alpha: false });
+          if (!out) throw new Error('Image editing is unavailable in this browser.');
           out.fillStyle = '#ffffff';
           out.fillRect(0, 0, result.width, result.height);
           out.drawImage(image, 0, 0);
@@ -370,6 +619,7 @@
           originalCanvas.width = image.naturalWidth;
           originalCanvas.height = image.naturalHeight;
           const originalContext = originalCanvas.getContext('2d', { alpha: false });
+          if (!originalContext) throw new Error('Image editing is unavailable in this browser.');
           originalContext.fillStyle = '#ffffff';
           originalContext.fillRect(0, 0, originalCanvas.width, originalCanvas.height);
           originalContext.drawImage(image, 0, 0);
@@ -550,32 +800,98 @@
 
   function viewAttachment(attachment) {
     if (!attachment || !attachment.originalData || !attachment.annotatedData) return;
-    const overlay = el('section', 'bug-image-viewer');
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-modal', 'true');
-    overlay.setAttribute('aria-label', 'Bug report screenshots');
-    overlay.setAttribute('data-bug-capture-ignore', '');
-    const card = el('div', 'bug-image-viewer-card');
-    const head = el('header', 'bug-image-viewer-head');
-    head.append(el('strong', '', 'Bug report screenshots'));
-    const close = el('button', 'btn btn-ghost', 'Close');
-    close.type = 'button';
-    close.addEventListener('click', () => overlay.remove());
-    head.append(close);
-    const grid = el('div', 'bug-image-viewer-grid');
-    [[attachment.redactedOriginal ? 'Original (private areas covered)' : 'Original', attachment.originalData], ['Marked-up', attachment.annotatedData]].forEach(([label, src]) => {
-      const item = el('figure', 'bug-image-viewer-item');
-      item.append(el('figcaption', '', label));
-      const image = el('img');
-      image.src = src;
-      image.alt = label + ' screenshot';
-      item.append(image);
-      grid.append(item);
+    Promise.all([loadImage(attachment.originalData), loadImage(attachment.annotatedData)]).then(images => {
+      const original = images[0];
+      const marked = images[1];
+      const overlay = el('section', 'bug-image-viewer');
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.setAttribute('aria-label', 'Bug report screenshots');
+      overlay.setAttribute('data-bug-capture-ignore', '');
+      const card = el('div', 'bug-image-viewer-card');
+      const head = el('header', 'bug-image-viewer-head');
+      const title = el('strong', '', 'Bug report screenshots');
+      const close = el('button', 'btn btn-ghost', 'Close');
+      close.type = 'button';
+      head.append(title, close);
+
+      const toolbar = el('div', 'bug-viewer-toolbar');
+      const originalButton = el('button', 'bug-tool-button', attachment.redactedOriginal ? 'Original · covered' : 'Original');
+      const markedButton = el('button', 'bug-tool-button', 'Marked-up');
+      originalButton.type = markedButton.type = 'button';
+      const hint = el('span', 'bug-viewer-hint', 'Drag to move · pinch or scroll to zoom');
+      toolbar.append(originalButton, markedButton, hint);
+
+      const zoomBar = el('div', 'bug-editor-zoombar bug-viewer-zoombar');
+      const zoomLabel = el('label', 'bug-editor-zoom', 'Zoom');
+      const zoomOut = el('button', 'bug-zoom-button', '−');
+      const slider = document.createElement('input');
+      slider.type = 'range';
+      slider.setAttribute('aria-label', 'Screenshot zoom');
+      const readout = el('output', 'bug-zoom-readout', '100%');
+      const zoomIn = el('button', 'bug-zoom-button', '+');
+      const fitButton = el('button', 'bug-zoom-button bug-zoom-fit', 'Fit');
+      [zoomOut, zoomIn, fitButton].forEach(button => { button.type = 'button'; });
+      zoomLabel.append(slider);
+      zoomBar.append(zoomLabel, zoomOut, readout, zoomIn, fitButton);
+
+      const viewport = el('div', 'bug-image-viewer-viewport');
+      const stage = el('div', 'bug-image-viewer-stage');
+      const image = el('img', 'bug-image-viewer-active-image');
+      image.alt = 'Marked-up bug screenshot';
+      image.draggable = false;
+      image.style.maxWidth = 'none';
+      stage.append(image);
+      viewport.append(stage);
+      const footer = el('p', 'bug-viewer-footer', 'Use one finger or your mouse to move. Use two fingers or the mouse wheel to zoom in and out.');
+      card.append(head, toolbar, zoomBar, viewport, footer);
+      overlay.append(card);
+      document.body.append(overlay);
+
+      let active = 'marked';
+      let navigator = null;
+      function selectImage(which) {
+        active = which;
+        const selected = which === 'original' ? original : marked;
+        image.src = which === 'original' ? attachment.originalData : attachment.annotatedData;
+        image.alt = which === 'original' ? 'Original bug screenshot' : 'Marked-up bug screenshot';
+        image.style.width = selected.naturalWidth + 'px';
+        image.style.height = selected.naturalHeight + 'px';
+        originalButton.setAttribute('aria-pressed', String(which === 'original'));
+        markedButton.setAttribute('aria-pressed', String(which === 'marked'));
+        title.textContent = which === 'original' ? 'Original screenshot' : 'Marked-up screenshot';
+        if (navigator) navigator.setImage(selected.naturalWidth, selected.naturalHeight);
+        else {
+          navigator = createImageNavigator(
+            viewport, stage, selected.naturalWidth, selected.naturalHeight,
+            () => 'move', null, null, null,
+            { slider, readout, zoomIn, zoomOut, fit: fitButton }
+          );
+        }
+      }
+      selectImage(active);
+      originalButton.addEventListener('click', () => selectImage('original'));
+      markedButton.addEventListener('click', () => selectImage('marked'));
+      let closed = false;
+      const closeViewer = () => {
+        if (closed) return;
+        closed = true;
+        if (navigator) navigator.destroy();
+        overlay.remove();
+      };
+      close.addEventListener('click', closeViewer);
+      overlay.addEventListener('click', event => { if (event.target === overlay) closeViewer(); });
+      overlay.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          closeViewer();
+        }
+      });
+      overlay.tabIndex = -1;
+      overlay.focus();
+    }).catch(() => {
+      window.alert('The screenshot could not be opened in this browser.');
     });
-    card.append(head, grid);
-    overlay.append(card);
-    overlay.addEventListener('click', event => { if (event.target === overlay) overlay.remove(); });
-    document.body.append(overlay);
   }
 
   window.BeceBugCapture = Object.freeze({
