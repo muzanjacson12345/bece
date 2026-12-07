@@ -3453,7 +3453,16 @@ const Adm = (() => {
         const issueInfo = b.githubIssueUrl
           ? elx('p', 'adm-info bug-github-link', 'GitHub issue #' + (b.githubIssueNumber || '') + ' · synced')
           : elx('p', 'adm-info bug-github-pending', 'GitHub issue not linked yet');
-        card.append(top, chip, elx('p', 'adm-bug-text', b.text), elx('p', 'adm-info', b.device || ''), issueInfo, b.reply ? elx('p', 'adm-info', 'Reply by ' + (b.replyBy || 'staff') + ': ' + b.reply) : null, elx('div', 'adm-btns', ...acts));
+        const cardChildren = [
+          top,
+          chip,
+          elx('p', 'adm-bug-text', b.text || ''),
+          elx('p', 'adm-info', b.device || ''),
+          issueInfo
+        ];
+        if (b.reply) cardChildren.push(elx('p', 'adm-info', 'Reply by ' + (b.replyBy || 'staff') + ': ' + b.reply));
+        cardChildren.push(elx('div', 'adm-btns', ...acts));
+        card.append(...cardChildren);
         return card;
       }) : [elx('p', 'muted', S.bugs.length ? 'No reports match.' : 'No bug reports yet. When players send one it shows up here.')]));
     }
@@ -3793,7 +3802,11 @@ const Adm = (() => {
         if (!response.ok) {
           if (response.status === 401) throw new Error('sign_in_required');
           if (response.status === 403) throw new Error('owner_required');
-          throw new Error('service_unavailable');
+          const failure = new Error('service_unavailable');
+          failure.status = response.status;
+          failure.serverCode = data && typeof data.code === 'string' ? data.code
+            : data && typeof data.error === 'string' ? data.error : '';
+          throw failure;
         }
         if (!data || data.status !== 'ok' || !data.worker) throw new Error('invalid_response');
 
@@ -3823,11 +3836,17 @@ const Adm = (() => {
       } catch (error) {
         const reason = error && error.message;
         statusTitle.textContent = reason === 'owner_required' ? 'Owner session expired' : 'Could not retrieve usage';
+        const diagnosticCode = error && typeof error.serverCode === 'string' ? error.serverCode : '';
+        const diagnosticStatus = Number(error && error.status) || 0;
         statusText.textContent = reason === 'owner_required'
           ? 'Unlock Owner access again, then refresh.'
           : reason === 'sign_in_required'
             ? 'Your Firebase sign-in has expired. Reconnect before refreshing.'
-            : 'The metrics service is unavailable or not configured correctly. No usage values were changed.';
+            : reason === 'service_unavailable'
+              ? 'Usage refresh failed' + (diagnosticStatus ? ' (HTTP ' + diagnosticStatus + ')' : '') +
+                (diagnosticCode ? ' — ' + diagnosticCode : '') +
+                '. The last saved reading is unchanged; this refresh did not update it.'
+              : 'The metrics response could not be verified. The last saved reading is unchanged.';
         App.toast(statusText.textContent, 'warn');
       } finally {
         refresh.disabled = !endpoint;
