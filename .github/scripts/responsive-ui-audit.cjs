@@ -240,15 +240,16 @@ async function main() {
     ['Annotation editor includes pen, highlighter, arrows, rectangles, circles and cover', ['pen', 'highlight', 'arrow', 'rect', 'circle', 'cover'].every(tool => source.includes("['" + tool + "'"))],
     ['Screenshot editor appends real Cancel and Use screenshot buttons', captureScriptSource.includes('actions.append(cancel, save)')],
     ['Screen capture preserves the app section and route that was captured', captureScriptSource.includes('sourceMeta.screen') && captureScriptSource.includes('sourceMeta.route')],
+    ['Screen capture reports its failing stage and safe error detail', captureScriptSource.includes('[BECE bug capture] Failed during') && captureScriptSource.includes('Capture failed during')],
     ['Privacy covers are fully opaque and applied to the unmarked original', captureScriptSource.includes('privacyCovers.forEach(stroke => drawStroke(originalContext, stroke))') && captureScriptSource.includes("strokes.filter(stroke => stroke.tool === 'cover')")],
     ['Annotation editor supports undo, redo, clear, slider zoom and zoom buttons', source.includes("el('button', 'bug-tool-button', 'Undo')") && source.includes("el('button', 'bug-tool-button', 'Redo')") && source.includes("el('button', 'bug-tool-button', 'Clear')") && source.includes("controls.slider.addEventListener('input'") && source.includes('controls.zoomIn') && source.includes('controls.zoomOut')],
     ['Image upload and camera fallback are available', source.includes("filePicker.accept = 'image/*'") && source.includes("cameraPicker.setAttribute('capture', 'environment')")],
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
     ['Bug capture feature has responsive phone and desktop styling', source.includes('.bug-capture-bubble') && source.includes('.bug-editor-overlay') && source.includes('@media (max-width:700px)') && source.includes('@media (max-width:380px)')],
-    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v125')],
+    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v126')],
     ['Public GitHub issues keep full descriptions and screenshots private', gemsWorkerSource.includes('The full description and any screenshots are stored in private BECE Hub Firestore') && gemsWorkerSource.includes('They are intentionally not copied into this public issue.')],
-    ['GitHub migration is paginated and idempotently linked to Firestore reports', gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
+    ['GitHub issue lookup includes the required issue qualifier and remains idempotent', gemsWorkerSource.includes('is:issue in:body') && gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
     ['GitHub Issues preserve and update the BECE report status', gemsWorkerSource.includes("action === 'syncStatus'") && gemsWorkerSource.includes('githubStateForBugStatus') && source.includes('Bugs.syncStatus(b.id)')],
     ['Bug-report sync validates actual Owner/Admin sessions server-side', gemsWorkerSource.includes('verifyBugStaffRole') && gemsWorkerSource.includes('ownerSessions/') && gemsWorkerSource.includes('adminSessions/') && gemsWorkerSource.includes('config/owner')],
   ];
@@ -1000,7 +1001,43 @@ async function main() {
       // pipeline at every viewport. html2canvas is stubbed so the test does not
       // depend on third-party CDN availability or capture CI chrome.
       let bugCaptureStage = 'setup';
+      let realCapturePassed = null;
       try {
+        // Exercise the real CDN-backed html2canvas flow on one phone and one
+        // desktop viewport. The deterministic stub below still tests editor
+        // drawing, privacy masking, saving and viewer behavior at every size.
+        if (['phone-390', 'desktop-1366'].includes(viewport.name)) {
+          bugCaptureStage = 'real current-screen capture';
+          await page.evaluate(() => {
+            window.__beceRealCaptureTest = { editorOpened: false };
+            window.BeceBugCapture.start({
+              onDone: () => { window.__beceRealCaptureTest.editorOpened = true; },
+              onCancel: () => {}
+            });
+          });
+          const realBubble = page.locator('.bug-capture-bubble');
+          await realBubble.waitFor({ state: 'visible', timeout: 8000 });
+          await realBubble.click({ timeout: 5000 });
+          await page.getByRole('button', { name: 'Capture this screen' }).click({ timeout: 5000 });
+          await page.waitForFunction(() => {
+            const panelText = document.querySelector('.bug-capture-panel p')?.textContent || '';
+            return !!document.querySelector('.bug-editor-overlay') ||
+              panelText.includes('Capture failed during') ||
+              panelText.includes('could not load');
+          }, null, { timeout: 30000 });
+          const realCapture = await page.evaluate(() => ({
+            editor: !!document.querySelector('.bug-editor-overlay'),
+            panelText: document.querySelector('.bug-capture-panel p')?.textContent || ''
+          }));
+          if (!realCapture.editor) {
+            const exit = page.getByRole('button', { name: 'Exit capture mode' });
+            if (await exit.isVisible().catch(() => false)) await exit.click();
+            throw new Error(realCapture.panelText || 'The real screenshot capture did not open the editor.');
+          }
+          await page.locator('.bug-editor-overlay').getByRole('button', { name: 'Cancel' }).click();
+          realCapturePassed = true;
+        }
+
         await page.evaluate(() => {
           window.__beceBugCaptureTest = { done: false, canceled: false, error: '' };
           window.html2canvas = async (node, options = {}) => {
@@ -1197,6 +1234,7 @@ async function main() {
           pointerDrawing: true, pan: transformBeforePan !== transformAfterPan,
           pinchZoom: transformBeforePinch !== transformAfterPinch,
           viewerPinchZoom: viewerZoomBefore !== viewerZoomAfter,
+          realCurrentScreenCapture: realCapturePassed,
           undo: inkAfterUndo === 0, redo: inkAfterRedo > 0,
           privacyCoverAppliedToOriginal: redactionPixel,
           imagePayload: {
