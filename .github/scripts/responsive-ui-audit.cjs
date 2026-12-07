@@ -159,11 +159,18 @@ async function main() {
     ['Worker stores daily claims with a consecutive-day reward index', "storedOperationId = 'daily:' + day + ':' + rewardDay"],
   ];
 
-  const glyphMapMatch = source.match(/const UI_GLYPH_MAP = new Map\((\[\[[\s\S]*?\]\])\);/);
+  // UI_GLYPH_MAP is JavaScript syntax (its values are object literals), not JSON.
+  // Read each quoted glyph key and its icon name directly instead of JSON.parse().
+  const glyphMapStart = source.indexOf('const UI_GLYPH_MAP = new Map(');
+  const glyphMapEnd = source.indexOf(');', glyphMapStart);
+  const glyphMapSource = glyphMapStart >= 0 && glyphMapEnd > glyphMapStart
+    ? source.slice(glyphMapStart, glyphMapEnd + 2) : '';
+  const glyphPairs = [...glyphMapSource.matchAll(/\\[\\s*("(?:\\\\.|[^"\\\\])*")\\s*,\\s*\\{\\s*name\\s*:\\s*'([^']+)'/g)]
+    .map(match => [JSON.parse(match[1]), { name: match[2] }]);
   let allUiGlyphsResolve = false;
-  if (glyphMapMatch) {
+  if (glyphPairs.length) {
     try {
-      const glyphPairs = JSON.parse(glyphMapMatch[1]);
+      // The parsed pairs are validated against the SVG symbols below.
       const symbolIds = new Set([...source.matchAll(/<symbol id="i-([^"]+)"/g)].map(match => match[1]));
       const avatarGroupStart = source.indexOf('const AVATAR_GROUPS = [');
       const avatarGroupEnd = source.indexOf('  ];', avatarGroupStart);
@@ -1896,6 +1903,9 @@ async function main() {
           && overlayMotionState.panelOpacity > 0 && overlayMotionState.panelOpacity < 1
           && overlayMotionState.panelProperties.includes('opacity')
           && overlayMotionState.panelProperties.includes('transform');
+        if (!check.overlayExit || !check.overlayPanelExit) {
+          console.log('Overlay exit diagnostic — ' + viewport.name + ': ' + JSON.stringify(overlayMotionState));
+        }
         await homePage.waitForFunction(() => window.__motionOverlayDone === true
           && !document.querySelector('#motion-overlay-test'), null, { timeout: 1200 });
         stage = 'announcement banner entrance and exit';
@@ -1936,6 +1946,16 @@ async function main() {
             && properties.includes('opacity') && properties.includes('transform')
             && duration >= .15 && duration <= .21;
         });
+        if (!check.announcementExit) {
+          const announcementState = await homePage.evaluate(() => {
+            const banner = document.querySelector('#motion-announcement-test');
+            if (!banner) return null;
+            const style = getComputedStyle(banner);
+            return { opacity: style.opacity, transitionProperty: style.transitionProperty,
+              transitionDuration: style.transitionDuration, classes: banner.className };
+          });
+          console.log('Announcement exit diagnostic — ' + viewport.name + ': ' + JSON.stringify(announcementState));
+        }
         await homePage.waitForFunction(() => window.__motionAnnouncementDone === true
           && !document.querySelector('#motion-announcement-test'), null, { timeout: 1200 });
         stage = 'confirmed reward claim feedback';
@@ -2347,7 +2367,7 @@ async function main() {
           return !!body && getComputedStyle(body).animationName === 'none';
         });
         check.noteStudyReducedMotion = await homePage.evaluate(() => {
-          const icon = document.querySelector('#motion-note-study-test .icon');
+          const icon = document.querySelector('#note-studied .icon');
           return !!icon && getComputedStyle(icon).animationName === 'none';
         });
         check.profileStatusReducedMotion = await homePage.evaluate(() => {
@@ -2355,7 +2375,7 @@ async function main() {
           return !!status && getComputedStyle(status).animationName === 'none';
         });
         check.appearanceModeReducedMotion = await homePage.evaluate(() => {
-          const button = document.querySelector('.mode-seg.motion-profile-mode-selected');
+          const button = document.querySelector('.mode-seg button.motion-profile-mode-selected');
           return !!button && getComputedStyle(button).animationName === 'none';
         });
         await homePage.evaluate(() => {
@@ -2437,8 +2457,29 @@ async function main() {
         await homePage.close();
 
         stage = 'quiz setup';
+        // Reconfirm the one-subject setup is valid before pressing Start.
+        await motionPage.locator('#quiz-subject-count [data-subject-count="1"]').click();
+        const socialSubject = motionPage.locator('[data-setup-sub="social"]');
+        if (await socialSubject.getAttribute('aria-pressed') !== 'true') await socialSubject.click();
+        const startState = await motionPage.evaluate(() => ({
+          disabled: !!document.querySelector('#setup-start')?.disabled,
+          selectedSubjects: [...document.querySelectorAll('[data-setup-sub][aria-pressed="true"]')].map(node => node.dataset.setupSub),
+          socialQuestionCount: Array.isArray(window.questionsDB?.social) ? window.questionsDB.social.length : -1,
+          topic: document.querySelector('#topic-sel')?.value || '',
+        }));
+        console.log('Quiz setup before Start — ' + viewport.name + ': ' + JSON.stringify(startState));
         await motionPage.locator('#setup-start').click();
-        await motionPage.waitForFunction(() => document.body?.dataset?.screen === 'quiz', null, { timeout: 30000 });
+        try {
+          await motionPage.waitForFunction(() => document.body?.dataset?.screen === 'quiz', null, { timeout: 30000 });
+        } catch (error) {
+          const state = await motionPage.evaluate(() => ({
+            screen: document.body?.dataset?.screen || '',
+            disabled: !!document.querySelector('#setup-start')?.disabled,
+            toast: [...document.querySelectorAll('.toast')].map(node => node.textContent).join(' | '),
+            socialQuestionCount: Array.isArray(window.questionsDB?.social) ? window.questionsDB.social.length : -1,
+          }));
+          throw new Error(String(error) + '; quiz state=' + JSON.stringify(state));
+        }
         await motionPage.waitForTimeout(70);
         check.quizWalletMarkup = await motionPage.evaluate(() =>
           !!document.querySelector('#quiz-reward-wallet .quiz-wallet-coins')
