@@ -159,7 +159,7 @@ async function main() {
     ['Worker stores daily claims with a consecutive-day reward index', "storedOperationId = 'daily:' + day + ':' + rewardDay"],
   ];
 
-  const glyphMapMatch = source.match(/const UI_GLYPH_MAP = new Map\\((\\[\\[[\\s\\S]*?\\]\\])\\);/);
+  const glyphMapMatch = source.match(/const UI_GLYPH_MAP = new Map\((\[\[[\s\S]*?\]\])\);/);
   let allUiGlyphsResolve = false;
   if (glyphMapMatch) {
     try {
