@@ -10,6 +10,9 @@ on:
       - 'sw.js'
       - 'firestore.rules'
       - 'workers/gems-api/src/index.js'
+      - 'cloudflare/usage-monitor/**'
+      - '.github/scripts/usage-monitor-guardrails.cjs'
+      - '.github/workflows/usage-monitor-quality.yml'
       - '.github/workflows/bug-report-quality.yml'
       - '.github/scripts/bug-report-guardrails.cjs'
   push:
@@ -21,6 +24,9 @@ on:
       - 'sw.js'
       - 'firestore.rules'
       - 'workers/gems-api/src/index.js'
+      - 'cloudflare/usage-monitor/**'
+      - '.github/scripts/usage-monitor-guardrails.cjs'
+      - '.github/workflows/usage-monitor-quality.yml'
       - '.github/workflows/bug-report-quality.yml'
 
 permissions:
@@ -47,6 +53,14 @@ jobs:
 
       - name: Check Cloudflare Worker module syntax
         run: node --input-type=module --check < workers/gems-api/src/index.js
+
+      - name: Check Usage Monitor Worker syntax
+        run: |
+          node --input-type=module --check < cloudflare/usage-monitor/src/index.js
+          node --check cloudflare/usage-monitor/src/cloudflare-usage.mjs
+
+      - name: Check Usage Monitor diagnostics guardrails
+        run: node .github/scripts/usage-monitor-guardrails.cjs
 
       - name: Check bug-report privacy and idempotency guardrails
         run: node .github/scripts/bug-report-guardrails.cjs
