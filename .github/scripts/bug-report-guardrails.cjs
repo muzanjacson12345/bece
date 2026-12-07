@@ -101,5 +101,10 @@ assert.match(app, /D\.publicTimer = setInterval\(calc, 15000\)/);
 assert.match(app, /if \(D\.os\) \{ D\.os\(\); D\.os = null; \}/);
 assert.match(app, /clearInterval\(D\.publicTimer\); D\.publicTimer = null/);
 assert.match(app, /if \(s === 'duels'\) Duel\.start\(\);\s*else Duel\.stop\(\);/);
+assert.match(app, /publicTimer: null/);
+assert.match(app, /D\.publicTimer = setInterval\(calc, 15000\)/);
+assert.match(app, /if \(D\.os\) \{ D\.os\(\); D\.os = null; \}/);
+assert.match(app, /clearInterval\(D\.publicTimer\); D\.publicTimer = null/);
+assert.match(app, /if \(s === 'duels'\) Duel\.start\(\);\s*else Duel\.stop\(\);/);
 
 console.log('Performance and bug-report guardrails passed: exact-marker fail-closed sync, public/private data boundary, live staff sessions, migration paging, screenshot redaction, and attachment access/cleanup.');
