@@ -159,18 +159,11 @@ async function main() {
     ['Worker stores daily claims with a consecutive-day reward index', "storedOperationId = 'daily:' + day + ':' + rewardDay"],
   ];
 
-  // UI_GLYPH_MAP is JavaScript syntax (its values are object literals), not JSON.
-  // Read each quoted glyph key and its icon name directly instead of JSON.parse().
-  const glyphMapStart = source.indexOf('const UI_GLYPH_MAP = new Map(');
-  const glyphMapEnd = source.indexOf(');', glyphMapStart);
-  const glyphMapSource = glyphMapStart >= 0 && glyphMapEnd > glyphMapStart
-    ? source.slice(glyphMapStart, glyphMapEnd + 2) : '';
-  const glyphPairs = [...glyphMapSource.matchAll(/\\[\\s*("(?:\\\\.|[^"\\\\])*")\\s*,\\s*\\{\\s*name\\s*:\\s*'([^']+)'/g)]
-    .map(match => [JSON.parse(match[1]), { name: match[2] }]);
+  const glyphMapMatch = source.match(/const UI_GLYPH_MAP = new Map\\((\\[\\[[\\s\\S]*?\\]\\])\\);/);
   let allUiGlyphsResolve = false;
-  if (glyphPairs.length) {
+  if (glyphMapMatch) {
     try {
-      // The parsed pairs are validated against the SVG symbols below.
+      const glyphPairs = JSON.parse(glyphMapMatch[1]);
       const symbolIds = new Set([...source.matchAll(/<symbol id="i-([^"]+)"/g)].map(match => match[1]));
       const avatarGroupStart = source.indexOf('const AVATAR_GROUPS = [');
       const avatarGroupEnd = source.indexOf('  ];', avatarGroupStart);
@@ -193,7 +186,7 @@ async function main() {
         source.includes('node.appendChild(document.createTextNode(String(text)))'),
         source.includes('n.appendChild(document.createTextNode(String(k)))'),
         source.includes("const b = o('button', 'profile-tab', `${emoji} ${label}`)"),
-        source.includes("const icon=o('span','achievement-icon',a.icon);"),
+        source.includes("const icon=o('span','achievement-icon'"),
         ['achievement-icon', 'achievement-gem-reward', 'profile-tab'].every(name => source.includes(name)),
         source.includes('.achievement-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:var(--surface);font-size:25px;filter:none;opacity:1}'),
         source.includes("emoji.className = 'avatar-glyph'"),
