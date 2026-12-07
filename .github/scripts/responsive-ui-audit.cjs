@@ -246,7 +246,7 @@ async function main() {
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
     ['Bug capture feature has responsive phone and desktop styling', source.includes('.bug-capture-bubble') && source.includes('.bug-editor-overlay') && source.includes('@media (max-width:700px)') && source.includes('@media (max-width:380px)')],
-    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v124')],
+    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v125')],
     ['Public GitHub issues keep full descriptions and screenshots private', gemsWorkerSource.includes('The full description and any screenshots are stored in private BECE Hub Firestore') && gemsWorkerSource.includes('They are intentionally not copied into this public issue.')],
     ['GitHub migration is paginated and idempotently linked to Firestore reports', gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
     ['GitHub Issues preserve and update the BECE report status', gemsWorkerSource.includes("action === 'syncStatus'") && gemsWorkerSource.includes('githubStateForBugStatus') && source.includes('Bugs.syncStatus(b.id)')],
@@ -1058,7 +1058,7 @@ async function main() {
         const moveButton = page.locator('.bug-tool-button[data-tool="move"]');
         await moveButton.click({ timeout: 5000 });
         const zoomSlider = page.locator('.bug-editor-zoombar input[type="range"]');
-        await zoomSlider.evaluate(node => { node.value = '150'; node.dispatchEvent(new Event('input', { bubbles: true })); });
+        await zoomSlider.evaluate(node => { node.value = '200'; node.dispatchEvent(new Event('input', { bubbles: true })); });
         const editorViewport = page.locator('.bug-editor-viewport');
         const editorStage = page.locator('.bug-editor-stage');
         const transformBeforePan = await editorStage.evaluate(node => node.style.transform);
