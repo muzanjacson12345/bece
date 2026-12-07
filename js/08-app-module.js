@@ -2041,7 +2041,7 @@ const Duel = (() => {
   const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   const SUBS = { mixed: 'Mixed subjects', social: 'Social Studies', arts: 'Creative Arts', maths: 'Mathematics', computing: 'Computing', rme: 'RME', integratedScience: 'Integrated Science', french: 'French', careerTechnology: 'Career Technology' };
   const LENS = [5, 8, 10, 15, 20], TIMES = [10, 15, 20, 30];
-  const D = { open: [], code: null, doc: null, unsub: null, started: false, cd: false, idx: 0, me: null, log: [], timer: null, locked: false, card: null, list: null, err: null, cfg: { subjects: ['social'], subjectCount: 1, len: 8, secs: 15, vis: 'public' } };
+  const D = { open: [], code: null, doc: null, unsub: null, started: false, cd: false, idx: 0, me: null, log: [], timer: null, os: null, publicTimer: null, locked: false, card: null, list: null, err: null, cfg: { subjects: ['social'], subjectCount: 1, len: 8, secs: 15, vis: 'public' } };
   const mix = a => [...a].sort(() => Math.random() - .5);
   const col = () => S.db.collection('duels');
   const myName = () => (S.doc && S.doc.displayName) || 'Player';
@@ -2494,9 +2494,16 @@ const Duel = (() => {
       D.raw.forEach(d => { const k = D.seen[d.code]; if (!k || k.hb !== d.hb) D.seen[d.code] = { hb: d.hb, at: Date.now() }; });
       calc();
     }, e => { D.err = (e && e.code) || 'error'; paint(); });
-    setInterval(calc, 15000);
+    D.publicTimer = setInterval(calc, 15000);
   }
-  return { card, start, paint };
+  function stop() {
+    if (D.os) { D.os(); D.os = null; }
+    if (D.publicTimer !== null) { clearInterval(D.publicTimer); D.publicTimer = null; }
+    D.raw = [];
+    D.open = [];
+    D.err = null;
+  }
+  return { card, start, stop, paint };
 })();
 
 /* ===== Overseer layer: two roles =====
@@ -4134,9 +4141,10 @@ async function init() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
   renderAccount(); renderDaily(); renderAchievements();
   App.on('screen', s => {
+    if (s === 'duels') Duel.start();
+    else Duel.stop();
     if (SOCIAL_SCREENS.has(s)) {
       startPlayersListener();
-      if (s === 'duels') Duel.start();
       renderFriends();
     } else {
       stopPlayersListener();
