@@ -159,7 +159,7 @@ async function main() {
     ['Worker stores daily claims with a consecutive-day reward index', "storedOperationId = 'daily:' + day + ':' + rewardDay"],
   ];
 
-  const glyphMapMatch = source.match(/const UI_GLYPH_MAP = new Map\((\[[\s\S]*?\])\);/);
+  const glyphMapMatch = source.match(/const UI_GLYPH_MAP = new Map\((\[\[[\s\S]*?\]\])\);/);
   let allUiGlyphsResolve = false;
   if (glyphMapMatch) {
     try {
@@ -1168,6 +1168,7 @@ async function main() {
         });
 
         stage = 'quiz setup selection feedback';
+        await motionPage.emulateMedia({ reducedMotion: 'no-preference' });
         await motionPage.locator('#quiz-subject-count [data-subject-count="2"]').click();
         await motionPage.waitForTimeout(45);
         check.setupCountFeedback = await motionPage.evaluate(() => {
@@ -1532,20 +1533,23 @@ async function main() {
 
         stage = 'Quiz review filter selection feedback';
         await motionPage.evaluate(() => {
+          const screen = document.createElement('section');
+          screen.id = 'screen-quiz';
           const group = document.createElement('div');
           group.id = 'motion-stage-52-test';
           const button = document.createElement('button');
           button.dataset.review = 'all';
           button.className = 'motion-review-filter-selected';
           group.append(button);
-          document.body.append(group);
+          screen.append(group);
+          document.body.append(screen);
         });
         await motionPage.waitForTimeout(45);
         check.reviewFilterFeedback = await motionPage.evaluate(() => {
           const button = document.querySelector('#motion-stage-52-test [data-review]');
           return !!button && getComputedStyle(button).animationName === 'motion-review-filter-selected';
         });
-        await motionPage.evaluate(() => document.querySelector('#motion-stage-52-test')?.remove());
+        await motionPage.evaluate(() => document.querySelector('#screen-quiz')?.remove());
 
         stage = 'Notes outline destination focus feedback';
         await motionPage.evaluate(() => {
@@ -1847,6 +1851,7 @@ async function main() {
         await homePage.waitForFunction(() => ![...document.querySelectorAll('.toasts .toast')]
           .some(item => item.textContent.includes('Responsive motion audit notice')), null, { timeout: 1000 });
         stage = 'custom overlay exit motion';
+        await homePage.emulateMedia({ reducedMotion: 'no-preference' });
         await homePage.evaluate(() => {
           const overlay = document.createElement('div');
           overlay.id = 'motion-overlay-test';
@@ -2100,7 +2105,7 @@ async function main() {
           && adminSectionMotion.duration >= .20 && adminSectionMotion.duration <= .25;
         const noteStudyMotion = await homePage.evaluate(() => {
           const button = document.createElement('button');
-          button.id = 'motion-note-study-test';
+          button.id = 'note-studied';
           button.className = 'motion-note-study-toggle';
           const icon = document.createElement('span');
           icon.className = 'icon';
@@ -2129,9 +2134,12 @@ async function main() {
         check.profileStatusMotion = profileStatusMotion.name === 'motion-profile-status-change'
           && profileStatusMotion.duration >= .17 && profileStatusMotion.duration <= .23;
         const appearanceModeMotion = await homePage.evaluate(() => {
+          const group = document.createElement('div');
+          group.className = 'mode-seg';
           const button = document.createElement('button');
-          button.className = 'mode-seg motion-profile-mode-selected';
-          document.body.append(button);
+          button.className = 'motion-profile-mode-selected';
+          group.append(button);
+          document.body.append(group);
           const style = getComputedStyle(button);
           return {
             name: style.animationName,
@@ -2213,6 +2221,7 @@ async function main() {
           && notesTopicMotion.duration >= .17 && notesTopicMotion.duration <= .23;
         const noteContentMotion = await homePage.evaluate(() => {
           const activeBody = document.createElement('div');
+          activeBody.id = 'note-body';
           activeBody.className = 'motion-note-content-enter';
           const activeSection = document.createElement('section');
           activeSection.className = 'note-section';
@@ -2480,6 +2489,8 @@ async function main() {
         check.notesPanel = await notesPage.evaluate(() =>
           getComputedStyle(document.querySelector('#notes-content')).animationName === 'motion-tab-panel-enter'
         );
+        const alternateNotesSubject = notesPage.locator('[data-notes-sub]:not([data-notes-sub="social"])').first();
+        if (await alternateNotesSubject.count()) await alternateNotesSubject.click();
         await notesPage.locator('[data-notes-sub="social"]').click();
         await notesPage.waitForFunction(() => !!document.querySelector('#note-body > .note-section'), null, { timeout: 10000 });
         await notesPage.waitForTimeout(50);
