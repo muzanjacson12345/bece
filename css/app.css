@@ -3693,7 +3693,7 @@ pre, code { overflow-wrap: anywhere; }
   touch-action:none; overscroll-behavior:contain; user-select:none;
   -webkit-user-select:none;
 }
-.bug-editor-viewport { cursor:grab; }
+.bug-editor-viewport, .bug-image-viewer-viewport { cursor:grab; }
 .bug-editor-viewport.is-dragging, .bug-image-viewer-viewport.is-dragging { cursor:grabbing; }
 .bug-editor-stage, .bug-image-viewer-stage {
   position:absolute; left:0; top:0; margin:0; padding:0;
