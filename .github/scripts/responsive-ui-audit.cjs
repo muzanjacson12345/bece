@@ -1025,6 +1025,7 @@ async function main() {
               window.__beceBugCaptureTest.payload = {
                 original: !!payload.originalData && payload.originalData.startsWith('data:image/jpeg;base64,'),
                 annotated: !!payload.annotatedData && payload.annotatedData.startsWith('data:image/jpeg;base64,'),
+                annotatedData: payload.annotatedData,
                 width: payload.width,
                 height: payload.height,
                 screen: payload.screen,
@@ -1049,9 +1050,46 @@ async function main() {
         await page.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 12000 });
 
         const toolLabels = (await page.locator('.bug-tool-button').allTextContents()).map(value => value.trim());
-        const requiredTools = ['Pen', 'Highlight', 'Arrow', 'Rectangle', 'Circle', 'Cover', 'Undo', 'Redo', 'Clear'];
+        const requiredTools = ['Move', 'Pen', 'Highlight', 'Arrow', 'Rectangle', 'Circle', 'Cover', 'Undo', 'Redo', 'Clear'];
         const missingTools = requiredTools.filter(label => !toolLabels.includes(label));
         if (missingTools.length) throw new Error('Annotation tools missing: ' + missingTools.join(', '));
+
+        bugCaptureStage = 'pan and pinch navigation';
+        const moveButton = page.locator('.bug-tool-button[data-tool="move"]');
+        await moveButton.click({ timeout: 5000 });
+        const zoomSlider = page.locator('.bug-editor-zoombar input[type="range"]');
+        await zoomSlider.evaluate(node => { node.value = '150'; node.dispatchEvent(new Event('input', { bubbles: true })); });
+        const editorViewport = page.locator('.bug-editor-viewport');
+        const editorStage = page.locator('.bug-editor-stage');
+        const transformBeforePan = await editorStage.evaluate(node => node.style.transform);
+        const editorBounds = await editorViewport.boundingBox();
+        if (!editorBounds) throw new Error('Screenshot navigation viewport is not visible.');
+        await page.mouse.move(editorBounds.x + editorBounds.width * 0.52, editorBounds.y + editorBounds.height * 0.48);
+        await page.mouse.down();
+        await page.mouse.move(editorBounds.x + editorBounds.width * 0.60, editorBounds.y + editorBounds.height * 0.60, { steps: 5 });
+        await page.mouse.up();
+        const transformAfterPan = await editorStage.evaluate(node => node.style.transform);
+        if (transformBeforePan === transformAfterPan) throw new Error('Move mode did not pan the screenshot.');
+        const transformBeforePinch = transformAfterPan;
+        await editorViewport.evaluate(node => {
+          const rect = node.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const send = (type, id, x, y) => node.dispatchEvent(new PointerEvent(type, {
+            pointerId: id, pointerType: 'touch', isPrimary: id === 1, button: 0,
+            clientX: x, clientY: y, bubbles: true, cancelable: true
+          }));
+          send('pointerdown', 1, cx - 45, cy);
+          send('pointerdown', 2, cx + 45, cy);
+          send('pointermove', 1, cx - 70, cy);
+          send('pointermove', 2, cx + 70, cy);
+          send('pointerup', 1, cx - 70, cy);
+          send('pointerup', 2, cx + 70, cy);
+        });
+        const transformAfterPinch = await editorStage.evaluate(node => node.style.transform);
+        if (transformBeforePinch === transformAfterPinch) throw new Error('Two-finger pinch did not change screenshot zoom.');
+        await page.locator('.bug-editor-zoombar .bug-zoom-fit').click({ timeout: 5000 });
+        await page.locator('.bug-tool-button[data-tool="pen"]').click({ timeout: 5000 });
 
         const drawing = page.locator('.bug-editor-drawing');
         const bounds = await drawing.boundingBox();
@@ -1119,9 +1157,47 @@ async function main() {
           return pixel[0] > 160 && pixel[0] > pixel[1] * 1.4 && pixel[0] > pixel[2] * 1.4;
         }, outcome.payload.originalData);
         if (!redactionPixel) throw new Error('Privacy cover was not baked into the unmarked original.');
+
+        bugCaptureStage = 'open and navigate saved screenshot viewer';
+        await page.evaluate(() => {
+          const payload = window.__beceBugCaptureTest.payload;
+          window.BeceBugCapture.viewAttachment({
+            originalData: payload.originalData,
+            annotatedData: payload.annotatedData,
+            redactedOriginal: true
+          });
+        });
+        const viewer = page.locator('.bug-image-viewer');
+        await viewer.waitFor({ state: 'visible', timeout: 8000 });
+        const viewerViewport = page.locator('.bug-image-viewer-viewport');
+        const viewerStage = page.locator('.bug-image-viewer-stage');
+        const viewerZoomBefore = await viewerStage.evaluate(node => node.style.transform);
+        await viewerViewport.evaluate(node => {
+          const rect = node.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const send = (type, id, x, y) => node.dispatchEvent(new PointerEvent(type, {
+            pointerId: id, pointerType: 'touch', isPrimary: id === 1, button: 0,
+            clientX: x, clientY: y, bubbles: true, cancelable: true
+          }));
+          send('pointerdown', 11, cx - 40, cy);
+          send('pointerdown', 12, cx + 40, cy);
+          send('pointermove', 11, cx - 60, cy);
+          send('pointermove', 12, cx + 60, cy);
+          send('pointerup', 11, cx - 60, cy);
+          send('pointerup', 12, cx + 60, cy);
+        });
+        const viewerZoomAfter = await viewerStage.evaluate(node => node.style.transform);
+        if (viewerZoomBefore === viewerZoomAfter) throw new Error('Bug screenshot viewer did not support pinch zoom.');
+        await viewer.locator('.bug-image-viewer-head button').click();
+        await viewer.waitFor({ state: 'detached', timeout: 5000 });
+
         report.bugCaptureChecks.push({
           viewport: viewport.name, bubblePersisted, annotationTools: requiredTools,
-          pointerDrawing: true, undo: inkAfterUndo === 0, redo: inkAfterRedo > 0,
+          pointerDrawing: true, pan: transformBeforePan !== transformAfterPan,
+          pinchZoom: transformBeforePinch !== transformAfterPinch,
+          viewerPinchZoom: viewerZoomBefore !== viewerZoomAfter,
+          undo: inkAfterUndo === 0, redo: inkAfterRedo > 0,
           privacyCoverAppliedToOriginal: redactionPixel,
           imagePayload: {
             screen: outcome.payload.screen,
