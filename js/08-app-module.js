@@ -1716,7 +1716,7 @@ function stopPlayersListener() {
 
 function renderFriends() {
   const body = $('friends-body'); if (!body) return;
-  if (!S.db || S.banned || !S.ready || !S.playersReady) {
+  if (!S.db || S.banned || !S.ready || !S.playersReady || S.playersError) {
     const c = o('div', 'card friends-gate');
     c.append(o('h2', '', S.banned ? 'Account access paused' : 'Your social features are loading'),
       o('p', 'muted', S.banned ? 'Your account cannot access the friends board, duels or shop right now.' : S.playersError ? 'The player list could not be loaded. Check your connection and open this section again.' : 'Your player information is loading. Your quizzes and notes are ready to use while this finishes.'));
