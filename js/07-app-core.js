@@ -771,6 +771,14 @@ function dismissOverlay(node, afterRemove) {
     return;
   }
 
+  // The entrance animation uses fill-mode: both. Cancel it and flush the
+  // computed entry state before applying the exit class; otherwise Chromium
+  // can drop the opacity transition when the keyframe effect is removed.
+  const animatedPanels = [...node.querySelectorAll('.friend-box, .duel-box, .crop-card, .pin-card')];
+  node.style.animation = 'none';
+  animatedPanels.forEach(panel => { panel.style.animation = 'none'; });
+  void node.offsetWidth;
+
   node.addEventListener('transitionend', onTransitionEnd);
   node.classList.add('motion-overlay-closing');
   // Fallback for browsers that do not dispatch transitionend for a removed
