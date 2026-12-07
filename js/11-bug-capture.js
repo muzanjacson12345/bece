@@ -778,9 +778,28 @@
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         captureStage = 'render-page';
         const scale = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
-        const colour = getComputedStyle(document.documentElement).backgroundColor;
+        // html2canvas 1.4.x cannot parse every CSS Color 4 value (for example
+        // computed color(srgb ...) values from color-mix()). Resolve the page's
+        // actual body background with the browser canvas parser so the library
+        // receives a compatible rgba() colour instead of the unsupported value.
+        const bodyColour = getComputedStyle(document.body).backgroundColor
+          || getComputedStyle(document.documentElement).backgroundColor
+          || '#ffffff';
+        const colourCanvas = document.createElement('canvas');
+        colourCanvas.width = colourCanvas.height = 1;
+        const colourContext = colourCanvas.getContext('2d', { willReadFrequently: true });
+        let safeBackground = '#ffffff';
+        if (colourContext) {
+          colourContext.fillStyle = '#ffffff';
+          colourContext.fillRect(0, 0, 1, 1);
+          colourContext.fillStyle = bodyColour;
+          colourContext.fillRect(0, 0, 1, 1);
+          const pixel = colourContext.getImageData(0, 0, 1, 1).data;
+          safeBackground = 'rgba(' + pixel[0] + ', ' + pixel[1] + ', ' + pixel[2] + ', ' + (pixel[3] / 255) + ')';
+        }
         const screenshot = await html2canvas(document.body, {
-          backgroundColor: colour && colour !== 'rgba(0, 0, 0, 0)' ? colour : '#ffffff',
+          backgroundColor: safeBackground,
+          foreignObjectRendering: true,
           scale,
           width: window.innerWidth,
           height: window.innerHeight,
