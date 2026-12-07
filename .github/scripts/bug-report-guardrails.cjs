@@ -96,6 +96,7 @@ assert.match(app, /if \(SOCIAL_SCREENS\.has\(s\)\)/);
 assert.match(app, /function stopPlayersListener\(\)/);
 assert.match(app, /S\.playersUnsub\(\)/);
 assert.match(app, /S\.players = \[\]/);
+assert.match(app, /!S\.playersReady \|\| S\.playersError/);
 assert.match(app, /publicTimer: null/);
 assert.match(app, /D\.publicTimer = setInterval\(calc, 15000\)/);
 assert.match(app, /if \(D\.os\) \{ D\.os\(\); D\.os = null; \}/);
