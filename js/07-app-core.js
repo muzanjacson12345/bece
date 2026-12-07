@@ -1026,7 +1026,7 @@ const Setup = {
   pool(){const selected=this.subjects.length?this.subjects:['social'];const topic=$('topic-sel').value;return selected.flatMap(subject=>(questionsDB[subject]||[]).filter(q=>selected.length>1||topic==='all'||q.topic===topic));},
   renderSubject(){
     const countBox=$('quiz-subject-count');
-    if(!countBox.dataset.ready){[1,2,3,4,5,'multiple'].forEach(n=>{const b=el('button','length-option',n==='multiple'?'Multi':String(n));b.type='button';b.dataset.subjectCount=String(n);b.setAttribute('aria-label',n==='multiple'?'Choose multiple subjects':`Choose ${n} ${n===1?'subject':'subjects'}`);b.title=b.getAttribute('aria-label');b.addEventListener('click',()=>{this.subjectCount=n;const max=n==='multiple'?this.subjects.length:Number(n);if(n!=='multiple'&&this.subjects.length>max)this.subjects=this.subjects.slice(0,max);this.paintSubjects();});countBox.append(b);});countBox.dataset.ready='1';}
+    if(!countBox.dataset.ready){[1,2,3,4,5,'multiple'].forEach(n=>{const b=el('button','length-option',n==='multiple'?'Multi':String(n));b.type='button';b.dataset.subjectCount=String(n);b.setAttribute('aria-label',n==='multiple'?'Choose multiple subjects':`Choose ${n} ${n===1?'subject':'subjects'}`);b.title=b.getAttribute('aria-label');b.addEventListener('click',()=>{const changed=this.subjectCount!==n;this.subjectCount=n;const max=n==='multiple'?this.subjects.length:Number(n);if(n!=='multiple'&&this.subjects.length>max)this.subjects=this.subjects.slice(0,max);this.paintSubjects();if(changed)replayMotion(b,'motion-setup-count-selected');});countBox.append(b);});countBox.dataset.ready='1';}
     this.paintSubjects();
   },
   paintSubjects(){
