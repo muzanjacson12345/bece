@@ -1151,8 +1151,22 @@ async function main() {
         reducedMotion: 'no-preference',
         serviceWorkers: 'block',
       });
+      await motionContext.addInitScript(() => {
+        window.__auditReducedMotionApplied = node => {
+          if (!node || !window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+          const style = window.getComputedStyle(node);
+          const durationsAreTiny = value => String(value).split(',').every(part => {
+            const token = part.trim().toLowerCase();
+            const amount = Number.parseFloat(token);
+            if (!Number.isFinite(amount)) return false;
+            const seconds = token.endsWith('ms') ? amount / 1000 : amount;
+            return seconds <= 0.00002;
+          });
+          return durationsAreTiny(style.animationDuration) && durationsAreTiny(style.transitionDuration);
+        };
+      });
       const motionPage = await motionContext.newPage();
-      const check = { viewport: viewport.name, reducedMotion: false, screen: false, homeHero: false, toastEnter: false, toastExit: false, overlayExit: false, overlayPanelExit: false, overlayReducedMotion: false, announcementEnter: false, announcementExit: false, rewardClaimFeedback: false, rewardClaimReducedMotion: false, challengeCompletionFeedback: false, challengeCompletionReducedMotion: false, newAchievementFeedback: false, newAchievementReducedMotion: false, bookmarkSaveFeedback: false, bookmarkRemoveFeedback: false, bookmarkReducedMotion: false, boardFilterFeedback: false, boardFilterReducedMotion: false, duelModeFeedback: false, duelOptionFeedback: false, duelReducedMotion: false, duelResultHeading: false, duelResultReducedMotion: false, adminSectionMotion: false, adminSectionReducedMotion: false, noteStudyFeedback: false, noteStudyReducedMotion: false, profileStatusMotion: false, profileStatusReducedMotion: false, appearanceModeFeedback: false, appearanceModeReducedMotion: false, repeatEntrySuppressed: false, targetedRewardMotionPreserved: false, duelAnswerFeedback: false, duelAnswerReducedMotion: false, notesTopicFeedback: false, notesTopicReducedMotion: false, noteContentEntrance: false, noteContentReducedMotion: false, noteFontFeedback: false, noteFontReducedMotion: false, noteSubjectFeedback: false, noteSubjectReducedMotion: false, noteLevelFeedback: false, noteLevelReducedMotion: false, setupCountFeedback: false, setupSubjectFeedback: false, setupLengthFeedback: false, setupModeFeedback: false, lessonAnswerFeedback: false, lessonNumericFeedback: false, workedStepFeedback: false, labSolvedFeedback: false, shopConfirmationFeedback: false, profilePhotoSaveFeedback: false, essayDraftFeedback: false, adminActionConfirmationFeedback: false, duelLifecycleFeedback: false, flashConfidenceFeedback: false, achievementProgressFeedback: false, dailyStreakMilestoneFeedback: false, quizSessionEntryFeedback: false, topicCompletionFeedback: false, resultsTopicBreakdownFeedback: false, dailyChallengeProgressFeedback: false, reviewExplanationFeedback: false, reviewFilterFeedback: false, notesOutlineFocusFeedback: false, learningAidRevealFeedback: false, questionMapSelectionFeedback: false, duelInviteShareFeedback: false, duelSetupPaneFeedback: false, recallPromptFeedback: false, unansweredWarningFeedback: false, questionMapExpansionFeedback: false, dailyChallengeSummaryFeedback: false, flashcardFilterFeedback: false, quizQuestionNumberFeedback: false, navigationIcon: false, mobileHeaderPinned: false, coinFlightVisible: false, coinFlightParticles: false, queuedCoinFlightVisible: false, quizWalletMarkup: false, question: false, answerFeedback: false, results: false, notes: false, notesPanel: false, essaysPanel: false, coinsPanel: false, gemsPanel: false, flashcard: false };
+      const check = { viewport: viewport.name, reducedMotion: false, screen: false, homeHero: false, toastEnter: false, toastExit: false, overlayExit: false, overlayPanelExit: false, overlayReducedMotion: false, announcementEnter: false, announcementExit: false, rewardClaimFeedback: false, rewardClaimReducedMotion: false, challengeCompletionFeedback: false, challengeCompletionReducedMotion: false, newAchievementFeedback: false, newAchievementReducedMotion: false, bookmarkSaveFeedback: false, bookmarkRemoveFeedback: false, bookmarkReducedMotion: false, boardFilterFeedback: false, boardFilterReducedMotion: false, duelModeFeedback: false, duelOptionFeedback: false, duelReducedMotion: false, duelResultHeading: false, duelResultReducedMotion: false, adminSectionMotion: false, adminSectionReducedMotion: false, noteStudyFeedback: false, noteStudyReducedMotion: false, profileStatusMotion: false, profileStatusReducedMotion: false, appearanceModeFeedback: false, appearanceModeReducedMotion: false, repeatEntrySuppressed: false, targetedRewardMotionPreserved: false, duelAnswerFeedback: false, duelAnswerReducedMotion: false, notesTopicFeedback: false, notesTopicReducedMotion: false, noteContentEntrance: false, noteContentReducedMotion: false, noteFontFeedback: false, noteFontReducedMotion: false, noteSubjectFeedback: false, noteSubjectReducedMotion: false, noteLevelFeedback: false, noteLevelReducedMotion: false, setupCountFeedback: false, setupSubjectFeedback: false, setupLengthFeedback: false, setupModeFeedback: false, lessonAnswerFeedback: false, lessonNumericFeedback: false, workedStepFeedback: false, labSolvedFeedback: false, shopConfirmationFeedback: false, profilePhotoSaveFeedback: false, essayDraftFeedback: false, adminActionConfirmationFeedback: false, duelLifecycleFeedback: false, flashConfidenceFeedback: false, achievementProgressFeedback: false, dailyStreakMilestoneFeedback: false, quizSessionEntryFeedback: false, topicCompletionFeedback: false, resultsTopicBreakdownFeedback: false, dailyChallengeProgressFeedback: false, reviewExplanationFeedback: false, reviewFilterFeedback: false, notesOutlineFocusFeedback: false, learningAidRevealFeedback: false, questionMapSelectionFeedback: false, duelInviteShareFeedback: false, duelSetupPaneFeedback: false, recallPromptFeedback: false, unansweredWarningFeedback: false, questionMapExpansionFeedback: false, dailyChallengeSummaryFeedback: false, flashcardFilterFeedback: false, quizQuestionNumberFeedback: false, navigationIcon: false, mobileHeaderPinned: false, coinFlightVisible: false, coinFlightParticles: false, queuedCoinFlightVisible: false, quizStart: false, quizWalletMarkup: false, question: false, answerFeedback: false, results: false, notes: false, notesPanel: false, essaysPanel: false, coinsPanel: false, gemsPanel: false, flashcard: false };
       let stage = 'quiz setup';
       try {
         await motionPage.goto(`${BASE}/#/practice`, { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -1984,7 +1998,7 @@ async function main() {
             document.querySelector('.daily-challenge-bonus.is-claim-confirmed .daily-challenge-bonus-icon'),
             document.querySelector('.achievement-item.is-gem-claim-confirmed .achievement-claim-confirmed')
           ];
-          return nodes.every(node => node && getComputedStyle(node).animationName === 'none');
+          return nodes.every(node => node && window.__auditReducedMotionApplied(node));
         });
         await homePage.emulateMedia({ reducedMotion: 'no-preference' });
         const challengeCompleteFeedback = await homePage.evaluate(() => {
@@ -2299,23 +2313,23 @@ async function main() {
           const icon = item?.querySelector('.challenge-icon');
           const reward = item?.querySelector('.challenge-reward');
           return !!icon && !!reward
-            && getComputedStyle(icon).animationName === 'none'
-            && getComputedStyle(reward).animationName === 'none';
+            && window.__auditReducedMotionApplied(icon)
+            && window.__auditReducedMotionApplied(reward);
         });
         check.newAchievementReducedMotion = await homePage.evaluate(() => {
           const icon = document.querySelector('.achievement-item.is-newly-earned .achievement-icon');
-          return !!icon && getComputedStyle(icon).animationName === 'none';
+          return !!icon && window.__auditReducedMotionApplied(icon);
         });
         check.bookmarkReducedMotion = await homePage.evaluate(() => {
           const icons = [
             document.querySelector('#motion-bookmark-save-test .icon'),
             document.querySelector('#motion-bookmark-remove-test .icon')
           ];
-          return icons.every(icon => icon && getComputedStyle(icon).animationName === 'none');
+          return icons.every(icon => icon && window.__auditReducedMotionApplied(icon));
         });
         check.boardFilterReducedMotion = await homePage.evaluate(() => {
           const button = document.querySelector('.board-seg button.motion-board-filter-selected');
-          return !!button && getComputedStyle(button).animationName === 'none';
+          return !!button && window.__auditReducedMotionApplied(button);
         });
         check.duelReducedMotion = await homePage.evaluate(() => {
           const buttons = [
@@ -2323,53 +2337,53 @@ async function main() {
             document.querySelector('.duel-seg button.motion-duel-option-selected'),
             document.querySelector('.duel-subject-picks > button.motion-duel-option-selected')
           ];
-          return buttons.every(button => button && getComputedStyle(button).animationName === 'none');
+          return buttons.every(button => button && window.__auditReducedMotionApplied(button));
         });
         check.duelAnswerReducedMotion = await homePage.evaluate(() => {
           const buttons = [
             ...document.querySelectorAll('.duel-opts > .option.is-correct, .duel-opts > .option.is-wrong')
           ];
-          return buttons.length === 2 && buttons.every(button => getComputedStyle(button).animationName === 'none');
+          return buttons.length === 2 && buttons.every(button => window.__auditReducedMotionApplied(button));
         });
         check.notesTopicReducedMotion = await homePage.evaluate(() => {
           const topic = document.querySelector('#notes-sidebar .topic-item.motion-note-topic-selected');
-          return !!topic && getComputedStyle(topic).animationName === 'none';
+          return !!topic && window.__auditReducedMotionApplied(topic);
         });
         check.noteContentReducedMotion = await homePage.evaluate(() => {
           const section = document.querySelector('.motion-note-content-enter > .note-section');
-          return !!section && getComputedStyle(section).animationName === 'none';
+          return !!section && window.__auditReducedMotionApplied(section);
         });
         check.noteFontReducedMotion = await homePage.evaluate(() => {
           const button = document.querySelector('[data-font].motion-note-font-selected');
-          return !!button && getComputedStyle(button).animationName === 'none';
+          return !!button && window.__auditReducedMotionApplied(button);
         });
         check.noteSubjectReducedMotion = await homePage.evaluate(() => {
           const button = document.querySelector('.toolbar [data-notes-sub].motion-note-subject-selected');
-          return !!button && getComputedStyle(button).animationName === 'none';
+          return !!button && window.__auditReducedMotionApplied(button);
         });
         check.noteLevelReducedMotion = await homePage.evaluate(() => {
           const chip = document.querySelector('.chip[data-level].motion-note-level-selected');
-          return !!chip && getComputedStyle(chip).animationName === 'none';
+          return !!chip && window.__auditReducedMotionApplied(chip);
         });
         check.duelResultReducedMotion = await homePage.evaluate(() => {
           const title = document.querySelector('.duel-result-heading.motion-duel-result-title-enter');
-          return !!title && getComputedStyle(title).animationName === 'none';
+          return !!title && window.__auditReducedMotionApplied(title);
         });
         check.adminSectionReducedMotion = await homePage.evaluate(() => {
           const body = document.querySelector('.adm-body.motion-admin-section-enter');
-          return !!body && getComputedStyle(body).animationName === 'none';
+          return !!body && window.__auditReducedMotionApplied(body);
         });
         check.noteStudyReducedMotion = await homePage.evaluate(() => {
           const icon = document.querySelector('#note-studied .icon');
-          return !!icon && getComputedStyle(icon).animationName === 'none';
+          return !!icon && window.__auditReducedMotionApplied(icon);
         });
         check.profileStatusReducedMotion = await homePage.evaluate(() => {
           const status = document.querySelector('.cz-status.motion-profile-status-change');
-          return !!status && getComputedStyle(status).animationName === 'none';
+          return !!status && window.__auditReducedMotionApplied(status);
         });
         check.appearanceModeReducedMotion = await homePage.evaluate(() => {
           const button = document.querySelector('.mode-seg button.motion-profile-mode-selected');
-          return !!button && getComputedStyle(button).animationName === 'none';
+          return !!button && window.__auditReducedMotionApplied(button);
         });
         await homePage.evaluate(() => {
           const overlay = document.createElement('div');
@@ -2450,63 +2464,94 @@ async function main() {
         await homePage.close();
 
         stage = 'quiz setup';
-        // Reconfirm the one-subject setup is valid before pressing Start.
-        await motionPage.locator('#quiz-subject-count [data-subject-count="1"]').click();
-        const socialSubject = motionPage.locator('[data-setup-sub="social"]');
-        if (await socialSubject.getAttribute('aria-pressed') !== 'true') await socialSubject.click();
-        const startState = await motionPage.evaluate(() => ({
-          disabled: !!document.querySelector('#setup-start')?.disabled,
-          selectedSubjects: [...document.querySelectorAll('[data-setup-sub][aria-pressed="true"]')].map(node => node.dataset.setupSub),
-          socialQuestionCount: Array.isArray(window.questionsDB?.social) ? window.questionsDB.social.length : -1,
-          topic: document.querySelector('#topic-sel')?.value || '',
-        }));
-        console.log('Quiz setup before Start — ' + viewport.name + ': ' + JSON.stringify(startState));
-        await motionPage.locator('#setup-start').click();
         try {
-          await motionPage.waitForFunction(() => document.body?.dataset?.screen === 'quiz', null, { timeout: 30000 });
-        } catch (error) {
-          const state = await motionPage.evaluate(() => ({
-            screen: document.body?.dataset?.screen || '',
-            disabled: !!document.querySelector('#setup-start')?.disabled,
-            toast: [...document.querySelectorAll('.toast')].map(node => node.textContent).join(' | '),
-            socialQuestionCount: Array.isArray(window.questionsDB?.social) ? window.questionsDB.social.length : -1,
+          await motionPage.emulateMedia({ reducedMotion: 'no-preference' });
+          // Reconfirm the one-subject setup is valid before pressing Start.
+          await motionPage.locator('#quiz-subject-count [data-subject-count="1"]').click();
+          const socialSubject = motionPage.locator('[data-setup-sub="social"]');
+          if (await socialSubject.getAttribute('aria-pressed') !== 'true') await socialSubject.click();
+          const startState = await motionPage.evaluate(() => ({
+            bodyScreen: document.body?.dataset?.screen || '',
+            appScreen: window.App?.screen || '',
+            startDisabled: !!document.querySelector('#setup-start')?.disabled,
+            startText: document.querySelector('#setup-start')?.textContent?.trim() || '',
+            selectedSubjects: [...document.querySelectorAll('[data-setup-sub][aria-pressed="true"]')].map(node => node.dataset.setupSub),
+            selectedCount: [...document.querySelectorAll('[data-subject-count][aria-pressed="true"]')].map(node => node.dataset.subjectCount),
+            availableQuestions: document.querySelector('#setup-pool')?.textContent || '',
+            topic: document.querySelector('#topic-sel')?.value || '',
+            reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
           }));
-          throw new Error(String(error) + '; quiz state=' + JSON.stringify(state));
-        }
-        await motionPage.waitForTimeout(70);
-        check.quizWalletMarkup = await motionPage.evaluate(() =>
-          !!document.querySelector('#quiz-reward-wallet .quiz-wallet-coins')
-          && !!document.querySelector('#quiz-reward-wallet .quiz-wallet-gems')
-        );
-        const questionState = await motionPage.evaluate(() => ({
-          reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
-          card: getComputedStyle(document.querySelector('#qcard')).animationName,
-          option: getComputedStyle(document.querySelector('#opts .option')).animationName,
-        }));
-        check.reducedMotion = questionState.reduced === false;
-        check.question = questionState.card === 'motion-question-arrive' && questionState.option === 'motion-option-arrive';
-        await motionPage.locator('#opts .option').first().click();
-        await motionPage.waitForFunction(() => !document.querySelector('#expl-box')?.hidden, null, { timeout: 5000 });
-        const feedbackState = await motionPage.evaluate(() => ({
-          answer: getComputedStyle(document.querySelector('#opts .option.is-correct, #opts .option.is-wrong')).animationName,
-          explanation: getComputedStyle(document.querySelector('#expl-box')).animationName,
-        }));
-        check.answerFeedback = feedbackState.answer === 'motion-answer-feedback' && feedbackState.explanation === 'motion-learning-rise';
-
-        stage = 'quiz results';
-        const questionTotal = Number(await motionPage.locator('#qtotal').textContent());
-        for (let questionIndex = 1; questionIndex < questionTotal; questionIndex++) {
-          await motionPage.locator('#next-question-btn').click();
+          console.log('Quiz setup before Start — ' + viewport.name + ': ' + JSON.stringify(startState));
+          await motionPage.locator('#setup-start').click();
+          try {
+            await motionPage.waitForFunction(() => document.body?.dataset?.screen === 'quiz', null, { timeout: 30000 });
+          } catch (error) {
+            const state = await motionPage.evaluate(() => ({
+              screen: document.body?.dataset?.screen || '',
+              appScreen: window.App?.screen || '',
+              disabled: !!document.querySelector('#setup-start')?.disabled,
+              startText: document.querySelector('#setup-start')?.textContent?.trim() || '',
+              selectedSubjects: [...document.querySelectorAll('[data-setup-sub][aria-pressed="true"]')].map(node => node.dataset.setupSub),
+              selectedCount: [...document.querySelectorAll('[data-subject-count][aria-pressed="true"]')].map(node => node.dataset.subjectCount),
+              availableQuestions: document.querySelector('#setup-pool')?.textContent || '',
+              toast: [...document.querySelectorAll('.toast')].map(node => node.textContent).join(' | '),
+              reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+            }));
+            throw new Error(String(error) + '; quiz state=' + JSON.stringify(state));
+          }
+          check.quizStart = true;
+          await motionPage.waitForTimeout(70);
+          check.quizWalletMarkup = await motionPage.evaluate(() =>
+            !!document.querySelector('#quiz-reward-wallet .quiz-wallet-coins')
+            && !!document.querySelector('#quiz-reward-wallet .quiz-wallet-gems')
+          );
+          const questionState = await motionPage.evaluate(() => ({
+            reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+            card: getComputedStyle(document.querySelector('#qcard')).animationName,
+            option: getComputedStyle(document.querySelector('#opts .option')).animationName,
+          }));
+          check.reducedMotion = questionState.reduced === false;
+          check.question = questionState.card === 'motion-question-arrive' && questionState.option === 'motion-option-arrive';
           await motionPage.locator('#opts .option').first().click();
-        }
-        await motionPage.locator('#next-question-btn').click();
-        await motionPage.waitForFunction(() => document.querySelector('#results')?.hidden === false, null, { timeout: 10000 });
-        const resultsState = await motionPage.evaluate(() => ({
-          panel: getComputedStyle(document.querySelector('#results')).animationName,
-          score: getComputedStyle(document.querySelector('#score-ring')).animationName,
-        }));
-        check.results = resultsState.panel === 'motion-results-major-enter' && resultsState.score === 'motion-score-ring-reveal';
+          await motionPage.waitForFunction(() => !document.querySelector('#expl-box')?.hidden, null, { timeout: 5000 });
+          const feedbackState = await motionPage.evaluate(() => ({
+            answer: getComputedStyle(document.querySelector('#opts .option.is-correct, #opts .option.is-wrong')).animationName,
+            explanation: getComputedStyle(document.querySelector('#expl-box')).animationName,
+          }));
+          check.answerFeedback = feedbackState.answer === 'motion-answer-feedback' && feedbackState.explanation === 'motion-learning-rise';
 
+          stage = 'quiz results';
+          const questionTotal = Number(await motionPage.locator('#qtotal').textContent());
+          for (let questionIndex = 1; questionIndex < questionTotal; questionIndex++) {
+            await motionPage.locator('#next-question-btn').click();
+            await motionPage.locator('#opts .option').first().click();
+          }
+          await motionPage.locator('#next-question-btn').click();
+          await motionPage.waitForFunction(() => document.querySelector('#results')?.hidden === false, null, { timeout: 10000 });
+          const resultsState = await motionPage.evaluate(() => ({
+            panel: getComputedStyle(document.querySelector('#results')).animationName,
+            score: getComputedStyle(document.querySelector('#score-ring')).animationName,
+          }));
+          check.results = resultsState.panel === 'motion-results-major-enter' && resultsState.score === 'motion-score-ring-reveal';
+
+
+        } catch (error) {
+          check.quizStartError = String(error);
+          const quizFailureState = await motionPage.evaluate(() => ({
+            screen: document.body?.dataset?.screen || '',
+            appScreen: window.App?.screen || '',
+            startDisabled: !!document.querySelector('#setup-start')?.disabled,
+            selectedSubjects: [...document.querySelectorAll('[data-setup-sub][aria-pressed="true"]')].map(node => node.dataset.setupSub),
+            availableQuestions: document.querySelector('#setup-pool')?.textContent || '',
+            toast: [...document.querySelectorAll('.toast')].map(node => node.textContent).join(' | '),
+            reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+          })).catch(diagnosticError => ({ diagnosticError: String(diagnosticError) }));
+          console.log('Quiz setup diagnostic — ' + viewport.name + ': ' + JSON.stringify({
+            error: String(error),
+            state: quizFailureState
+          }));
+          await motionPage.close().catch(() => {});
+        }
         stage = 'revision notes';
         const notesPage = await motionContext.newPage();
         await notesPage.goto(`${BASE}/#/notes`, { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -2578,7 +2623,7 @@ async function main() {
       }
       report.motionChecks.push(check);
       for (const [key, passed] of Object.entries(check)) {
-        if (['viewport', 'error'].includes(key)) continue;
+        if (['viewport', 'error', 'quizStartError'].includes(key)) continue;
         if (!passed) report.failures.push(`${viewport.name}/motion: ${key} check failed`);
       }
       if (check.error) report.failures.push(`${viewport.name}/motion: ${check.error}`);
