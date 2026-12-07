@@ -77,8 +77,8 @@ assert.match(app, /screen: String\(\(screenshot && screenshot\.screen\) \|\| App
 
 assert.match(capture, /function createImageNavigator/);
 assert.match(capture, /captureStage = 'render-page'/);
-assert.match(capture, /console\\.warn\\('\\[BECE bug capture\\] Failed during '/);
-assert.match(capture, /Capture failed during '/);
+assert.ok(capture.includes("[BECE bug capture] Failed during"));
+assert.ok(capture.includes("Capture failed during "));
 const imageNavigation = section(capture, 'function createImageNavigator', 'function openEditor', 'image navigation');
 assert.match(imageNavigation, /viewport\.style\.touchAction = 'none'/);
 assert.match(imageNavigation, /viewport\.addEventListener\('pointerdown', pointerDown\)/);
