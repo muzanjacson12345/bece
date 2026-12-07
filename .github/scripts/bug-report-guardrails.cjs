@@ -28,7 +28,7 @@ assert.match(createIssue, /const marker = 'BECE_REPORT_ID:' \+ reportId/);
 assert.match(createIssue, /in:body/);
 assert.match(createIssue, /found\.items\.find\(item => String\(item\.body \|\| ''\)\.includes\('<\!-- ' \+ marker \+ ' -->'\)\)/);
 assert.match(createIssue, /'- Report reference: ' \+ marker/);
-assert.match(createIssue, /repo:muzanjacson12345\\/bece is:issue in:body/);
+assert.match(createIssue, /repo:muzanjacson12345\/bece is:issue in:body/);
 const searchStart = createIssue.indexOf("const query = 'repo:muzanjacson12345/bece is:issue in:body");
 const createAfterSearch = createIssue.indexOf('if (!issue) {', searchStart);
 assert.ok(searchStart >= 0 && createAfterSearch > searchStart, 'the exact-marker search must happen before issue creation');
