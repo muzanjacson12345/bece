@@ -1185,11 +1185,26 @@ async function main() {
         await motionPage.emulateMedia({ reducedMotion: 'no-preference' });
         await motionPage.locator('#quiz-subject-count [data-subject-count="2"]').click();
         await motionPage.waitForTimeout(45);
-        check.setupCountFeedback = await motionPage.evaluate(() => {
+        const setupCountState = await motionPage.evaluate(() => {
           const button = document.querySelector('#quiz-subject-count [data-subject-count="2"]');
-          return !!button && button.getAttribute('aria-pressed') === 'true'
-            && getComputedStyle(button).animationName === 'motion-setup-choice-pop';
+          if (!button) return { exists: false };
+          const style = getComputedStyle(button);
+          return {
+            exists: true,
+            pressed: button.getAttribute('aria-pressed'),
+            className: button.className,
+            hasMotionClass: button.classList.contains('motion-setup-count-selected'),
+            animationName: style.animationName,
+            animationDuration: style.animationDuration,
+            reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+          };
         });
+        console.log('Setup count feedback diagnostic — ' + viewport.name + ': ' + JSON.stringify(setupCountState));
+        check.setupCountFeedback = setupCountState.exists
+          && setupCountState.pressed === 'true'
+          && setupCountState.hasMotionClass
+          && setupCountState.animationName === 'motion-setup-choice-pop'
+          && setupCountState.reducedMotion === false;
         await motionPage.locator('[data-setup-sub="arts"]').click();
         await motionPage.waitForTimeout(45);
         check.setupSubjectFeedback = await motionPage.evaluate(() => {
@@ -1899,6 +1914,20 @@ async function main() {
             overlayProperties: overlayStyle.transitionProperty.split(',').map(value => value.trim()),
             panelProperties: panelStyle.transitionProperty.split(',').map(value => value.trim()),
             duration: Number.parseFloat(overlayStyle.transitionDuration) || 0,
+            overlayAnimations: overlay.getAnimations().map(animation => ({
+              type: animation.constructor?.name || '',
+              transitionProperty: animation.transitionProperty || '',
+              playState: animation.playState,
+              currentTime: animation.currentTime,
+              timing: animation.effect?.getTiming?.() || null,
+            })),
+            panelAnimations: panel.getAnimations().map(animation => ({
+              type: animation.constructor?.name || '',
+              transitionProperty: animation.transitionProperty || '',
+              playState: animation.playState,
+              currentTime: animation.currentTime,
+              timing: animation.effect?.getTiming?.() || null,
+            })),
           };
         });
         check.overlayExit = !!overlayMotionState
@@ -1958,8 +1987,19 @@ async function main() {
             const banner = document.querySelector('#motion-announcement-test');
             if (!banner) return null;
             const style = getComputedStyle(banner);
-            return { opacity: style.opacity, transitionProperty: style.transitionProperty,
-              transitionDuration: style.transitionDuration, classes: banner.className };
+            return {
+              opacity: style.opacity,
+              transitionProperty: style.transitionProperty,
+              transitionDuration: style.transitionDuration,
+              classes: banner.className,
+              animations: banner.getAnimations().map(animation => ({
+                type: animation.constructor?.name || '',
+                transitionProperty: animation.transitionProperty || '',
+                playState: animation.playState,
+                currentTime: animation.currentTime,
+                timing: animation.effect?.getTiming?.() || null,
+              })),
+            };
           });
           console.log('Announcement exit diagnostic — ' + viewport.name + ': ' + JSON.stringify(announcementState));
         }
