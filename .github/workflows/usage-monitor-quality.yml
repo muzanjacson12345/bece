@@ -1,0 +1,41 @@
+name: Usage Monitor code checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'cloudflare/usage-monitor/**'
+      - 'js/08-app-module.js'
+      - '.github/scripts/usage-monitor-guardrails.cjs'
+      - '.github/workflows/usage-monitor-quality.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cloudflare/usage-monitor/**'
+      - 'js/08-app-module.js'
+      - '.github/scripts/usage-monitor-guardrails.cjs'
+      - '.github/workflows/usage-monitor-quality.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  usage-monitor:
+    name: Validate protected usage Worker
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate Worker syntax
+        run: |
+          node --input-type=module --check < cloudflare/usage-monitor/src/index.js
+          node --check cloudflare/usage-monitor/src/cloudflare-usage.mjs
+
+      - name: Check safe diagnostics and quota guardrails
+        run: node .github/scripts/usage-monitor-guardrails.cjs
