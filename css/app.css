@@ -3675,3 +3675,106 @@ pre, code { overflow-wrap: anywhere; }
   .bug-editor-shell, .bug-image-viewer-card { padding-left:9px; padding-right:9px; }
   .bug-editor-control input[type='range'], .bug-editor-zoom input { width:78px; }
 }
+
+
+/* Screenshot navigation upgrade: a stable canvas with real touch and mouse pan/zoom. */
+.bug-editor-shell, .bug-image-viewer-card { min-height:0; }
+.bug-editor-viewport, .bug-image-viewer-viewport {
+  position:relative; display:block; width:100%; height:min(64vh,680px);
+  min-height:190px; max-height:none; padding:0; overflow:hidden;
+  border:1px solid var(--line); border-radius:12px;
+  background-color:var(--surface-2);
+  background-image:linear-gradient(45deg, color-mix(in srgb,var(--line) 55%,transparent) 25%,transparent 25%),
+    linear-gradient(-45deg, color-mix(in srgb,var(--line) 55%,transparent) 25%,transparent 25%),
+    linear-gradient(45deg,transparent 75%,color-mix(in srgb,var(--line) 55%,transparent) 75%),
+    linear-gradient(-45deg,transparent 75%,color-mix(in srgb,var(--line) 55%,transparent) 75%);
+  background-size:22px 22px;
+  background-position:0 0,0 11px,11px -11px,-11px 0;
+  touch-action:none; overscroll-behavior:contain; user-select:none;
+  -webkit-user-select:none;
+}
+.bug-editor-viewport, .bug-image-viewer-viewport { cursor:grab; }
+.bug-editor-viewport.is-dragging, .bug-image-viewer-viewport.is-dragging { cursor:grabbing; }
+.bug-editor-stage, .bug-image-viewer-stage {
+  position:absolute; left:0; top:0; margin:0; padding:0;
+  transform-origin:0 0; will-change:transform; line-height:0;
+  flex:none; user-select:none; -webkit-user-select:none;
+}
+.bug-editor-image, .bug-image-viewer-active-image {
+  display:block; width:auto; height:auto; max-width:none !important;
+  pointer-events:none; user-select:none; -webkit-user-drag:none;
+}
+.bug-editor-drawing {
+  position:absolute; inset:0; display:block; width:100%; height:100%;
+  cursor:crosshair; touch-action:none; user-select:none; -webkit-user-select:none;
+}
+.bug-editor-toolbar { max-height:none; }
+.bug-tool-button[data-tool='move'] { border-style:solid; }
+.bug-editor-help, .bug-viewer-footer, .bug-viewer-hint {
+  color:var(--muted); font-size:12px; line-height:1.4;
+}
+.bug-editor-help { margin:-4px 2px 0; }
+.bug-editor-zoombar {
+  display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap;
+  gap:8px; min-width:0;
+}
+.bug-editor-zoom { min-width:0; }
+.bug-editor-zoom input {
+  width:clamp(110px,22vw,240px) !important; min-width:70px;
+  accent-color:var(--accent); touch-action:pan-y;
+}
+.bug-zoom-button {
+  display:inline-grid; place-items:center; min-width:40px; min-height:38px;
+  padding:5px 10px; border:1px solid var(--line-strong); border-radius:9px;
+  background:var(--surface-2); color:var(--ink); font:700 14px var(--sans);
+}
+.bug-zoom-readout {
+  min-width:48px; text-align:center; color:var(--ink);
+  font:700 12px var(--mono,monospace); font-variant-numeric:tabular-nums;
+}
+.bug-editor-zoom input { width:clamp(110px,22vw,240px); }
+.bug-viewer-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.bug-viewer-toolbar .bug-tool-button[aria-pressed='true'] {
+  background:var(--primary); border-color:var(--primary); color:var(--on-primary);
+}
+.bug-viewer-hint { margin-left:auto; }
+.bug-viewer-footer { margin:0; }
+.bug-image-viewer-card { grid-template-rows:auto auto auto minmax(190px,1fr) auto; }
+.bug-image-viewer-viewport { height:min(66vh,720px); }
+@media (max-width:700px) {
+  .bug-editor-overlay, .bug-image-viewer { padding:0; }
+  .bug-editor-shell {
+    display:grid; grid-template-rows:auto auto auto auto minmax(0,1fr) auto;
+    width:100%; height:100%; max-height:100%; min-height:0;
+    border:0; border-radius:0; padding:10px;
+    padding-top:max(10px,env(safe-area-inset-top));
+    padding-bottom:max(10px,env(safe-area-inset-bottom));
+    gap:8px; overflow:hidden;
+  }
+  .bug-editor-toolbar { gap:5px; padding:6px; max-height:none; }
+  .bug-editor-toolbar .bug-tool-button { flex:1 1 65px; min-width:0; min-height:42px; padding:6px 7px; }
+  .bug-editor-control { flex:1 1 120px; }
+  .bug-editor-control input[type='range'] { flex:1 1 auto; min-width:65px; }
+  .bug-editor-zoombar { justify-content:space-between; gap:6px; }
+  .bug-editor-zoom { flex:1 1 auto; gap:6px; }
+  .bug-editor-zoom input { width:100% !important; min-width:60px; }
+  .bug-zoom-button { min-width:38px; min-height:40px; }
+  .bug-editor-viewport, .bug-image-viewer-viewport {
+    height:auto; min-height:0; max-height:none; width:100%;
+    border-radius:10px;
+  }
+  .bug-editor-footer { align-items:stretch; min-width:0; }
+  .bug-editor-note { flex-basis:100%; }
+  .bug-editor-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; }
+  .bug-editor-actions .btn { width:100%; min-height:46px; }
+  .bug-image-viewer-card { grid-template-rows:auto auto auto minmax(0,1fr) auto; }
+  .bug-viewer-toolbar { gap:6px; }
+  .bug-viewer-toolbar .bug-tool-button { flex:1 1 105px; }
+  .bug-viewer-hint { flex:1 1 100%; margin:0; }
+  .bug-viewer-footer { font-size:11px; }
+}
+@media (max-width:380px) {
+  .bug-editor-shell, .bug-image-viewer-card { padding-left:8px; padding-right:8px; }
+  .bug-editor-toolbar .bug-tool-button { flex-basis:58px; padding:6px 5px; font-size:12px; }
+  .bug-editor-zoombar { gap:4px; }
+}

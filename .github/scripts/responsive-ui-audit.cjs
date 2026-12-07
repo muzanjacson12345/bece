@@ -236,17 +236,17 @@ async function main() {
     ['Bug capture module loads before the app module', htmlSource.indexOf('js/11-bug-capture.js') >= 0 && htmlSource.indexOf('js/11-bug-capture.js') < htmlSource.indexOf('js/08-app-module.js')],
     ['Show on App keeps a floating bubble and opens current-screen capture', source.includes("'Show on App'") && source.includes('window.BeceBugCapture.start') && source.includes('bug-capture-bubble') && source.includes('Capture this screen')],
     ['Screen capture is limited to the current BECE Hub page and excludes capture controls', source.includes('html2canvas(document.body') && source.includes('ignoreElements: element =>') && source.includes('data-bug-capture-ignore')],
-    ['Screenshot annotation supports pointer input for mouse, finger and stylus', source.includes("canvas.addEventListener('pointerdown'") && source.includes("canvas.addEventListener('pointermove'") && source.includes("canvas.addEventListener('pointerup'") && source.includes('setPointerCapture')],
+    ['Screenshot annotation supports mouse, touch panning and two-finger pinch navigation', source.includes("viewport.addEventListener('pointerdown'") && source.includes("viewport.addEventListener('pointermove'") && source.includes('function beginGesture()') && source.includes('function updateGesture()') && source.includes('setPointerCapture') && source.includes("addEventListener('wheel'")],
     ['Annotation editor includes pen, highlighter, arrows, rectangles, circles and cover', ['pen', 'highlight', 'arrow', 'rect', 'circle', 'cover'].every(tool => source.includes("['" + tool + "'"))],
     ['Screenshot editor appends real Cancel and Use screenshot buttons', captureScriptSource.includes('actions.append(cancel, save)')],
     ['Screen capture preserves the app section and route that was captured', captureScriptSource.includes('sourceMeta.screen') && captureScriptSource.includes('sourceMeta.route')],
     ['Privacy covers are fully opaque and applied to the unmarked original', captureScriptSource.includes('privacyCovers.forEach(stroke => drawStroke(originalContext, stroke))') && captureScriptSource.includes("strokes.filter(stroke => stroke.tool === 'cover')")],
-    ['Annotation editor supports undo, redo, clear and zoom', source.includes("el('button', 'bug-tool-button', 'Undo')") && source.includes("el('button', 'bug-tool-button', 'Redo')") && source.includes("el('button', 'bug-tool-button', 'Clear')") && source.includes("zoom.addEventListener('input'")],
+    ['Annotation editor supports undo, redo, clear, slider zoom and zoom buttons', source.includes("el('button', 'bug-tool-button', 'Undo')") && source.includes("el('button', 'bug-tool-button', 'Redo')") && source.includes("el('button', 'bug-tool-button', 'Clear')") && source.includes("controls.slider.addEventListener('input'") && source.includes('controls.zoomIn') && source.includes('controls.zoomOut')],
     ['Image upload and camera fallback are available', source.includes("filePicker.accept = 'image/*'") && source.includes("cameraPicker.setAttribute('capture', 'environment')")],
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
     ['Bug capture feature has responsive phone and desktop styling', source.includes('.bug-capture-bubble') && source.includes('.bug-editor-overlay') && source.includes('@media (max-width:700px)') && source.includes('@media (max-width:380px)')],
-    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v124')],
+    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v125')],
     ['Public GitHub issues keep full descriptions and screenshots private', gemsWorkerSource.includes('The full description and any screenshots are stored in private BECE Hub Firestore') && gemsWorkerSource.includes('They are intentionally not copied into this public issue.')],
     ['GitHub migration is paginated and idempotently linked to Firestore reports', gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
     ['GitHub Issues preserve and update the BECE report status', gemsWorkerSource.includes("action === 'syncStatus'") && gemsWorkerSource.includes('githubStateForBugStatus') && source.includes('Bugs.syncStatus(b.id)')],
@@ -1025,6 +1025,7 @@ async function main() {
               window.__beceBugCaptureTest.payload = {
                 original: !!payload.originalData && payload.originalData.startsWith('data:image/jpeg;base64,'),
                 annotated: !!payload.annotatedData && payload.annotatedData.startsWith('data:image/jpeg;base64,'),
+                annotatedData: payload.annotatedData,
                 width: payload.width,
                 height: payload.height,
                 screen: payload.screen,
@@ -1049,9 +1050,46 @@ async function main() {
         await page.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 12000 });
 
         const toolLabels = (await page.locator('.bug-tool-button').allTextContents()).map(value => value.trim());
-        const requiredTools = ['Pen', 'Highlight', 'Arrow', 'Rectangle', 'Circle', 'Cover', 'Undo', 'Redo', 'Clear'];
+        const requiredTools = ['Move', 'Pen', 'Highlight', 'Arrow', 'Rectangle', 'Circle', 'Cover', 'Undo', 'Redo', 'Clear'];
         const missingTools = requiredTools.filter(label => !toolLabels.includes(label));
         if (missingTools.length) throw new Error('Annotation tools missing: ' + missingTools.join(', '));
+
+        bugCaptureStage = 'pan and pinch navigation';
+        const moveButton = page.locator('.bug-tool-button[data-tool="move"]');
+        await moveButton.click({ timeout: 5000 });
+        const zoomSlider = page.locator('.bug-editor-zoombar input[type="range"]');
+        await zoomSlider.evaluate(node => { node.value = '200'; node.dispatchEvent(new Event('input', { bubbles: true })); });
+        const editorViewport = page.locator('.bug-editor-viewport');
+        const editorStage = page.locator('.bug-editor-stage');
+        const transformBeforePan = await editorStage.evaluate(node => node.style.transform);
+        const editorBounds = await editorViewport.boundingBox();
+        if (!editorBounds) throw new Error('Screenshot navigation viewport is not visible.');
+        await page.mouse.move(editorBounds.x + editorBounds.width * 0.52, editorBounds.y + editorBounds.height * 0.48);
+        await page.mouse.down();
+        await page.mouse.move(editorBounds.x + editorBounds.width * 0.60, editorBounds.y + editorBounds.height * 0.60, { steps: 5 });
+        await page.mouse.up();
+        const transformAfterPan = await editorStage.evaluate(node => node.style.transform);
+        if (transformBeforePan === transformAfterPan) throw new Error('Move mode did not pan the screenshot.');
+        const transformBeforePinch = transformAfterPan;
+        await editorViewport.evaluate(node => {
+          const rect = node.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const send = (type, id, x, y) => node.dispatchEvent(new PointerEvent(type, {
+            pointerId: id, pointerType: 'touch', isPrimary: id === 1, button: 0,
+            clientX: x, clientY: y, bubbles: true, cancelable: true
+          }));
+          send('pointerdown', 1, cx - 45, cy);
+          send('pointerdown', 2, cx + 45, cy);
+          send('pointermove', 1, cx - 70, cy);
+          send('pointermove', 2, cx + 70, cy);
+          send('pointerup', 1, cx - 70, cy);
+          send('pointerup', 2, cx + 70, cy);
+        });
+        const transformAfterPinch = await editorStage.evaluate(node => node.style.transform);
+        if (transformBeforePinch === transformAfterPinch) throw new Error('Two-finger pinch did not change screenshot zoom.');
+        await page.locator('.bug-editor-zoombar .bug-zoom-fit').click({ timeout: 5000 });
+        await page.locator('.bug-tool-button[data-tool="pen"]').click({ timeout: 5000 });
 
         const drawing = page.locator('.bug-editor-drawing');
         const bounds = await drawing.boundingBox();
@@ -1119,9 +1157,47 @@ async function main() {
           return pixel[0] > 160 && pixel[0] > pixel[1] * 1.4 && pixel[0] > pixel[2] * 1.4;
         }, outcome.payload.originalData);
         if (!redactionPixel) throw new Error('Privacy cover was not baked into the unmarked original.');
+
+        bugCaptureStage = 'open and navigate saved screenshot viewer';
+        await page.evaluate(() => {
+          const payload = window.__beceBugCaptureTest.payload;
+          window.BeceBugCapture.viewAttachment({
+            originalData: payload.originalData,
+            annotatedData: payload.annotatedData,
+            redactedOriginal: true
+          });
+        });
+        const viewer = page.locator('.bug-image-viewer');
+        await viewer.waitFor({ state: 'visible', timeout: 8000 });
+        const viewerViewport = page.locator('.bug-image-viewer-viewport');
+        const viewerStage = page.locator('.bug-image-viewer-stage');
+        const viewerZoomBefore = await viewerStage.evaluate(node => node.style.transform);
+        await viewerViewport.evaluate(node => {
+          const rect = node.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const send = (type, id, x, y) => node.dispatchEvent(new PointerEvent(type, {
+            pointerId: id, pointerType: 'touch', isPrimary: id === 1, button: 0,
+            clientX: x, clientY: y, bubbles: true, cancelable: true
+          }));
+          send('pointerdown', 11, cx - 40, cy);
+          send('pointerdown', 12, cx + 40, cy);
+          send('pointermove', 11, cx - 60, cy);
+          send('pointermove', 12, cx + 60, cy);
+          send('pointerup', 11, cx - 60, cy);
+          send('pointerup', 12, cx + 60, cy);
+        });
+        const viewerZoomAfter = await viewerStage.evaluate(node => node.style.transform);
+        if (viewerZoomBefore === viewerZoomAfter) throw new Error('Bug screenshot viewer did not support pinch zoom.');
+        await viewer.locator('.bug-image-viewer-head button').click();
+        await viewer.waitFor({ state: 'detached', timeout: 5000 });
+
         report.bugCaptureChecks.push({
           viewport: viewport.name, bubblePersisted, annotationTools: requiredTools,
-          pointerDrawing: true, undo: inkAfterUndo === 0, redo: inkAfterRedo > 0,
+          pointerDrawing: true, pan: transformBeforePan !== transformAfterPan,
+          pinchZoom: transformBeforePinch !== transformAfterPinch,
+          viewerPinchZoom: viewerZoomBefore !== viewerZoomAfter,
+          undo: inkAfterUndo === 0, redo: inkAfterRedo > 0,
           privacyCoverAppliedToOriginal: redactionPixel,
           imagePayload: {
             screen: outcome.payload.screen,
