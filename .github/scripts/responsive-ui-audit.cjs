@@ -1533,23 +1533,23 @@ async function main() {
 
         stage = 'Quiz review filter selection feedback';
         await motionPage.evaluate(() => {
-          const screen = document.createElement('section');
-          screen.id = 'screen-quiz';
+          // Reuse the real quiz screen: a duplicate #screen-quiz ID makes CSS
+          // selectors ambiguous and can accidentally remove the app's real screen.
+          const screen = document.querySelector('#screen-quiz');
           const group = document.createElement('div');
           group.id = 'motion-stage-52-test';
           const button = document.createElement('button');
           button.dataset.review = 'all';
           button.className = 'motion-review-filter-selected';
           group.append(button);
-          screen.append(group);
-          document.body.append(screen);
+          screen?.append(group);
         });
         await motionPage.waitForTimeout(45);
         check.reviewFilterFeedback = await motionPage.evaluate(() => {
-          const button = document.querySelector('#motion-stage-52-test [data-review]');
+          const button = document.querySelector('#screen-quiz #motion-stage-52-test [data-review]');
           return !!button && getComputedStyle(button).animationName === 'motion-review-filter-selected';
         });
-        await motionPage.evaluate(() => document.querySelector('#screen-quiz')?.remove());
+        await motionPage.evaluate(() => document.querySelector('#motion-stage-52-test')?.remove());
 
         stage = 'Notes outline destination focus feedback';
         await motionPage.evaluate(() => {
@@ -2117,13 +2117,12 @@ async function main() {
         check.adminSectionMotion = adminSectionMotion.name === 'motion-admin-section-enter'
           && adminSectionMotion.duration >= .20 && adminSectionMotion.duration <= .25;
         const noteStudyMotion = await homePage.evaluate(() => {
-          const button = document.createElement('button');
-          button.id = 'note-studied';
-          button.className = 'motion-note-study-toggle';
-          const icon = document.createElement('span');
-          icon.className = 'icon';
-          button.append(icon);
-          document.body.append(button);
+          // The real page already contains #note-studied. Reuse it instead of
+          // creating a duplicate ID that can prevent the ID-based CSS selector matching.
+          const button = document.querySelector('#note-studied');
+          const icon = button?.querySelector('.icon');
+          if (!button || !icon) return { name: 'none', duration: 0 };
+          button.classList.add('motion-note-study-toggle');
           const style = getComputedStyle(icon);
           return {
             name: style.animationName,
@@ -2233,17 +2232,18 @@ async function main() {
         check.notesTopicFeedback = notesTopicMotion.name === 'motion-note-topic-selected'
           && notesTopicMotion.duration >= .17 && notesTopicMotion.duration <= .23;
         const noteContentMotion = await homePage.evaluate(() => {
-          const activeBody = document.createElement('div');
-          activeBody.id = 'note-body';
-          activeBody.className = 'motion-note-content-enter';
+          // Use the app's existing #note-body element; do not duplicate its ID.
+          const activeBody = document.querySelector('#note-body');
+          if (!activeBody) return { active: 'none', quiet: 'missing' };
           const activeSection = document.createElement('section');
           activeSection.className = 'note-section';
           activeBody.append(activeSection);
+          activeBody.classList.add('motion-note-content-enter');
           const quietBody = document.createElement('div');
           const quietSection = document.createElement('section');
           quietSection.className = 'note-section';
           quietBody.append(quietSection);
-          document.body.append(activeBody, quietBody);
+          document.body.append(quietBody);
           return {
             active: getComputedStyle(activeSection).animationName,
             quiet: getComputedStyle(quietSection).animationName,
