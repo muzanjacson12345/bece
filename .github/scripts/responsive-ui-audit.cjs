@@ -1130,11 +1130,27 @@ async function main() {
 
         const drawing = page.locator('.bug-editor-drawing');
         const bounds = await drawing.boundingBox();
-        if (!bounds || bounds.width < 20 || bounds.height < 20) throw new Error('Annotation canvas is not visible.');
-        const x1 = bounds.x + Math.min(18, bounds.width / 5);
-        const y1 = bounds.y + Math.min(18, bounds.height / 5);
-        const x2 = bounds.x + Math.min(135, bounds.width / 2);
-        const y2 = bounds.y + Math.min(75, bounds.height / 2);
+        const viewportBounds = await editorViewport.boundingBox();
+        if (!bounds || bounds.width < 20 || bounds.height < 20 || !viewportBounds) {
+          throw new Error('Annotation canvas is not visible.');
+        }
+        // On very wide layouts, part of the full image canvas can sit outside
+        // the clipped viewport. Draw only inside the actual visible intersection
+        // so this test always sends pointer input to a visible canvas pixel.
+        const visibleLeft = Math.max(bounds.x, viewportBounds.x);
+        const visibleTop = Math.max(bounds.y, viewportBounds.y);
+        const visibleRight = Math.min(bounds.x + bounds.width, viewportBounds.x + viewportBounds.width);
+        const visibleBottom = Math.min(bounds.y + bounds.height, viewportBounds.y + viewportBounds.height);
+        const visibleWidth = Math.max(0, visibleRight - visibleLeft);
+        const visibleHeight = Math.max(0, visibleBottom - visibleTop);
+        if (visibleWidth < 20 || visibleHeight < 20) {
+          throw new Error('Annotation canvas has no usable visible area: ' +
+            JSON.stringify({ bounds, viewportBounds, visibleWidth, visibleHeight }));
+        }
+        const x1 = visibleLeft + Math.min(18, visibleWidth / 5);
+        const y1 = visibleTop + Math.min(18, visibleHeight / 5);
+        const x2 = visibleLeft + Math.min(135, visibleWidth * 0.6);
+        const y2 = visibleTop + Math.min(75, visibleHeight * 0.6);
         await page.mouse.move(x1, y1);
         await page.mouse.down();
         await page.mouse.move(x2, y2, { steps: 5 });
@@ -1147,7 +1163,7 @@ async function main() {
           return count;
         });
         const inkAfterDraw = await countInk();
-        if (!inkAfterDraw) throw new Error('Drawing with pointer input did not leave any marks.');
+        if (!inkAfterDraw) throw new Error('Drawing with pointer input did not leave any marks. ' + JSON.stringify({ bounds, viewportBounds, visibleWidth, visibleHeight, x1, y1, x2, y2 }));
         bugCaptureStage = 'undo annotation';
         await page.getByRole('button', { name: 'Undo', exact: true }).click({ timeout: 5000 });
         const inkAfterUndo = await countInk();
