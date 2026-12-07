@@ -255,6 +255,7 @@ async function main() {
   const bugRulesFeatures = [
     ['Screenshot attachments are limited to the reporter and authorised staff', firestoreRulesSource.includes('match /attachments/{attachmentId}') && firestoreRulesSource.includes("get(parentReportPath()).data.get('uid', '') == request.auth.uid || isStaff()")],
     ['Only the report owner can create the screenshot attachment', firestoreRulesSource.includes("get(parentReportPath()).data.get('uid', '') == request.auth.uid")],
+    ['A report cannot claim a screenshot until the private attachment exists', firestoreRulesSource.includes("request.resource.data.get('hasScreenshot', false) is bool\n        && request.resource.data.get('hasScreenshot', false) == false;")],
     ['Reporter can clean up an incomplete screenshot while the report has no attachment flag', firestoreRulesSource.includes("get('hasScreenshot', false) == false") && firestoreRulesSource.includes('allow delete: if isOwner()')],
     ['Screenshot attachment data has strict JPEG, size and dimension limits', firestoreRulesSource.includes('originalData.size() <= 320000') && firestoreRulesSource.includes('annotatedData.size() <= 320000') && firestoreRulesSource.includes('width <= 2000') && firestoreRulesSource.includes('height <= 2000')],
     ['Screenshot redaction metadata is required and boolean', firestoreRulesSource.includes('redactedOriginal') && firestoreRulesSource.includes('request.resource.data.redactedOriginal is bool')],
