@@ -193,10 +193,8 @@
       const displayWidth = state.width * scale;
       const displayHeight = state.height * scale;
       const minVisible = Math.min(56, Math.max(18, Math.min(size.width, size.height) * 0.14));
-      if (displayWidth <= size.width) state.panX = (size.width - displayWidth) / 2;
-      else state.panX = clamp(state.panX, minVisible - displayWidth, size.width - minVisible);
-      if (displayHeight <= size.height) state.panY = (size.height - displayHeight) / 2;
-      else state.panY = clamp(state.panY, minVisible - displayHeight, size.height - minVisible);
+      state.panX = clamp(state.panX, minVisible - displayWidth, size.width - minVisible);
+      state.panY = clamp(state.panY, minVisible - displayHeight, size.height - minVisible);
     }
     function render() {
       clampPan();
