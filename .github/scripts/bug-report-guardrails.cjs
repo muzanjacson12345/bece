@@ -74,6 +74,21 @@ assert.match(capture, /originalData: original\.data/);
 assert.match(capture, /annotatedData: annotated\.data/);
 assert.match(app, /screen: String\(\(screenshot && screenshot\.screen\) \|\| App\.screen/);
 
+assert.match(capture, /function createImageNavigator/);
+const imageNavigation = section(capture, 'function createImageNavigator', 'function openEditor', 'image navigation');
+assert.match(imageNavigation, /viewport\.style\.touchAction = 'none'/);
+assert.match(imageNavigation, /viewport\.addEventListener\('pointerdown', pointerDown\)/);
+assert.match(imageNavigation, /viewport\.addEventListener\('pointermove', pointerMove\)/);
+assert.match(imageNavigation, /function beginGesture\(\)/);
+assert.match(imageNavigation, /function updateGesture\(\)/);
+assert.match(imageNavigation, /Math\.hypot\(dx, dy\)/);
+assert.match(imageNavigation, /addEventListener\('wheel'/);
+assert.match(imageNavigation, /state\.zoom = clamp\(nextZoom, 0\.25, 4\)/);
+assert.match(capture, /\['move', 'Move'\]/);
+assert.match(capture, /function viewAttachment\(attachment\)/);
+assert.match(capture, /bug-image-viewer-viewport/);
+assert.match(capture, /navigator\.setImage\(selected\.naturalWidth, selected\.naturalHeight\)/);
+
 // Private attachment access, upload restrictions, and cleanup are enforced
 // both in Firestore rules and in the Owner deletion actions.
 assert.match(rules, /match \/attachments\/\{attachmentId\}/);
