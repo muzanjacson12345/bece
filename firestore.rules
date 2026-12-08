@@ -440,14 +440,33 @@ service cloud.firestore {
 
       allow update: if isStaff()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'status', 'reply', 'replyBy', 'doneAt'
+          'status', 'reply', 'replyBy', 'doneAt', 'updatedAt', 'resolvedAt', 'closedAt'
         ])
-        && request.resource.data.status in ['open', 'fixing', 'done', 'wontfix']
+        && request.resource.data.status in [
+          'received', 'reviewing', 'accepted', 'in_progress', 'testing',
+          'resolved', 'closed', 'reopened', 'open', 'fixing', 'done', 'wontfix'
+        ]
         && request.resource.data.get('reply', '') is string
         && request.resource.data.get('reply', '').size() <= 300
         && request.resource.data.get('replyBy', '') is string
         && request.resource.data.get('replyBy', '').size() <= 40
-        && request.resource.data.get('doneAt', 0) is int;
+        && request.resource.data.get('doneAt', 0) is int
+        && request.resource.data.get('updatedAt', request.time) is timestamp
+        && request.resource.data.get('resolvedAt', request.time) is timestamp
+        && request.resource.data.get('closedAt', request.time) is timestamp;
+
+      // Only the Owner may assign to an active staff-roster member.
+      allow update: if isOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'assignedToUid', 'assignedByUid', 'assignedAt', 'updatedAt'
+        ])
+        && request.resource.data.assignedToUid is string
+        && (request.resource.data.assignedToUid == '' || targetIsStaff(request.resource.data.assignedToUid))
+        && request.resource.data.assignedByUid == request.auth.uid
+        && request.resource.data.assignedAt is timestamp
+        && request.resource.data.assignedAt == request.time
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.updatedAt == request.time;
 
       // Legacy single-screenshot clients may still set the original screenshot flag.
       allow update: if signedIn()
@@ -541,6 +560,136 @@ service cloud.firestore {
             && exists(parentReportPath())
             && get(parentReportPath()).data.get('uid', '') == request.auth.uid
             && get(parentReportPath()).data.get('hasScreenshot', false) == false);
+      }
+
+      match /comments/{commentId} {
+        function parentReportPath() {
+          return /databases/$(database)/documents/bugReports/$(id);
+        }
+
+        function canReadParentReport() {
+          return exists(parentReportPath())
+            && (
+              get(parentReportPath()).data.get('uid', '') == request.auth.uid
+              || isStaff()
+              || get(parentReportPath()).data.get('visibility', 'private') == 'public'
+            );
+        }
+
+        allow read: if signedIn() && canReadParentReport();
+
+        allow create: if signedIn()
+          && !isBanned()
+          && canReadParentReport()
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'at', 'parentId'])
+          && request.resource.data.keys().hasAll(['uid', 'name', 'text', 'at', 'parentId'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 40
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 2
+          && request.resource.data.text.size() <= 1000
+          && request.resource.data.parentId is string
+          && request.resource.data.parentId.size() <= 150
+          && request.resource.data.at is timestamp
+          && request.resource.data.at == request.time;
+
+        allow update, delete: if false;
+      }
+
+      match /internalNotes/{noteId} {
+        allow read: if isStaff();
+
+        allow create: if isStaff()
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'at'])
+          && request.resource.data.keys().hasAll(['uid', 'name', 'text', 'at'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 40
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 2
+          && request.resource.data.text.size() <= 1000
+          && request.resource.data.at is timestamp
+          && request.resource.data.at == request.time;
+
+        allow update: if false;
+        allow delete: if isOwner();
+      }
+
+      match /activity/{eventId} {
+        function parentReportPath() {
+          return /databases/$(database)/documents/bugReports/$(id);
+        }
+
+        allow read: if signedIn()
+          && exists(parentReportPath())
+          && (
+            get(parentReportPath()).data.get('uid', '') == request.auth.uid
+            || isStaff()
+            || get(parentReportPath()).data.get('visibility', 'private') == 'public'
+          );
+
+        allow create: if isStaff()
+          && request.resource.data.keys().hasOnly([
+            'type', 'fromStatus', 'toStatus', 'byUid', 'byName',
+            'targetUid', 'targetName', 'detail', 'at'
+          ])
+          && request.resource.data.keys().hasAll(['type', 'byUid', 'byName', 'detail', 'at'])
+          && request.resource.data.type in [
+            'status_changed', 'assigned', 'public_reply', 'internal_note_added',
+            'reopen_approved', 'reopen_declined'
+          ]
+          && request.resource.data.byUid == request.auth.uid
+          && request.resource.data.byName is string
+          && request.resource.data.byName.size() <= 40
+          && request.resource.data.detail is string
+          && request.resource.data.detail.size() <= 200
+          && request.resource.data.at is timestamp
+          && request.resource.data.at == request.time;
+
+        allow update, delete: if false;
+      }
+
+      match /reopenRequests/{requestId} {
+        function parentReportPath() {
+          return /databases/$(database)/documents/bugReports/$(id);
+        }
+
+        allow read: if signedIn()
+          && exists(parentReportPath())
+          && (
+            get(parentReportPath()).data.get('uid', '') == request.auth.uid
+            || isStaff()
+          );
+
+        allow create: if signedIn()
+          && !isBanned()
+          && exists(parentReportPath())
+          && get(parentReportPath()).data.get('uid', '') == request.auth.uid
+          && requestId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'reason', 'at', 'state'])
+          && request.resource.data.keys().hasAll(['uid', 'reason', 'at', 'state'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.reason is string
+          && request.resource.data.reason.size() >= 5
+          && request.resource.data.reason.size() <= 500
+          && request.resource.data.at is timestamp
+          && request.resource.data.at == request.time
+          && request.resource.data.state == 'pending';
+
+        allow update: if isStaff()
+          && resource.data.get('state', '') == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'state', 'reviewedBy', 'reviewedAt', 'reviewerNote'
+          ])
+          && request.resource.data.state in ['approved', 'declined']
+          && request.resource.data.reviewedBy == request.auth.uid
+          && request.resource.data.reviewedAt is timestamp
+          && request.resource.data.reviewedAt == request.time
+          && request.resource.data.get('reviewerNote', '') is string
+          && request.resource.data.get('reviewerNote', '').size() <= 300;
+
+        allow delete: if isOwner();
       }
 
       allow delete: if isOwner();
