@@ -3447,8 +3447,25 @@ const Adm = (() => {
             catch (error) { App.toast(error && error.message ? error.message : 'GitHub status sync is not ready.', 'warn'); }
           }));
         } else acts.push(btn('Sync to GitHub', 'btn-ghost btn-sm', async () => {
-          try { const result = await Bugs.syncOne(b.id); App.toast('Created GitHub issue #' + (result.issueNumber || '') + '.', 'good'); }
-          catch (error) { App.toast(error && error.message ? error.message : 'GitHub sync is not ready.', 'warn'); }
+          try {
+            const result = await Bugs.syncOne(b.id);
+            const issueNumber = Number(result && result.issueNumber);
+            let issueUrl = null;
+            try { issueUrl = new URL(result && result.issueUrl); } catch (_) {}
+            const expectedPath = '/muzanjacson12345/bece/issues/' + issueNumber;
+            if (!Number.isSafeInteger(issueNumber) || issueNumber < 1 ||
+              !issueUrl || issueUrl.protocol !== 'https:' || issueUrl.hostname !== 'github.com' ||
+              issueUrl.pathname !== expectedPath) {
+              throw new Error('GitHub returned an invalid issue link. Refresh the report list and retry.');
+            }
+            b.githubIssueNumber = issueNumber;
+            b.githubIssueUrl = issueUrl.href;
+            b.githubSyncedAt = Date.now();
+            Adm.paint(true);
+            App.toast((result.alreadyLinked ? 'Linked existing GitHub issue #' : 'Created and linked GitHub issue #') + issueNumber + '.', 'good');
+          } catch (error) {
+            App.toast(error && error.message ? error.message : 'GitHub sync is not ready.', 'warn');
+          }
         }));
         const issueInfo = b.githubIssueUrl
           ? elx('p', 'adm-info bug-github-link', 'GitHub issue #' + (b.githubIssueNumber || '') + ' · synced')
@@ -3806,6 +3823,7 @@ const Adm = (() => {
           failure.status = response.status;
           failure.serverCode = data && typeof data.code === 'string' ? data.code
             : data && typeof data.error === 'string' ? data.error : '';
+          failure.upstreamStatus = Number(data && data.upstreamStatus) || 0;
           throw failure;
         }
         if (!data || data.status !== 'ok' || !data.worker) throw new Error('invalid_response');
@@ -3837,16 +3855,20 @@ const Adm = (() => {
         const reason = error && error.message;
         statusTitle.textContent = reason === 'owner_required' ? 'Owner session expired' : 'Could not retrieve usage';
         const diagnosticCode = error && typeof error.serverCode === 'string' ? error.serverCode : '';
-        const diagnosticStatus = Number(error && error.status) || 0;
+        const diagnosticStatus = Number(error && error.upstreamStatus) || Number(error && error.status) || 0;
         statusText.textContent = reason === 'owner_required'
           ? 'Unlock Owner access again, then refresh.'
           : reason === 'sign_in_required'
             ? 'Your Firebase sign-in has expired. Reconnect before refreshing.'
-            : reason === 'service_unavailable'
-              ? 'Usage refresh failed' + (diagnosticStatus ? ' (HTTP ' + diagnosticStatus + ')' : '') +
-                (diagnosticCode ? ' — ' + diagnosticCode : '') +
-                '. The last saved reading is unchanged; this refresh did not update it.'
-              : 'The metrics response could not be verified. The last saved reading is unchanged.';
+            : diagnosticCode === 'cloudflare_graphql_http_401'
+              ? 'Cloudflare rejected CF_API_TOKEN (HTTP 401). It is missing, expired or invalid. Replace that Worker secret with a valid token scoped to this account and Account Analytics Read. The last saved reading is unchanged.'
+              : diagnosticCode === 'cloudflare_graphql_http_403'
+                ? 'CF_API_TOKEN was accepted, but it lacks Account Analytics Read access to this account. Update its permissions. The last saved reading is unchanged.'
+                : reason === 'service_unavailable'
+                  ? 'Usage refresh failed' + (diagnosticStatus ? ' (HTTP ' + diagnosticStatus + ')' : '') +
+                    (diagnosticCode ? ' — ' + diagnosticCode : '') +
+                    '. The last saved reading is unchanged; this refresh did not update it.'
+                  : 'The metrics response could not be verified. The last saved reading is unchanged.';
         App.toast(statusText.textContent, 'warn');
       } finally {
         refresh.disabled = !endpoint;
