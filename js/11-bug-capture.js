@@ -505,7 +505,7 @@
         ['arrow', 'Arrow', 'Point to a detail'],
         ['line', 'Line', 'Straight line'],
         ['rect', 'Rectangle', 'Rectangle outline'],
-        ['ellipse', 'Ellipse', 'Ellipse outline'],
+        ['ellipse', 'Circle', 'Circle or ellipse outline'],
         ['text', 'Text', 'Add a text label'],
         ['blur', 'Blur', 'Blur private details'],
         ['pixelate', 'Pixelate', 'Pixelate private details'],
@@ -596,9 +596,9 @@
       options.append(colourLabel, widthLabel, textLabel, fontLabel);
 
       const history = el('div', 'bug-studio-history');
-      const undo = el('button', 'bug-tool-button', '↶ Undo');
-      const redo = el('button', 'bug-tool-button', '↷ Redo');
-      const clear = el('button', 'bug-tool-button', 'Clear marks');
+      const undo = el('button', 'bug-tool-button', 'Undo');
+      const redo = el('button', 'bug-tool-button', 'Redo');
+      const clear = el('button', 'bug-tool-button', 'Clear');
       const resetCrop = el('button', 'bug-tool-button', 'Reset crop');
       [undo, redo, clear, resetCrop].forEach(button => { button.type = 'button'; });
       history.append(undo, redo, clear, resetCrop);
