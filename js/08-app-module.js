@@ -3069,8 +3069,96 @@ const Bugs = (() => {
     };
     ov.append(f); document.body.append(ov); setTimeout(() => ta.focus(), 60);
   }
+  function openPublic() {
+    if ($('bug-public-ov')) return;
+    if (!S.db) return App.toast('Public reports need an internet connection. Reload and try again.', 'warn');
+    const ov = elx('div', 'pin-ov bug-ov bug-public-ov');
+    ov.id = 'bug-public-ov';
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-modal', 'true');
+    ov.setAttribute('aria-label', 'Public community reports');
+    const card = elx('section', 'card pin-card bug-card bug-public-card');
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'adm-search';
+    search.placeholder = 'Search public reports…';
+    search.maxLength = 120;
+    search.setAttribute('aria-label', 'Search public reports');
+    const message = elx('p', 'adm-info', 'Loading public reports…');
+    const list = elx('div', 'bug-public-list');
+    const closeButton = elx('button', 'btn btn-ghost', 'Close');
+    closeButton.type = 'button';
+    let reports = [];
+    const close = () => {
+      document.removeEventListener('keydown', onKey);
+      App.dismissOverlay(ov);
+    };
+    const onKey = event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        close();
+      }
+    };
+    closeButton.addEventListener('click', close);
+    ov.addEventListener('click', event => { if (event.target === ov) close(); });
+    document.addEventListener('keydown', onKey);
+    const categoryName = category => {
+      const item = BUG_CATS.find(([key]) => key === category);
+      return item ? item[1] : 'Other report';
+    };
+    const render = () => {
+      const term = search.value.trim().toLowerCase();
+      const visible = reports.filter(report =>
+        !term || (String(report.text || '') + ' ' + String(report.cat || '') + ' ' + String(report.screen || '')).toLowerCase().includes(term)
+      );
+      list.replaceChildren();
+      message.textContent = reports.length ? (visible.length + ' public reports shown · latest 50 loaded') : 'No public reports have been published yet.';
+      if (!reports.length || !visible.length) {
+        if (reports.length && !visible.length) message.textContent = 'No public reports match that search.';
+        return;
+      }
+      visible.forEach(report => {
+        const status = BUG_STATUS[report.status || 'open'] || BUG_STATUS.open;
+        const millis = report.at && typeof report.at.toMillis === 'function'
+          ? report.at.toMillis()
+          : (report.at && Number.isFinite(report.at.seconds) ? report.at.seconds * 1000 : Date.parse(report.at || '') || 0);
+        const when = millis ? new Date(millis).toLocaleString() : 'Date unavailable';
+        const item = elx('article', 'bug-public-item');
+        item.append(
+          elx('div', 'bug-public-item-head',
+            elx('strong', '', categoryName(report.cat)),
+            elx('span', 'bug-chip', status[0])),
+          elx('p', 'bug-public-item-text', String(report.text || '')),
+          elx('p', 'adm-info', (report.screen ? 'Section: ' + report.screen + ' · ' : '') + when)
+        );
+        list.append(item);
+      });
+    };
+    search.addEventListener('input', render);
+    card.append(
+      elx('h3', '', 'Public community reports'),
+      elx('p', 'muted', 'These reports were deliberately published by their authors. Private reports are never shown here.'),
+      search, message, list,
+      elx('div', 'cz-row pin-row', closeButton)
+    );
+    ov.append(card);
+    document.body.append(ov);
+    S.db.collection('bugReports')
+      .where('visibility', '==', 'public')
+      .orderBy('at', 'desc')
+      .limit(50)
+      .get()
+      .then(snapshot => {
+        reports = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        render();
+      })
+      .catch(() => {
+        message.textContent = 'Public reports could not be loaded. Check your connection and try again.';
+      });
+    setTimeout(() => search.focus(), 60);
+  }
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#bug-open')) open(); });
-  return { open, start, syncOne, publishReport, syncStatus, shareScreenshot, revokeScreenshotShare, migrateExisting, viewScreenshot };
+  return { open, openPublic, start, syncOne, publishReport, syncStatus, shareScreenshot, revokeScreenshotShare, migrateExisting, viewScreenshot };
 })();
 
 const Adm = (() => {
