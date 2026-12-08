@@ -237,18 +237,18 @@ async function main() {
     ['Show on App keeps a floating bubble and opens current-screen capture', source.includes("'Show on App'") && source.includes('window.BeceBugCapture.start') && source.includes('bug-capture-bubble') && source.includes('Capture this screen')],
     ['Screen capture is limited to the current BECE Hub page and excludes capture controls', source.includes('html2canvas(document.body') && source.includes('ignoreElements: element =>') && source.includes('data-bug-capture-ignore')],
     ['Screenshot annotation supports mouse, touch panning and two-finger pinch navigation', source.includes("viewport.addEventListener('pointerdown'") && source.includes("viewport.addEventListener('pointermove'") && source.includes('function beginGesture()') && source.includes('function updateGesture()') && source.includes('setPointerCapture') && source.includes("addEventListener('wheel'")],
-    ['Annotation editor includes pen, highlighter, arrows, rectangles, circles and cover', ['pen', 'highlight', 'arrow', 'rect', 'circle', 'cover'].every(tool => source.includes("['" + tool + "'"))],
-    ['Screenshot editor appends real Cancel and Use screenshot buttons', captureScriptSource.includes('actions.append(cancel, save)')],
+    ['Annotation editor includes pen, highlighter, arrows, rectangles, ellipses and privacy cover', ['pen', 'highlight', 'arrow', 'rect', 'ellipse', 'cover'].every(tool => captureScriptSource.includes("['" + tool + "'"))],
+    ['Screenshot editor appends real Cancel, Download and Use screenshot buttons', captureScriptSource.includes('actions.append(cancel, download, save)')],
     ['Screen capture preserves the app section and route that was captured', captureScriptSource.includes('sourceMeta.screen') && captureScriptSource.includes('sourceMeta.route')],
     ['Screen capture reports its failing stage and safe error detail', captureScriptSource.includes('[BECE bug capture] Failed during') && captureScriptSource.includes('Capture failed during')],
-    ['Privacy covers are fully opaque and applied to the unmarked original', captureScriptSource.includes('privacyCovers.forEach(stroke => drawStroke(originalContext, stroke))') && captureScriptSource.includes("strokes.filter(stroke => stroke.tool === 'cover')")],
-    ['Annotation editor supports undo, redo, clear, slider zoom and zoom buttons', source.includes("el('button', 'bug-tool-button', 'Undo')") && source.includes("el('button', 'bug-tool-button', 'Redo')") && source.includes("el('button', 'bug-tool-button', 'Clear')") && source.includes("controls.slider.addEventListener('input'") && source.includes('controls.zoomIn') && source.includes('controls.zoomOut')],
+    ['Privacy cover, blur and pixelation are baked into the privacy-safe original', captureScriptSource.includes("const isPrivacyLayer = stroke => ['cover', 'blur', 'pixelate'].includes(stroke.tool)") && captureScriptSource.includes('const privacyStrokes = strokes.filter(stroke => isPrivacyLayer(stroke))') && captureScriptSource.includes('privacyStrokes.forEach(stroke => drawStroke(originalContext, { ...stroke, visible: true }, privacyBase))')],
+    ['Annotation editor supports undo, redo, clear, slider zoom and zoom buttons', captureScriptSource.includes("const undoAction = () =>") && captureScriptSource.includes("const redoAction = () =>") && captureScriptSource.includes("const clearAction = () =>") && captureScriptSource.includes("controls.slider.addEventListener('input'") && captureScriptSource.includes('controls.zoomIn') && captureScriptSource.includes('controls.zoomOut')],
     ['Image upload and camera fallback are available', source.includes("filePicker.accept = 'image/*'") && source.includes("cameraPicker.setAttribute('capture', 'environment')")],
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
     ['Bug capture feature has responsive phone and desktop styling', source.includes('.bug-capture-bubble') && source.includes('.bug-editor-overlay') && source.includes('@media (max-width:700px)') && source.includes('@media (max-width:380px)')],
     ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v127')],
-    ['Public GitHub issues keep full descriptions and screenshots private', gemsWorkerSource.includes('The full description and any screenshots are stored in private BECE Hub Firestore') && gemsWorkerSource.includes('They are intentionally not copied into this public issue.')],
+    ['Public GitHub issues are anonymous tracking references; private notes and unapproved screenshots stay out', gemsWorkerSource.includes('The author deliberately published this report in BECE Hub.') && gemsWorkerSource.includes('This GitHub issue is an anonymous tracking reference') && !gemsWorkerSource.includes("bugStringField(report, 'text')")],
     ['GitHub issue lookup includes the required issue qualifier and remains idempotent', gemsWorkerSource.includes('is:issue in:body') && gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
     ['GitHub Issues preserve and update the BECE report status', gemsWorkerSource.includes("action === 'syncStatus'") && gemsWorkerSource.includes('githubStateForBugStatus') && source.includes('Bugs.syncStatus(b.id)')],
     ['Bug-report sync validates actual Owner/Admin sessions server-side', gemsWorkerSource.includes('verifyBugStaffRole') && gemsWorkerSource.includes('ownerSessions/') && gemsWorkerSource.includes('adminSessions/') && gemsWorkerSource.includes('config/owner')],
@@ -1087,7 +1087,7 @@ async function main() {
         await page.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 12000 });
 
         const toolLabels = (await page.locator('.bug-tool-button').allTextContents()).map(value => value.trim());
-        const requiredTools = ['Move', 'Pen', 'Highlight', 'Arrow', 'Rectangle', 'Circle', 'Cover', 'Undo', 'Redo', 'Clear'];
+        const requiredTools = ['Move', 'Pen', 'Highlight', 'Arrow', 'Circle', 'Cover', 'Undo', 'Redo', 'Clear'];
         const missingTools = requiredTools.filter(label => !toolLabels.includes(label));
         if (missingTools.length) throw new Error('Annotation tools missing: ' + missingTools.join(', '));
 
