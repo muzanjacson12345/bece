@@ -490,7 +490,48 @@ service cloud.firestore {
             ])
             && request.resource.data.originalData is string
             && request.resource.data.originalData.size() <= 320000
-            && request.resource.data.originalData.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+
+            && request.resource.data.originalData.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')
+            && request.resource.data.annotatedData is string
+            && request.resource.data.annotatedData.size() <= 320000
+            && request.resource.data.annotatedData.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')
+            && request.resource.data.mimeType == 'image/jpeg'
+            && request.resource.data.redactedOriginal is bool
+            && request.resource.data.width is int
+            && request.resource.data.width >= 1
+            && request.resource.data.width <= 2000
+            && request.resource.data.height is int
+            && request.resource.data.height >= 1
+            && request.resource.data.height <= 2000
+            && request.resource.data.createdAt is timestamp
+            && request.resource.data.createdAt == request.time;
+        }
+
+        allow read: if signedIn()
+          && exists(parentReportPath())
+          && (get(parentReportPath()).data.get('uid', '') == request.auth.uid || isStaff());
+
+        // Compatibility path for older clients that still create attachments/screenshot.
+        allow create: if signedIn()
+          && !isBanned()
+          && attachmentId == 'screenshot'
+          && exists(parentReportPath())
+          && get(parentReportPath()).data.get('uid', '') == request.auth.uid
+          && validAttachmentData();
+
+        // New attachment IDs must be committed with the matching +1 parent counter update.
+        allow create: if signedIn()
+          && !isBanned()
+          && attachmentId != 'screenshot'
+          && attachmentId.size() <= 64
+          && exists(parentReportPath())
+          && get(parentReportPath()).data.get('uid', '') == request.auth.uid
+          && validAttachmentData()
+          && getAfter(parentReportPath()).data.get('uid', '') == request.auth.uid
+          && getAfter(parentReportPath()).data.get('attachmentCount', 0) == get(parentReportPath()).data.get('attachmentCount', 0) + 1
+          && getAfter(parentReportPath()).data.get('attachmentCount', 0) <= 15
+          && getAfter(parentReportPath()).data.get('lastAttachmentId', '') == attachmentId;
+
+        allow update: if false;
         allow delete: if isOwner()
           || (signedIn()
             && !isBanned()
