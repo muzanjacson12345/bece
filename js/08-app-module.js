@@ -4432,6 +4432,7 @@ const Adm = (() => {
       elx('h3', '', 'Bug report centre'),
       elx('p', 'adm-info', 'Triage reports, inspect private screenshots, track GitHub links and safely share temporary AI review previews.'));
     const metrics = elx('div', 'bug-board-metrics');
+    const charts = elx('div', 'bug-board-charts');
     const q = document.createElement('input'); q.type = 'search'; q.placeholder = 'Search title, player, report, device or screen…'; q.value = st.bq; q.className = 'adm-search'; q.setAttribute('aria-label', 'Search reports');
     const priorityFilter = document.createElement('select');
     priorityFilter.className = 'adm-sel bug-priority-filter';
@@ -4520,6 +4521,44 @@ const Adm = (() => {
         tile.append(elx('strong', '', String(value)), elx('span', '', label));
         return tile;
       }));
+      const priorityCounts = ['critical', 'high', 'medium', 'low'].map(priority => ({
+        label: priority[0].toUpperCase() + priority.slice(1),
+        count: S.bugs.filter(report => (report.priority || 'medium') === priority).length,
+        key: priority
+      }));
+      const statusCounts = BUG_FILTERS.filter(([key]) => key !== 'all').map(([key, label]) => ({
+        label,
+        count: S.bugs.filter(report => bugStatus(report) === key).length,
+        key
+      }));
+      const categoryCounts = (S.bugTaxonomy && S.bugTaxonomy.categories || BUG_CATS.map(([id, label]) => ({ id, label })))
+        .map(category => ({ label: category.label, count: S.bugs.filter(report => report.cat === category.id).length, key: category.id }))
+        .filter(item => item.count > 0)
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 6);
+      const buildChart = (title, values, kind) => {
+        const panel = elx('section', 'bug-board-chart');
+        panel.append(elx('h4', '', title));
+        const maximum = Math.max(1, ...values.map(item => item.count));
+        values.forEach(item => {
+          const row = elx('div', 'bug-board-chart-row');
+          const label = elx('span', 'bug-board-chart-label', item.label);
+          const track = elx('div', 'bug-board-chart-track');
+          const fillBar = elx('span', 'bug-board-chart-fill');
+          fillBar.style.width = Math.max(item.count ? 4 : 0, item.count / maximum * 100) + '%';
+          fillBar.dataset.kind = kind;
+          track.append(fillBar);
+          row.append(label, track, elx('strong', 'bug-board-chart-value', String(item.count)));
+          panel.append(row);
+        });
+        if (!values.length) panel.append(elx('p', 'muted', 'No report data yet.'));
+        return panel;
+      };
+      charts.replaceChildren(
+        buildChart('Reports by priority', priorityCounts, 'priority'),
+        buildChart('Reports by workflow stage', statusCounts, 'status'),
+        buildChart('Reports by category', categoryCounts, 'category')
+      );
       info.textContent = `${rs.length} shown · latest 200 reports are kept in view`;
       list.replaceChildren(...(rs.length ? rs.slice(0, 80).map(b => {
         const s0 = bugStatus(b), card = elx('div', 'adm-row adm-bug');
@@ -4635,7 +4674,7 @@ const Adm = (() => {
       }) : [elx('p', 'muted', S.bugs.length ? 'No reports match.' : 'No bug reports yet. When players send one it shows up here.')]));
     }
     const filterControls = elx('div', 'bug-board-filters', categoryFilter, priorityFilter, visibilityFilter, assignmentFilter, sortFilter);
-    fill(); w.append(heading, metrics, q, filterControls, chips, quick, info, list);
+    fill(); w.append(heading, metrics, charts, q, filterControls, chips, quick, info, list);
     if (S.isOwner) {
       const migrate = btn('Migrate existing reports to GitHub', 'btn-primary btn-sm', async () => {
         migrate.disabled = true; migrate.textContent = 'Migrating…';
