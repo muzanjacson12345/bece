@@ -397,6 +397,20 @@ service cloud.firestore {
     }
 
     // ---------- Bug reports ----------
+    match /bugSettings/team {
+      allow read: if isStaff();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['userIds', 'updatedBy', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['userIds', 'updatedBy', 'updatedAt'])
+        && request.resource.data.userIds is list
+        && request.resource.data.userIds.size() <= 20
+        && request.resource.data.userIds.toSet().size() == request.resource.data.userIds.size()
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwner();
+    }
+
     match /bugSettings/{settingId} {
       allow read: if signedIn();
 
@@ -424,6 +438,7 @@ service cloud.firestore {
         && (
           resource.data.get('uid', '') == request.auth.uid
           || isStaff()
+          || resource.data.get('assignedToUid', '') == request.auth.uid
           || resource.data.get('visibility', 'private') == 'public'
         );
 
@@ -501,7 +516,14 @@ service cloud.firestore {
           'assignedToUid', 'assignedByUid', 'assignedAt', 'updatedAt'
         ])
         && request.resource.data.assignedToUid is string
-        && (request.resource.data.assignedToUid == '' || targetIsStaff(request.resource.data.assignedToUid))
+        && (
+          request.resource.data.assignedToUid == ''
+          || targetIsStaff(request.resource.data.assignedToUid)
+          || (
+            exists(/databases/$(database)/documents/bugSettings/team)
+            && get(/databases/$(database)/documents/bugSettings/team).data.get('userIds', []).hasAny([request.resource.data.assignedToUid])
+          )
+        )
         && request.resource.data.assignedByUid == request.auth.uid
         && request.resource.data.assignedAt is timestamp
         && request.resource.data.assignedAt == request.time
@@ -569,7 +591,11 @@ service cloud.firestore {
 
         allow read: if signedIn()
           && exists(parentReportPath())
-          && (get(parentReportPath()).data.get('uid', '') == request.auth.uid || isStaff());
+          && (
+            get(parentReportPath()).data.get('uid', '') == request.auth.uid
+            || get(parentReportPath()).data.get('assignedToUid', '') == request.auth.uid
+            || isStaff()
+          );
 
         // Compatibility path for older clients that still create attachments/screenshot.
         allow create: if signedIn()
@@ -611,6 +637,7 @@ service cloud.firestore {
           return exists(parentReportPath())
             && (
               get(parentReportPath()).data.get('uid', '') == request.auth.uid
+              || get(parentReportPath()).data.get('assignedToUid', '') == request.auth.uid
               || isStaff()
               || get(parentReportPath()).data.get('visibility', 'private') == 'public'
             );
@@ -666,6 +693,10 @@ service cloud.firestore {
           && (
             get(parentReportPath()).data.get('uid', '') == request.auth.uid
             || isStaff()
+            || (
+              get(parentReportPath()).data.get('assignedToUid', '') == request.auth.uid
+              && resource.data.get('type', '') in ['status_changed', 'public_reply', 'assigned', 'reopen_approved', 'reopen_declined']
+            )
             || (
               get(parentReportPath()).data.get('visibility', 'private') == 'public'
               && resource.data.get('type', '') in [
