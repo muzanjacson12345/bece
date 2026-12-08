@@ -3657,26 +3657,30 @@ const Adm = (() => {
     if (await run(() => S.db.doc('bugReports/' + b.id).update({ reply: v.t.trim(), replyBy: String(nameOf(S.uid)).slice(0, 40), doneAt: Date.now(), status: bugStatus(b) }), 'Reply sent.')) logAct('bug-reply', b.uid, v.t.trim());
   }
   async function bugDelete(b) {
-    if (!await ask({ title: 'Delete this report?', intro: 'It disappears for you and for the player. This can\u2019t be undone.', ok: 'Delete', danger: true })) return;
-    if (await run(() => {
-      const batch = S.db.batch();
+    if (!await ask({ title: 'Delete this report?', intro: 'It disappears for you and for the player. This cannot be undone.', ok: 'Delete', danger: true })) return;
+    if (await run(async () => {
       const ref = S.db.doc('bugReports/' + b.id);
-      batch.delete(ref.collection('attachments').doc('screenshot'));
+      const attachments = await ref.collection('attachments').get();
+      const batch = S.db.batch();
+      attachments.docs.forEach(doc => batch.delete(doc.ref));
       batch.delete(ref);
-      return batch.commit();
+      await batch.commit();
     }, 'Report deleted.')) logAct('bug-delete', b.uid, String(b.text || '').slice(0, 80));
   }
   async function bugClearDone() {
     const ids = S.bugs.filter(b => ['done', 'wontfix'].includes(bugStatus(b))).map(b => b.id);
     if (!ids.length) return App.toast('No fixed or closed reports to clear.', 'warn');
     if (!await ask({ title: `Delete ${ids.length} fixed/closed reports?`, ok: 'Delete them', danger: true })) return;
-    if (await run(() => chunked(ids.flatMap(id => {
-      const ref = S.db.doc('bugReports/' + id);
-      return [
-        b => b.delete(ref.collection('attachments').doc('screenshot')),
-        b => b.delete(ref)
-      ];
-    })), `Deleted ${ids.length} reports.`)) logAct('bug-delete', '', `${ids.length} fixed/closed reports cleared`);
+    if (await run(async () => {
+      const deletes = [];
+      for (const id of ids) {
+        const ref = S.db.doc('bugReports/' + id);
+        const attachments = await ref.collection('attachments').get();
+        attachments.docs.forEach(doc => deletes.push(batch => batch.delete(doc.ref)));
+        deletes.push(batch => batch.delete(ref));
+      }
+      await chunked(deletes);
+    }, `Deleted ${ids.length} reports.`)) logAct('bug-delete', '', `${ids.length} fixed/closed reports cleared`);
   }
   function bugCsv() {
     const head = ['when', 'player', 'playerId', 'type', 'status', 'screen', 'device', 'report', 'reply', 'hasScreenshot', 'githubIssueNumber', 'githubIssueUrl'];
