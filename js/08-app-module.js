@@ -3444,7 +3444,7 @@ const Bugs = (() => {
 })();
 
 const Adm = (() => {
-  const st = { sub: 'overview', q: '', f: 'all', sort: 'exp', open: null, amt: 10, kind: 'info', ttl: 86400000, limit: 40, alq: '', alr: 'all', bf: 'open', bq: '' };
+  const st = { sub: 'overview', q: '', f: 'all', sort: 'exp', open: null, amt: 10, kind: 'info', ttl: 86400000, limit: 40, alq: '', alr: 'all', bf: 'received', bq: '', bp: 'all' };
   let root = null, body = null, tabs = null, timer = null, eyebrow = null, title = null, tabsKey = '', renderedSub = null;
   let actionTrigger = null;
   const btn = (t, c, f, dis) => {
@@ -4199,7 +4199,13 @@ const Adm = (() => {
       elx('h3', '', 'Bug report centre'),
       elx('p', 'adm-info', 'Triage reports, inspect private screenshots, track GitHub links and safely share temporary AI review previews.'));
     const metrics = elx('div', 'bug-board-metrics');
-    const q = document.createElement('input'); q.type = 'search'; q.placeholder = 'Search player, report, device or screen…'; q.value = st.bq; q.className = 'adm-search'; q.setAttribute('aria-label', 'Search reports');
+    const q = document.createElement('input'); q.type = 'search'; q.placeholder = 'Search title, player, report, device or screen…'; q.value = st.bq; q.className = 'adm-search'; q.setAttribute('aria-label', 'Search reports');
+    const priorityFilter = document.createElement('select');
+    priorityFilter.className = 'adm-sel bug-priority-filter';
+    [['all', 'All priorities'], ['low', 'Low priority'], ['medium', 'Medium priority'], ['high', 'High priority'], ['critical', 'Critical priority']].forEach(([value, label]) => priorityFilter.append(new Option(label, value)));
+    priorityFilter.value = st.bp || 'all';
+    priorityFilter.setAttribute('aria-label', 'Filter by priority');
+    priorityFilter.onchange = () => { st.bp = priorityFilter.value; fill(); };
     const chips = elx('div', 'adm-chips'), info = elx('p', 'adm-info'), list = elx('div', 'adm-list');
     const quick = elx('div', 'bug-board-quick');
     st.bx = st.bx || 'all';
@@ -4222,7 +4228,12 @@ const Adm = (() => {
         || (st.bx === 'screenshots' && !!b.hasScreenshot)
         || (st.bx === 'unlinked' && !b.githubIssueUrl)
         || (st.bx === 'shared' && !!b.aiShareUrl && (b.aiShareExpiresAt && typeof b.aiShareExpiresAt.toMillis === 'function' ? b.aiShareExpiresAt.toMillis() : Date.parse(b.aiShareExpiresAt || '') || Number(b.aiShareExpiresAt) || 0) > Date.now());
-      const rs = S.bugs.filter(b => (st.bf === 'all' || bugStatus(b) === st.bf) && quickMatch(b) && (!st.bq || `${b.name} ${b.title || ''} ${b.text} ${b.screen} ${b.device} ${b.reply || ''}`.toLowerCase().includes(st.bq)));
+      const rs = S.bugs.filter(b =>
+        (st.bf === 'all' || bugStatus(b) === st.bf)
+        && (st.bp === 'all' || (b.priority || 'medium') === st.bp)
+        && quickMatch(b)
+        && (!st.bq || `${b.name} ${b.title || ''} ${b.text} ${b.screen} ${b.device} ${b.reply || ''}`.toLowerCase().includes(st.bq))
+      );
       const statData = [
         ['Received', S.bugs.filter(b => bugStatus(b) === 'received').length],
         ['In progress', S.bugs.filter(b => bugStatus(b) === 'in_progress').length],
@@ -4238,8 +4249,9 @@ const Adm = (() => {
       list.replaceChildren(...(rs.length ? rs.slice(0, 80).map(b => {
         const s0 = bugStatus(b), card = elx('div', 'adm-row adm-bug');
         const isPublicReport = (b.visibility === 'public' && b.visibilityLocked === true) || !!b.githubIssueUrl;
-        const top = elx('div', 'adm-who', elx('strong', '', b.name || 'Player'), elx('span', 'adm-sub', `${bugCat(b.cat)} \u00B7 ${fmtTime(b.at)} \u00B7 screen: ${b.screen || '?'}`));
+        const top = elx('div', 'adm-who', elx('strong', '', b.title || bugCat(b.cat)), elx('span', 'adm-sub', `${b.name || 'Player'} · ${bugCat(b.cat)} · ${fmtTime(b.at)} · screen: ${b.screen || '?'}`));
         const chip = elx('span', 'bug-chip', `${BUG_STATUS[s0][1]} ${BUG_STATUS[s0][0]}`); chip.dataset.s = s0;
+        const priorityChip = elx('span', 'bug-chip', 'Priority: ' + (b.priority || 'medium')); priorityChip.dataset.priority = b.priority || 'medium';
         const acts = [];
         const nextStage = BUG_NEXT[s0];
         if (nextStage) acts.push(btn(nextStage[0], 'btn-primary btn-sm', () => bugSet(b, nextStage[1])));
@@ -4334,6 +4346,7 @@ const Adm = (() => {
         const cardChildren = [
           top,
           chip,
+          priorityChip,
           elx('p', 'adm-bug-text', b.text || ''),
           elx('p', 'adm-info', b.device || ''),
           issueInfo,
@@ -4345,7 +4358,7 @@ const Adm = (() => {
         return card;
       }) : [elx('p', 'muted', S.bugs.length ? 'No reports match.' : 'No bug reports yet. When players send one it shows up here.')]));
     }
-    fill(); w.append(heading, metrics, q, chips, quick, info, list);
+    fill(); w.append(heading, metrics, q, priorityFilter, chips, quick, info, list);
     if (S.isOwner) {
       const migrate = btn('Migrate existing reports to GitHub', 'btn-primary btn-sm', async () => {
         migrate.disabled = true; migrate.textContent = 'Migrating…';
