@@ -434,11 +434,21 @@ service cloud.firestore {
     }
 
     match /bugReports/{id} {
+      function isActiveBugAssignee() {
+        let teamPath = /databases/$(database)/documents/bugSettings/team;
+        return signedIn()
+          && resource.data.get('assignedToUid', '') == request.auth.uid
+          && (
+            targetIsStaff(request.auth.uid)
+            || (exists(teamPath) && get(teamPath).data.get('userIds', []).hasAny([request.auth.uid]))
+          );
+      }
+
       allow read: if signedIn()
         && (
           resource.data.get('uid', '') == request.auth.uid
           || isStaff()
-          || resource.data.get('assignedToUid', '') == request.auth.uid
+          || isActiveBugAssignee()
           || resource.data.get('visibility', 'private') == 'public'
         );
 
@@ -564,6 +574,16 @@ service cloud.firestore {
           return /databases/$(database)/documents/bugReports/$(id);
         }
 
+        function isActiveBugAssignee() {
+          let parent = get(parentReportPath()).data;
+          let teamPath = /databases/$(database)/documents/bugSettings/team;
+          return parent.get('assignedToUid', '') == request.auth.uid
+            && (
+              targetIsStaff(request.auth.uid)
+              || (exists(teamPath) && get(teamPath).data.get('userIds', []).hasAny([request.auth.uid]))
+            );
+        }
+
         function validAttachmentData() {
           return request.resource.data.keys().hasOnly([
               'originalData', 'annotatedData', 'mimeType', 'redactedOriginal', 'width', 'height', 'createdAt'
@@ -634,12 +654,20 @@ service cloud.firestore {
         }
 
         function canReadParentReport() {
+          let parent = get(parentReportPath()).data;
+          let teamPath = /databases/$(database)/documents/bugSettings/team;
           return exists(parentReportPath())
             && (
-              get(parentReportPath()).data.get('uid', '') == request.auth.uid
-              || get(parentReportPath()).data.get('assignedToUid', '') == request.auth.uid
+              parent.get('uid', '') == request.auth.uid
               || isStaff()
-              || get(parentReportPath()).data.get('visibility', 'private') == 'public'
+              || (
+                parent.get('assignedToUid', '') == request.auth.uid
+                && (
+                  targetIsStaff(request.auth.uid)
+                  || (exists(teamPath) && get(teamPath).data.get('userIds', []).hasAny([request.auth.uid]))
+                )
+              )
+              || parent.get('visibility', 'private') == 'public'
             );
         }
 
@@ -688,13 +716,23 @@ service cloud.firestore {
           return /databases/$(database)/documents/bugReports/$(id);
         }
 
+        function isActiveBugAssignee() {
+          let parent = get(parentReportPath()).data;
+          let teamPath = /databases/$(database)/documents/bugSettings/team;
+          return parent.get('assignedToUid', '') == request.auth.uid
+            && (
+              targetIsStaff(request.auth.uid)
+              || (exists(teamPath) && get(teamPath).data.get('userIds', []).hasAny([request.auth.uid]))
+            );
+        }
+
         allow read: if signedIn()
           && exists(parentReportPath())
           && (
             get(parentReportPath()).data.get('uid', '') == request.auth.uid
             || isStaff()
             || (
-              get(parentReportPath()).data.get('assignedToUid', '') == request.auth.uid
+              isActiveBugAssignee()
               && resource.data.get('type', '') in ['status_changed', 'public_reply', 'assigned', 'reopen_approved', 'reopen_declined']
             )
             || (
@@ -764,6 +802,20 @@ service cloud.firestore {
           && request.resource.data.reviewedAt == request.time
           && request.resource.data.get('reviewerNote', '') is string
           && request.resource.data.get('reviewerNote', '').size() <= 300;
+
+        // The reporter may submit a new request after a previous request was declined.
+        allow update: if signedIn()
+          && !isBanned()
+          && resource.data.get('uid', '') == request.auth.uid
+          && resource.data.get('state', '') == 'declined'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reason', 'at', 'state'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.reason is string
+          && request.resource.data.reason.size() >= 5
+          && request.resource.data.reason.size() <= 500
+          && request.resource.data.at is timestamp
+          && request.resource.data.at == request.time
+          && request.resource.data.state == 'pending';
 
         allow delete: if isOwner();
       }
