@@ -412,7 +412,8 @@ service cloud.firestore {
     }
 
     match /bugSettings/{settingId} {
-      allow read: if signedIn();
+      allow read: if (settingId == 'taxonomy' && signedIn())
+        || (settingId == 'team' && isStaff());
 
       allow create, update: if isOwner()
         && settingId == 'taxonomy'
