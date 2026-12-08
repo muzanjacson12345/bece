@@ -4277,6 +4277,7 @@ const Adm = (() => {
     try {
       await ref.set({
         categories: nextCategories,
+        categoryIds: nextCategories.map(item => item.id),
         tags: nextTags,
         updatedBy: S.uid,
         updatedAt: fsv().FieldValue.serverTimestamp()
