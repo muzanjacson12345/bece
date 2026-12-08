@@ -4216,6 +4216,12 @@ const Adm = (() => {
     priorityFilter.value = st.bp || 'all';
     priorityFilter.setAttribute('aria-label', 'Filter by priority');
     priorityFilter.onchange = () => { st.bp = priorityFilter.value; fill(); };
+    const sortFilter = document.createElement('select');
+    sortFilter.className = 'adm-sel bug-sort-filter';
+    [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['priority', 'Highest priority'], ['updated', 'Recently updated']].forEach(([value, label]) => sortFilter.append(new Option(label, value)));
+    sortFilter.value = st.bsort || 'newest';
+    sortFilter.setAttribute('aria-label', 'Sort reports');
+    sortFilter.onchange = () => { st.bsort = sortFilter.value; fill(); };
     const chips = elx('div', 'adm-chips'), info = elx('p', 'adm-info'), list = elx('div', 'adm-list');
     const quick = elx('div', 'bug-board-quick');
     st.bx = st.bx || 'all';
@@ -4244,6 +4250,15 @@ const Adm = (() => {
         && quickMatch(b)
         && (!st.bq || `${b.name} ${b.title || ''} ${b.text} ${b.screen} ${b.device} ${b.reply || ''}`.toLowerCase().includes(st.bq))
       );
+      const priorityWeight = { low: 1, medium: 2, high: 3, critical: 4 };
+      const timeValue = value => value && typeof value.toMillis === 'function' ? value.toMillis()
+        : (value && Number.isFinite(value.seconds) ? value.seconds * 1000 : Number(value) || Date.parse(value || '') || 0);
+      rs.sort((a, b) => {
+        if (st.bsort === 'priority') return (priorityWeight[b.priority || 'medium'] || 2) - (priorityWeight[a.priority || 'medium'] || 2) || timeValue(b.at) - timeValue(a.at);
+        if (st.bsort === 'oldest') return timeValue(a.at) - timeValue(b.at);
+        if (st.bsort === 'updated') return timeValue(b.updatedAt || b.at) - timeValue(a.updatedAt || a.at);
+        return timeValue(b.at) - timeValue(a.at);
+      });
       const statData = [
         ['Received', S.bugs.filter(b => bugStatus(b) === 'received').length],
         ['In progress', S.bugs.filter(b => bugStatus(b) === 'in_progress').length],
@@ -4368,7 +4383,7 @@ const Adm = (() => {
         return card;
       }) : [elx('p', 'muted', S.bugs.length ? 'No reports match.' : 'No bug reports yet. When players send one it shows up here.')]));
     }
-    fill(); w.append(heading, metrics, q, priorityFilter, chips, quick, info, list);
+    fill(); w.append(heading, metrics, q, priorityFilter, sortFilter, chips, quick, info, list);
     if (S.isOwner) {
       const migrate = btn('Migrate existing reports to GitHub', 'btn-primary btn-sm', async () => {
         migrate.disabled = true; migrate.textContent = 'Migrating…';
