@@ -4134,22 +4134,30 @@ const Adm = (() => {
 
   async function bugAssign(b) {
     if (!S.isOwner) return App.toast('Only the Owner can assign reports.', 'warn');
-    const targets = [...S.roster.entries()].filter(([id, role]) => id !== S.uid && role === 'admin');
-    if (!targets.length) return App.toast('No authorised Admins are available for assignment.', 'warn');
-    const choices = targets.map(([id]) => [id, `${nameOf(id) || 'Team member'} · Admin`]);
-    const value = await ask({
-      title: 'Assign report',
-      intro: 'Choose an active Admin from the staff roster.',
-      fields: [{ key: 'to', label: 'Assign to', options: choices }],
-      ok: 'Assign',
-      validate: data => !data.to ? 'Choose an Admin.' : ''
-    });
-    if (!value) return;
-    const target = value.to;
-    const reportRef = S.db.doc('bugReports/' + b.id);
-    const activityRef = reportRef.collection('activity').doc();
-    const at = fsv().FieldValue.serverTimestamp();
     try {
+      const teamSnapshot = await S.db.doc('bugSettings/team').get();
+      const teamIds = teamSnapshot.exists ? (teamSnapshot.data().userIds || []) : [];
+      const candidates = new Map();
+      for (const [id, role] of S.roster.entries()) {
+        if (id !== S.uid && role === 'admin') candidates.set(id, 'Admin');
+      }
+      for (const id of teamIds) {
+        if (id !== S.uid && S.players.some(player => player.id === id)) candidates.set(id, 'Team member');
+      }
+      if (!candidates.size) return App.toast('Add Admins or selected team members before assigning reports.', 'warn');
+      const choices = [...candidates.entries()].map(([id, role]) => [id, `${nameOf(id) || 'Team member'} · ${role}`]);
+      const value = await ask({
+        title: 'Assign report',
+        intro: 'Choose an authorised Admin or a person selected in Owner → Manage team members.',
+        fields: [{ key: 'to', label: 'Assign to', options: choices }],
+        ok: 'Assign',
+        validate: data => !data.to ? 'Choose a team member.' : ''
+      });
+      if (!value) return;
+      const target = value.to;
+      const reportRef = S.db.doc('bugReports/' + b.id);
+      const activityRef = reportRef.collection('activity').doc();
+      const at = fsv().FieldValue.serverTimestamp();
       await S.db.runTransaction(async transaction => {
         transaction.update(reportRef, { assignedToUid: target, assignedByUid: S.uid, assignedAt: at, updatedAt: at });
         transaction.set(activityRef, {
@@ -4162,12 +4170,18 @@ const Adm = (() => {
           at
         });
       });
-      await S.db.doc('notices/' + target).set({ text: 'A bug report has been assigned to you.', at, by: S.uid, byName: String(nameOf(S.uid) || 'Owner').slice(0, 40) });
+      await S.db.doc('notices/' + target).set({
+        text: 'A bug report has been assigned to you.',
+        at,
+        by: S.uid,
+        byName: String(nameOf(S.uid) || 'Owner').slice(0, 40)
+      });
       App.toast('Report assigned.', 'good');
     } catch {
-      App.toast('Could not assign this report. Check the staff roster and report permissions.', 'warn');
+      App.toast('Could not assign this report. Check the team list and report permissions.', 'warn');
     }
   }
+
 
   async function bugReviewReopen(b) {
     if (!(S.isOwner || S.isAdmin)) return;
@@ -4238,6 +4252,76 @@ const Adm = (() => {
     a.href = URL.createObjectURL(blob); a.download = `bece-bug-reports-${today()}.csv`; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
     ok('Bug reports exported.'); logAct('export', '', `${rows.length} bug reports to CSV`);
   }
+  async function bugManageTeam() {
+    if (!S.isOwner) return App.toast('Only the Owner can manage the Bug Team.', 'warn');
+    if (!S.playersReady || S.playersError) return App.toast('The player list is not ready. Open the Admin screen again and retry.', 'warn');
+    const ref = S.db.doc('bugSettings/team');
+    const snapshot = await ref.get().catch(() => null);
+    const selected = new Set(snapshot && snapshot.exists ? (snapshot.data().userIds || []) : []);
+    const candidates = S.players
+      .filter(player => player.id !== S.uid && !S.roster.has(player.id) && !S.bans.has(player.id))
+      .sort((a, b) => String(a.displayName || '').localeCompare(String(b.displayName || '')));
+    const overlay = elx('div', 'pin-ov bug-team-ov');
+    const card = elx('section', 'card pin-card bug-team-card');
+    const heading = elx('h3', '', 'Manage Bug Team');
+    const intro = elx('p', 'adm-info', 'Select up to 20 people who may receive individual bug-report assignments. They will only be able to see reports assigned to them, not the full staff queue or private staff notes.');
+    const search = document.createElement('input');
+    search.type = 'search'; search.className = 'adm-search'; search.placeholder = 'Search players…';
+    search.maxLength = 60; search.setAttribute('aria-label', 'Search team candidates');
+    const count = elx('p', 'adm-info', selected.size + ' of 20 selected');
+    const list = elx('div', 'bug-team-list');
+    const save = elx('button', 'btn btn-primary', 'Save team');
+    const close = elx('button', 'btn btn-ghost', 'Cancel');
+    save.type = close.type = 'button';
+    const closePanel = () => App.dismissOverlay(overlay);
+    close.onclick = closePanel;
+    overlay.onclick = event => { if (event.target === overlay) closePanel(); };
+    const render = () => {
+      list.replaceChildren();
+      const term = search.value.trim().toLowerCase();
+      const shown = candidates.filter(player =>
+        !term || String(player.displayName || nameOf(player.id)).toLowerCase().includes(term)
+      );
+      shown.forEach(player => {
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = selected.has(player.id);
+        checkbox.disabled = !checkbox.checked && selected.size >= 20;
+        checkbox.addEventListener('change', () => {
+          if (checkbox.checked) selected.add(player.id); else selected.delete(player.id);
+          count.textContent = selected.size + ' of 20 selected';
+          render();
+        });
+        list.append(elx('label', 'bug-team-choice', checkbox,
+          elx('span', '', nameOf(player.id) || 'Player'),
+          elx('span', 'muted', player.id.slice(0, 8) + '…')));
+      });
+      count.textContent = selected.size + ' of 20 selected';
+      if (!shown.length) list.append(elx('p', 'muted', 'No matching players.'));
+    };
+    search.addEventListener('input', render);
+    save.onclick = async () => {
+      if (selected.size > 20) return App.toast('Choose up to 20 team members.', 'warn');
+      save.disabled = true;
+      try {
+        await ref.set({
+          userIds: [...selected],
+          updatedBy: S.uid,
+          updatedAt: fsv().FieldValue.serverTimestamp()
+        });
+        App.toast('Bug Team saved. Selected members can now receive report assignments.', 'good');
+        closePanel();
+      } catch {
+        App.toast('Could not save the Bug Team.', 'warn');
+      } finally { save.disabled = false; }
+    };
+    card.append(heading, intro, search, count, list, elx('div', 'cz-row pin-row', close, save));
+    overlay.append(card);
+    document.body.append(overlay);
+    render();
+    search.focus();
+  }
+
   async function bugManageTaxonomy() {
     if (!S.isOwner) return App.toast('Only the Owner can manage report categories and tags.', 'warn');
     const ref = S.db.doc('bugSettings/taxonomy');
@@ -4513,7 +4597,7 @@ const Adm = (() => {
           App.toast(error && error.message ? error.message : 'GitHub migration could not start.', 'warn');
         } finally { migrate.disabled = false; migrate.textContent = 'Migrate existing reports to GitHub'; }
       });
-      w.append(elx('div', 'adm-card', elx('h4', '', '\\u{1F451} Owner tools'), elx('div', 'adm-btns', migrate, btn('Manage categories & tags', 'btn-ghost btn-sm', bugManageTaxonomy), btn('Export CSV', 'btn-ghost btn-sm', bugCsv), btn('Clear fixed/closed\\u2026', 'btn-ghost btn-sm adm-danger', bugClearDone))));
+      w.append(elx('div', 'adm-card', elx('h4', '', '\\u{1F451} Owner tools'), elx('div', 'adm-btns', migrate, btn('Manage categories & tags', 'btn-ghost btn-sm', bugManageTaxonomy), btn('Manage team members', 'btn-ghost btn-sm', bugManageTeam), btn('Export CSV', 'btn-ghost btn-sm', bugCsv), btn('Clear fixed/closed\\u2026', 'btn-ghost btn-sm adm-danger', bugClearDone))));
     }
     return w;
   }
