@@ -626,7 +626,12 @@ service cloud.firestore {
           && (
             get(parentReportPath()).data.get('uid', '') == request.auth.uid
             || isStaff()
-            || get(parentReportPath()).data.get('visibility', 'private') == 'public'
+            || (
+              get(parentReportPath()).data.get('visibility', 'private') == 'public'
+              && resource.data.get('type', '') in [
+                'status_changed', 'public_reply', 'reopen_approved', 'reopen_declined'
+              ]
+            )
           );
 
         allow create: if isStaff()
