@@ -2892,10 +2892,13 @@ const Bugs = (() => {
   }
 
   async function saveScreenshotAttachment(reportRef, screenshot) {
-    const attachmentRef = reportRef.collection('attachments').doc();
+    if (!screenshot.attachmentId) screenshot.attachmentId = reportRef.collection('attachments').doc().id;
+    const attachmentRef = reportRef.collection('attachments').doc(screenshot.attachmentId);
     await S.db.runTransaction(async transaction => {
       const reportSnapshot = await transaction.get(reportRef);
+      const attachmentSnapshot = await transaction.get(attachmentRef);
       if (!reportSnapshot.exists) throw new Error('REPORT_NOT_FOUND');
+      if (attachmentSnapshot.exists) return;
       const report = reportSnapshot.data() || {};
       const count = Math.max(0, Number(report.attachmentCount) || 0);
       if (count >= 15) throw new Error('SCREENSHOT_LIMIT_REACHED');
@@ -2956,6 +2959,8 @@ const Bugs = (() => {
       privacyConfirm.checked = false;
     });
     const screenshots = [];
+    let savedReportRef = null, savedReportData = null, submissionCounted = false;
+    const uploadedScreenshotIds = new Set();
     const filePicker = document.createElement('input');
     filePicker.type = 'file'; filePicker.accept = 'image/*'; filePicker.multiple = true; filePicker.hidden = true;
     const cameraPicker = document.createElement('input');
@@ -2976,12 +2981,15 @@ const Bugs = (() => {
         const preview = elx('img');
         preview.src = shot.annotatedData;
         preview.alt = 'Annotated screenshot ' + (index + 1);
-        const remove = elx('button', 'btn btn-ghost btn-sm', 'Remove');
+        const uploaded = uploadedScreenshotIds.has(shot.attachmentId);
+        const remove = elx('button', 'btn btn-ghost btn-sm', uploaded ? 'Uploaded' : 'Remove');
         remove.type = 'button';
+        remove.disabled = uploaded;
+        remove.title = uploaded ? 'This screenshot is already saved to the report' : 'Remove this screenshot from the draft';
         remove.onclick = () => { screenshots.splice(index, 1); showShot(); };
         item.append(preview, elx('div', 'bug-shot-preview-meta',
           elx('strong', '', 'Screenshot ' + (index + 1)),
-          elx('span', 'muted', shot.screen ? 'Section: ' + shot.screen : 'Image ready'),
+          elx('span', 'muted', uploaded ? 'Saved to report' : (shot.screen ? 'Section: ' + shot.screen : 'Ready to upload')),
           remove));
         shotPreview.append(item);
       });
@@ -2993,6 +3001,7 @@ const Bugs = (() => {
         App.toast('A report can contain up to 15 screenshots.', 'warn');
         return;
       }
+      if (!data.attachmentId) data.attachmentId = S.db.collection('bugReports').doc().id;
       screenshots.push(data);
       showShot();
     };
@@ -3051,23 +3060,25 @@ const Bugs = (() => {
       f.append(box);
     }
     f.onsubmit = async e => {
-      e.preventDefault(); const text = ta.value.trim();
-      if (text.length < 10) { msg.textContent = 'Please write at least 10 characters so we can understand the problem.'; return; }
-      const wait = 45000 - (Date.now() - (+lsGet('bug-last') || 0)); if (wait > 0) { msg.textContent = `Please wait ${Math.ceil(wait / 1000)}s before sending another report.`; return; }
-      let day = {}; try { day = JSON.parse(lsGet('bug-day') || '{}'); } catch {} if (day.d !== today()) day = { d: today(), n: 0 };
-      if (day.n >= 5) { msg.textContent = 'You\u2019ve sent 5 reports today. Thank you! Try again tomorrow.'; return; }
-      if (visibility.value === 'public' && !privacyConfirm.checked) {
-        msg.textContent = 'Please confirm that this report may be published publicly before sending it.';
-        return;
-      }
-      go.disabled = true; go.textContent = 'Sending\u2026'; msg.textContent = '';
-      try {
-        const reportRef = S.db.collection('bugReports').doc();
-        const reportData = {
+      e.preventDefault();
+      const firstText = ta.value.trim();
+      if (!savedReportRef) {
+        if (firstText.length < 10) { msg.textContent = 'Please write at least 10 characters so we can understand the problem.'; return; }
+        const wait = 45000 - (Date.now() - (+lsGet('bug-last') || 0));
+        if (wait > 0) { msg.textContent = `Please wait ${Math.ceil(wait / 1000)}s before sending another report.`; return; }
+        let day = {}; try { day = JSON.parse(lsGet('bug-day') || '{}'); } catch {}
+        if (day.d !== today()) day = { d: today(), n: 0 };
+        if (day.n >= 5) { msg.textContent = 'You\\u2019ve sent 5 reports today. Thank you! Try again tomorrow.'; return; }
+        if (visibility.value === 'public' && !privacyConfirm.checked) {
+          msg.textContent = 'Please confirm that this report may be published publicly before sending it.';
+          return;
+        }
+        savedReportRef = S.db.collection('bugReports').doc();
+        savedReportData = {
           uid: S.uid,
           name: String(nameOf(S.uid) || 'Player').slice(0, 40),
           cat: cat.value,
-          text,
+          text: firstText,
           screen: String((screenshots[0] && screenshots[0].screen) || App.screen || '').slice(0, 30),
           device: deviceInfo(),
           at: fsv().FieldValue.serverTimestamp(),
@@ -3079,28 +3090,53 @@ const Bugs = (() => {
           attachmentCount: 0,
           hasScreenshot: false
         };
-        await reportRef.set(reportData);
-        let savedScreenshotCount = 0;
+      }
+      go.disabled = true;
+      go.textContent = submissionCounted ? 'Retrying uploads…' : 'Sending…';
+      msg.textContent = '';
+      try {
+        await S.db.runTransaction(async transaction => {
+          const snapshot = await transaction.get(savedReportRef);
+          if (!snapshot.exists) transaction.set(savedReportRef, savedReportData);
+          else if ((snapshot.data() || {}).uid !== S.uid) throw new Error('REPORT_ACCESS_DENIED');
+        });
+        if (!submissionCounted) {
+          let day = {}; try { day = JSON.parse(lsGet('bug-day') || '{}'); } catch {}
+          if (day.d !== today()) day = { d: today(), n: 0 };
+          lsSet('bug-last', String(Date.now()));
+          day.n++;
+          lsSet('bug-day', JSON.stringify(day));
+          submissionCounted = true;
+          ta.disabled = cat.disabled = visibility.disabled = privacyConfirm.disabled = true;
+        }
+
+        let uploadErrors = 0;
         for (const shot of screenshots) {
+          if (uploadedScreenshotIds.has(shot.attachmentId)) continue;
           try {
-            await saveScreenshotAttachment(reportRef, shot);
-            savedScreenshotCount++;
+            await saveScreenshotAttachment(savedReportRef, shot);
+            uploadedScreenshotIds.add(shot.attachmentId);
           } catch (imageError) {
+            uploadErrors++;
             console.warn('Bug screenshot attachment failed:', imageError && imageError.message);
           }
         }
-        const screenshotSaved = savedScreenshotCount === screenshots.length;
-        const screenshotUploadFailed = savedScreenshotCount < screenshots.length;
-        lsSet('bug-last', String(Date.now())); day.n++; lsSet('bug-day', JSON.stringify(day));
+        if (uploadErrors || screenshots.some(shot => !uploadedScreenshotIds.has(shot.attachmentId))) {
+          msg.textContent = uploadedScreenshotIds.size + ' of ' + screenshots.length + ' screenshots have been saved. Keep this window open and press Retry screenshot uploads to try the remaining images again. You can also add more images up to the 15-image limit.';
+          go.disabled = false;
+          go.textContent = 'Retry screenshot uploads';
+          return;
+        }
+
         let publication = null;
-        if (reportData.requestedVisibility === 'public') {
+        if (savedReportData.requestedVisibility === 'public') {
           try {
-            publication = await publishReport(reportRef.id);
+            publication = await publishReport(savedReportRef.id);
           } catch (syncError) {
             console.warn('Public bug report publication pending:', syncError && syncError.message);
           }
         }
-        if (reportData.requestedVisibility === 'private') {
+        if (savedReportData.requestedVisibility === 'private') {
           App.toast('Your report was saved privately. It was not sent to GitHub.', 'good');
         } else if (publication && publication.published && publication.syncPending) {
           App.toast('Your report is now public in BECE Hub. GitHub issue sync is pending and staff can retry it.', 'warn');
@@ -3109,11 +3145,13 @@ const Bugs = (() => {
         } else {
           App.toast('Your report was saved privately for now. Public publishing did not complete.', 'warn');
         }
-        if (screenshotUploadFailed) App.toast(savedScreenshotCount + ' of ' + screenshots.length + ' screenshots were saved. The other uploads failed; they are still available in your current capture draft.', 'warn');
         close();
       } catch (er) {
-        msg.textContent = er && er.code === 'permission-denied' ? 'Couldn\u2019t send. Banned accounts can\u2019t send reports, and the newest firestore.rules must be published.' : 'Couldn\u2019t send: ' + ((er && er.message) || 'network problem');
-        go.disabled = false; go.textContent = 'Send report';
+        msg.textContent = er && er.code === 'permission-denied'
+          ? 'Could not send. Check that the latest Firestore rules are published and your account is allowed to report.'
+          : 'Could not send: ' + ((er && er.message) || 'network problem');
+        go.disabled = false;
+        go.textContent = savedReportRef ? 'Retry report save' : 'Send report';
       }
     };
     ov.append(f); document.body.append(ov); setTimeout(() => ta.focus(), 60);
