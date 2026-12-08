@@ -4087,3 +4087,42 @@ pre, code { overflow-wrap: anywhere; }
 @media (max-width:360px) {
   .bug-shot-preview { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+
+
+/* Bug report discussion, activity and staff note panels */
+.bug-item-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.bug-thread-card, .bug-notes-card, .bug-activity-card {
+  display:flex; flex-direction:column; gap:10px;
+  width:min(720px,calc(100vw - 28px)); max-height:min(88dvh,900px); overflow:hidden;
+}
+.bug-thread-card h3, .bug-notes-card h3, .bug-activity-card h3 { margin:0; }
+.bug-thread-list, .bug-notes-list, .bug-activity-list {
+  display:flex; flex-direction:column; gap:8px; min-height:80px;
+  max-height:48dvh; overflow:auto; overscroll-behavior:contain;
+}
+.bug-thread-item, .bug-activity-item {
+  display:flex; flex-direction:column; gap:7px; min-width:0;
+  padding:10px; border:1px solid var(--line); border-radius:10px;
+  background:var(--surface-2);
+}
+.bug-thread-meta { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.bug-thread-meta strong, .bug-activity-item strong { font-size:12px; }
+.bug-thread-meta .muted, .bug-activity-item .muted { font-size:10px; }
+.bug-thread-text { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.45; }
+.bug-thread-reply {
+  margin:4px 0 0 12px; padding:8px 10px; border-left:2px solid var(--primary);
+  background:var(--surface); border-radius:0 8px 8px 0;
+}
+.bug-thread-reply p { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.bug-activity-item { gap:4px; }
+.bug-activity-item span { font-size:10px; }
+@media (max-width:700px) {
+  .bug-thread-card, .bug-notes-card, .bug-activity-card {
+    width:100%; height:100%; max-height:100%; border:0; border-radius:0;
+    padding:12px; padding-top:max(12px,env(safe-area-inset-top));
+    padding-bottom:max(12px,env(safe-area-inset-bottom));
+  }
+  .bug-thread-list, .bug-notes-list, .bug-activity-list { max-height:none; flex:1 1 auto; min-height:0; }
+  .bug-item-actions { gap:5px; }
+  .bug-item-actions .btn { min-height:38px; }
+}
