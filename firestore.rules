@@ -467,6 +467,7 @@ service cloud.firestore {
           'attachmentCount', 'hasScreenshot', 'lastAttachmentId'
         ])
         && resource.data.get('attachmentCount', 0) is int
+        && (resource.data.keys().hasAny(['attachmentCount']) || resource.data.get('hasScreenshot', false) == false)
         && request.resource.data.attachmentCount is int
         && request.resource.data.attachmentCount == resource.data.get('attachmentCount', 0) + 1
         && request.resource.data.attachmentCount <= 15
@@ -474,6 +475,7 @@ service cloud.firestore {
         && request.resource.data.lastAttachmentId is string
         && request.resource.data.lastAttachmentId.size() >= 1
         && request.resource.data.lastAttachmentId.size() <= 64
+        && !exists(/databases/$(database)/documents/bugReports/$(id)/attachments/$(request.resource.data.lastAttachmentId))
         && existsAfter(/databases/$(database)/documents/bugReports/$(id)/attachments/$(request.resource.data.lastAttachmentId));
 
       match /attachments/{attachmentId} {
@@ -516,6 +518,7 @@ service cloud.firestore {
           && attachmentId == 'screenshot'
           && exists(parentReportPath())
           && get(parentReportPath()).data.get('uid', '') == request.auth.uid
+          && !get(parentReportPath()).data.keys().hasAny(['attachmentCount'])
           && validAttachmentData();
 
         // New attachment IDs must be committed with the matching +1 parent counter update.
