@@ -409,6 +409,39 @@ async function saveGithubBugLink(reportId, issue, accessToken) {
     }
   });
 }
+
+function isPublicBugReport(report) {
+  return bugStringField(report, 'visibility', 'private') === 'public'
+    && bugBooleanField(report, 'visibilityLocked');
+}
+
+async function saveBugPublicationState(reportId, accessToken, state, setPublishedAt = false) {
+  const keys = ['visibility', 'visibilityLocked', 'publicationState'];
+  const fields = {
+    visibility: { stringValue: 'public' },
+    visibilityLocked: { booleanValue: true },
+    publicationState: { stringValue: state }
+  };
+  if (setPublishedAt) {
+    keys.push('publishedAt');
+    fields.publishedAt = { timestampValue: new Date().toISOString() };
+  }
+  const mask = new URLSearchParams();
+  keys.forEach(key => mask.append('updateMask.fieldPaths', key));
+  const path = 'projects/' + PROJECT_ID + '/databases/(default)/documents/bugReports/'
+    + encodeURIComponent(reportId) + '?' + mask.toString();
+  await firestoreRequest(path, accessToken, { method: 'PATCH', body: { fields } });
+}
+
+// Existing links were already public in the old reporting model. Preserve those
+// reports as published, but never publish an unlinked historical report by migration.
+async function ensurePublicBugReport(reportId, report, accessToken) {
+  if (isPublicBugReport(report)) return report;
+  const hasLegacyPublicIssue = bugIssueNumber(report) > 0 && !!bugStringField(report, 'githubIssueUrl');
+  if (!hasLegacyPublicIssue) return null;
+  await saveBugPublicationState(reportId, accessToken, 'published', true);
+  return await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
+}
 function safeIssueLine(value, maxLength, fallback = '') {
   return String(value || fallback)
     .replace(/[\u0000-\u001F\u007F]/g, ' ')
@@ -532,6 +565,8 @@ async function handleBugImagePreview(url, env) {
       return new Response('Preview unavailable or expired', { status: 404 });
     }
     const accessToken = await getFirestoreAccessToken(env);
+    const report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
+    if (!isPublicBugReport(report)) return new Response('Preview unavailable or expired', { status: 404 });
     const attachment = await getBugScreenshotDocument(reportId, accessToken);
     if (!attachment
       || firestoreString(attachment, 'aiShareNonce') !== nonce
@@ -652,7 +687,7 @@ async function createOrFindGithubBugIssue(reportId, report, githubToken, accessT
 
 async function handleBugSync(payload, identity, env, origin, workerOrigin) {
   const action = payload && payload.action;
-  if (!['syncOne', 'syncStatus', 'migrate', 'shareImage', 'revokeImage'].includes(action)) {
+  if (!['syncOne', 'syncStatus', 'migrate', 'publishReport', 'shareImage', 'revokeImage'].includes(action)) {
     return json({ ok: false, code: 'INVALID_BUG_ACTION', error: 'Unsupported bug-report action.' }, 400, origin);
   }
   if (!env.GITHUB_TOKEN) {
@@ -667,6 +702,43 @@ async function handleBugSync(payload, identity, env, origin, workerOrigin) {
     return json({ ok: false, code: 'USER_BANNED', error: 'This account cannot sync reports while banned.' }, 403, origin);
   }
   const role = await verifyBugStaffRole(identity.uid, accessToken);
+
+  if (action === 'publishReport') {
+    const reportId = typeof payload.reportId === 'string' ? payload.reportId.trim() : '';
+    if (!/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) {
+      return json({ ok: false, code: 'INVALID_REPORT_ID', error: 'The report reference is invalid.' }, 400, origin);
+    }
+    let report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
+    if (!report) return json({ ok: false, code: 'REPORT_NOT_FOUND', error: 'This bug report could not be found.' }, 404, origin);
+    if (bugStringField(report, 'uid') !== identity.uid) {
+      return json({ ok: false, code: 'REPORT_ACCESS_DENIED', error: 'Only the person who submitted this report can publish it.' }, 403, origin);
+    }
+    if (!isPublicBugReport(report)) {
+      if (bugStringField(report, 'requestedVisibility', 'private') !== 'public') {
+        return json({ ok: false, code: 'PUBLICATION_NOT_REQUESTED', error: 'This report was saved as private.' }, 403, origin);
+      }
+      if (payload.privacyConfirmed !== true) {
+        return json({ ok: false, code: 'PUBLICATION_CONFIRMATION_REQUIRED', error: 'Confirm that this report may be visible to everyone before publishing it.' }, 400, origin);
+      }
+      await saveBugPublicationState(reportId, accessToken, 'publishing', true);
+      report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
+    }
+    try {
+      const issue = await createOrFindGithubBugIssue(reportId, report, env.GITHUB_TOKEN, accessToken);
+      await saveBugPublicationState(reportId, accessToken, 'published');
+      return json({ ok: true, published: true, syncPending: false, ...issue }, 200, origin);
+    } catch (error) {
+      await saveBugPublicationState(reportId, accessToken, 'sync_pending').catch(() => {});
+      return json({
+        ok: true,
+        published: true,
+        syncPending: true,
+        code: 'GITHUB_SYNC_PENDING',
+        message: 'Your report is public in BECE Hub, but its GitHub issue is still pending. Staff can retry the sync.'
+      }, 200, origin);
+    }
+  }
+
   if (action === 'shareImage' || action === 'revokeImage') {
     if (role !== 'owner') {
       return json({ ok: false, code: 'OWNER_REQUIRED', error: 'Only the Owner can publish or revoke a temporary public screenshot preview.' }, 403, origin);
@@ -675,8 +747,10 @@ async function handleBugSync(payload, identity, env, origin, workerOrigin) {
     if (!/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) {
       return json({ ok: false, code: 'INVALID_REPORT_ID', error: 'The report reference is invalid.' }, 400, origin);
     }
-    const report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
+    let report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
     if (!report) return json({ ok: false, code: 'REPORT_NOT_FOUND', error: 'This bug report could not be found.' }, 404, origin);
+    report = await ensurePublicBugReport(reportId, report, accessToken);
+    if (!report) return json({ ok: false, code: 'PUBLIC_REPORT_REQUIRED', error: 'Only a published public report can share a screenshot preview.' }, 403, origin);
     const attachment = await getBugScreenshotDocument(reportId, accessToken);
     if (!attachment) return json({ ok: false, code: 'SCREENSHOT_NOT_FOUND', error: 'This report has no saved screenshot.' }, 404, origin);
     const issue = await createOrFindGithubBugIssue(reportId, report, env.GITHUB_TOKEN, accessToken);
@@ -739,12 +813,14 @@ async function handleBugSync(payload, identity, env, origin, workerOrigin) {
     if (!/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) {
       return json({ ok: false, code: 'INVALID_REPORT_ID', error: 'The report reference is invalid.' }, 400, origin);
     }
-    const report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
+    let report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
     if (!report) return json({ ok: false, code: 'REPORT_NOT_FOUND', error: 'This bug report could not be found.' }, 404, origin);
     const reporterUid = bugStringField(report, 'uid');
     if (reporterUid !== identity.uid && !['admin', 'owner'].includes(role)) {
       return json({ ok: false, code: 'REPORT_ACCESS_DENIED', error: 'You cannot sync another player report.' }, 403, origin);
     }
+    report = await ensurePublicBugReport(reportId, report, accessToken);
+    if (!report) return json({ ok: false, code: 'REPORT_NOT_PUBLIC', error: 'Private reports are kept in BECE Hub and are not sent to GitHub.' }, 403, origin);
     const issue = await createOrFindGithubBugIssue(reportId, report, env.GITHUB_TOKEN, accessToken);
     return json({ ok: true, ...issue }, 200, origin);
   }
@@ -756,8 +832,10 @@ async function handleBugSync(payload, identity, env, origin, workerOrigin) {
     if (!/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) {
       return json({ ok: false, code: 'INVALID_REPORT_ID', error: 'The report reference is invalid.' }, 400, origin);
     }
-    const report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
+    let report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
     if (!report) return json({ ok: false, code: 'REPORT_NOT_FOUND', error: 'This bug report could not be found.' }, 404, origin);
+    report = await ensurePublicBugReport(reportId, report, accessToken);
+    if (!report) return json({ ok: false, code: 'REPORT_NOT_PUBLIC', error: 'Private reports do not have public GitHub issue status.' }, 403, origin);
     const issue = await createOrFindGithubBugIssue(reportId, report, env.GITHUB_TOKEN, accessToken);
     const updated = await syncGithubBugStatus(issue.issueNumber, report, env.GITHUB_TOKEN);
     return json({
@@ -789,6 +867,11 @@ async function handleBugSync(payload, identity, env, origin, workerOrigin) {
       continue;
     }
     if (bugIssueNumber(report) && bugStringField(report, 'githubIssueUrl')) {
+      await ensurePublicBugReport(reportId, report, accessToken).catch(() => null);
+      totals.skipped++;
+      continue;
+    }
+    if (!isPublicBugReport(report)) {
       totals.skipped++;
       continue;
     }
