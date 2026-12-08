@@ -2947,8 +2947,9 @@ const Bugs = (() => {
       let seen = {}; try { seen = JSON.parse(lsGet('bug-seen') || '{}'); } catch {}
       let changed = false;
       S.myBugs.forEach(b => {
-        const sig = (b.status || 'open') + '|' + (b.reply || '');
-        if (seen[b.id] !== undefined && seen[b.id] !== sig && ((b.status || 'open') !== 'open' || b.reply)) App.toast(`Update on your report: ${BUG_STATUS[b.status || 'open'][0]}${b.reply ? ' \u2013 ' + String(b.reply).slice(0, 80) : ''}`, 'good');
+        const currentStatus = bugStatusKey(b.status || 'open');
+        const sig = currentStatus + '|' + (b.reply || '');
+        if (seen[b.id] !== undefined && seen[b.id] !== sig && (currentStatus !== 'received' || b.reply)) App.toast(`Update on your report: ${BUG_STATUS[currentStatus][0]}${b.reply ? ' – ' + String(b.reply).slice(0, 80) : ''}`, 'good');
         if (seen[b.id] !== sig) { seen[b.id] = sig; changed = true; }
       });
       if (changed) lsSet('bug-seen', JSON.stringify(seen));
@@ -4026,7 +4027,7 @@ const Adm = (() => {
     }, 'Report deleted.')) logAct('bug-delete', b.uid, String(b.text || '').slice(0, 80));
   }
   async function bugClearDone() {
-    const ids = S.bugs.filter(b => ['done', 'wontfix'].includes(bugStatus(b))).map(b => b.id);
+    const ids = S.bugs.filter(b => ['resolved', 'closed'].includes(bugStatus(b))).map(b => b.id);
     if (!ids.length) return App.toast('No fixed or closed reports to clear.', 'warn');
     if (!await ask({ title: `Delete ${ids.length} fixed/closed reports?`, ok: 'Delete them', danger: true })) return;
     if (await run(async () => {
@@ -4669,7 +4670,7 @@ const Adm = (() => {
     ['stats', 'Stats', 'chart'],
     ['bans', `Bans${S.bans.size ? ' ' + S.bans.size : ''}`, 'ban'],
     ['announce', 'Announce', 'megaphone'],
-    ['bugs', `Bugs${S.bugs.filter(b => (b.status || 'open') === 'open').length ? ' ' + S.bugs.filter(b => (b.status || 'open') === 'open').length : ''}`, 'bug'],
+    ['bugs', `Bugs${S.bugs.filter(b => ['received', 'reviewing', 'accepted', 'in_progress', 'testing', 'reopened'].includes(bugStatusKey(b.status || 'open'))).length ? ' ' + S.bugs.filter(b => (b.status || 'open') === 'open').length : ''}`, 'bug'],
     ['tools', 'Tools', 'toolbox'],
     ...(S.isOwner ? [['owner', 'Owner commands', 'crown'], ['audit', 'Audit', 'scroll']] : [])
   ];
