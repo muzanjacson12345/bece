@@ -629,9 +629,8 @@
       viewport.append(stage);
 
       const layerPanel = el('aside', 'bug-editor-layers bug-studio-layers');
-      const layerHead = el('div', 'bug-studio-layers-head',
-        el('strong', '', 'Layers'),
-        el('span', 'bug-studio-layer-count', '0'));
+      const layerHead = el('div', 'bug-studio-layers-head');
+      layerHead.append(el('strong', '', 'Layers'), el('span', 'bug-studio-layer-count', '0'));
       const layerHint = el('p', 'bug-studio-layer-hint', 'Each mark is a separate layer. Privacy effects stay locked on.');
       const layerList = el('div', 'bug-studio-layer-list');
       layerPanel.append(layerHead, layerHint, layerList);
@@ -650,7 +649,8 @@
       actions.append(cancel, download, save);
       footer.append(note, actions);
 
-      const topRow = el('div', 'bug-studio-top-row', toolbar, history);
+      const topRow = el('div', 'bug-studio-top-row');
+      topRow.append(toolbar, history);
       shell.append(header, topRow, options, zoomBar, workspace, help, footer);
       overlay.append(shell);
       document.body.append(overlay);
