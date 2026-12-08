@@ -124,4 +124,12 @@ assert.match(app, /if \(D\.os\) \{ D\.os\(\); D\.os = null; \}/);
 assert.match(app, /clearInterval\(D\.publicTimer\); D\.publicTimer = null/);
 assert.match(app, /if \(s === 'duels'\) Duel\.start\(\);\s*else Duel\.stop\(\);/);
 
+const reportSyncButton = section(app, "acts.push(btn('Sync to GitHub'", "const issueInfo", 'report sync button');
+assert.ok(reportSyncButton.includes('Number.isSafeInteger(issueNumber)'));
+assert.ok(reportSyncButton.includes('b.githubIssueNumber = issueNumber'));
+assert.ok(reportSyncButton.includes('b.githubIssueUrl = issueUrl.href'));
+assert.ok(reportSyncButton.includes('Adm.paint(true)'));
+assert.ok(reportSyncButton.includes('Linked existing GitHub issue #'));
+assert.ok(reportSyncButton.includes('Created and linked GitHub issue #'));
+
 console.log('Performance and bug-report guardrails passed: exact-marker fail-closed sync, public/private data boundary, live staff sessions, migration paging, screenshot redaction, and attachment access/cleanup.');
