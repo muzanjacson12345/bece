@@ -2948,14 +2948,17 @@ const Bugs = (() => {
   function start() {
     if (!S.db || !S.uid) return;
     S.bugTaxonomy = { categories: defaultTaxonomy.categories.slice(), tags: [] };
-    S.db.doc('bugSettings/taxonomy').get().then(snapshot => {
+    S.bugTaxonomyReady = false;
+    S.bugTaxonomyPromise = S.db.doc('bugSettings/taxonomy').get().then(snapshot => {
       if (!snapshot.exists) return;
       const data = snapshot.data() || {};
       if (Array.isArray(data.categories) && data.categories.length) {
         S.bugTaxonomy.categories = data.categories.filter(item => item && typeof item.id === 'string' && typeof item.label === 'string');
       }
       if (Array.isArray(data.tags)) S.bugTaxonomy.tags = data.tags.filter(tag => typeof tag === 'string').slice(0, 20);
-    }).catch(() => {});
+    }).catch(() => {
+      // The built-in categories remain available if the settings read fails.
+    }).finally(() => { S.bugTaxonomyReady = true; });
     S.assignedBugs = [];
     if (S.assignedBugsUnsub) S.assignedBugsUnsub();
     S.assignedBugsUnsub = S.db.collection('bugReports').where('assignedToUid', '==', S.uid).onSnapshot(sn => {
@@ -2977,9 +2980,16 @@ const Bugs = (() => {
       if (changed) lsSet('bug-seen', JSON.stringify(seen));
     }, () => {});
   }
-  function open() {
+  async function open() {
     if ($('bug-ov')) return;
     if (!S.db) return App.toast('Reporting needs an internet connection. Reload and try again.', 'warn');
+    if (!S.bugTaxonomyReady && S.bugTaxonomyPromise) {
+      if (S.bugFormOpening) return;
+      S.bugFormOpening = true;
+      try { await S.bugTaxonomyPromise; } catch {}
+      S.bugFormOpening = false;
+      return open();
+    }
     const ov = elx('div', 'pin-ov bug-ov'); ov.id = 'bug-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Report a bug'); ov.setAttribute('data-bug-capture-ignore', '');
     const f = elx('form', 'card pin-card bug-card'), cat = document.createElement('select'), ta = document.createElement('textarea');
     const titleInput = document.createElement('input');
@@ -3530,7 +3540,7 @@ const Bugs = (() => {
 })();
 
 const Adm = (() => {
-  const st = { sub: 'overview', q: '', f: 'all', sort: 'exp', open: null, amt: 10, kind: 'info', ttl: 86400000, limit: 40, alq: '', alr: 'all', bf: 'received', bq: '', bp: 'all' };
+  const st = { sub: 'overview', q: '', f: 'all', sort: 'exp', open: null, amt: 10, kind: 'info', ttl: 86400000, limit: 40, alq: '', alr: 'all', bf: 'received', bq: '', bp: 'all', bsort: 'newest', bc: 'all', bv: 'all', ba: 'all' };
   let root = null, body = null, tabs = null, timer = null, eyebrow = null, title = null, tabsKey = '', renderedSub = null;
   let actionTrigger = null;
   const btn = (t, c, f, dis) => {
