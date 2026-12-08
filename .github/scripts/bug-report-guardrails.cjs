@@ -92,7 +92,7 @@ assert.match(imageNavigation, /function updateGesture\(\)/);
 assert.match(imageNavigation, /Math\.hypot\(dx, dy\)/);
 assert.match(imageNavigation, /addEventListener\('wheel'/);
 assert.match(imageNavigation, /state\.zoom = clamp\(nextZoom, 0\.25, 4\)/);
-assert.match(capture, /\['move', 'Move'\]/);
+assert.ok(capture.includes("['move', 'Move', 'Navigate the image']"), 'Screenshot Studio exposes the Move tool and its help text');
 assert.match(capture, /function viewAttachment\(attachment\)/);
 assert.match(capture, /bug-image-viewer-viewport/);
 assert.match(capture, /navigator\.setImage\(selected\.naturalWidth, selected\.naturalHeight\)/);
