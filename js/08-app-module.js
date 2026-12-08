@@ -3084,8 +3084,27 @@ const Bugs = (() => {
     const mine = S.myBugs.slice(0, 5);
     if (mine.length) {
       const box = elx('div', 'bug-mine'); box.append(elx('label', 'adm-lbl', 'Your recent reports'));
-      mine.forEach(b => { const s0 = bugStatusKey(b.status || 'open'), chip = elx('span', 'bug-chip', `${BUG_STATUS[s0][1]} ${BUG_STATUS[s0][0]}`); chip.dataset.s = s0;
-        const item = elx('div', 'bug-item', chip, elx('span', '', String(b.text || '').slice(0, 140) + (String(b.text || '').length > 140 ? '\u2026' : '')), b.reply ? elx('div', 'bug-reply', `${b.replyBy || 'Staff'}: ${b.reply}`) : null);
+      mine.forEach(b => {
+        const s0 = bugStatusKey(b.status || 'open');
+        const chip = elx('span', 'bug-chip', `${BUG_STATUS[s0][1]} ${BUG_STATUS[s0][0]}`);
+        chip.dataset.s = s0;
+        const item = elx('div', 'bug-item',
+          chip,
+          elx('span', '', String(b.text || '').slice(0, 140) + (String(b.text || '').length > 140 ? '\\u2026' : '')),
+          b.reply ? elx('div', 'bug-reply', `${b.replyBy || 'Staff'}: ${b.reply}`) : null);
+        const actions = elx('div', 'bug-item-actions');
+        const discuss = elx('button', 'btn btn-ghost btn-sm', 'Discussion');
+        const activity = elx('button', 'btn btn-ghost btn-sm', 'Activity');
+        discuss.type = activity.type = 'button';
+        discuss.onclick = () => Bugs.openDiscussion(b);
+        activity.onclick = () => Bugs.openActivity(b);
+        actions.append(discuss, activity);
+        if (b.hasScreenshot) {
+          const view = elx('button', 'btn btn-ghost btn-sm', 'Screenshots');
+          view.type = 'button';
+          view.onclick = () => Bugs.viewScreenshot(b);
+          actions.append(view);
+        }
         if (['resolved', 'closed'].includes(s0)) {
           const reopen = elx('button', 'btn btn-ghost btn-sm', 'Request reopen');
           reopen.type = 'button';
@@ -3097,11 +3116,13 @@ const Bugs = (() => {
                 uid: S.uid, reason: reason.trim().slice(0, 500), at: fsv().FieldValue.serverTimestamp(), state: 'pending'
               });
               App.toast('Reopen request sent to the Owner/Admin team.', 'good');
-            } catch { App.toast('Could not send the reopen request. Please try again.', 'warn'); }
+            } catch { App.toast('Could not send the reopen request. It may already be awaiting review.', 'warn'); }
           };
-          item.append(reopen);
+          actions.append(reopen);
         }
-        box.append(item); });
+        item.append(actions);
+        box.append(item);
+      });
       f.append(box);
     }
     f.onsubmit = async e => {
@@ -3372,6 +3393,10 @@ const Bugs = (() => {
           elx('p', 'bug-public-item-text', String(report.text || '')),
           elx('p', 'adm-info', (report.screen ? 'Section: ' + report.screen + ' · ' : '') + when)
         );
+        const discuss = elx('button', 'btn btn-ghost btn-sm', 'Discussion');
+        discuss.type = 'button';
+        discuss.onclick = () => openDiscussion(report);
+        item.append(discuss);
         list.append(item);
       });
     };
