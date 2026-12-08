@@ -283,11 +283,23 @@
       };
     }
     function imagePoint(event) {
-      const point = pointInViewport(event);
-      const scale = displayScale();
+      // Use the rendered stage bounds as the source of truth for pointer mapping.
+      // This keeps drawing aligned with the actual CSS transform at fractional
+      // responsive viewport sizes, even if a ResizeObserver update occurs.
+      const rect = stage.getBoundingClientRect();
+      const scaleX = rect.width / Math.max(1, state.width);
+      const scaleY = rect.height / Math.max(1, state.height);
+      if (!(scaleX > 0) || !(scaleY > 0)) {
+        const point = pointInViewport(event);
+        const scale = Math.max(0.0001, displayScale());
+        return {
+          x: (point.x - state.panX) / scale,
+          y: (point.y - state.panY) / scale
+        };
+      }
       return {
-        x: (point.x - state.panX) / scale,
-        y: (point.y - state.panY) / scale
+        x: (event.clientX - rect.left) / scaleX,
+        y: (event.clientY - rect.top) / scaleY
       };
     }
     function zoomTo(nextZoom, anchor) {
