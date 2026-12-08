@@ -3207,6 +3207,109 @@ const Bugs = (() => {
     };
     ov.append(f); document.body.append(ov); setTimeout(() => ta.focus(), 60);
   }
+  async function openDiscussion(report) {
+    if (!report || !report.id) return;
+    const overlay = elx('div', 'pin-ov bug-thread-ov');
+    const card = elx('section', 'card pin-card bug-thread-card');
+    const heading = elx('h3', '', 'Report discussion');
+    const intro = elx('p', 'adm-info', 'Public comments and replies. Keep personal details out of public discussions.');
+    const message = elx('p', 'adm-info', 'Loading comments…');
+    const list = elx('div', 'bug-thread-list');
+    const input = document.createElement('textarea');
+    input.className = 'adm-ta';
+    input.rows = 3;
+    input.maxLength = 1000;
+    input.placeholder = 'Write a comment…';
+    const post = elx('button', 'btn btn-primary', 'Post comment');
+    const closeButton = elx('button', 'btn btn-ghost', 'Close');
+    post.type = closeButton.type = 'button';
+    let comments = [], parentId = '', closed = false;
+    const close = () => { closed = true; App.dismissOverlay(overlay); };
+    closeButton.onclick = close;
+    overlay.onclick = event => { if (event.target === overlay) close(); };
+    const render = () => {
+      list.replaceChildren();
+      const roots = comments.filter(comment => !comment.parentId);
+      roots.forEach(comment => {
+        const item = elx('article', 'bug-thread-item');
+        const at = comment.at && comment.at.toMillis ? fmtTime(comment.at.toMillis()) : '';
+        item.append(elx('div', 'bug-thread-meta', elx('strong', '', comment.name || 'Player'), elx('span', 'muted', at)), elx('p', 'bug-thread-text', comment.text || ''));
+        comments.filter(reply => reply.parentId === comment.id).forEach(reply => {
+          item.append(elx('div', 'bug-thread-reply',
+            elx('strong', '', reply.name || 'Player'),
+            elx('p', '', reply.text || '')));
+        });
+        const reply = elx('button', 'btn btn-ghost btn-sm', 'Reply');
+        reply.type = 'button';
+        reply.onclick = () => { parentId = comment.id; input.placeholder = 'Replying to ' + (comment.name || 'comment') + '…'; input.focus(); };
+        item.append(reply);
+        list.append(item);
+      });
+      message.textContent = comments.length ? comments.length + ' comments and replies' : 'No comments yet.';
+    };
+    async function load() {
+      try {
+        const snapshot = await S.db.collection('bugReports').doc(report.id).collection('comments').orderBy('at', 'asc').limit(100).get();
+        if (closed) return;
+        comments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        render();
+      } catch { message.textContent = 'Comments could not be loaded for this report.'; }
+    }
+    post.onclick = async () => {
+      const text = input.value.trim();
+      if (text.length < 2) return App.toast('Write a comment first.', 'warn');
+      post.disabled = true;
+      try {
+        await S.db.collection('bugReports').doc(report.id).collection('comments').add({
+          uid: S.uid,
+          name: String(nameOf(S.uid) || 'Player').slice(0, 40),
+          text: text.slice(0, 1000),
+          parentId,
+          at: fsv().FieldValue.serverTimestamp()
+        });
+        input.value = '';
+        parentId = '';
+        input.placeholder = 'Write a comment…';
+        await load();
+      } catch {
+        App.toast('Could not post your comment. Check your connection and report access.', 'warn');
+      } finally { post.disabled = false; }
+    };
+    card.append(heading, intro, message, list, input, elx('div', 'cz-row pin-row', post, closeButton));
+    overlay.append(card);
+    document.body.append(overlay);
+    await load();
+  }
+
+  async function openActivity(report) {
+    if (!report || !report.id) return;
+    const overlay = elx('div', 'pin-ov bug-activity-ov');
+    const card = elx('section', 'card pin-card bug-activity-card');
+    const heading = elx('h3', '', 'Report activity');
+    const list = elx('div', 'bug-activity-list');
+    const closeButton = elx('button', 'btn btn-ghost', 'Close');
+    closeButton.type = 'button';
+    closeButton.onclick = () => App.dismissOverlay(overlay);
+    card.append(heading, list, closeButton);
+    overlay.append(card);
+    document.body.append(overlay);
+    try {
+      const snapshot = await S.db.collection('bugReports').doc(report.id).collection('activity')
+        .where('type', 'in', ['status_changed', 'public_reply', 'reopen_approved', 'reopen_declined'])
+        .orderBy('at', 'asc').limit(100).get();
+      snapshot.docs.forEach(doc => {
+        const event = doc.data();
+        const at = event.at && event.at.toMillis ? fmtTime(event.at.toMillis()) : 'Date unavailable';
+        list.append(elx('article', 'bug-activity-item',
+          elx('strong', '', event.detail || event.type || 'Report updated'),
+          elx('span', 'muted', (event.byName || 'Staff') + ' · ' + at)));
+      });
+      if (snapshot.empty) list.append(elx('p', 'muted', 'No public activity has been recorded yet.'));
+    } catch {
+      list.append(elx('p', 'muted', 'Activity could not be loaded.'));
+    }
+  }
+
   function openPublic() {
     if ($('bug-public-ov')) return;
     if (!S.db) return App.toast('Public reports need an internet connection. Reload and try again.', 'warn');
@@ -3296,7 +3399,7 @@ const Bugs = (() => {
     setTimeout(() => search.focus(), 60);
   }
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#bug-open')) open(); });
-  return { open, openPublic, start, syncOne, publishReport, syncStatus, shareScreenshot, revokeScreenshotShare, migrateExisting, viewScreenshot };
+  return { open, openPublic, openDiscussion, openActivity, start, syncOne, publishReport, syncStatus, shareScreenshot, revokeScreenshotShare, migrateExisting, viewScreenshot };
 })();
 
 const Adm = (() => {
