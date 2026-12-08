@@ -402,11 +402,14 @@ service cloud.firestore {
 
       allow create, update: if isOwner()
         && settingId == 'taxonomy'
-        && request.resource.data.keys().hasOnly(['categories', 'tags', 'updatedBy', 'updatedAt'])
-        && request.resource.data.keys().hasAll(['categories', 'tags', 'updatedBy', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['categories', 'categoryIds', 'tags', 'updatedBy', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['categories', 'categoryIds', 'tags', 'updatedBy', 'updatedAt'])
         && request.resource.data.categories is list
         && request.resource.data.categories.size() >= 1
         && request.resource.data.categories.size() <= 15
+        && request.resource.data.categoryIds is list
+        && request.resource.data.categoryIds.size() == request.resource.data.categories.size()
+        && request.resource.data.categoryIds.size() <= 15
         && request.resource.data.tags is list
         && request.resource.data.tags.size() <= 20
         && request.resource.data.updatedBy == request.auth.uid
@@ -442,6 +445,16 @@ service cloud.firestore {
         && request.resource.data.cat.size() <= 24
         && request.resource.data.tags is list
         && request.resource.data.tags.size() <= 10
+        && (
+          (!exists(/databases/$(database)/documents/bugSettings/taxonomy)
+            && request.resource.data.cat in ['bug', 'display', 'content', 'idea', 'other']
+            && request.resource.data.tags.size() == 0)
+          || (
+            exists(/databases/$(database)/documents/bugSettings/taxonomy)
+            && request.resource.data.cat in get(/databases/$(database)/documents/bugSettings/taxonomy).data.get('categoryIds', [])
+            && request.resource.data.tags.toSet().hasOnly(get(/databases/$(database)/documents/bugSettings/taxonomy).data.get('tags', []).toSet())
+          )
+        )
         && request.resource.data.title is string
         && request.resource.data.title.size() >= 3
         && request.resource.data.title.size() <= 120
