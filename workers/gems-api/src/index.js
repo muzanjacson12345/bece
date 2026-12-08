@@ -604,11 +604,16 @@ async function handleBugImagePreview(url, env) {
 }
 
 function bugStatusValue(report) {
-  const status = bugStringField(report, 'status', 'open');
-  return ['open', 'fixing', 'done', 'wontfix'].includes(status) ? status : 'open';
+  const raw = bugStringField(report, 'status', 'received');
+  const legacy = { open: 'received', fixing: 'in_progress', done: 'resolved', wontfix: 'closed' };
+  const status = legacy[raw] || raw;
+  return [
+    'received', 'reviewing', 'accepted', 'in_progress', 'testing',
+    'resolved', 'closed', 'reopened'
+  ].includes(status) ? status : 'received';
 }
 function githubStateForBugStatus(status) {
-  return ['done', 'wontfix'].includes(status) ? 'closed' : 'open';
+  return ['resolved', 'closed'].includes(status) ? 'closed' : 'open';
 }
 async function syncGithubBugStatus(issueNumber, report, githubToken) {
   const status = bugStatusValue(report);
