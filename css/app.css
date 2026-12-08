@@ -4025,3 +4025,35 @@ pre, code { overflow-wrap: anywhere; }
   .bug-studio-tool-button { min-width:44px; padding-left:4px; padding-right:4px; font-size:9px; }
   .bug-studio-actions .btn { font-size:10px; }
 }
+
+
+/* Public bug reports: read-only community list */
+.bug-public-ov { z-index:10090; padding:14px; }
+.bug-public-card {
+  display:flex; flex-direction:column; gap:10px;
+  width:min(760px,calc(100vw - 28px));
+  max-height:min(88dvh,900px); overflow:hidden;
+}
+.bug-public-card h3 { margin:0; }
+.bug-public-card > .adm-search { flex:0 0 auto; width:100%; }
+.bug-public-list { display:flex; flex-direction:column; gap:9px; min-height:0; overflow:auto; overscroll-behavior:contain; }
+.bug-public-item {
+  display:flex; flex-direction:column; gap:7px; min-width:0;
+  padding:12px; border:1px solid var(--line,rgba(255,255,255,.1));
+  border-radius:12px; background:var(--surface-2,rgba(255,255,255,.025));
+}
+.bug-public-item-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.bug-public-item-head strong { min-width:0; overflow-wrap:anywhere; font-size:12px; }
+.bug-public-item-text { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.5; }
+.bug-public-item .adm-info { margin:0; }
+.bug-public-confirm {
+  display:flex; align-items:flex-start; gap:9px; margin:10px 0;
+  padding:10px; border:1px solid var(--line,rgba(255,255,255,.12));
+  border-radius:10px; font-size:12px; line-height:1.45;
+}
+.bug-public-confirm input { flex:0 0 auto; margin-top:3px; accent-color:var(--primary,#77b87e); }
+@media (max-width:700px) {
+  .bug-public-ov { padding:0; }
+  .bug-public-card { width:100%; max-height:100%; height:100%; border:0; border-radius:0; padding:12px; padding-top:max(12px,env(safe-area-inset-top)); padding-bottom:max(12px,env(safe-area-inset-bottom)); }
+  .bug-public-item { padding:10px; }
+}
