@@ -3083,8 +3083,24 @@ const Bugs = (() => {
     const mine = S.myBugs.slice(0, 5);
     if (mine.length) {
       const box = elx('div', 'bug-mine'); box.append(elx('label', 'adm-lbl', 'Your recent reports'));
-      mine.forEach(b => { const s0 = b.status || 'open', chip = elx('span', 'bug-chip', `${BUG_STATUS[s0][1]} ${BUG_STATUS[s0][0]}`); chip.dataset.s = s0;
-        box.append(elx('div', 'bug-item', chip, elx('span', '', String(b.text || '').slice(0, 140) + (String(b.text || '').length > 140 ? '\u2026' : '')), b.reply ? elx('div', 'bug-reply', `${b.replyBy || 'Staff'}: ${b.reply}`) : null)); });
+      mine.forEach(b => { const s0 = bugStatusKey(b.status || 'open'), chip = elx('span', 'bug-chip', `${BUG_STATUS[s0][1]} ${BUG_STATUS[s0][0]}`); chip.dataset.s = s0;
+        const item = elx('div', 'bug-item', chip, elx('span', '', String(b.text || '').slice(0, 140) + (String(b.text || '').length > 140 ? '\u2026' : '')), b.reply ? elx('div', 'bug-reply', `${b.replyBy || 'Staff'}: ${b.reply}`) : null);
+        if (['resolved', 'closed'].includes(s0)) {
+          const reopen = elx('button', 'btn btn-ghost btn-sm', 'Request reopen');
+          reopen.type = 'button';
+          reopen.onclick = async () => {
+            const reason = window.prompt('Why should this report be reopened?');
+            if (!reason || reason.trim().length < 5) return App.toast('Please provide a little more detail.', 'warn');
+            try {
+              await S.db.collection('bugReports').doc(b.id).collection('reopenRequests').doc(S.uid).set({
+                uid: S.uid, reason: reason.trim().slice(0, 500), at: fsv().FieldValue.serverTimestamp(), state: 'pending'
+              });
+              App.toast('Reopen request sent to the Owner/Admin team.', 'good');
+            } catch { App.toast('Could not send the reopen request. Please try again.', 'warn'); }
+          };
+          item.append(reopen);
+        }
+        box.append(item); });
       f.append(box);
     }
     f.onsubmit = async e => {
@@ -3239,7 +3255,7 @@ const Bugs = (() => {
         return;
       }
       visible.forEach(report => {
-        const status = BUG_STATUS[report.status || 'open'] || BUG_STATUS.open;
+        const status = BUG_STATUS[bugStatusKey(report.status || 'open')] || BUG_STATUS.received;
         const millis = report.at && typeof report.at.toMillis === 'function'
           ? report.at.toMillis()
           : (report.at && Number.isFinite(report.at.seconds) ? report.at.seconds * 1000 : Date.parse(report.at || '') || 0);
@@ -3541,7 +3557,7 @@ const Adm = (() => {
     const tiles = elx('div', 'stat-tiles',
       tile(ps.length, 'Players'), tile(ps.filter(p => p.lastDay === td).length, 'Active today'), tile(ps.filter(p => p.weekKey === wk && (p.weekExp || 0) > 0).length, 'Active this week'), tile(ps.filter(p => daysSince(p.lastDay) >= 7).length, 'Inactive 7d+'),
       tile(sum(p => p.totalExp), 'Total EXP'), tile(sum(p => p.coins), 'Coins in circulation'), tile(duels, 'Duels played'), tile(sum(p => p.dayKey === td ? p.dayExp : 0), 'EXP earned today'),
-      tile(avgLv, 'Average level'), tile(S.bans.size, 'Banned now'), tile(S.admins.size, 'Staff online'), tile(ps.filter(p => !p.lastDay).length, 'Never studied'), tile(S.bugs.filter(b => (b.status || 'open') === 'open').length, 'Open bug reports'));
+      tile(avgLv, 'Average level'), tile(S.bans.size, 'Banned now'), tile(S.admins.size, 'Staff online'), tile(ps.filter(p => !p.lastDay).length, 'Never studied'), tile(S.bugs.filter(b => ['received', 'reviewing', 'accepted', 'in_progress', 'testing', 'reopened'].includes(bugStatusKey(b.status || 'open'))).length, 'Active bug reports'));
     const bar = (title, rows) => { const mx = Math.max(1, ...rows.map(r => r[1])), c = elx('div', 'adm-top'); c.append(elx('h4', '', title)); rows.forEach(([l, v]) => { const r = elx('div', 'adm-bar'), f = elx('i'); f.style.width = Math.max(v ? 4 : 0, Math.round(v / mx * 100)) + '%'; r.append(elx('span', '', l), elx('div', 'adm-bar-track', f), elx('strong', '', String(v))); c.append(r); }); return c; };
     const buckets = [['Today', p => daysSince(p.lastDay) === 0], ['Yesterday', p => daysSince(p.lastDay) === 1], ['2\u20137 days', p => { const d = daysSince(p.lastDay); return d >= 2 && d <= 7; }], ['8\u201330 days', p => { const d = daysSince(p.lastDay); return d >= 8 && d <= 30; }], ['Over 30 days / never', p => daysSince(p.lastDay) > 30]].map(([l, f]) => [l, ps.filter(f).length]);
     const lvls = [['Level 1\u20132', 1, 2], ['Level 3\u20135', 3, 5], ['Level 6\u201310', 6, 10], ['Level 11+', 11, 999]].map(([l, a, b]) => [l, ps.filter(p => { const x = lv(p.totalExp || 0).level; return x >= a && x <= b; }).length]);
@@ -3550,7 +3566,7 @@ const Adm = (() => {
   }
 
   function overview() {
-    const openBugs = S.bugs.filter(b => (b.status || 'open') === 'open').length;
+    const openBugs = S.bugs.filter(b => ['received', 'reviewing', 'accepted', 'in_progress', 'testing', 'reopened'].includes(bugStatusKey(b.status || 'open'))).length;
     const fixingBugs = S.bugs.filter(b => (b.status || 'open') === 'fixing').length;
     const activeBans = S.bans.size;
     const activeAdmins = [...S.badgeMap].filter(([id, until]) => until > Date.now() && S.badgeRole.get(id) !== 'owner').length;
@@ -3625,9 +3641,22 @@ const Adm = (() => {
   }
 
   /* ---------- bug reports (staff) ---------- */
-  const BUG_FILTERS = [['open', 'Open'], ['fixing', 'Being fixed'], ['done', 'Fixed'], ['all', 'All']];
+  const BUG_FILTERS = [
+    ['received', 'Received'], ['reviewing', 'Reviewing'], ['accepted', 'Accepted'],
+    ['in_progress', 'In progress'], ['testing', 'Testing'], ['resolved', 'Resolved'],
+    ['closed', 'Closed'], ['all', 'All']
+  ];
   const bugCat = c => (BUG_CATS.find(x => x[0] === c) || BUG_CATS[4])[1];
-  const bugStatus = b => b.status || 'open';
+  const bugStatus = b => bugStatusKey(b.status || 'open');
+  const BUG_NEXT = {
+    received: ['Start review', 'reviewing'],
+    reviewing: ['Accept report', 'accepted'],
+    accepted: ['Start work', 'in_progress'],
+    in_progress: ['Send to testing', 'testing'],
+    testing: ['Mark resolved', 'resolved'],
+    reopened: ['Resume work', 'in_progress'],
+    resolved: ['Close report', 'closed']
+  };
   function confirmBugImageShare() {
     return new Promise(resolve => {
       const overlay = elx('div', 'pin-ov bug-share-ov');
