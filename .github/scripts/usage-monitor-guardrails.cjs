@@ -18,4 +18,9 @@ assert.match(utility, /export function calculateQuotaUsage/);
 assert.match(app, /diagnosticCode/);
 assert.match(app, /The last saved reading is unchanged/);
 
+assert.ok(app.includes('failure.upstreamStatus = Number(data && data.upstreamStatus) || 0'));
+assert.ok(app.includes('Cloudflare rejected CF_API_TOKEN (HTTP 401).'));
+assert.ok(app.includes('Account Analytics Read'));
+assert.ok(app.includes('CF_API_TOKEN was accepted, but it lacks Account Analytics Read access'));
+
 console.log('Usage-monitor guardrails passed: owner-gated analytics, safe diagnostic codes, and no credential leakage.');
