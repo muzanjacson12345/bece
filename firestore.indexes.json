@@ -10,6 +10,14 @@
       ]
     },
     {
+      "collectionGroup": "bugReports",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "visibility", "order": "ASCENDING" },
+        { "fieldPath": "at", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "duels",
       "queryScope": "COLLECTION",
       "fields": [
