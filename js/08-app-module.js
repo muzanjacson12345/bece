@@ -2960,6 +2960,17 @@ const Bugs = (() => {
     if (!S.db) return App.toast('Reporting needs an internet connection. Reload and try again.', 'warn');
     const ov = elx('div', 'pin-ov bug-ov'); ov.id = 'bug-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Report a bug'); ov.setAttribute('data-bug-capture-ignore', '');
     const f = elx('form', 'card pin-card bug-card'), cat = document.createElement('select'), ta = document.createElement('textarea');
+    const titleInput = document.createElement('input');
+    titleInput.type = 'text';
+    titleInput.className = 'adm-search';
+    titleInput.maxLength = 120;
+    titleInput.placeholder = 'Briefly summarise the problem';
+    titleInput.setAttribute('aria-label', 'Report title');
+    const priority = document.createElement('select');
+    priority.className = 'adm-sel';
+    priority.setAttribute('aria-label', 'Report priority');
+    [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['critical', 'Critical']].forEach(([value, label]) => priority.append(new Option(label, value)));
+    priority.value = 'medium';
     const visibility = document.createElement('select');
     visibility.className = 'adm-sel';
     visibility.setAttribute('aria-label', 'Report visibility');
@@ -3079,7 +3090,7 @@ const Bugs = (() => {
       App.dismissOverlay(ov);
     }, esc = e => { if (e.key === 'Escape') close(); };
     no.onclick = close; ov.addEventListener('click', e => { if (e.target === ov) close(); }); document.addEventListener('keydown', esc);
-    f.append(elx('h3', '', '\u{1F41E} Report a bug'), elx('p', 'muted', 'Tell us what went wrong. A real person reads every report.'), elx('label', 'adm-lbl', 'What kind of problem?'), cat, elx('label', 'adm-lbl', 'Report visibility'), visibility, visibilityHint, privacyConfirmLabel, elx('label', 'adm-lbl', 'What happened?'), ta, cnt, elx('label', 'adm-lbl', 'Add a screenshot (optional)'), shotActions, filePicker, cameraPicker, shotHint, shotPreview,
+    f.append(elx('h3', '', '\u{1F41E} Report a bug'), elx('p', 'muted', 'Tell us what went wrong. A real person reads every report.'), elx('label', 'adm-lbl', 'What kind of problem?'), cat, elx('label', 'adm-lbl', 'Report title'), titleInput, elx('label', 'adm-lbl', 'Priority'), priority, elx('label', 'adm-lbl', 'Report visibility'), visibility, visibilityHint, privacyConfirmLabel, elx('label', 'adm-lbl', 'What happened?'), ta, cnt, elx('label', 'adm-lbl', 'Add a screenshot (optional)'), shotActions, filePicker, cameraPicker, shotHint, shotPreview,
       elx('p', 'adm-info', `We also record your app section and device details (${deviceInfo()}). Private reports remain visible only to you and authorised staff. Public report text is visible to BECE Hub users; screenshots stay private unless separately approved for sharing.`), msg, elx('div', 'cz-row pin-row', no, go));
     const mine = S.myBugs.slice(0, 5);
     if (mine.length) {
@@ -3129,6 +3140,7 @@ const Bugs = (() => {
       e.preventDefault();
       const firstText = ta.value.trim();
       if (!savedReportRef) {
+        if (titleInput.value.trim().length < 3) { msg.textContent = 'Please add a short title of at least 3 characters.'; return; }
         if (firstText.length < 10) { msg.textContent = 'Please write at least 10 characters so we can understand the problem.'; return; }
         const wait = 45000 - (Date.now() - (+lsGet('bug-last') || 0));
         if (wait > 0) { msg.textContent = `Please wait ${Math.ceil(wait / 1000)}s before sending another report.`; return; }
@@ -3144,7 +3156,9 @@ const Bugs = (() => {
           uid: S.uid,
           name: String(nameOf(S.uid) || 'Player').slice(0, 40),
           cat: cat.value,
+          title: titleInput.value.trim().slice(0, 120),
           text: firstText,
+          priority: priority.value,
           screen: String((screenshots[0] && screenshots[0].screen) || App.screen || '').slice(0, 30),
           device: deviceInfo(),
           at: fsv().FieldValue.serverTimestamp(),
@@ -3173,7 +3187,7 @@ const Bugs = (() => {
           day.n++;
           lsSet('bug-day', JSON.stringify(day));
           submissionCounted = true;
-          ta.disabled = cat.disabled = visibility.disabled = privacyConfirm.disabled = true;
+          ta.disabled = cat.disabled = titleInput.disabled = priority.disabled = visibility.disabled = privacyConfirm.disabled = true;
         }
 
         let uploadErrors = 0;
@@ -3390,6 +3404,8 @@ const Bugs = (() => {
           elx('div', 'bug-public-item-head',
             elx('strong', '', categoryName(report.cat)),
             elx('span', 'bug-chip', status[0])),
+          elx('strong', 'bug-public-item-title', String(report.title || categoryName(report.cat))),
+          elx('span', 'bug-chip', 'Priority: ' + (report.priority || 'medium')),
           elx('p', 'bug-public-item-text', String(report.text || '')),
           elx('p', 'adm-info', (report.screen ? 'Section: ' + report.screen + ' · ' : '') + when)
         );
@@ -4206,7 +4222,7 @@ const Adm = (() => {
         || (st.bx === 'screenshots' && !!b.hasScreenshot)
         || (st.bx === 'unlinked' && !b.githubIssueUrl)
         || (st.bx === 'shared' && !!b.aiShareUrl && (b.aiShareExpiresAt && typeof b.aiShareExpiresAt.toMillis === 'function' ? b.aiShareExpiresAt.toMillis() : Date.parse(b.aiShareExpiresAt || '') || Number(b.aiShareExpiresAt) || 0) > Date.now());
-      const rs = S.bugs.filter(b => (st.bf === 'all' || bugStatus(b) === st.bf) && quickMatch(b) && (!st.bq || `${b.name} ${b.text} ${b.screen} ${b.device} ${b.reply || ''}`.toLowerCase().includes(st.bq)));
+      const rs = S.bugs.filter(b => (st.bf === 'all' || bugStatus(b) === st.bf) && quickMatch(b) && (!st.bq || `${b.name} ${b.title || ''} ${b.text} ${b.screen} ${b.device} ${b.reply || ''}`.toLowerCase().includes(st.bq)));
       const statData = [
         ['Received', S.bugs.filter(b => bugStatus(b) === 'received').length],
         ['In progress', S.bugs.filter(b => bugStatus(b) === 'in_progress').length],
