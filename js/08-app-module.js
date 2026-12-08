@@ -2879,10 +2879,42 @@ const Bugs = (() => {
   async function viewScreenshot(report) {
     if (!report || !report.id) return;
     try {
-      const snapshot = await S.db.collection('bugReports').doc(report.id).collection('attachments').doc('screenshot').get();
-      if (!snapshot.exists) return App.toast('The screenshot attachment is not available.', 'warn');
-      window.BeceBugCapture.viewAttachment(snapshot.data());
-    } catch (error) { App.toast('Could not load the private screenshot attachment.', 'warn'); }
+      const snapshot = await S.db.collection('bugReports').doc(report.id).collection('attachments').get();
+      if (snapshot.empty) return App.toast('The screenshot attachments are not available.', 'warn');
+      const attachments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+        .sort((a, b) => {
+          const atA = a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : 0;
+          const atB = b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : 0;
+          return atA - atB;
+        });
+      window.BeceBugCapture.viewAttachment(attachments);
+    } catch (error) { App.toast('Could not load the private screenshot attachments.', 'warn'); }
+  }
+
+  async function saveScreenshotAttachment(reportRef, screenshot) {
+    const attachmentRef = reportRef.collection('attachments').doc();
+    await S.db.runTransaction(async transaction => {
+      const reportSnapshot = await transaction.get(reportRef);
+      if (!reportSnapshot.exists) throw new Error('REPORT_NOT_FOUND');
+      const report = reportSnapshot.data() || {};
+      const count = Math.max(0, Number(report.attachmentCount) || 0);
+      if (count >= 15) throw new Error('SCREENSHOT_LIMIT_REACHED');
+      transaction.set(attachmentRef, {
+        originalData: screenshot.originalData,
+        annotatedData: screenshot.annotatedData,
+        mimeType: 'image/jpeg',
+        redactedOriginal: screenshot.redactedOriginal === true,
+        width: screenshot.width,
+        height: screenshot.height,
+        createdAt: fsv().FieldValue.serverTimestamp()
+      });
+      transaction.update(reportRef, {
+        attachmentCount: count + 1,
+        hasScreenshot: true,
+        lastAttachmentId: attachmentRef.id
+      });
+    });
+    return attachmentRef.id;
   }
   // Watch this player's own reports so they hear back (toast when staff reply or change the status).
   function start() {
@@ -2923,9 +2955,9 @@ const Bugs = (() => {
       privacyConfirmLabel.hidden = visibility.value !== 'public';
       privacyConfirm.checked = false;
     });
-    let screenshot = null;
+    const screenshots = [];
     const filePicker = document.createElement('input');
-    filePicker.type = 'file'; filePicker.accept = 'image/*'; filePicker.hidden = true;
+    filePicker.type = 'file'; filePicker.accept = 'image/*'; filePicker.multiple = true; filePicker.hidden = true;
     const cameraPicker = document.createElement('input');
     cameraPicker.type = 'file'; cameraPicker.accept = 'image/*'; cameraPicker.setAttribute('capture', 'environment'); cameraPicker.hidden = true;
     const attachBtn = elx('button', 'btn btn-ghost btn-sm', 'Upload screenshot');
@@ -2937,23 +2969,56 @@ const Bugs = (() => {
     const shotHint = elx('p', 'adm-info bug-shot-hint', 'Upload an image, take a photo, or press Show on App to browse BECE Hub and capture the screen where the problem appears.');
     const showShot = () => {
       shotPreview.replaceChildren();
-      if (!screenshot) { shotPreview.hidden = true; return; }
+      if (!screenshots.length) { shotPreview.hidden = true; return; }
       shotPreview.hidden = false;
-      const preview = elx('img'); preview.src = screenshot.annotatedData; preview.alt = 'Annotated bug screenshot preview';
-      const remove = elx('button', 'btn btn-ghost btn-sm', 'Remove image'); remove.type = 'button';
-      remove.onclick = () => { screenshot = null; showShot(); };
-      shotPreview.append(preview, elx('div', 'bug-shot-preview-meta',
-        elx('strong', '', 'Screenshot ready'),
-        elx('span', 'muted', 'Both versions are private. Any privacy covers are applied to both copies.'), remove));
+      screenshots.forEach((shot, index) => {
+        const item = elx('div', 'bug-shot-preview-item');
+        const preview = elx('img');
+        preview.src = shot.annotatedData;
+        preview.alt = 'Annotated screenshot ' + (index + 1);
+        const remove = elx('button', 'btn btn-ghost btn-sm', 'Remove');
+        remove.type = 'button';
+        remove.onclick = () => { screenshots.splice(index, 1); showShot(); };
+        item.append(preview, elx('div', 'bug-shot-preview-meta',
+          elx('strong', '', 'Screenshot ' + (index + 1)),
+          elx('span', 'muted', shot.screen ? 'Section: ' + shot.screen : 'Image ready'),
+          remove));
+        shotPreview.append(item);
+      });
+      shotPreview.prepend(elx('p', 'adm-info', screenshots.length + ' of 15 screenshots selected. Privacy masks are applied to both saved copies.'));
     };
-    const setShot = data => { screenshot = data || null; showShot(); };
-    const pickImage = file => {
-      if (!file) return;
-      if (!window.BeceBugCapture) return App.toast('Screenshot editor is not available. Reload and try again.', 'warn');
-      window.BeceBugCapture.editFile(file, setShot, () => {});
+    const setShot = data => {
+      if (!data) return;
+      if (screenshots.length >= 15) {
+        App.toast('A report can contain up to 15 screenshots.', 'warn');
+        return;
+      }
+      screenshots.push(data);
+      showShot();
     };
-    filePicker.addEventListener('change', () => { const selected = filePicker.files && filePicker.files[0]; pickImage(selected); filePicker.value = ''; });
-    cameraPicker.addEventListener('change', () => { const selected = cameraPicker.files && cameraPicker.files[0]; pickImage(selected); cameraPicker.value = ''; });
+    const pickImages = async files => {
+      const selected = Array.from(files || []);
+      if (!selected.length) return;
+      if (!window.BeceBugCapture) return App.toast('Screenshot Studio is not available. Reload and try again.', 'warn');
+      const remaining = Math.max(0, 15 - screenshots.length);
+      if (!remaining) return App.toast('A report can contain up to 15 screenshots.', 'warn');
+      if (selected.length > remaining) App.toast('Only the first ' + remaining + ' selected images can be added. The limit is 15.', 'warn');
+      for (const file of selected.slice(0, remaining)) {
+        await new Promise(resolve => {
+          window.BeceBugCapture.editFile(file, data => { setShot(data); resolve(); }, resolve);
+        });
+      }
+    };
+    filePicker.addEventListener('change', () => {
+      const selected = Array.from(filePicker.files || []);
+      filePicker.value = '';
+      pickImages(selected);
+    });
+    cameraPicker.addEventListener('change', () => {
+      const selected = cameraPicker.files && cameraPicker.files[0];
+      pickImages(selected ? [selected] : []);
+      cameraPicker.value = '';
+    });
     attachBtn.onclick = () => filePicker.click();
     cameraBtn.onclick = () => cameraPicker.click();
     showAppBtn.onclick = () => {
@@ -3003,45 +3068,29 @@ const Bugs = (() => {
           name: String(nameOf(S.uid) || 'Player').slice(0, 40),
           cat: cat.value,
           text,
-          screen: String((screenshot && screenshot.screen) || App.screen || '').slice(0, 30),
+          screen: String((screenshots[0] && screenshots[0].screen) || App.screen || '').slice(0, 30),
           device: deviceInfo(),
           at: fsv().FieldValue.serverTimestamp(),
           status: 'open',
           requestedVisibility: visibility.value === 'public' ? 'public' : 'private',
           visibility: 'private',
           visibilityLocked: false,
-          publicationState: 'unpublished'
+          publicationState: 'unpublished',
+          attachmentCount: 0,
+          hasScreenshot: false
         };
-        let screenshotSchemaReady = false;
-        if (screenshot) {
+        await reportRef.set(reportData);
+        let savedScreenshotCount = 0;
+        for (const shot of screenshots) {
           try {
-            await reportRef.set({ ...reportData, hasScreenshot: false });
-            screenshotSchemaReady = true;
-          } catch (schemaError) {
-            // Keep text-only reporting working during a staged rules rollout.
-            // Screenshot upload remains disabled until the new attachment rules are active.
-            await reportRef.set(reportData);
-          }
-        } else {
-          await reportRef.set(reportData);
-        }
-        let screenshotSaved = !screenshot;
-        if (screenshot && screenshotSchemaReady) {
-          try {
-            await reportRef.collection('attachments').doc('screenshot').set({
-              originalData: screenshot.originalData, annotatedData: screenshot.annotatedData,
-              mimeType: 'image/jpeg',
-              redactedOriginal: screenshot.redactedOriginal === true, width: screenshot.width, height: screenshot.height,
-              createdAt: fsv().FieldValue.serverTimestamp()
-            });
-            await reportRef.update({ hasScreenshot: true });
-            screenshotSaved = true;
+            await saveScreenshotAttachment(reportRef, shot);
+            savedScreenshotCount++;
           } catch (imageError) {
             console.warn('Bug screenshot attachment failed:', imageError && imageError.message);
-            await reportRef.collection('attachments').doc('screenshot').delete().catch(() => {});
-            screenshotSaved = false;
           }
         }
+        const screenshotSaved = savedScreenshotCount === screenshots.length;
+        const screenshotUploadFailed = savedScreenshotCount < screenshots.length;
         lsSet('bug-last', String(Date.now())); day.n++; lsSet('bug-day', JSON.stringify(day));
         let publication = null;
         if (reportData.requestedVisibility === 'public') {
@@ -3060,7 +3109,7 @@ const Bugs = (() => {
         } else {
           App.toast('Your report was saved privately for now. Public publishing did not complete.', 'warn');
         }
-        if (screenshot && !screenshotSaved) App.toast('The report was saved, but its screenshot could not be stored.', 'warn');
+        if (screenshotUploadFailed) App.toast(savedScreenshotCount + ' of ' + screenshots.length + ' screenshots were saved. The other uploads failed; they are still available in your current capture draft.', 'warn');
         close();
       } catch (er) {
         msg.textContent = er && er.code === 'permission-denied' ? 'Couldn\u2019t send. Banned accounts can\u2019t send reports, and the newest firestore.rules must be published.' : 'Couldn\u2019t send: ' + ((er && er.message) || 'network problem');
