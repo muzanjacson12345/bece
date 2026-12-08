@@ -662,12 +662,16 @@ async function createOrFindGithubBugIssue(reportId, report, githubToken, accessT
       idea: 'Suggestion',
       other: 'Other report'
     })[category] || 'Other report';
-    const title = '[BECE report] ' + titleCategory + ' — ' + screen;
+    const reportTitle = safeIssueLine(bugStringField(report, 'title', ''), 110);
+    const priority = ['low', 'medium', 'high', 'critical'].includes(bugStringField(report, 'priority', 'medium'))
+      ? bugStringField(report, 'priority', 'medium') : 'medium';
+    const title = '[BECE] ' + (reportTitle || titleCategory) + ' — ' + screen;
     const body = [
       '## BECE Hub report',
       '',
       '- Report reference: ' + marker,
       '- Category: ' + category,
+      '- Priority: ' + priority,
       '- App section: ' + screen,
       '- Device/browser: ' + device.replace(/[<>]/g, ''),
       '- Originally submitted: ' + createdAt,
