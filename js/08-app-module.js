@@ -3978,6 +3978,42 @@ const Adm = (() => {
     }
   }
 
+  async function bugReviewReopen(b) {
+    if (!(S.isOwner || S.isAdmin)) return;
+    const requestRef = S.db.collection('bugReports').doc(b.id).collection('reopenRequests').doc(b.uid);
+    const snapshot = await requestRef.get().catch(() => null);
+    if (!snapshot || !snapshot.exists || snapshot.data().state !== 'pending') {
+      return App.toast('There is no pending reopen request.', 'warn');
+    }
+    const request = snapshot.data();
+    const choice = await ask({
+      title: 'Review reopen request',
+      intro: request.reason || 'The reporter has asked to reopen this report.',
+      fields: [{ key: 'decision', label: 'Decision', options: [['approved', 'Approve and reopen'], ['declined', 'Decline request']] }],
+      ok: 'Submit decision'
+    });
+    if (!choice) return;
+    const at = fsv().FieldValue.serverTimestamp();
+    const activityRef = S.db.collection('bugReports').doc(b.id).collection('activity').doc();
+    try {
+      await S.db.runTransaction(async transaction => {
+        transaction.update(requestRef, { state: choice.decision, reviewedBy: S.uid, reviewedAt: at, reviewerNote: '' });
+        if (choice.decision === 'approved') {
+          transaction.update(S.db.doc('bugReports/' + b.id), { status: 'reopened', updatedAt: at, doneAt: 0 });
+        }
+        transaction.set(activityRef, {
+          type: choice.decision === 'approved' ? 'reopen_approved' : 'reopen_declined',
+          byUid: S.uid,
+          byName: String(nameOf(S.uid) || 'Staff').slice(0, 40),
+          detail: choice.decision === 'approved' ? 'Reopen request approved' : 'Reopen request declined',
+          at
+        });
+      });
+      App.toast(choice.decision === 'approved' ? 'Report reopened.' : 'Reopen request declined.', 'good');
+      Adm.paint(true);
+    } catch { App.toast('Could not update the reopen request.', 'warn'); }
+  }
+
   async function bugDelete(b) {
     if (!await ask({ title: 'Delete this report?', intro: 'It disappears for you and for the player. This cannot be undone.', ok: 'Delete', danger: true })) return;
     if (await run(async () => {
@@ -4043,8 +4079,8 @@ const Adm = (() => {
         || (st.bx === 'shared' && !!b.aiShareUrl && (b.aiShareExpiresAt && typeof b.aiShareExpiresAt.toMillis === 'function' ? b.aiShareExpiresAt.toMillis() : Date.parse(b.aiShareExpiresAt || '') || Number(b.aiShareExpiresAt) || 0) > Date.now());
       const rs = S.bugs.filter(b => (st.bf === 'all' || bugStatus(b) === st.bf) && quickMatch(b) && (!st.bq || `${b.name} ${b.text} ${b.screen} ${b.device} ${b.reply || ''}`.toLowerCase().includes(st.bq)));
       const statData = [
-        ['Open', S.bugs.filter(b => bugStatus(b) === 'open').length],
-        ['Being fixed', S.bugs.filter(b => bugStatus(b) === 'fixing').length],
+        ['Received', S.bugs.filter(b => bugStatus(b) === 'received').length],
+        ['In progress', S.bugs.filter(b => bugStatus(b) === 'in_progress').length],
         ['Screenshots', S.bugs.filter(b => !!b.hasScreenshot).length],
         ['GitHub linked', S.bugs.filter(b => !!b.githubIssueUrl).length]
       ];
@@ -4060,12 +4096,19 @@ const Adm = (() => {
         const top = elx('div', 'adm-who', elx('strong', '', b.name || 'Player'), elx('span', 'adm-sub', `${bugCat(b.cat)} \u00B7 ${fmtTime(b.at)} \u00B7 screen: ${b.screen || '?'}`));
         const chip = elx('span', 'bug-chip', `${BUG_STATUS[s0][1]} ${BUG_STATUS[s0][0]}`); chip.dataset.s = s0;
         const acts = [];
-        if (s0 === 'open') acts.push(btn('Being fixed', 'btn-ghost btn-sm', () => bugSet(b, 'fixing')));
-        if (s0 !== 'done') acts.push(btn('Mark fixed', 'btn-primary btn-sm', () => bugSet(b, 'done')));
-        if (s0 !== 'wontfix' && s0 !== 'done') acts.push(btn('Won\u2019t fix', 'btn-ghost btn-sm', () => bugSet(b, 'wontfix')));
-        if (s0 !== 'open') acts.push(btn('Reopen', 'btn-ghost btn-sm', () => bugSet(b, 'open')));
-        acts.push(btn('\u{1F4AC} Reply\u2026', 'btn-ghost btn-sm', () => bugReply(b)));
-        if (S.isOwner) acts.push(btn('\u{1F5D1}\uFE0F Delete', 'btn-ghost btn-sm adm-danger', () => bugDelete(b)));
+        const nextStage = BUG_NEXT[s0];
+        if (nextStage) acts.push(btn(nextStage[0], 'btn-primary btn-sm', () => bugSet(b, nextStage[1])));
+        if (!['closed', 'resolved'].includes(s0)) acts.push(btn('Close report', 'btn-ghost btn-sm', async () => {
+          if (await ask({ title: 'Close this report?', intro: 'The report will move to Closed.', ok: 'Close report', danger: true })) bugSet(b, 'closed');
+        }));
+        acts.push(btn('Discussion', 'btn-ghost btn-sm', () => bugDiscussion(b)));
+        acts.push(btn('Activity', 'btn-ghost btn-sm', () => bugActivity(b)));
+        if (S.isAdmin || S.isOwner) acts.push(btn('Internal note', 'btn-ghost btn-sm', () => bugInternalNote(b)));
+        if (S.isOwner) {
+          acts.push(btn('Assign', 'btn-ghost btn-sm', () => bugAssign(b)));
+          acts.push(btn('Review reopen', 'btn-ghost btn-sm', () => bugReviewReopen(b)));
+          acts.push(btn('Delete', 'btn-ghost btn-sm adm-danger', () => bugDelete(b)));
+        }
         if (b.hasScreenshot) acts.push(btn('View screenshot', 'btn-ghost btn-sm', () => Bugs.viewScreenshot(b)));
         const shareExpires = b.aiShareExpiresAt && typeof b.aiShareExpiresAt.toMillis === 'function'
           ? b.aiShareExpiresAt.toMillis()
