@@ -102,36 +102,63 @@
     throw new Error('This image is too detailed to attach safely. Use a smaller crop or a lower-resolution screenshot.');
   }
 
-  function drawStroke(ctx, stroke) {
-    if (!stroke || !stroke.points || !stroke.points.length) return;
+  function drawStroke(ctx, stroke, sourceImage) {
+    if (!stroke || !stroke.points || !stroke.points.length || stroke.visible === false) return;
     const points = stroke.points;
     const first = points[0];
     const last = points[points.length - 1];
+    const left = Math.min(first.x, last.x);
+    const top = Math.min(first.y, last.y);
+    const w = Math.max(1, Math.abs(last.x - first.x));
+    const h = Math.max(1, Math.abs(last.y - first.y));
     ctx.save();
-    ctx.globalAlpha = stroke.tool === 'highlight' ? 0.28 : 1;
-    ctx.lineWidth = stroke.width * (stroke.tool === 'highlight' ? 3.2 : 1);
-    ctx.strokeStyle = stroke.color;
-    ctx.fillStyle = stroke.color;
+    ctx.globalAlpha = stroke.tool === 'highlight' ? 0.3 : 1;
+    ctx.lineWidth = stroke.width * (stroke.tool === 'highlight' ? 3.4 : 1);
+    ctx.strokeStyle = stroke.color || '#e53935';
+    ctx.fillStyle = stroke.color || '#e53935';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    if (stroke.tool === 'rect' || stroke.tool === 'cover') {
-      const x = Math.min(first.x, last.x), y = Math.min(first.y, last.y);
-      const w = Math.abs(last.x - first.x), h = Math.abs(last.y - first.y);
-      if (stroke.tool === 'cover') {
-        ctx.globalAlpha = 1;
-        ctx.fillRect(x, y, Math.max(2, w), Math.max(2, h));
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = Math.max(2, stroke.width * 0.55);
-        ctx.strokeRect(x, y, Math.max(2, w), Math.max(2, h));
-      } else {
-        ctx.strokeRect(x, y, w, h);
+    if (stroke.tool === 'pixelate' || stroke.tool === 'blur') {
+      if (!sourceImage || w < 2 || h < 2) {
+        ctx.restore();
+        return;
       }
-    } else if (stroke.tool === 'circle') {
-      const cx = (first.x + last.x) / 2, cy = (first.y + last.y) / 2;
       ctx.beginPath();
-      ctx.ellipse(cx, cy, Math.abs(last.x - first.x) / 2, Math.abs(last.y - first.y) / 2, 0, 0, Math.PI * 2);
+      ctx.rect(left, top, w, h);
+      ctx.clip();
+      if (stroke.tool === 'blur') {
+        ctx.filter = 'blur(' + Math.max(5, Number(stroke.width) * 1.5) + 'px)';
+        ctx.drawImage(sourceImage, left, top, w, h, left, top, w, h);
+        ctx.filter = 'none';
+      } else {
+        const block = Math.max(5, Math.min(32, Number(stroke.pixelSize) || 14));
+        const small = document.createElement('canvas');
+        small.width = Math.max(2, Math.ceil(w / block));
+        small.height = Math.max(2, Math.ceil(h / block));
+        const smallContext = small.getContext('2d');
+        if (smallContext) {
+          smallContext.imageSmoothingEnabled = true;
+          smallContext.drawImage(sourceImage, left, top, w, h, 0, 0, small.width, small.height);
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(small, 0, 0, small.width, small.height, left, top, w, h);
+          ctx.imageSmoothingEnabled = true;
+        }
+      }
+    } else if (stroke.tool === 'cover') {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = stroke.color || '#111111';
+      ctx.fillRect(left, top, w, h);
+    } else if (stroke.tool === 'rect') {
+      ctx.strokeRect(left, top, w, h);
+    } else if (stroke.tool === 'ellipse' || stroke.tool === 'circle') {
+      ctx.beginPath();
+      ctx.ellipse((first.x + last.x) / 2, (first.y + last.y) / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (stroke.tool === 'line') {
+      ctx.beginPath();
+      ctx.moveTo(first.x, first.y);
+      ctx.lineTo(last.x, last.y);
       ctx.stroke();
     } else if (stroke.tool === 'arrow') {
       const angle = Math.atan2(last.y - first.y, last.x - first.x);
@@ -144,7 +171,18 @@
       ctx.moveTo(last.x, last.y);
       ctx.lineTo(last.x - head * Math.cos(angle + Math.PI / 6), last.y - head * Math.sin(angle + Math.PI / 6));
       ctx.stroke();
+    } else if (stroke.tool === 'text') {
+      const fontSize = Math.max(10, Number(stroke.fontSize) || 24);
+      ctx.globalAlpha = 1;
+      ctx.font = '700 ' + fontSize + 'px system-ui, sans-serif';
+      ctx.textBaseline = 'top';
+      const rows = String(stroke.text || '').split(/\r?\n/).slice(0, 8);
+      rows.forEach((row, index) => ctx.fillText(row.slice(0, 120), first.x, first.y + index * fontSize * 1.25, Math.max(40, Number(stroke.maxWidth) || 900)));
     } else {
+      if (stroke.tool === 'eraser') {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.globalAlpha = 1;
+      }
       ctx.beginPath();
       ctx.moveTo(first.x, first.y);
       for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
@@ -420,71 +458,140 @@
     };
   }
 
-  function openEditor(source, onDone, onCancel, sourceMeta = {}) {
-    loadImage(source).then(image => {
-      const overlay = el('section', 'bug-editor-overlay');
+  function openEditor(source, onDone, onCancel, sourceMeta = {}, editorOptions = {}) {
+    Promise.all([
+      loadImage(source),
+      editorOptions.privacyBaseData ? loadImage(editorOptions.privacyBaseData) : Promise.resolve(null)
+    ]).then(([image, privacyBaseImage]) => {
+      const overlay = el('section', 'bug-editor-overlay bug-studio-overlay');
       overlay.setAttribute('role', 'dialog');
       overlay.setAttribute('aria-modal', 'true');
-      overlay.setAttribute('aria-label', 'Mark the problem on your screenshot');
+      overlay.setAttribute('aria-label', 'BECE screenshot studio');
       overlay.setAttribute('data-bug-capture-ignore', '');
 
-      const shell = el('div', 'bug-editor-shell');
-      const header = el('header', 'bug-editor-header');
+      const shell = el('div', 'bug-editor-shell bug-studio-shell');
+      const header = el('header', 'bug-editor-header bug-studio-header');
+      const brand = el('div', 'bug-studio-brand');
+      const brandIcon = el('span', 'bug-studio-brand-icon', '✦');
       const heading = el('div', 'bug-editor-heading');
       heading.append(
-        el('strong', '', 'Mark the problem'),
-        el('span', '', 'Move around first, then choose a drawing tool to point things out.')
+        el('strong', '', 'Screenshot Studio'),
+        el('span', '', 'Edit, mark, crop and protect your screenshot before attaching it.')
       );
+      brand.append(brandIcon, heading);
+      const headerActions = el('div', 'bug-studio-header-actions');
+      const resolution = el('span', 'bug-studio-resolution', image.naturalWidth + ' × ' + image.naturalHeight);
       const close = el('button', 'bug-editor-close', 'Close');
       close.type = 'button';
-      header.append(heading, close);
+      headerActions.append(resolution, close);
+      header.append(brand, headerActions);
 
-      const toolbar = el('div', 'bug-editor-toolbar');
       const tools = [
-        ['move', 'Move'], ['pen', 'Pen'], ['highlight', 'Highlight'], ['arrow', 'Arrow'],
-        ['rect', 'Rectangle'], ['circle', 'Circle'], ['cover', 'Cover']
+        ['move', 'Move', 'Navigate the image'],
+        ['pen', 'Pen', 'Freehand pen'],
+        ['highlight', 'Highlight', 'Transparent highlighter'],
+        ['arrow', 'Arrow', 'Point to a detail'],
+        ['line', 'Line', 'Straight line'],
+        ['rect', 'Rectangle', 'Rectangle outline'],
+        ['ellipse', 'Ellipse', 'Ellipse outline'],
+        ['text', 'Text', 'Add a text label'],
+        ['blur', 'Blur', 'Blur private details'],
+        ['pixelate', 'Pixelate', 'Pixelate private details'],
+        ['cover', 'Cover', 'Opaque privacy cover'],
+        ['eraser', 'Eraser', 'Erase annotation marks'],
+        ['crop', 'Crop', 'Choose an export crop']
       ];
       let currentTool = 'move';
+      let selectedLayerId = null;
+      let nextLayerId = 1;
       const toolButtons = new Map();
-      const help = el('div', 'bug-editor-help', 'Move mode: drag with one finger or mouse. Pinch with two fingers to zoom and move.');
-      tools.forEach(([key, label]) => {
-        const button = el('button', 'bug-tool-button', label);
-        button.type = 'button';
-        button.dataset.tool = key;
-        button.setAttribute('aria-pressed', String(key === currentTool));
-        button.addEventListener('click', () => {
-          currentTool = key;
-          toolButtons.forEach((node, name) => node.setAttribute('aria-pressed', String(name === key)));
-          help.textContent = key === 'move'
-            ? 'Move mode: drag with one finger or mouse. Pinch with two fingers to zoom and move.'
-            : 'Drawing mode: drag to mark the screenshot. You can still use two fingers to pan and zoom.';
-          viewport.dataset.navigationMode = key;
+      const toolbar = el('div', 'bug-editor-toolbar bug-studio-tools');
+      const toolGroups = [
+        ['Navigate', ['move']],
+        ['Draw', ['pen', 'highlight', 'arrow', 'line', 'rect', 'ellipse', 'text']],
+        ['Privacy', ['blur', 'pixelate', 'cover', 'eraser']],
+        ['Frame', ['crop']]
+      ];
+      toolGroups.forEach(([groupName, keys]) => {
+        const group = el('div', 'bug-studio-tool-group');
+        group.append(el('span', 'bug-studio-tool-group-title', groupName));
+        const buttons = el('div', 'bug-studio-tool-buttons');
+        tools.filter(item => keys.includes(item[0])).forEach(([key, label, description]) => {
+          const button = el('button', 'bug-tool-button bug-studio-tool-button', label);
+          button.type = 'button';
+          button.dataset.tool = key;
+          button.title = description;
+          button.setAttribute('aria-label', label + ': ' + description);
+          button.setAttribute('aria-pressed', String(key === currentTool));
+          button.addEventListener('click', () => {
+            currentTool = key;
+            toolButtons.forEach((node, name) => node.setAttribute('aria-pressed', String(name === key)));
+            viewport.dataset.navigationMode = key;
+            help.textContent = description + (key === 'move'
+              ? '. Drag with one finger or mouse; pinch with two fingers to zoom and move.'
+              : '. Draw on the image. Two fingers still pan and zoom.');
+            textInput.disabled = key !== 'text';
+            fontSize.disabled = key !== 'text';
+            if (key === 'cover') {
+              colour.value = '#111827';
+              help.textContent = 'Privacy cover: drag over names, emails, account details or private messages. Covers are permanently applied to both saved copies.';
+            }
+            if (key === 'blur' || key === 'pixelate') {
+              help.textContent = description + '. These privacy effects are baked into both the private-safe copy and the marked-up copy.';
+            }
+            if (key === 'crop') help.textContent = 'Crop: drag a rectangle around the area to keep. The crop is applied when you use the screenshot.';
+            options.hidden = key === 'move';
+          });
+          toolButtons.set(key, button);
+          buttons.append(button);
         });
-        toolButtons.set(key, button);
-        toolbar.append(button);
+        group.append(buttons);
+        toolbar.append(group);
       });
 
-      const colourLabel = el('label', 'bug-editor-control', 'Colour');
+      const options = el('div', 'bug-editor-options bug-studio-options');
+      const colourLabel = el('label', 'bug-editor-control bug-studio-option', 'Colour');
       const colour = document.createElement('input');
       colour.type = 'color';
       colour.value = '#e53935';
-      colour.setAttribute('aria-label', 'Drawing colour');
+      colour.setAttribute('aria-label', 'Annotation colour');
       colourLabel.append(colour);
-      const widthLabel = el('label', 'bug-editor-control', 'Thickness');
+      const widthLabel = el('label', 'bug-editor-control bug-studio-option', 'Brush size');
       const width = document.createElement('input');
       width.type = 'range';
       width.min = '2';
-      width.max = '14';
-      width.value = '6';
-      width.setAttribute('aria-label', 'Drawing thickness');
+      width.max = '30';
+      width.value = '7';
+      width.setAttribute('aria-label', 'Brush size');
       widthLabel.append(width);
-      const undo = el('button', 'bug-tool-button', 'Undo');
-      const redo = el('button', 'bug-tool-button', 'Redo');
-      const clear = el('button', 'bug-tool-button', 'Clear');
-      [undo, redo, clear].forEach(button => { button.type = 'button'; toolbar.append(button); });
-      toolbar.append(colourLabel, widthLabel);
+      const textLabel = el('label', 'bug-editor-control bug-studio-text-option', 'Text to insert');
+      const textInput = document.createElement('input');
+      textInput.type = 'text';
+      textInput.maxLength = 120;
+      textInput.placeholder = 'Type a label, then tap the image';
+      textInput.setAttribute('aria-label', 'Text to insert');
+      textInput.disabled = true;
+      textLabel.append(textInput);
+      const fontLabel = el('label', 'bug-editor-control bug-studio-font-option', 'Text size');
+      const fontSize = document.createElement('input');
+      fontSize.type = 'range';
+      fontSize.min = '14';
+      fontSize.max = '64';
+      fontSize.value = '28';
+      fontSize.setAttribute('aria-label', 'Text size');
+      fontSize.disabled = true;
+      fontLabel.append(fontSize);
+      options.append(colourLabel, widthLabel, textLabel, fontLabel);
 
-      const zoomBar = el('div', 'bug-editor-zoombar');
+      const history = el('div', 'bug-studio-history');
+      const undo = el('button', 'bug-tool-button', '↶ Undo');
+      const redo = el('button', 'bug-tool-button', '↷ Redo');
+      const clear = el('button', 'bug-tool-button', 'Clear marks');
+      const resetCrop = el('button', 'bug-tool-button', 'Reset crop');
+      [undo, redo, clear, resetCrop].forEach(button => { button.type = 'button'; });
+      history.append(undo, redo, clear, resetCrop);
+
+      const zoomBar = el('div', 'bug-editor-zoombar bug-studio-zoom');
       const zoomLabel = el('label', 'bug-editor-zoom', 'Zoom');
       const zoomOut = el('button', 'bug-zoom-button', '−');
       const zoom = document.createElement('input');
@@ -497,43 +604,62 @@
       zoomLabel.append(zoom);
       zoomBar.append(zoomLabel, zoomOut, zoomReadout, zoomIn, fitButton);
 
-      const viewport = el('div', 'bug-editor-viewport');
+      const workspace = el('div', 'bug-editor-workspace bug-studio-workspace');
+      const viewport = el('div', 'bug-editor-viewport bug-studio-viewport');
       viewport.dataset.navigationMode = currentTool;
-      const stage = el('div', 'bug-editor-stage');
+      const stage = el('div', 'bug-editor-stage bug-studio-stage');
       const baseImage = el('img', 'bug-editor-image');
-      baseImage.alt = 'Screenshot being annotated';
+      baseImage.alt = 'Screenshot being edited';
       baseImage.src = source;
       baseImage.draggable = false;
       const canvas = document.createElement('canvas');
       canvas.className = 'bug-editor-drawing';
       canvas.width = image.naturalWidth;
       canvas.height = image.naturalHeight;
-      canvas.setAttribute('aria-label', 'Drawing surface');
+      canvas.setAttribute('aria-label', 'Screenshot annotation surface');
       canvas.style.width = image.naturalWidth + 'px';
       canvas.style.height = image.naturalHeight + 'px';
-      baseImage.style.width = image.naturalWidth + 'px';
-      baseImage.style.height = image.naturalHeight + 'px';
-      baseImage.style.maxWidth = 'none';
-      stage.append(baseImage, canvas);
+      const cropCanvas = document.createElement('canvas');
+      cropCanvas.className = 'bug-studio-crop-overlay';
+      cropCanvas.width = image.naturalWidth;
+      cropCanvas.height = image.naturalHeight;
+      cropCanvas.style.width = image.naturalWidth + 'px';
+      cropCanvas.style.height = image.naturalHeight + 'px';
+      stage.append(baseImage, canvas, cropCanvas);
       viewport.append(stage);
 
-      const footer = el('footer', 'bug-editor-footer');
-      const note = el('p', 'bug-editor-note', 'Your original image is kept separately. Cover private information before sending.');
+      const layerPanel = el('aside', 'bug-editor-layers bug-studio-layers');
+      const layerHead = el('div', 'bug-studio-layers-head',
+        el('strong', '', 'Layers'),
+        el('span', 'bug-studio-layer-count', '0'));
+      const layerHint = el('p', 'bug-studio-layer-hint', 'Each mark is a separate layer. Privacy effects stay locked on.');
+      const layerList = el('div', 'bug-studio-layer-list');
+      layerPanel.append(layerHead, layerHint, layerList);
+      workspace.append(viewport, layerPanel);
+
+      const help = el('div', 'bug-editor-help bug-studio-help', 'Move mode: drag with one finger or mouse. Pinch with two fingers to zoom and move.');
+      const footer = el('footer', 'bug-editor-footer bug-studio-footer');
+      const note = el('p', 'bug-editor-note bug-studio-note',
+        'Your private-safe copy and marked-up copy stay separate. Blur, pixelate and cover are baked into both copies.');
       note.setAttribute('aria-live', 'polite');
       const cancel = el('button', 'btn btn-ghost', 'Cancel');
+      const download = el('button', 'btn btn-ghost bug-studio-download', 'Download PNG');
       const save = el('button', 'btn btn-primary', 'Use screenshot');
-      cancel.type = save.type = 'button';
-      const actions = el('div', 'bug-editor-actions');
-      actions.append(cancel, save);
+      cancel.type = download.type = save.type = 'button';
+      const actions = el('div', 'bug-editor-actions bug-studio-actions');
+      actions.append(cancel, download, save);
       footer.append(note, actions);
-      shell.append(header, toolbar, help, zoomBar, viewport, footer);
+
+      const topRow = el('div', 'bug-studio-top-row', toolbar, history);
+      shell.append(header, topRow, options, zoomBar, workspace, help, footer);
       overlay.append(shell);
       document.body.append(overlay);
       overlay.tabIndex = -1;
       overlay.focus();
 
       const ctx = canvas.getContext('2d');
-      if (!ctx) {
+      const cropCtx = cropCanvas.getContext('2d');
+      if (!ctx || !cropCtx) {
         overlay.remove();
         onCancel && onCancel();
         return;
@@ -541,34 +667,167 @@
       let strokes = [];
       let redoStack = [];
       let activeStroke = null;
+      const isPrivacyLayer = stroke => ['cover', 'blur', 'pixelate'].includes(stroke.tool);
+      const latestCrop = () => {
+        for (let i = strokes.length - 1; i >= 0; i--) {
+          if (strokes[i].tool === 'crop' && strokes[i].visible !== false) return strokes[i];
+        }
+        return null;
+      };
+      const strokeLabel = stroke => ({
+        pen: 'Pen', highlight: 'Highlighter', arrow: 'Arrow', line: 'Line',
+        rect: 'Rectangle', ellipse: 'Ellipse', text: 'Text',
+        cover: 'Privacy cover', blur: 'Blur mask', pixelate: 'Pixelation',
+        eraser: 'Eraser', crop: 'Crop frame'
+      })[stroke.tool] || 'Annotation';
+
+      const refreshLayers = () => {
+        layerList.replaceChildren();
+        layerHead.querySelector('.bug-studio-layer-count').textContent = String(strokes.length);
+        if (!strokes.length) {
+          layerList.append(el('p', 'bug-studio-empty-layers', 'Your edits will appear here.'));
+          return;
+        }
+        for (let index = strokes.length - 1; index >= 0; index--) {
+          const stroke = strokes[index];
+          const row = el('div', 'bug-studio-layer-row' + (selectedLayerId === stroke.id ? ' is-selected' : ''));
+          const name = el('button', 'bug-studio-layer-name', strokeLabel(stroke));
+          name.type = 'button';
+          name.title = 'Select layer';
+          name.setAttribute('aria-pressed', String(selectedLayerId === stroke.id));
+          name.onclick = () => { selectedLayerId = stroke.id; refreshLayers(); };
+          const privacy = isPrivacyLayer(stroke);
+          const visibility = el('button', 'bug-studio-layer-action', privacy ? '🔒' : (stroke.visible === false ? '○' : '◉'));
+          visibility.type = 'button';
+          visibility.title = privacy ? 'Privacy layers are locked on' : (stroke.visible === false ? 'Show layer' : 'Hide layer');
+          visibility.disabled = privacy;
+          visibility.onclick = () => { stroke.visible = stroke.visible === false; redraw(); };
+          const up = el('button', 'bug-studio-layer-action', '↑');
+          up.type = 'button';
+          up.title = 'Move layer up';
+          up.disabled = index === strokes.length - 1;
+          up.onclick = () => {
+            const item = strokes.splice(index, 1)[0];
+            strokes.splice(index + 1, 0, item);
+            redraw();
+          };
+          const down = el('button', 'bug-studio-layer-action', '↓');
+          down.type = 'button';
+          down.title = 'Move layer down';
+          down.disabled = index === 0;
+          down.onclick = () => {
+            const item = strokes.splice(index, 1)[0];
+            strokes.splice(index - 1, 0, item);
+            redraw();
+          };
+          const remove = el('button', 'bug-studio-layer-action bug-studio-layer-remove', '×');
+          remove.type = 'button';
+          remove.title = privacy ? 'Remove this privacy effect' : 'Delete layer';
+          remove.onclick = () => {
+            const position = strokes.findIndex(item => item.id === stroke.id);
+            if (position >= 0) strokes.splice(position, 1);
+            redoStack = [];
+            if (selectedLayerId === stroke.id) selectedLayerId = null;
+            redraw();
+          };
+          row.append(name, visibility, up, down, remove);
+          layerList.append(row);
+        }
+      };
+
+      const redrawCrop = () => {
+        cropCtx.clearRect(0, 0, cropCanvas.width, cropCanvas.height);
+        const selectedCrop = latestCrop() || (activeStroke && activeStroke.tool === 'crop' ? activeStroke : null);
+        if (!selectedCrop || !selectedCrop.points || selectedCrop.points.length < 1) return;
+        const a = selectedCrop.points[0];
+        const b = selectedCrop.points[selectedCrop.points.length - 1] || a;
+        const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+        const w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
+        if (w < 2 || h < 2) return;
+        cropCtx.save();
+        cropCtx.fillStyle = 'rgba(5, 10, 20, .34)';
+        cropCtx.fillRect(0, 0, cropCanvas.width, cropCanvas.height);
+        cropCtx.clearRect(x, y, w, h);
+        cropCtx.strokeStyle = '#ffffff';
+        cropCtx.lineWidth = Math.max(2, image.naturalWidth / 700);
+        cropCtx.setLineDash([12, 8]);
+        cropCtx.strokeRect(x, y, w, h);
+        cropCtx.restore();
+      };
+
       const redraw = () => {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        strokes.forEach(stroke => drawStroke(ctx, stroke));
-        if (activeStroke) drawStroke(ctx, activeStroke);
+        strokes.filter(stroke => stroke.tool !== 'crop' && stroke.visible !== false)
+          .forEach(stroke => drawStroke(ctx, stroke, image));
+        if (activeStroke && activeStroke.tool !== 'crop') drawStroke(ctx, activeStroke, image);
+        redrawCrop();
         undo.disabled = strokes.length === 0;
         redo.disabled = redoStack.length === 0;
+        clear.disabled = strokes.length === 0;
+        resetCrop.disabled = !latestCrop();
+        refreshLayers();
       };
+
       const finishStroke = () => {
         if (!activeStroke) return;
         const stroke = activeStroke;
         activeStroke = null;
-        if (stroke.points.length === 1) {
+        if (stroke.tool === 'crop') {
+          const first = stroke.points[0];
+          const last = stroke.points[stroke.points.length - 1] || first;
+          if (Math.abs(last.x - first.x) < 12 || Math.abs(last.y - first.y) < 12) {
+            note.textContent = 'That crop is too small. Drag a larger rectangle or reset the crop.';
+            redraw();
+            return;
+          }
+          // Keep one active crop at a time so export dimensions are predictable.
+          strokes = strokes.filter(item => item.tool !== 'crop');
+        } else if (stroke.points.length === 1 && stroke.tool !== 'text') {
           const point = stroke.points[0];
           stroke.points.push({ x: point.x + 0.1, y: point.y + 0.1 });
         }
+        stroke.id = nextLayerId++;
+        stroke.visible = true;
+        stroke.name = strokeLabel(stroke);
         strokes.push(stroke);
-        if (strokes.length > 60) strokes.shift();
+        selectedLayerId = stroke.id;
+        if (strokes.length > 80) strokes.shift();
         redoStack = [];
         redraw();
       };
+
       const navigator = createImageNavigator(
         viewport, stage, image.naturalWidth, image.naturalHeight,
         () => currentTool,
         (event, point, scale) => {
+          if (currentTool === 'text') {
+            const value = textInput.value.trim();
+            if (!value) {
+              note.textContent = 'Type your label in the Text to insert field first.';
+              textInput.focus();
+              return false;
+            }
+            const textStroke = {
+              id: nextLayerId++,
+              tool: 'text',
+              text: value.slice(0, 120),
+              fontSize: Math.max(12, Number(fontSize.value) / Math.max(0.05, scale)),
+              color: colour.value,
+              width: 1,
+              points: [point],
+              visible: true
+            };
+            strokes.push(textStroke);
+            selectedLayerId = textStroke.id;
+            redoStack = [];
+            redraw();
+            return false;
+          }
           activeStroke = {
             tool: currentTool,
-            color: colour.value,
+            color: currentTool === 'cover' ? '#111827' : colour.value,
             width: Math.max(1, Number(width.value) / Math.max(0.05, scale)),
+            pixelSize: Math.max(5, Number(width.value) * 2),
             points: [point]
           };
           redraw();
@@ -576,14 +835,48 @@
         },
         (event, point) => {
           if (!activeStroke) return;
-          const previous = activeStroke.points[activeStroke.points.length - 1];
-          const distance = Math.hypot(point.x - previous.x, point.y - previous.y);
-          if (distance > 0.7) activeStroke.points.push(point);
+          if (['line', 'arrow', 'rect', 'ellipse', 'crop'].includes(activeStroke.tool)) {
+            activeStroke.points[activeStroke.points.length - 1] = point;
+          } else {
+            const previous = activeStroke.points[activeStroke.points.length - 1];
+            if (Math.hypot(point.x - previous.x, point.y - previous.y) > 0.65) activeStroke.points.push(point);
+          }
           redraw();
         },
         finishStroke,
         { slider: zoom, readout: zoomReadout, zoomIn, zoomOut, fit: fitButton }
       );
+
+      const undoAction = () => {
+        if (activeStroke) activeStroke = null;
+        if (!strokes.length) return;
+        redoStack.push(strokes.pop());
+        selectedLayerId = strokes.length ? strokes[strokes.length - 1].id : null;
+        redraw();
+      };
+      const redoAction = () => {
+        if (!redoStack.length) return;
+        const item = redoStack.pop();
+        strokes.push(item);
+        selectedLayerId = item.id;
+        redraw();
+      };
+      const clearAction = () => {
+        if (!strokes.length) return;
+        redoStack = strokes.slice();
+        strokes = [];
+        selectedLayerId = null;
+        redraw();
+      };
+      undo.addEventListener('click', undoAction);
+      redo.addEventListener('click', redoAction);
+      clear.addEventListener('click', clearAction);
+      resetCrop.addEventListener('click', () => {
+        strokes = strokes.filter(stroke => stroke.tool !== 'crop');
+        redoStack = [];
+        redraw();
+        note.textContent = 'Crop removed. The full screenshot will be saved.';
+      });
 
       let closed = false;
       const cleanup = () => {
@@ -602,23 +895,82 @@
         if (event.key === 'Escape') {
           event.preventDefault();
           cancelEditor();
+        } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+          event.preventDefault();
+          if (event.shiftKey) redoAction(); else undoAction();
+        } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
+          event.preventDefault();
+          redoAction();
+        } else if ((event.key === 'Delete' || event.key === 'Backspace') && selectedLayerId && document.activeElement !== textInput) {
+          event.preventDefault();
+          const index = strokes.findIndex(stroke => stroke.id === selectedLayerId);
+          if (index >= 0) strokes.splice(index, 1);
+          selectedLayerId = null;
+          redraw();
         }
       });
-      undo.addEventListener('click', () => {
-        if (!strokes.length) return;
-        redoStack.push(strokes.pop());
-        redraw();
+
+      const composeCanvas = (includePrivacyOnly) => {
+        const result = document.createElement('canvas');
+        result.width = image.naturalWidth;
+        result.height = image.naturalHeight;
+        const out = result.getContext('2d', { alpha: false });
+        if (!out) throw new Error('Image editing is unavailable in this browser.');
+        out.fillStyle = '#ffffff';
+        out.fillRect(0, 0, result.width, result.height);
+        out.drawImage(image, 0, 0);
+        const selectedStrokes = includePrivacyOnly
+          ? strokes.filter(stroke => isPrivacyLayer(stroke))
+          : strokes.filter(stroke => stroke.tool !== 'crop' && stroke.visible !== false);
+        selectedStrokes.forEach(stroke => drawStroke(out, { ...stroke, visible: true }, image));
+        return result;
+      };
+
+      const cropCanvasIfNeeded = canvasToCrop => {
+        const crop = latestCrop();
+        if (!crop) return canvasToCrop;
+        const first = crop.points[0], last = crop.points[crop.points.length - 1];
+        const x = Math.max(0, Math.floor(Math.min(first.x, last.x)));
+        const y = Math.max(0, Math.floor(Math.min(first.y, last.y)));
+        const right = Math.min(canvasToCrop.width, Math.ceil(Math.max(first.x, last.x)));
+        const bottom = Math.min(canvasToCrop.height, Math.ceil(Math.max(first.y, last.y)));
+        const w = Math.max(1, right - x), h = Math.max(1, bottom - y);
+        const cropped = document.createElement('canvas');
+        cropped.width = w;
+        cropped.height = h;
+        const context = cropped.getContext('2d', { alpha: false });
+        if (!context) throw new Error('Image cropping is unavailable in this browser.');
+        context.drawImage(canvasToCrop, x, y, w, h, 0, 0, w, h);
+        return cropped;
+      };
+
+      const downloadPng = () => {
+        try {
+          const output = cropCanvasIfNeeded(composeCanvas(false));
+          const link = document.createElement('a');
+          link.download = 'bece-screenshot-marked-up.png';
+          link.href = output.toDataURL('image/png');
+          document.body.append(link);
+          link.click();
+          link.remove();
+          note.textContent = 'PNG exported. Your private original and privacy-safe copy have not been changed.';
+        } catch (error) {
+          note.textContent = error && error.message ? error.message : 'Could not export this image.';
+        }
+      };
+      download.addEventListener('click', downloadPng);
+
+      overlay.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          cancelEditor();
+        }
       });
-      redo.addEventListener('click', () => {
-        if (!redoStack.length) return;
-        strokes.push(redoStack.pop());
-        redraw();
-      });
-      clear.addEventListener('click', () => {
-        if (!strokes.length) return;
-        redoStack = strokes.slice();
-        strokes = [];
-        redraw();
+      textInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          note.textContent = 'Select Text, then tap where you want the label to appear.';
+        }
       });
       redraw();
 
@@ -627,29 +979,22 @@
         save.disabled = true;
         save.textContent = 'Preparing…';
         try {
-          const result = document.createElement('canvas');
-          result.width = image.naturalWidth;
-          result.height = image.naturalHeight;
-          const out = result.getContext('2d', { alpha: false });
-          if (!out) throw new Error('Image editing is unavailable in this browser.');
-          out.fillStyle = '#ffffff';
-          out.fillRect(0, 0, result.width, result.height);
-          out.drawImage(image, 0, 0);
-          out.drawImage(canvas, 0, 0);
-
-          // Privacy covers are baked into both copies; other marks stay on the annotated copy.
-          const privacyCovers = strokes.filter(stroke => stroke.tool === 'cover');
-          const originalCanvas = document.createElement('canvas');
-          originalCanvas.width = image.naturalWidth;
-          originalCanvas.height = image.naturalHeight;
-          const originalContext = originalCanvas.getContext('2d', { alpha: false });
+          const privacyStrokes = strokes.filter(stroke => isPrivacyLayer(stroke));
+          const privacyBase = privacyBaseImage || image;
+          const originalFull = document.createElement('canvas');
+          originalFull.width = image.naturalWidth;
+          originalFull.height = image.naturalHeight;
+          const originalContext = originalFull.getContext('2d', { alpha: false });
           if (!originalContext) throw new Error('Image editing is unavailable in this browser.');
           originalContext.fillStyle = '#ffffff';
-          originalContext.fillRect(0, 0, originalCanvas.width, originalCanvas.height);
-          originalContext.drawImage(image, 0, 0);
-          privacyCovers.forEach(stroke => drawStroke(originalContext, stroke));
-          const original = await jpegData(originalCanvas.toDataURL('image/png'));
-          const annotated = await jpegData(result.toDataURL('image/png'));
+          originalContext.fillRect(0, 0, originalFull.width, originalFull.height);
+          originalContext.drawImage(privacyBase, 0, 0, originalFull.width, originalFull.height);
+          privacyStrokes.forEach(stroke => drawStroke(originalContext, { ...stroke, visible: true }, privacyBase));
+          const originalOutput = cropCanvasIfNeeded(originalFull);
+          const annotatedOutput = cropCanvasIfNeeded(composeCanvas(false));
+          const original = await jpegData(originalOutput.toDataURL('image/png'));
+          const annotated = await jpegData(annotatedOutput.toDataURL('image/png'));
+          const redacted = !!editorOptions.priorRedacted || privacyStrokes.length > 0;
           if (cleanup() && onDone) {
             onDone({
               originalData: original.data,
@@ -657,7 +1002,7 @@
               width: annotated.width,
               height: annotated.height,
               mimeType: 'image/jpeg',
-              redactedOriginal: privacyCovers.length > 0,
+              redactedOriginal: redacted,
               screen: String(sourceMeta.screen || '').slice(0, 30),
               route: String(sourceMeta.route || '').slice(0, 120)
             });
