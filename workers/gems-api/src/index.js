@@ -669,9 +669,9 @@ async function createOrFindGithubBugIssue(reportId, report, githubToken, accessT
       '- Original BECE status: ' + bugStatusValue(report),
       '- Current BECE status: ' + bugStatusValue(report),
       '',
-      '## Private report details',
+      '## BECE Hub publication',
       '',
-      'The full description and any screenshots are stored in private BECE Hub Firestore. Authorized staff can inspect them in the Admin bug-report queue. They are intentionally not copied into this public issue.',
+      'The author deliberately published this report in BECE Hub. Its public description is shown in the BECE Hub community report feed. This GitHub issue is an anonymous tracking reference; private staff notes and screenshots that have not been separately approved for sharing are not included here.',
       '',
       '<!-- ' + marker + ' -->'
     ].join('\n');
