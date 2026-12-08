@@ -65,12 +65,14 @@ assert.match(worker, /nextPageToken/);
 assert.match(worker, /GITHUB_SYNC_NOT_CONFIGURED/);
 assert.match(worker, /env\.GITHUB_TOKEN/);
 
-// Capture metadata follows the page actually captured. Privacy covers are
-// baked into both the original and marked-up copies before private storage.
+// Capture metadata follows the page actually captured. All privacy effects
+// (opaque cover, blur and pixelation) are locked into the safe original copy
+// before private storage; the marked-up copy also includes those effects.
 assert.match(capture, /sourceMeta\.screen/);
 assert.match(capture, /sourceMeta\.route/);
-assert.match(capture, /const privacyCovers = strokes\.filter\(stroke => stroke\.tool === 'cover'\)/);
-assert.match(capture, /privacyCovers\.forEach\(stroke => drawStroke\(originalContext, stroke\)\)/);
+assert.ok(capture.includes("const isPrivacyLayer = stroke => ['cover', 'blur', 'pixelate'].includes(stroke.tool)"));
+assert.ok(capture.includes('const privacyStrokes = strokes.filter(stroke => isPrivacyLayer(stroke))'));
+assert.ok(capture.includes('privacyStrokes.forEach(stroke => drawStroke(originalContext, { ...stroke, visible: true }, privacyBase))'));
 assert.match(capture, /originalData: original\.data/);
 assert.match(capture, /annotatedData: annotated\.data/);
 assert.match(app, /screen: String\(\(screenshot && screenshot\.screen\) \|\| App\.screen/);
