@@ -397,6 +397,25 @@ service cloud.firestore {
     }
 
     // ---------- Bug reports ----------
+    match /bugSettings/{settingId} {
+      allow read: if signedIn();
+
+      allow create, update: if isOwner()
+        && settingId == 'taxonomy'
+        && request.resource.data.keys().hasOnly(['categories', 'tags', 'updatedBy', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['categories', 'tags', 'updatedBy', 'updatedAt'])
+        && request.resource.data.categories is list
+        && request.resource.data.categories.size() >= 1
+        && request.resource.data.categories.size() <= 15
+        && request.resource.data.tags is list
+        && request.resource.data.tags.size() <= 20
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if isOwner() && settingId == 'taxonomy';
+    }
+
     match /bugReports/{id} {
       allow read: if signedIn()
         && (
@@ -408,17 +427,21 @@ service cloud.firestore {
       allow create: if signedIn()
         && !isBanned()
         && request.resource.data.keys().hasOnly([
-          'uid', 'name', 'cat', 'title', 'text', 'priority', 'screen', 'device', 'at', 'status', 'hasScreenshot',
+          'uid', 'name', 'cat', 'title', 'text', 'priority', 'tags', 'screen', 'device', 'at', 'status', 'hasScreenshot',
           'requestedVisibility', 'visibility', 'visibilityLocked', 'publicationState', 'attachmentCount'
         ])
         && request.resource.data.keys().hasAll([
-          'uid', 'name', 'cat', 'title', 'text', 'priority', 'screen', 'device', 'at', 'status',
+          'uid', 'name', 'cat', 'title', 'text', 'priority', 'tags', 'screen', 'device', 'at', 'status',
           'requestedVisibility', 'visibility', 'visibilityLocked', 'publicationState', 'attachmentCount'
         ])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.name is string
         && request.resource.data.name.size() <= 40
-        && request.resource.data.cat in ['bug', 'display', 'content', 'idea', 'other']
+        && request.resource.data.cat is string
+        && request.resource.data.cat.size() >= 1
+        && request.resource.data.cat.size() <= 24
+        && request.resource.data.tags is list
+        && request.resource.data.tags.size() <= 10
         && request.resource.data.title is string
         && request.resource.data.title.size() >= 3
         && request.resource.data.title.size() <= 120
