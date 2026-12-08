@@ -1207,100 +1207,144 @@
     });
   }
 
-  function viewAttachment(attachment) {
-    if (!attachment || !attachment.originalData || !attachment.annotatedData) return;
-    Promise.all([loadImage(attachment.originalData), loadImage(attachment.annotatedData)]).then(images => {
-      const original = images[0];
-      const marked = images[1];
-      const overlay = el('section', 'bug-image-viewer');
-      overlay.setAttribute('role', 'dialog');
-      overlay.setAttribute('aria-modal', 'true');
-      overlay.setAttribute('aria-label', 'Bug report screenshots');
-      overlay.setAttribute('data-bug-capture-ignore', '');
-      const card = el('div', 'bug-image-viewer-card');
-      const head = el('header', 'bug-image-viewer-head');
-      const title = el('strong', '', 'Bug report screenshots');
-      const close = el('button', 'btn btn-ghost', 'Close');
-      close.type = 'button';
-      head.append(title, close);
+  function viewAttachment(input) {
+    const attachments = (Array.isArray(input) ? input : [input]).filter(item =>
+      item && item.originalData && item.annotatedData
+    );
+    if (!attachments.length) return;
+    const overlay = el('section', 'bug-image-viewer');
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'Bug report screenshots');
+    overlay.setAttribute('data-bug-capture-ignore', '');
+    const card = el('div', 'bug-image-viewer-card');
+    const head = el('header', 'bug-image-viewer-head');
+    const title = el('strong', '', 'Bug report screenshots');
+    const close = el('button', 'btn btn-ghost', 'Close');
+    close.type = 'button';
+    head.append(title, close);
 
-      const toolbar = el('div', 'bug-viewer-toolbar');
-      const originalButton = el('button', 'bug-tool-button', attachment.redactedOriginal ? 'Original · covered' : 'Original');
-      const markedButton = el('button', 'bug-tool-button', 'Marked-up');
-      originalButton.type = markedButton.type = 'button';
-      const hint = el('span', 'bug-viewer-hint', 'Drag to move · pinch or scroll to zoom');
-      toolbar.append(originalButton, markedButton, hint);
+    const toolbar = el('div', 'bug-viewer-toolbar');
+    const previous = el('button', 'bug-tool-button', '‹ Previous');
+    const counter = el('span', 'bug-viewer-counter', '1 / ' + attachments.length);
+    const next = el('button', 'bug-tool-button', 'Next ›');
+    const originalButton = el('button', 'bug-tool-button', 'Original');
+    const markedButton = el('button', 'bug-tool-button', 'Marked-up');
+    [previous, next, originalButton, markedButton].forEach(button => { button.type = 'button'; });
+    const hint = el('span', 'bug-viewer-hint', 'Drag to move · pinch or scroll to zoom');
+    toolbar.append(previous, counter, next, originalButton, markedButton, hint);
 
-      const zoomBar = el('div', 'bug-editor-zoombar bug-viewer-zoombar');
-      const zoomLabel = el('label', 'bug-editor-zoom', 'Zoom');
-      const zoomOut = el('button', 'bug-zoom-button', '−');
-      const slider = document.createElement('input');
-      slider.type = 'range';
-      slider.setAttribute('aria-label', 'Screenshot zoom');
-      const readout = el('output', 'bug-zoom-readout', '100%');
-      const zoomIn = el('button', 'bug-zoom-button', '+');
-      const fitButton = el('button', 'bug-zoom-button bug-zoom-fit', 'Fit');
-      [zoomOut, zoomIn, fitButton].forEach(button => { button.type = 'button'; });
-      zoomLabel.append(slider);
-      zoomBar.append(zoomLabel, zoomOut, readout, zoomIn, fitButton);
+    const zoomBar = el('div', 'bug-editor-zoombar bug-viewer-zoombar');
+    const zoomLabel = el('label', 'bug-editor-zoom', 'Zoom');
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.setAttribute('aria-label', 'Screenshot zoom');
+    const readout = el('output', 'bug-zoom-readout', '100%');
+    const zoomOut = el('button', 'bug-zoom-button', '−');
+    const zoomIn = el('button', 'bug-zoom-button', '+');
+    const fitButton = el('button', 'bug-zoom-button bug-zoom-fit', 'Fit');
+    [zoomOut, zoomIn, fitButton].forEach(button => { button.type = 'button'; });
+    zoomLabel.append(slider);
+    zoomBar.append(zoomLabel, zoomOut, readout, zoomIn, fitButton);
 
-      const viewport = el('div', 'bug-image-viewer-viewport');
-      const stage = el('div', 'bug-image-viewer-stage');
-      const image = el('img', 'bug-image-viewer-active-image');
-      image.alt = 'Marked-up bug screenshot';
-      image.draggable = false;
-      image.style.maxWidth = 'none';
-      stage.append(image);
-      viewport.append(stage);
-      const footer = el('p', 'bug-viewer-footer', 'Use one finger or your mouse to move. Use two fingers or the mouse wheel to zoom in and out.');
-      card.append(head, toolbar, zoomBar, viewport, footer);
-      overlay.append(card);
-      document.body.append(overlay);
+    const viewport = el('div', 'bug-image-viewer-viewport');
+    const stage = el('div', 'bug-image-viewer-stage');
+    const image = el('img', 'bug-image-viewer-active-image');
+    image.alt = 'Marked-up bug screenshot';
+    image.draggable = false;
+    image.style.maxWidth = 'none';
+    stage.append(image);
+    viewport.append(stage);
+    const footer = el('p', 'bug-viewer-footer', 'Use Previous and Next to switch screenshots. Use one finger or your mouse to move, and two fingers or the mouse wheel to zoom.');
+    card.append(head, toolbar, zoomBar, viewport, footer);
+    overlay.append(card);
+    document.body.append(overlay);
 
-      let active = 'marked';
-      let navigator = null;
-      function selectImage(which) {
-        active = which;
-        const selected = which === 'original' ? original : marked;
-        image.src = which === 'original' ? attachment.originalData : attachment.annotatedData;
-        image.alt = which === 'original' ? 'Original bug screenshot' : 'Marked-up bug screenshot';
-        image.style.width = selected.naturalWidth + 'px';
-        image.style.height = selected.naturalHeight + 'px';
-        originalButton.setAttribute('aria-pressed', String(which === 'original'));
-        markedButton.setAttribute('aria-pressed', String(which === 'marked'));
-        title.textContent = which === 'original' ? 'Original screenshot' : 'Marked-up screenshot';
-        if (navigator) navigator.setImage(selected.naturalWidth, selected.naturalHeight);
-        else {
-          navigator = createImageNavigator(
-            viewport, stage, selected.naturalWidth, selected.naturalHeight,
-            () => 'move', null, null, null,
-            { slider, readout, zoomIn, zoomOut, fit: fitButton }
-          );
-        }
+    let active = 'marked';
+    let currentIndex = 0;
+    let currentPair = null;
+    let navigator = null;
+    let loadToken = 0;
+    let closed = false;
+
+    function selectImage(which) {
+      if (!currentPair) return;
+      active = which;
+      const selected = which === 'original' ? currentPair.original : currentPair.marked;
+      image.src = which === 'original' ? currentPair.attachment.originalData : currentPair.attachment.annotatedData;
+      image.alt = which === 'original' ? 'Privacy-safe original screenshot' : 'Annotated screenshot';
+      image.style.width = selected.naturalWidth + 'px';
+      image.style.height = selected.naturalHeight + 'px';
+      originalButton.textContent = currentPair.attachment.redactedOriginal ? 'Original · covered' : 'Original';
+      originalButton.setAttribute('aria-pressed', String(which === 'original'));
+      markedButton.setAttribute('aria-pressed', String(which === 'marked'));
+      title.textContent = (which === 'original' ? 'Original screenshot' : 'Marked-up screenshot')
+        + ' · ' + (currentIndex + 1) + ' of ' + attachments.length;
+      if (navigator) navigator.setImage(selected.naturalWidth, selected.naturalHeight);
+      else {
+        navigator = createImageNavigator(
+          viewport, stage, selected.naturalWidth, selected.naturalHeight,
+          () => 'move', null, null, null,
+          { slider, readout, zoomIn, zoomOut, fit: fitButton }
+        );
       }
-      selectImage(active);
-      originalButton.addEventListener('click', () => selectImage('original'));
-      markedButton.addEventListener('click', () => selectImage('marked'));
-      let closed = false;
-      const closeViewer = () => {
-        if (closed) return;
-        closed = true;
-        if (navigator) navigator.destroy();
-        overlay.remove();
-      };
-      close.addEventListener('click', closeViewer);
-      overlay.addEventListener('click', event => { if (event.target === overlay) closeViewer(); });
-      overlay.addEventListener('keydown', event => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          closeViewer();
-        }
-      });
-      overlay.tabIndex = -1;
-      overlay.focus();
-    }).catch(() => {
-      window.alert('The screenshot could not be opened in this browser.');
+    }
+
+    async function loadAttachment(index) {
+      if (index < 0 || index >= attachments.length || closed) return;
+      currentIndex = index;
+      const token = ++loadToken;
+      const attachment = attachments[index];
+      counter.textContent = (index + 1) + ' / ' + attachments.length;
+      previous.disabled = index === 0;
+      next.disabled = index === attachments.length - 1;
+      originalButton.disabled = markedButton.disabled = true;
+      title.textContent = 'Loading screenshot ' + (index + 1) + '…';
+      try {
+        const images = await Promise.all([
+          loadImage(attachment.originalData),
+          loadImage(attachment.annotatedData)
+        ]);
+        if (closed || token !== loadToken) return;
+        currentPair = { attachment, original: images[0], marked: images[1] };
+        originalButton.disabled = markedButton.disabled = false;
+        selectImage('marked');
+      } catch {
+        if (closed || token !== loadToken) return;
+        currentPair = null;
+        title.textContent = 'Screenshot ' + (index + 1) + ' could not be opened';
+        image.removeAttribute('src');
+      }
+    }
+
+    previous.addEventListener('click', () => loadAttachment(currentIndex - 1));
+    next.addEventListener('click', () => loadAttachment(currentIndex + 1));
+    originalButton.addEventListener('click', () => selectImage('original'));
+    markedButton.addEventListener('click', () => selectImage('marked'));
+    const closeViewer = () => {
+      if (closed) return;
+      closed = true;
+      loadToken++;
+      if (navigator) navigator.destroy();
+      overlay.remove();
+    };
+    close.addEventListener('click', closeViewer);
+    overlay.addEventListener('click', event => { if (event.target === overlay) closeViewer(); });
+    overlay.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeViewer();
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        loadAttachment(currentIndex - 1);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        loadAttachment(currentIndex + 1);
+      }
     });
+    overlay.tabIndex = -1;
+    overlay.focus();
+    loadAttachment(0);
   }
 
   window.BeceBugCapture = Object.freeze({
