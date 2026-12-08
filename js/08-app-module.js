@@ -2819,7 +2819,24 @@ function openPin(mode, renew) {
 /* ===== Bug reports: players send them, staff triage them ===== */
 const BUGS_API_URL = 'https://bece-hub-gems-api.abeikcrentsil.workers.dev/bugs';
 const BUG_CATS = [['bug', '\u{1F41E} Something is broken'], ['display', '\u{1F4F1} Looks wrong on my phone'], ['content', '\u{1F4DA} Wrong answer or note'], ['idea', '\u{1F4A1} Idea or suggestion'], ['other', 'Something else']];
-const BUG_STATUS = { open: ['Received', '\u{1F4EC}'], fixing: ['Being fixed', '\u{1F6E0}\uFE0F'], done: ['Fixed', '\u2705'], wontfix: ['Closed', '\u{1F4D5}'] };
+const BUG_STATUS = {
+  received: ['Received', '📥'],
+  reviewing: ['Reviewing', '🔎'],
+  accepted: ['Accepted', '✅'],
+  in_progress: ['In progress', '🛠️'],
+  testing: ['Testing', '🧪'],
+  resolved: ['Resolved', '🎉'],
+  closed: ['Closed', '📕'],
+  reopened: ['Reopened', '🔄'],
+  // Legacy values remain readable until all old reports are migrated.
+  open: ['Received', '📥'],
+  fixing: ['In progress', '🛠️'],
+  done: ['Resolved', '🎉'],
+  wontfix: ['Closed', '📕']
+};
+const bugStatusKey = value => ({
+  open: 'received', fixing: 'in_progress', done: 'resolved', wontfix: 'closed'
+})[value] || (BUG_STATUS[value] ? value : 'received');
 const Bugs = (() => {
   const deviceInfo = () => {
     const ua = navigator.userAgent || '', os = /iPhone|iPad|iPod/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Other';
