@@ -3555,6 +3555,7 @@ const Adm = (() => {
       info.textContent = `${rs.length} shown · latest 200 reports are kept in view`;
       list.replaceChildren(...(rs.length ? rs.slice(0, 80).map(b => {
         const s0 = bugStatus(b), card = elx('div', 'adm-row adm-bug');
+        const isPublicReport = (b.visibility === 'public' && b.visibilityLocked === true) || !!b.githubIssueUrl;
         const top = elx('div', 'adm-who', elx('strong', '', b.name || 'Player'), elx('span', 'adm-sub', `${bugCat(b.cat)} \u00B7 ${fmtTime(b.at)} \u00B7 screen: ${b.screen || '?'}`));
         const chip = elx('span', 'bug-chip', `${BUG_STATUS[s0][1]} ${BUG_STATUS[s0][0]}`); chip.dataset.s = s0;
         const acts = [];
@@ -3612,7 +3613,7 @@ const Adm = (() => {
             try { await Bugs.syncStatus(b.id); App.toast('GitHub status is up to date.', 'good'); }
             catch (error) { App.toast(error && error.message ? error.message : 'GitHub status sync is not ready.', 'warn'); }
           }));
-        } else acts.push(btn('Sync to GitHub', 'btn-ghost btn-sm', async () => {
+        } else if (isPublicReport) acts.push(btn('Sync to GitHub', 'btn-ghost btn-sm', async () => {
           try {
             const result = await Bugs.syncOne(b.id);
             const issueNumber = Number(result && result.issueNumber);
@@ -3635,7 +3636,9 @@ const Adm = (() => {
         }));
         const issueInfo = b.githubIssueUrl
           ? elx('p', 'adm-info bug-github-link', 'GitHub issue #' + (b.githubIssueNumber || '') + ' · synced')
-          : elx('p', 'adm-info bug-github-pending', 'GitHub issue not linked yet');
+          : (isPublicReport
+            ? elx('p', 'adm-info bug-github-pending', 'Public report · GitHub issue sync pending')
+            : elx('p', 'adm-info', 'Private report · stored in BECE Hub and not sent to GitHub'));
         const shareInfo = shareIsLive
           ? elx('p', 'adm-info bug-ai-share-active', 'AI review preview is public until ' + fmtTime(shareExpires))
           : elx('p', 'adm-info', b.hasScreenshot ? 'Private screenshot attached · AI preview not shared' : 'No screenshot attached');
