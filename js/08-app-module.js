@@ -3412,6 +3412,8 @@ const Bugs = (() => {
     ov.addEventListener('click', event => { if (event.target === ov) close(); });
     document.addEventListener('keydown', onKey);
     const categoryName = category => {
+      const custom = (S.bugTaxonomy && S.bugTaxonomy.categories || []).find(item => item.id === category);
+      if (custom) return custom.label;
       const item = BUG_CATS.find(([key]) => key === category);
       return item ? item[1] : 'Other report';
     };
@@ -3824,7 +3826,8 @@ const Adm = (() => {
     ['in_progress', 'In progress'], ['testing', 'Testing'], ['resolved', 'Resolved'],
     ['closed', 'Closed'], ['all', 'All']
   ];
-  const bugCat = c => (BUG_CATS.find(x => x[0] === c) || BUG_CATS[4])[1];
+  const bugCat = c => (S.bugTaxonomy && S.bugTaxonomy.categories || []).find(item => item.id === c)?.label
+    || (BUG_CATS.find(x => x[0] === c) || BUG_CATS[4])[1];
   const bugStatus = b => bugStatusKey(b.status || 'open');
   const BUG_NEXT = {
     received: ['Start review', 'reviewing'],
@@ -4229,12 +4232,63 @@ const Adm = (() => {
     }, `Deleted ${ids.length} reports.`)) logAct('bug-delete', '', `${ids.length} fixed/closed reports cleared`);
   }
   function bugCsv() {
-    const head = ['when', 'player', 'playerId', 'type', 'status', 'screen', 'device', 'report', 'reply', 'hasScreenshot', 'githubIssueNumber', 'githubIssueUrl'];
-    const rows = S.bugs.map(b => [new Date(b.at).toISOString(), b.name || '', b.uid || '', b.cat || '', bugStatus(b), b.screen || '', b.device || '', b.text || '', b.reply || '', !!b.hasScreenshot, b.githubIssueNumber || '', b.githubIssueUrl || '']);
+    const head = ['when', 'player', 'playerId', 'type', 'title', 'priority', 'tags', 'status', 'screen', 'device', 'report', 'reply', 'hasScreenshot', 'githubIssueNumber', 'githubIssueUrl'];
+    const rows = S.bugs.map(b => [new Date(b.at).toISOString(), b.name || '', b.uid || '', b.cat || '', b.title || '', b.priority || 'medium', (b.tags || []).join('; '), bugStatus(b), b.screen || '', b.device || '', b.text || '', b.reply || '', !!b.hasScreenshot, b.githubIssueNumber || '', b.githubIssueUrl || '']);
     const blob = new Blob(['\uFEFF' + [head, ...rows].map(r => r.map(csvCell).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }), a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = `bece-bug-reports-${today()}.csv`; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
     ok('Bug reports exported.'); logAct('export', '', `${rows.length} bug reports to CSV`);
   }
+  async function bugManageTaxonomy() {
+    if (!S.isOwner) return App.toast('Only the Owner can manage report categories and tags.', 'warn');
+    const ref = S.db.doc('bugSettings/taxonomy');
+    const snapshot = await ref.get().catch(() => null);
+    const data = snapshot && snapshot.exists ? snapshot.data() : {};
+    const categories = Array.isArray(data.categories) && data.categories.length
+      ? data.categories : BUG_CATS.map(([id, label]) => ({ id, label }));
+    const tags = Array.isArray(data.tags) ? data.tags : [];
+    const value = await ask({
+      title: 'Manage report categories and tags',
+      intro: 'Enter one category per line as code|Label. Enter one tag per line. Codes use lowercase letters, numbers, underscores or hyphens.',
+      fields: [
+        { key: 'categories', label: 'Categories (max 15)', multiline: true, max: 1000, value: categories.map(item => item.id + '|' + item.label).join('\n') },
+        { key: 'tags', label: 'Tags (max 20)', multiline: true, max: 600, value: tags.join('\n') }
+      ],
+      ok: 'Save taxonomy',
+      validate: form => {
+        const cats = form.categories.split('\n').map(line => line.trim()).filter(Boolean);
+        const tagList = form.tags.split('\n').map(line => line.trim()).filter(Boolean);
+        if (!cats.length || cats.length > 15) return 'Add between 1 and 15 categories.';
+        if (tagList.length > 20 || tagList.some(tag => tag.length > 24)) return 'Use up to 20 tags, each no longer than 24 characters.';
+        for (const line of cats) {
+          const [id, label, extra] = line.split('|');
+          if (extra !== undefined || !/^[a-z0-9_-]{1,24}$/.test((id || '').trim()) || !(label || '').trim() || label.trim().length > 40) {
+            return 'Each category must use code|Label, with a valid short code and a label under 40 characters.';
+          }
+        }
+        return '';
+      }
+    });
+    if (!value) return;
+    const nextCategories = value.categories.split('\n').map(line => line.trim()).filter(Boolean).map(line => {
+      const [id, label] = line.split('|');
+      return { id: id.trim(), label: label.trim() };
+    });
+    const nextTags = [...new Set(value.tags.split('\n').map(tag => tag.trim()).filter(Boolean))];
+    try {
+      await ref.set({
+        categories: nextCategories,
+        tags: nextTags,
+        updatedBy: S.uid,
+        updatedAt: fsv().FieldValue.serverTimestamp()
+      });
+      S.bugTaxonomy = { categories: nextCategories, tags: nextTags };
+      App.toast('Report categories and tags saved. New report forms will use them.', 'good');
+      Adm.paint(true);
+    } catch {
+      App.toast('Could not save report categories and tags.', 'warn');
+    }
+  }
+
   function bugsTab() {
     const w = elx('div', 'bug-board');
     const heading = elx('div', 'bug-board-hero');
@@ -4281,7 +4335,7 @@ const Adm = (() => {
         (st.bf === 'all' || bugStatus(b) === st.bf)
         && (st.bp === 'all' || (b.priority || 'medium') === st.bp)
         && quickMatch(b)
-        && (!st.bq || `${b.name} ${b.title || ''} ${b.text} ${b.screen} ${b.device} ${b.reply || ''}`.toLowerCase().includes(st.bq))
+        && (!st.bq || `${b.name} ${b.title || ''} ${b.text} ${b.tags || ''} ${b.cat} ${b.screen} ${b.device} ${b.reply || ''}`.toLowerCase().includes(st.bq))
       );
       const priorityWeight = { low: 1, medium: 2, high: 3, critical: 4 };
       const timeValue = value => value && typeof value.toMillis === 'function' ? value.toMillis()
@@ -4429,7 +4483,7 @@ const Adm = (() => {
           App.toast(error && error.message ? error.message : 'GitHub migration could not start.', 'warn');
         } finally { migrate.disabled = false; migrate.textContent = 'Migrate existing reports to GitHub'; }
       });
-      w.append(elx('div', 'adm-card', elx('h4', '', '\\u{1F451} Owner tools'), elx('div', 'adm-btns', migrate, btn('Export CSV', 'btn-ghost btn-sm', bugCsv), btn('Clear fixed/closed\\u2026', 'btn-ghost btn-sm adm-danger', bugClearDone))));
+      w.append(elx('div', 'adm-card', elx('h4', '', '\\u{1F451} Owner tools'), elx('div', 'adm-btns', migrate, btn('Manage categories & tags', 'btn-ghost btn-sm', bugManageTaxonomy), btn('Export CSV', 'btn-ghost btn-sm', bugCsv), btn('Clear fixed/closed\\u2026', 'btn-ghost btn-sm adm-danger', bugClearDone))));
     }
     return w;
   }
