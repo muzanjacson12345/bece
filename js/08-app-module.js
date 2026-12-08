@@ -2845,6 +2845,10 @@ const Bugs = (() => {
     if (!reportId) throw new Error('REPORT_ID_REQUIRED');
     return githubRequest({ action: 'syncOne', reportId: String(reportId) });
   }
+  async function publishReport(reportId) {
+    if (!reportId) throw new Error('REPORT_ID_REQUIRED');
+    return githubRequest({ action: 'publishReport', reportId: String(reportId), privacyConfirmed: true });
+  }
   async function syncStatus(reportId) {
     if (!reportId) throw new Error('REPORT_ID_REQUIRED');
     return githubRequest({ action: 'syncStatus', reportId: String(reportId) });
@@ -2900,6 +2904,25 @@ const Bugs = (() => {
     if (!S.db) return App.toast('Reporting needs an internet connection. Reload and try again.', 'warn');
     const ov = elx('div', 'pin-ov bug-ov'); ov.id = 'bug-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Report a bug'); ov.setAttribute('data-bug-capture-ignore', '');
     const f = elx('form', 'card pin-card bug-card'), cat = document.createElement('select'), ta = document.createElement('textarea');
+    const visibility = document.createElement('select');
+    visibility.className = 'adm-sel';
+    visibility.setAttribute('aria-label', 'Report visibility');
+    visibility.append(
+      new Option('Private — only you and authorised staff', 'private'),
+      new Option('Public — visible to BECE Hub users', 'public')
+    );
+    visibility.value = 'private';
+    const privacyConfirm = document.createElement('input');
+    privacyConfirm.type = 'checkbox';
+    privacyConfirm.setAttribute('aria-label', 'Confirm public report publication');
+    const privacyConfirmLabel = elx('label', 'bug-public-confirm', privacyConfirm,
+      elx('span', '', 'I understand this report will be visible to other BECE Hub users and will create a public GitHub tracking issue.'));
+    privacyConfirmLabel.hidden = true;
+    const visibilityHint = elx('p', 'adm-info', 'Private reports stay in BECE Hub and are not sent to GitHub. Public reports can be seen by other users. Screenshots remain private unless separately approved for sharing.');
+    visibility.addEventListener('change', () => {
+      privacyConfirmLabel.hidden = visibility.value !== 'public';
+      privacyConfirm.checked = false;
+    });
     let screenshot = null;
     const filePicker = document.createElement('input');
     filePicker.type = 'file'; filePicker.accept = 'image/*'; filePicker.hidden = true;
@@ -2953,7 +2976,7 @@ const Bugs = (() => {
     const no = elx('button', 'btn btn-ghost', 'Close'), go = elx('button', 'btn btn-primary', 'Send report'); no.type = 'button'; go.type = 'submit';
     const close = () => { document.removeEventListener('keydown', esc); App.dismissOverlay(ov); }, esc = e => { if (e.key === 'Escape') close(); };
     no.onclick = close; ov.addEventListener('click', e => { if (e.target === ov) close(); }); document.addEventListener('keydown', esc);
-    f.append(elx('h3', '', '\u{1F41E} Report a bug'), elx('p', 'muted', 'Tell us what went wrong. A real person reads every report.'), elx('label', 'adm-lbl', 'What kind of problem?'), cat, elx('label', 'adm-lbl', 'What happened?'), ta, cnt, elx('label', 'adm-lbl', 'Add a screenshot (optional)'), shotActions, filePicker, cameraPicker, shotHint, shotPreview,
+    f.append(elx('h3', '', '\u{1F41E} Report a bug'), elx('p', 'muted', 'Tell us what went wrong. A real person reads every report.'), elx('label', 'adm-lbl', 'What kind of problem?'), cat, elx('label', 'adm-lbl', 'Report visibility'), visibility, visibilityHint, privacyConfirmLabel, elx('label', 'adm-lbl', 'What happened?'), ta, cnt, elx('label', 'adm-lbl', 'Add a screenshot (optional)'), shotActions, filePicker, cameraPicker, shotHint, shotPreview,
       elx('p', 'adm-info', `We also send your name, the page you are on and your device (${deviceInfo()}). Only an anonymous tracking summary is sent to our public GitHub project. Your full description and screenshots stay private in BECE Hub and are visible only to you and authorised staff.`), msg, elx('div', 'cz-row pin-row', no, go));
     const mine = S.myBugs.slice(0, 5);
     if (mine.length) {
@@ -2968,6 +2991,10 @@ const Bugs = (() => {
       const wait = 45000 - (Date.now() - (+lsGet('bug-last') || 0)); if (wait > 0) { msg.textContent = `Please wait ${Math.ceil(wait / 1000)}s before sending another report.`; return; }
       let day = {}; try { day = JSON.parse(lsGet('bug-day') || '{}'); } catch {} if (day.d !== today()) day = { d: today(), n: 0 };
       if (day.n >= 5) { msg.textContent = 'You\u2019ve sent 5 reports today. Thank you! Try again tomorrow.'; return; }
+      if (visibility.value === 'public' && !privacyConfirm.checked) {
+        msg.textContent = 'Please confirm that this report may be published publicly before sending it.';
+        return;
+      }
       go.disabled = true; go.textContent = 'Sending\u2026'; msg.textContent = '';
       try {
         const reportRef = S.db.collection('bugReports').doc();
@@ -2979,7 +3006,11 @@ const Bugs = (() => {
           screen: String((screenshot && screenshot.screen) || App.screen || '').slice(0, 30),
           device: deviceInfo(),
           at: fsv().FieldValue.serverTimestamp(),
-          status: 'open'
+          status: 'open',
+          requestedVisibility: visibility.value === 'public' ? 'public' : 'private',
+          visibility: 'private',
+          visibilityLocked: false,
+          publicationState: 'unpublished'
         };
         let screenshotSchemaReady = false;
         if (screenshot) {
@@ -3012,18 +3043,24 @@ const Bugs = (() => {
           }
         }
         lsSet('bug-last', String(Date.now())); day.n++; lsSet('bug-day', JSON.stringify(day));
-        let githubSynced = false;
-        try {
-          const issue = await syncOne(reportRef.id);
-          githubSynced = !!issue.issueUrl;
-          if (githubSynced) App.toast('Report sent and added to GitHub #' + (issue.issueNumber || '') + '.', 'good');
-        } catch (syncError) {
-          console.warn('Bug report GitHub sync pending:', syncError && syncError.message);
+        let publication = null;
+        if (reportData.requestedVisibility === 'public') {
+          try {
+            publication = await publishReport(reportRef.id);
+          } catch (syncError) {
+            console.warn('Public bug report publication pending:', syncError && syncError.message);
+          }
         }
-        if (!githubSynced) App.toast(screenshot && !screenshotSaved
-          ? 'Your report was saved, but screenshot storage is not available yet or the upload failed. GitHub sync is pending.'
-          : 'Your report was saved. GitHub sync is pending and can be retried by staff.', 'good');
-        else if (screenshot && !screenshotSaved) App.toast('The report reached GitHub, but its screenshot could not be saved.', 'warn');
+        if (reportData.requestedVisibility === 'private') {
+          App.toast('Your report was saved privately. It was not sent to GitHub.', 'good');
+        } else if (publication && publication.published && publication.syncPending) {
+          App.toast('Your report is now public in BECE Hub. GitHub issue sync is pending and staff can retry it.', 'warn');
+        } else if (publication && publication.issueUrl) {
+          App.toast('Your public report was published and linked to GitHub #' + (publication.issueNumber || '') + '.', 'good');
+        } else {
+          App.toast('Your report was saved privately for now. Public publishing did not complete.', 'warn');
+        }
+        if (screenshot && !screenshotSaved) App.toast('The report was saved, but its screenshot could not be stored.', 'warn');
         close();
       } catch (er) {
         msg.textContent = er && er.code === 'permission-denied' ? 'Couldn\u2019t send. Banned accounts can\u2019t send reports, and the newest firestore.rules must be published.' : 'Couldn\u2019t send: ' + ((er && er.message) || 'network problem');
@@ -3033,7 +3070,7 @@ const Bugs = (() => {
     ov.append(f); document.body.append(ov); setTimeout(() => ta.focus(), 60);
   }
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#bug-open')) open(); });
-  return { open, start, syncOne, syncStatus, shareScreenshot, revokeScreenshotShare, migrateExisting, viewScreenshot };
+  return { open, start, syncOne, publishReport, syncStatus, shareScreenshot, revokeScreenshotShare, migrateExisting, viewScreenshot };
 })();
 
 const Adm = (() => {
