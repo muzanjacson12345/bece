@@ -3162,7 +3162,7 @@ const Bugs = (() => {
           screen: String((screenshots[0] && screenshots[0].screen) || App.screen || '').slice(0, 30),
           device: deviceInfo(),
           at: fsv().FieldValue.serverTimestamp(),
-          status: 'open',
+          status: 'received',
           requestedVisibility: visibility.value === 'public' ? 'public' : 'private',
           visibility: 'private',
           visibilityLocked: false,
@@ -3882,6 +3882,16 @@ const Adm = (() => {
     }, `Marked: ${label}.`);
     if (!saved) return;
     logAct('bug-' + status, b.uid, String(b.text || '').slice(0, 80));
+    const noticeText = status === 'resolved'
+      ? 'Your bug report was marked as resolved.'
+      : status === 'closed' ? 'Your bug report has been closed.'
+      : 'Your bug report status changed to ' + label + '.';
+    S.db.doc('notices/' + b.uid).set({
+      text: noticeText,
+      at: fsv().FieldValue.serverTimestamp(),
+      by: S.uid,
+      byName: String(nameOf(S.uid) || 'Staff').slice(0, 40)
+    }).catch(() => {});
     try {
       if (b.githubIssueUrl || (b.visibility === 'public' && b.visibilityLocked === true)) {
         if (b.githubIssueUrl) await Bugs.syncStatus(b.id);
