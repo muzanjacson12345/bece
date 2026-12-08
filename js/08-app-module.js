@@ -2838,6 +2838,10 @@ const bugStatusKey = value => ({
   open: 'received', fixing: 'in_progress', done: 'resolved', wontfix: 'closed'
 })[value] || (BUG_STATUS[value] ? value : 'received');
 const Bugs = (() => {
+  const defaultTaxonomy = {
+    categories: BUG_CATS.map(([id, label]) => ({ id, label })),
+    tags: []
+  };
   const deviceInfo = () => {
     const ua = navigator.userAgent || '', os = /iPhone|iPad|iPod/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Other';
     const br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
@@ -2942,6 +2946,15 @@ const Bugs = (() => {
   // Watch this player's own reports so they hear back (toast when staff reply or change the status).
   function start() {
     if (!S.db || !S.uid) return;
+    S.bugTaxonomy = { categories: defaultTaxonomy.categories.slice(), tags: [] };
+    S.db.doc('bugSettings/taxonomy').get().then(snapshot => {
+      if (!snapshot.exists) return;
+      const data = snapshot.data() || {};
+      if (Array.isArray(data.categories) && data.categories.length) {
+        S.bugTaxonomy.categories = data.categories.filter(item => item && typeof item.id === 'string' && typeof item.label === 'string');
+      }
+      if (Array.isArray(data.tags)) S.bugTaxonomy.tags = data.tags.filter(tag => typeof tag === 'string').slice(0, 20);
+    }).catch(() => {});
     S.db.collection('bugReports').where('uid', '==', S.uid).onSnapshot(sn => {
       S.myBugs = sn.docs.map(d => { const x = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...x, at: x.at && x.at.toMillis ? x.at.toMillis() : Date.now() }; }).sort((a, b) => b.at - a.at);
       let seen = {}; try { seen = JSON.parse(lsGet('bug-seen') || '{}'); } catch {}
@@ -2971,6 +2984,22 @@ const Bugs = (() => {
     priority.setAttribute('aria-label', 'Report priority');
     [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['critical', 'Critical']].forEach(([value, label]) => priority.append(new Option(label, value)));
     priority.value = 'medium';
+    const tagPanel = elx('div', 'bug-tag-options');
+    const selectedTags = new Set();
+    (S.bugTaxonomy && Array.isArray(S.bugTaxonomy.tags) ? S.bugTaxonomy.tags : []).slice(0, 20).forEach(tag => {
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.value = tag;
+      checkbox.setAttribute('aria-label', tag);
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked && selectedTags.size >= 10) {
+          checkbox.checked = false;
+          return App.toast('Choose up to 10 tags.', 'warn');
+        }
+        if (checkbox.checked) selectedTags.add(tag); else selectedTags.delete(tag);
+      });
+      tagPanel.append(elx('label', 'bug-tag-choice', checkbox, elx('span', '', tag)));
+    });
     const visibility = document.createElement('select');
     visibility.className = 'adm-sel';
     visibility.setAttribute('aria-label', 'Report visibility');
@@ -3075,7 +3104,10 @@ const Bugs = (() => {
         onCancel: restoreReportForm
       });
     };
-    cat.className = 'adm-sel'; cat.setAttribute('aria-label', 'What kind of problem'); BUG_CATS.forEach(([v, t]) => cat.append(new Option(t, v)));
+    cat.className = 'adm-sel'; cat.setAttribute('aria-label', 'What kind of problem');
+    const categoryOptions = (S.bugTaxonomy && S.bugTaxonomy.categories && S.bugTaxonomy.categories.length)
+      ? S.bugTaxonomy.categories : defaultTaxonomy.categories;
+    categoryOptions.forEach(item => cat.append(new Option(item.label, item.id)));
     ta.className = 'adm-ta'; ta.rows = 5; ta.maxLength = 600; ta.placeholder = 'What happened? What were you doing when it went wrong?'; ta.setAttribute('aria-label', 'Describe the problem');
     const cnt = elx('span', 'adm-info', '0 / 600'); ta.oninput = () => { cnt.textContent = `${ta.value.length} / 600`; };
     const msg = elx('p', 'pin-msg'); msg.setAttribute('role', 'alert');
@@ -3090,7 +3122,7 @@ const Bugs = (() => {
       App.dismissOverlay(ov);
     }, esc = e => { if (e.key === 'Escape') close(); };
     no.onclick = close; ov.addEventListener('click', e => { if (e.target === ov) close(); }); document.addEventListener('keydown', esc);
-    f.append(elx('h3', '', '\u{1F41E} Report a bug'), elx('p', 'muted', 'Tell us what went wrong. A real person reads every report.'), elx('label', 'adm-lbl', 'What kind of problem?'), cat, elx('label', 'adm-lbl', 'Report title'), titleInput, elx('label', 'adm-lbl', 'Priority'), priority, elx('label', 'adm-lbl', 'Report visibility'), visibility, visibilityHint, privacyConfirmLabel, elx('label', 'adm-lbl', 'What happened?'), ta, cnt, elx('label', 'adm-lbl', 'Add a screenshot (optional)'), shotActions, filePicker, cameraPicker, shotHint, shotPreview,
+    f.append(elx('h3', '', '\u{1F41E} Report a bug'), elx('p', 'muted', 'Tell us what went wrong. A real person reads every report.'), elx('label', 'adm-lbl', 'What kind of problem?'), cat, elx('label', 'adm-lbl', 'Report title'), titleInput, elx('label', 'adm-lbl', 'Priority'), priority, ...(tagPanel.childElementCount ? [elx('label', 'adm-lbl', 'Tags (optional)'), tagPanel] : []), elx('label', 'adm-lbl', 'Report visibility'), visibility, visibilityHint, privacyConfirmLabel, elx('label', 'adm-lbl', 'What happened?'), ta, cnt, elx('label', 'adm-lbl', 'Add a screenshot (optional)'), shotActions, filePicker, cameraPicker, shotHint, shotPreview,
       elx('p', 'adm-info', `We also record your app section and device details (${deviceInfo()}). Private reports remain visible only to you and authorised staff. Public report text is visible to BECE Hub users; screenshots stay private unless separately approved for sharing.`), msg, elx('div', 'cz-row pin-row', no, go));
     const mine = S.myBugs.slice(0, 5);
     if (mine.length) {
@@ -3159,6 +3191,7 @@ const Bugs = (() => {
           title: titleInput.value.trim().slice(0, 120),
           text: firstText,
           priority: priority.value,
+          tags: Array.from(selectedTags).slice(0, 10),
           screen: String((screenshots[0] && screenshots[0].screen) || App.screen || '').slice(0, 30),
           device: deviceInfo(),
           at: fsv().FieldValue.serverTimestamp(),
@@ -3187,7 +3220,7 @@ const Bugs = (() => {
           day.n++;
           lsSet('bug-day', JSON.stringify(day));
           submissionCounted = true;
-          ta.disabled = cat.disabled = titleInput.disabled = priority.disabled = visibility.disabled = privacyConfirm.disabled = true;
+          ta.disabled = cat.disabled = titleInput.disabled = priority.disabled = visibility.disabled = privacyConfirm.disabled = true; tagPanel.querySelectorAll('input').forEach(node => { node.disabled = true; });
         }
 
         let uploadErrors = 0;
