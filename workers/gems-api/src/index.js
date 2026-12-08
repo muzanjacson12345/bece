@@ -690,7 +690,7 @@ async function handleBugSync(payload, identity, env, origin, workerOrigin) {
   if (!['syncOne', 'syncStatus', 'migrate', 'publishReport', 'shareImage', 'revokeImage'].includes(action)) {
     return json({ ok: false, code: 'INVALID_BUG_ACTION', error: 'Unsupported bug-report action.' }, 400, origin);
   }
-  if (!env.GITHUB_TOKEN) {
+  if (!env.GITHUB_TOKEN && action !== 'publishReport') {
     return json({
       ok: false,
       code: 'GITHUB_SYNC_NOT_CONFIGURED',
@@ -722,6 +722,16 @@ async function handleBugSync(payload, identity, env, origin, workerOrigin) {
       }
       await saveBugPublicationState(reportId, accessToken, 'publishing', true);
       report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
+    }
+    if (!env.GITHUB_TOKEN) {
+      await saveBugPublicationState(reportId, accessToken, 'sync_pending').catch(() => {});
+      return json({
+        ok: true,
+        published: true,
+        syncPending: true,
+        code: 'GITHUB_SYNC_NOT_CONFIGURED',
+        message: 'Your report is public in BECE Hub. GitHub synchronisation is pending because its integration is not configured.'
+      }, 200, origin);
     }
     try {
       const issue = await createOrFindGithubBugIssue(reportId, report, env.GITHUB_TOKEN, accessToken);
