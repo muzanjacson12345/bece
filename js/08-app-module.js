@@ -1278,6 +1278,7 @@ function buildProfileCard() {
   const tiles = o('div', 'stat-tiles'), meter = o('progress', 'meter');
   main.append(head, tiles, meter);
   { const bugRow = o('div', 'pc-bug'), bb = o('button', 'btn btn-ghost btn-sm', '\u{1F41E} Report a bug'), publicButton = o('button', 'btn btn-ghost btn-sm', 'Public reports'); bb.type = publicButton.type = 'button'; bb.onclick = () => Bugs.open(); publicButton.onclick = () => Bugs.openPublic(); bugRow.append(o('span', 'muted', 'Something broken, or hard to read on your phone?'), bb, publicButton); main.append(bugRow); }
+  { const assigned = o('div', 'pc-bug'), title = o('strong', '', 'Bug Team assignments'), note = o('span', 'muted', 'Reports assigned to you'), button = o('button', 'btn btn-ghost btn-sm', 'View assigned'); button.type = 'button'; button.onclick = () => Bugs.openAssigned(); assigned.append(title, note, button); main.append(assigned); }
   el.append(banner, main);
 
   const paintDoodles = ch => doodles.replaceChildren(...DOODLES.map(([x, y, r]) => {
@@ -2955,6 +2956,14 @@ const Bugs = (() => {
       }
       if (Array.isArray(data.tags)) S.bugTaxonomy.tags = data.tags.filter(tag => typeof tag === 'string').slice(0, 20);
     }).catch(() => {});
+    S.assignedBugs = [];
+    if (S.assignedBugsUnsub) S.assignedBugsUnsub();
+    S.assignedBugsUnsub = S.db.collection('bugReports').where('assignedToUid', '==', S.uid).onSnapshot(sn => {
+      S.assignedBugs = sn.docs.map(doc => {
+        const data = doc.data({ serverTimestamps: 'estimate' }) || {};
+        return { id: doc.id, ...data, at: data.at && data.at.toMillis ? data.at.toMillis() : Date.now() };
+      }).sort((a, b) => b.at - a.at);
+    }, () => { S.assignedBugs = []; });
     S.db.collection('bugReports').where('uid', '==', S.uid).onSnapshot(sn => {
       S.myBugs = sn.docs.map(d => { const x = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...x, at: x.at && x.at.toMillis ? x.at.toMillis() : Date.now() }; }).sort((a, b) => b.at - a.at);
       let seen = {}; try { seen = JSON.parse(lsGet('bug-seen') || '{}'); } catch {}
@@ -3349,6 +3358,48 @@ const Bugs = (() => {
     await load();
   }
 
+  async function openAssigned() {
+    const reports = Array.isArray(S.assignedBugs) ? S.assignedBugs : [];
+    const overlay = elx('div', 'pin-ov bug-assigned-ov');
+    const card = elx('section', 'card pin-card bug-assigned-card');
+    const heading = elx('h3', '', 'Reports assigned to me');
+    const intro = elx('p', 'adm-info', 'These are the reports you have specifically been authorised to access. Private staff notes and the full staff queue remain restricted.');
+    const list = elx('div', 'bug-assigned-list');
+    const close = elx('button', 'btn btn-ghost', 'Close');
+    close.type = 'button';
+    close.onclick = () => App.dismissOverlay(overlay);
+    reports.forEach(report => {
+      const status = BUG_STATUS[bugStatusKey(report.status || 'open')] || BUG_STATUS.received;
+      const item = elx('article', 'bug-assigned-item');
+      item.append(
+        elx('strong', '', report.title || bugCat(report.cat)),
+        elx('span', 'bug-chip', status[1] + ' ' + status[0]),
+        elx('p', 'bug-assigned-description', String(report.text || '').slice(0, 260)),
+        elx('span', 'muted', 'Priority: ' + (report.priority || 'medium') + ' · Assigned by ' + (nameOf(report.assignedByUid) || 'Owner'))
+      );
+      const actions = elx('div', 'bug-item-actions');
+      const discussion = elx('button', 'btn btn-ghost btn-sm', 'Discussion');
+      const activity = elx('button', 'btn btn-ghost btn-sm', 'Activity');
+      discussion.type = activity.type = 'button';
+      discussion.onclick = () => Bugs.openDiscussion(report);
+      activity.onclick = () => Bugs.openActivity(report);
+      actions.append(discussion, activity);
+      if (report.hasScreenshot) {
+        const screenshots = elx('button', 'btn btn-ghost btn-sm', 'Screenshots');
+        screenshots.type = 'button';
+        screenshots.onclick = () => Bugs.viewScreenshot(report);
+        actions.append(screenshots);
+      }
+      item.append(actions);
+      list.append(item);
+    });
+    if (!reports.length) list.append(elx('p', 'muted', 'No reports are currently assigned to you.'));
+    card.append(heading, intro, list, close);
+    overlay.append(card);
+    overlay.onclick = event => { if (event.target === overlay) App.dismissOverlay(overlay); };
+    document.body.append(overlay);
+  }
+
   async function openActivity(report) {
     if (!report || !report.id) return;
     const overlay = elx('div', 'pin-ov bug-activity-ov');
@@ -3475,7 +3526,7 @@ const Bugs = (() => {
     setTimeout(() => search.focus(), 60);
   }
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#bug-open')) open(); });
-  return { open, openPublic, openDiscussion, openActivity, start, syncOne, publishReport, syncStatus, shareScreenshot, revokeScreenshotShare, migrateExisting, viewScreenshot };
+  return { open, openPublic, openDiscussion, openActivity, openAssigned, start, syncOne, publishReport, syncStatus, shareScreenshot, revokeScreenshotShare, migrateExisting, viewScreenshot };
 })();
 
 const Adm = (() => {
