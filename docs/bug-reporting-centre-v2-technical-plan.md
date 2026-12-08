@@ -1,0 +1,275 @@
+# BECE Hub Bug Reporting Centre v2 — Technical Plan
+
+**Status:** implementation planning and migration design  
+**Working branch:** `feature/bug-reporting-centre-upgrade-2026-12-08`  
+**Base:** `feature/bug-report-ai-review-and-studio-editor-2026-12-08`  
+**Production branch:** `main` (not modified by this plan)
+
+This document records the agreed product decisions, the inspected code baseline, the proposed data model, privacy rules, storage constraints, migration approach, and release gates. It is not a production schema migration and does not authorize deployment.
+
+## 1. Locked product decisions
+
+- Reporting centre layout: **hybrid** (summary/dashboard plus searchable report list).
+- Report details: quick preview plus a full details view.
+- Report visibility: users choose private or public. **Visibility cannot be changed after publication.**
+- GitHub private-report strategy: **Option B** — private reports remain in Firebase; only public reports are synchronised to the public GitHub repository.
+- Existing public reports: retain their public history and lock visibility. Do not imply that closing or removing a GitHub link makes previously published content private.
+- Existing unlinked reports: migrate as private until deliberately published.
+- Screenshot Studio entry: both capture-first and editor-first.
+- Screenshot limit: **15 per report**.
+- Project library: private by default; owners can deliberately share projects. Project sharing supports both direct collaborator access and revocable share links.
+- Screenshot Studio: Simple mode by default and Advanced mode available; dark editing workspace; responsive controls; automatic drafts plus manual saves.
+- Report conversation: public replies/comments are separate from private internal staff notes.
+- Assignment: Owner only; assignment targets are authorised Admins and selected team members.
+- Reopening: reporter may request reopening; Owner/Admin approves.
+- Notifications: in-app notifications, including assignment and resolution.
+- Preserve offline use, existing report history, screenshot access, GitHub issue links, the current Gems/Coins systems, and unrelated app functionality.
+
+## 2. Existing implementation to preserve
+
+The current system already has report submission and personal report tracking, an Owner/Admin report queue, four legacy statuses, staff replies, one screenshot attachment per report, a floating in-app capture bubble, screenshot annotation and privacy covers, private Firestore attachment access, CSV export, and GitHub issue synchronisation with duplicate protection.
+
+The newer Screenshot Studio branch adds a stronger editor, annotation layers, blur/pixelate tools, crop, more responsive styling, and an Owner-controlled temporary screenshot preview. Use that work as the starting point; do not rebuild it from scratch.
+
+The newer editor is not the complete requested product. Its layers do not yet provide full object-property editing, its export is PNG-only, the viewer switches between original and marked-up images rather than showing a side-by-side/draggable comparison, and there is no complete project library, project file format, automatic draft recovery, Simple/Advanced mode selector, template system, or bottom mobile toolbar.
+
+## 3. Privacy and publication model
+
+### 3.1 Report lifecycle
+
+A report is private by default until a user explicitly publishes it.
+
+Proposed publication states:
+
+- `private`: stored in Firestore; never create a GitHub issue.
+- `publishing`: user confirmed publication; backend is performing an idempotent GitHub publication.
+- `public`: public in BECE Hub and linked to a public GitHub issue; visibility is locked.
+- `publication_failed`: publication needs retry; keep private report data protected and show the owner a clear retry state.
+
+The public transition must be a trusted backend action. The client must not be able to set `visibilityLocked`, `publishedAt`, or GitHub linkage fields directly.
+
+A public selection at submission time still requires a clear final publication confirmation. A private report may be deliberately published later. After the publication succeeds, visibility is immutable. Do not offer a public-to-private switch.
+
+### 3.2 GitHub rules
+
+- Never create a GitHub issue for a private report.
+- Never sync private internal notes or private comments.
+- Do not include Firebase UID, account ID, private display information, or raw private attachment data in public issues.
+- For a public report, publish only the fields that the user has reviewed and agreed to make public.
+- Make GitHub issue creation idempotent using the immutable report marker already present in the Worker.
+- Keep the public issue body minimal and safe. A public report's description should be included only after a publication preview/confirmation step and safe formatting; do not silently publish unreviewed free text.
+- Persist sync state and allow automatic retry plus manual retry.
+- Existing issues that are already public stay linked. Never claim that deleting a link or revoking an image invalidates copies, notifications, caches, or screenshots people may already have made.
+
+### 3.3 Screenshot publication
+
+Private screenshots remain accessible only to the reporter and authorised staff.
+
+For a public GitHub issue, screenshot sharing is a separate consent action. Use the privacy-reviewed/annotated copy, never the unredacted source by default. Keep the existing signed 24-hour preview mechanism as an optional, explicit share path, but require the report to be public before enabling it. Make expiry and revocation visible. The image endpoint must confirm its signature, nonce, expiry, and current Firestore share state.
+
+Do not invent an undocumented GitHub image-upload API. If permanent image embedding is later required, select a documented storage/publishing mechanism and disclose its access lifetime.
+
+## 4. Proposed Firestore data model
+
+### 4.1 `bugReports/{reportId}`
+
+Keep the parent report document small. Proposed fields:
+
+- Identity and content: `uid`, `name` (staff display only), `title`, `cat`, `text`, `screen`, `route`.
+- Diagnostics: `device`, `browserFamily`, `osFamily`, `appVersion`, `viewportWidth`, `viewportHeight`, `devicePixelRatio`.
+- Triage: `priority` (`low | medium | high | critical`), `status`, `tags`, `duplicateOf` (optional suggestion/link).
+- Visibility: `visibility` (`private | public`), `publicationState`, `visibilityLocked`, `publishedAt`.
+- Assignment: `assignedToUid`, `assignedByUid`, `assignedAt`.
+- Attachments: `attachmentCount`, `hasScreenshot`.
+- GitHub: `githubIssueNumber`, `githubIssueUrl`, `githubSyncedAt`, `githubSyncState`, `githubSyncAttempts`, `githubSyncLastError`, `githubSyncNextAttemptAt`.
+- Reopening: `reopenRequest` with requester, reason, request time and review outcome.
+- Dates: `at`, `updatedAt`, `resolvedAt`, `closedAt`.
+
+Use strict allowed-field validation and field-specific types/length limits. Never permit the client to update privileged fields such as assignment, publication state, GitHub linkage, audit metadata or aggregate counters.
+
+### 4.2 Status workflow
+
+Use these canonical statuses:
+
+`received → reviewing → accepted → in_progress → testing → resolved → closed`
+
+A `reopened` state is entered only after an Owner/Admin approves a reporter's reopening request. A report may then move back to `reviewing` or `in_progress`.
+
+Legacy mapping:
+
+- `open` → `received`
+- `fixing` → `in_progress`
+- `done` → `resolved`
+- `wontfix` → `closed`
+
+Keep the original legacy value in a migration/audit field until verification is complete.
+
+### 4.3 Screenshot attachments
+
+Use one document per screenshot:
+
+`bugReports/{reportId}/attachments/{attachmentId}`
+
+Proposed metadata fields:
+
+- `attachmentId`, `caption`, `mimeType`, `width`, `height`, `createdAt`.
+- `originalData`: privacy-safe source copy with privacy masks baked in.
+- `annotatedData`: marked-up copy with privacy masks baked in.
+- `redactedOriginal`, `privacyReviewed`, `publicShareState`, `uploadState`.
+
+The report limit is 15 attachments. The trusted Worker should create/delete attachment records and maintain `attachmentCount`; do not rely only on a client-side counter. Use sequential uploads with visible progress and retry behaviour.
+
+### 4.4 Public comments, internal notes and activity
+
+Keep separate collections/subcollections so private information cannot accidentally appear in public report queries:
+
+- `bugReports/{reportId}/comments/{commentId}`: public replies and threaded replies.
+- `bugReports/{reportId}/internalNotes/{noteId}`: staff-only notes, readable only by Owner/Admin.
+- `bugReports/{reportId}/activity/{eventId}`: append-only status, assignment, publication, attachment and moderation events.
+
+Do not store internal notes inside the public report document or reuse the single legacy reply field as the new discussion system. Preserve the legacy reply for history during migration.
+
+### 4.5 Notifications
+
+Use per-user notification documents with a small payload: type, report ID, actor, creation time, read state, and safe preview text. Generate notifications on assignment, staff reply, status change, resolution and approved reopening. Do not put private report details in notifications delivered to an unrelated user.
+
+## 5. Screenshot storage within the no-billing constraint
+
+The connected account currently has R2 disabled. The project must not silently enable a paid service. Firebase documentation now says Cloud Storage for Firebase requires the Blaze plan; that is not a suitable assumption for this project.
+
+For the first version, keep the existing no-new-service Firestore approach but make it bounded:
+
+- Store each attachment in its own Firestore document rather than expanding one document.
+- Keep both image fields individually compressed and strictly size-limited.
+- Keep the combined document well below Firestore's 1 MiB document limit.
+- Exempt large image string fields from indexing; only metadata should be queryable.
+- Enforce a per-attachment size budget, a 15-image report limit, and a configurable overall attachment budget.
+- Show a clear error before upload when an image cannot be compressed within budget.
+- Avoid downloading every image when opening a report list; fetch metadata first and load images only when a user opens the screenshot viewer.
+- Measure existing Firestore usage before enabling the 15-image feature. Firestore's published free quota is shared with the rest of the project, so the reporting system cannot assume the entire quota is available.
+
+Treat Firestore image documents as a bounded first-release compromise, not an unlimited media store. Keep a storage adapter boundary so a documented object-storage service can be adopted later if billing becomes available and is explicitly approved.
+
+## 6. Screenshot Studio and project library
+
+### 6.1 Editor modes
+
+- Simple mode is the default and exposes the common annotation tools.
+- Advanced mode exposes individually selectable/editable objects, layers, object properties, ordering and visibility.
+- Privacy effects (blur, pixelate and cover) remain protected and are baked into every saved/public derivative.
+- Add the missing spotlight, rotate, flip, resize and image-adjustment features.
+- Support PNG and JPEG output, editable project output, and clipboard copy where browser permissions allow.
+- Keep a complete undo/redo model; do not silently discard history at an arbitrary 80-action boundary.
+- Add built-in templates and Owner-created templates.
+- Add side-by-side and draggable before/after comparison.
+- Keep a dark editing workspace independent of the app's light/dark theme.
+
+### 6.2 Responsive interaction
+
+- Desktop: central canvas with collapsible/resizable side panels.
+- Mobile: bottom toolbar with expandable tool groups; the canvas must retain useful space and remain touch-friendly.
+- Preserve pointer, touch, pinch, zoom, pan and accessible keyboard interactions.
+- The capture bubble remains available while navigating within BECE Hub. Browser chrome, other tabs, other apps and the entire device screen are outside the ordinary in-page capture capability; explain the supported capture boundary in the UI.
+- Show a capture preview before editing.
+- Closing capture or the editor must preserve an automatic draft rather than silently discard work.
+
+### 6.3 Project library and sharing
+
+Use a private-by-default project record with a versioned editable document format:
+
+`screenshotProjects/{projectId}`
+
+Store project metadata, owner UID, schema version, editable objects, canvas settings, created/updated times, and asset references. Store image assets separately from the project metadata.
+
+Sharing supports both:
+
+1. Direct collaborator invitations with `view` or `edit` permission.
+2. Revocable share links with explicit permission, expiry and optional passcode/approval gate.
+
+Store only a hash of any bearer share token. Revoke links by invalidating their share record. The project owner retains control. Firestore rules and/or the trusted Worker must enforce every permission; hiding UI controls is not security.
+
+### 6.4 Drafts
+
+- Device draft: IndexedDB, supporting offline recovery.
+- Cloud draft: private Firestore document, visible only to the owner.
+- Automatic save should be debounced and recover after navigation/reload.
+- Manual save creates an explicit named version.
+- Handle concurrent device/cloud edits with version IDs and a conflict-resolution screen; never silently overwrite a newer cloud copy.
+
+## 7. Reporting dashboard and workflow UI
+
+The hybrid layout should contain:
+
+- Summary metrics and trends.
+- Search over title, description, reporter, device, screen, tags and report ID.
+- Filters for status, priority, visibility, category, assignment, attachment presence and dates.
+- Sorting by newest, oldest, priority and last activity.
+- Report cards with quick preview and a full details page.
+- Activity timeline.
+- Public comment thread and separate internal notes.
+- Owner-only assignment controls.
+- Bulk actions for safe triage tasks.
+- Duplicate suggestions (never auto-delete or silently merge reports).
+- Statistics/charts for status, category, priority and resolution time.
+
+Use separate queries for public reports, the signed-in user's own reports, and the staff queue. Firestore rules are not query filters: every query must include constraints that prove its result set is readable.
+
+## 8. Migration plan
+
+Migrations must be additive and restartable.
+
+1. Take a verified backup/export of current bug report documents and attachment references before changing their structure.
+2. Create and test the new rules and indexes on a non-production project or emulator.
+3. For each existing report:
+   - If a valid public GitHub issue link exists, mark it public and visibility-locked; preserve the link and current public issue.
+   - If no public issue exists, mark it private and not published.
+   - Map the legacy status using the mapping above.
+   - Retain old fields and old reply text as legacy history.
+4. For each existing `attachments/screenshot` document, expose it through a compatibility reader and migrate it to a new attachment ID only after verifying that the new copy can be read. Do not delete the old document during the first migration pass.
+5. Verify attachment counts, hashes/byte lengths, original/annotated preview rendering and reporter/staff access.
+6. Remove compatibility code only after all migrated records pass verification and a rollback window has elapsed.
+
+The migration must not run automatically on ordinary app startup. It must be an explicit, paginated Owner operation with progress, dry-run support, retry-safe checkpoints and an audit log.
+
+## 9. Security and acceptance tests
+
+Required tests before release:
+
+- Private reports never create GitHub issues.
+- A non-owner cannot publish another user's report.
+- A private report cannot be made public via direct Firestore writes.
+- Published visibility cannot be changed.
+- Private comments and internal notes never appear in public queries or GitHub issues.
+- Only the Owner can assign reports; assigned targets must be authorised team members.
+- Users cannot add a 16th screenshot, forge the attachment count or overwrite another user's attachment.
+- Attachment reads obey reporter/staff/public-share rules.
+- Public image sharing is impossible for private reports and requires explicit confirmation.
+- Expired/revoked image links return no image.
+- Retrying GitHub sync never creates duplicate issues.
+- Report and project drafts remain private and recover offline.
+- Project view/edit permissions are enforced server-side and can be revoked.
+- Existing report IDs, screenshots and GitHub links survive migration.
+- Phone, tablet and desktop tests cover report creation, editor draw, pinch/zoom, layers, saving, restore and comparison.
+
+## 10. Implementation sequence and release gates
+
+1. Reproduce and fix the existing 1024px editor drawing regression; add a focused test so it cannot recur.
+2. Build schema/rules/index tests and the report visibility state machine.
+3. Add trusted report publication, assignment, comment, internal-note, activity and attachment endpoints.
+4. Add the 15-attachment Firestore document model, size/quota checks and compatibility migration.
+5. Upgrade report UI and the hybrid Owner/Admin dashboard.
+6. Complete Screenshot Studio modes, tools, editing, export, comparison and mobile toolbar.
+7. Add local/cloud drafts and the personal project library with both sharing methods.
+8. Add notification handling and durable GitHub retry processing.
+9. Run migration dry runs, real-account mobile/desktop smoke tests, privacy tests and complete responsive audit.
+10. Only after all release gates pass, prepare a reviewed pull request. Do not merge or deploy as part of this planning document.
+
+## 11. Explicit non-goals for the first release
+
+- Do not make private reports public by default.
+- Do not create GitHub issues for private reports.
+- Do not upload an unredacted screenshot to GitHub automatically.
+- Do not add a paid storage product or billing subscription without explicit approval.
+- Do not rewrite the full app module or Worker.
+- Do not delete existing report data or old screenshot attachment documents during initial migration.
+- Do not claim that a temporary public link removes copies already viewed or downloaded.
