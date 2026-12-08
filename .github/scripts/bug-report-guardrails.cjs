@@ -75,7 +75,7 @@ assert.ok(capture.includes('const privacyStrokes = strokes.filter(stroke => isPr
 assert.ok(capture.includes('privacyStrokes.forEach(stroke => drawStroke(originalContext, { ...stroke, visible: true }, privacyBase))'));
 assert.match(capture, /originalData: original\.data/);
 assert.match(capture, /annotatedData: annotated\.data/);
-assert.match(app, /screen: String\(\(screenshot && screenshot\.screen\) \|\| App\.screen/);
+assert.match(app, /screen: String\(\(screenshots\[0\] && screenshots\[0\]\.screen\) \|\| App\.screen/);
 
 assert.match(capture, /function createImageNavigator/);
 assert.match(capture, /captureStage = 'render-page'/);
@@ -93,7 +93,10 @@ assert.match(imageNavigation, /Math\.hypot\(dx, dy\)/);
 assert.match(imageNavigation, /addEventListener\('wheel'/);
 assert.match(imageNavigation, /state\.zoom = clamp\(nextZoom, 0\.25, 4\)/);
 assert.ok(capture.includes("['move', 'Move', 'Navigate the image']"), 'Screenshot Studio exposes the Move tool and its help text');
-assert.match(capture, /function viewAttachment\(attachment\)/);
+assert.match(capture, /function viewAttachment\(input\)/);
+assert.match(capture, /Array\.isArray\(input\)/);
+assert.match(capture, /previous\.addEventListener\('click'/);
+assert.match(capture, /next\.addEventListener\('click'/);
 assert.match(capture, /bug-image-viewer-viewport/);
 assert.match(capture, /navigator\.setImage\(selected\.naturalWidth, selected\.naturalHeight\)/);
 
@@ -104,8 +107,14 @@ assert.match(rules, /get\(parentReportPath\(\)\)\.data\.get\('uid', ''\) == requ
 assert.match(rules, /request\.resource\.data\.originalData\.size\(\) <= 320000/);
 assert.match(rules, /request\.resource\.data\.annotatedData\.size\(\) <= 320000/);
 assert.match(rules, /request\.resource\.data\.redactedOriginal is bool/);
-assert.match(app, /batch\.delete\(ref\.collection\('attachments'\)\.doc\('screenshot'\)\)/);
-assert.match(app, /b\.delete\(ref\.collection\('attachments'\)\.doc\('screenshot'\)\)/);
+assert.match(app, /attachments\.docs\.forEach\(doc => batch\.delete\(doc\.ref\)\)/);
+assert.match(app, /attachments\.docs\.forEach\(doc => deletes\.push\(batch => batch\.delete\(doc\.ref\)\)\)/);
+assert.match(app, /async function saveScreenshotAttachment\(reportRef, screenshot\)/);
+assert.match(app, /if \(count >= 15\)/);
+assert.match(app, /attachmentSnapshot\.exists/);
+assert.match(rules, /request\.resource\.data\.attachmentCount <= 15/);
+assert.match(rules, /getAfter\(parentReportPath\(\)\)/);
+assert.match(worker, /async function getBugScreenshotDocument\(reportId, accessToken, requiredNonce = ''\)/);
 
 // Startup performance: the normal Home load reads only the signed-in player's
 // profile. The full player collection listener is started only on social screens
