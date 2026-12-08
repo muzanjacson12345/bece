@@ -3705,20 +3705,279 @@ const Adm = (() => {
   }
 
   async function bugSet(b, status) {
-    const saved = await run(() => S.db.doc('bugReports/' + b.id).update({ status, replyBy: String(nameOf(S.uid)).slice(0, 40), doneAt: status === 'open' ? 0 : Date.now() }), `Marked: ${BUG_STATUS[status][0]}.`);
+    const label = BUG_STATUS[status] ? BUG_STATUS[status][0] : status;
+    const saved = await run(async () => {
+      const reportRef = S.db.doc('bugReports/' + b.id);
+      const activityRef = reportRef.collection('activity').doc();
+      const at = fsv().FieldValue.serverTimestamp();
+      await S.db.runTransaction(async transaction => {
+        const snapshot = await transaction.get(reportRef);
+        if (!snapshot.exists) throw new Error('REPORT_NOT_FOUND');
+        const report = snapshot.data() || {};
+        const previous = bugStatusKey(report.status || 'open');
+        const changed = {
+          status,
+          updatedAt: at,
+          replyBy: String(nameOf(S.uid) || 'Staff').slice(0, 40),
+          doneAt: ['resolved', 'closed'].includes(status) ? Date.now() : 0
+        };
+        if (status === 'resolved') changed.resolvedAt = at;
+        if (status === 'closed') changed.closedAt = at;
+        transaction.update(reportRef, changed);
+        transaction.set(activityRef, {
+          type: 'status_changed',
+          fromStatus: previous,
+          toStatus: status,
+          byUid: S.uid,
+          byName: String(nameOf(S.uid) || 'Staff').slice(0, 40),
+          detail: 'Status changed to ' + label,
+          at
+        });
+      });
+    }, `Marked: ${label}.`);
     if (!saved) return;
     logAct('bug-' + status, b.uid, String(b.text || '').slice(0, 80));
     try {
-      await Bugs.syncStatus(b.id);
-    } catch (error) {
-      App.toast('The BECE Hub status changed, but GitHub could not be updated yet. Use Sync status to retry.', 'warn');
+      if (b.githubIssueUrl || (b.visibility === 'public' && b.visibilityLocked === true)) {
+        if (b.githubIssueUrl) await Bugs.syncStatus(b.id);
+        else await Bugs.syncOne(b.id);
+      }
+    } catch {
+      App.toast('The BECE Hub status changed, but GitHub could not be updated yet. Use Sync to GitHub to retry.', 'warn');
     }
   }
+
   async function bugReply(b) {
-    const v = await ask({ title: `Reply to ${b.name || 'player'}`, intro: 'They see this under their report. Max 300 characters.', fields: [{ key: 't', label: 'Reply', multiline: true, max: 300, value: b.reply || '' }], ok: 'Send reply', validate: x => x.t.trim().length < 2 ? 'Write a reply first.' : '' });
-    if (!v) return;
-    if (await run(() => S.db.doc('bugReports/' + b.id).update({ reply: v.t.trim(), replyBy: String(nameOf(S.uid)).slice(0, 40), doneAt: Date.now(), status: bugStatus(b) }), 'Reply sent.')) logAct('bug-reply', b.uid, v.t.trim());
+    const value = await ask({
+      title: `Reply to ${b.name || 'player'}`,
+      intro: 'This is a public reply. Everyone who can read this public report may see it.',
+      fields: [{ key: 't', label: 'Public reply', multiline: true, max: 1000 }],
+      ok: 'Post reply',
+      validate: x => x.t.trim().length < 2 ? 'Write a reply first.' : ''
+    });
+    if (!value) return;
+    const reportRef = S.db.doc('bugReports/' + b.id);
+    const commentRef = reportRef.collection('comments').doc();
+    const activityRef = reportRef.collection('activity').doc();
+    const at = fsv().FieldValue.serverTimestamp();
+    if (await run(() => S.db.runTransaction(async transaction => {
+      transaction.set(commentRef, {
+        uid: S.uid,
+        name: String(nameOf(S.uid) || 'Staff').slice(0, 40),
+        text: value.t.trim().slice(0, 1000),
+        parentId: '',
+        at
+      });
+      transaction.set(activityRef, {
+        type: 'public_reply',
+        byUid: S.uid,
+        byName: String(nameOf(S.uid) || 'Staff').slice(0, 40),
+        detail: 'Posted a public reply',
+        at
+      });
+    }), 'Public reply posted.')) logAct('bug-reply', b.uid, value.t.trim().slice(0, 80));
   }
+
+  async function bugDiscussion(b) {
+    const overlay = elx('div', 'pin-ov bug-thread-ov');
+    const card = elx('section', 'card pin-card bug-thread-card');
+    const heading = elx('h3', '', 'Report discussion');
+    const intro = elx('p', 'adm-info', 'Public comments and replies. Private staff notes are stored separately.');
+    const message = elx('p', 'adm-info', 'Loading discussion…');
+    const list = elx('div', 'bug-thread-list');
+    const input = document.createElement('textarea');
+    input.className = 'adm-ta';
+    input.rows = 3;
+    input.maxLength = 1000;
+    input.placeholder = 'Write a public comment…';
+    input.setAttribute('aria-label', 'Public comment');
+    const post = elx('button', 'btn btn-primary', 'Post comment');
+    const closeButton = elx('button', 'btn btn-ghost', 'Close');
+    post.type = closeButton.type = 'button';
+    let replyTo = '';
+    let closed = false;
+    let comments = [];
+    const close = () => { closed = true; App.dismissOverlay(overlay); };
+    closeButton.onclick = close;
+    overlay.onclick = event => { if (event.target === overlay) close(); };
+    const render = () => {
+      list.replaceChildren();
+      const roots = comments.filter(comment => !comment.parentId);
+      roots.forEach(comment => {
+        const item = elx('article', 'bug-thread-item');
+        item.append(
+          elx('div', 'bug-thread-meta', elx('strong', '', comment.name || 'Player'), elx('span', 'muted', comment.at && comment.at.toDate ? fmtTime(comment.at.toMillis()) : '')),
+          elx('p', 'bug-thread-text', comment.text || '')
+        );
+        const replies = comments.filter(reply => reply.parentId === comment.id);
+        replies.forEach(reply => item.append(elx('div', 'bug-thread-reply',
+          elx('strong', '', reply.name || 'Player'),
+          elx('p', '', reply.text || ''))));
+        const replyButton = elx('button', 'btn btn-ghost btn-sm', 'Reply');
+        replyButton.type = 'button';
+        replyButton.onclick = () => {
+          replyTo = comment.id;
+          input.placeholder = 'Replying to ' + (comment.name || 'comment') + '…';
+          input.focus();
+        };
+        item.append(replyButton);
+        list.append(item);
+      });
+      message.textContent = comments.length ? comments.length + ' comments and replies' : 'No public comments yet.';
+    };
+    post.onclick = async () => {
+      const text = input.value.trim();
+      if (text.length < 2) return App.toast('Write a comment first.', 'warn');
+      post.disabled = true;
+      try {
+        await S.db.collection('bugReports').doc(b.id).collection('comments').add({
+          uid: S.uid,
+          name: String(nameOf(S.uid) || 'Player').slice(0, 40),
+          text: text.slice(0, 1000),
+          parentId: replyTo,
+          at: fsv().FieldValue.serverTimestamp()
+        });
+        input.value = '';
+        replyTo = '';
+        input.placeholder = 'Write a public comment…';
+        await load();
+      } catch {
+        App.toast('Could not post this comment. Check your connection and report access.', 'warn');
+      } finally { post.disabled = false; }
+    };
+    async function load() {
+      try {
+        const snapshot = await S.db.collection('bugReports').doc(b.id).collection('comments').orderBy('at', 'asc').limit(100).get();
+        if (closed) return;
+        comments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        render();
+      } catch {
+        message.textContent = 'Discussion could not be loaded.';
+      }
+    }
+    card.append(heading, intro, message, list, input, elx('div', 'cz-row pin-row', post, closeButton));
+    overlay.append(card);
+    document.body.append(overlay);
+    await load();
+  }
+
+  async function bugInternalNote(b) {
+    if (!(S.isAdmin || S.isOwner)) return App.toast('Staff access is required.', 'warn');
+    const reportRef = S.db.doc('bugReports/' + b.id);
+    const overlay = elx('div', 'pin-ov bug-notes-ov');
+    const card = elx('section', 'card pin-card bug-notes-card');
+    const heading = elx('h3', '', 'Private staff notes');
+    const intro = elx('p', 'adm-info', 'Only authorised Admins and the Owner can read these notes. The reporter and public viewers cannot see them.');
+    const list = elx('div', 'bug-notes-list');
+    const input = document.createElement('textarea');
+    input.className = 'adm-ta';
+    input.rows = 3;
+    input.maxLength = 1000;
+    input.placeholder = 'Add a private internal note…';
+    const save = elx('button', 'btn btn-primary', 'Save note');
+    const closeButton = elx('button', 'btn btn-ghost', 'Close');
+    save.type = closeButton.type = 'button';
+    const close = () => App.dismissOverlay(overlay);
+    closeButton.onclick = close;
+    save.onclick = async () => {
+      const text = input.value.trim();
+      if (text.length < 2) return App.toast('Write a note first.', 'warn');
+      save.disabled = true;
+      const noteRef = reportRef.collection('internalNotes').doc();
+      const activityRef = reportRef.collection('activity').doc();
+      const at = fsv().FieldValue.serverTimestamp();
+      try {
+        await S.db.runTransaction(async transaction => {
+          transaction.set(noteRef, { uid: S.uid, name: String(nameOf(S.uid) || 'Staff').slice(0, 40), text: text.slice(0, 1000), at });
+          transaction.set(activityRef, { type: 'internal_note_added', byUid: S.uid, byName: String(nameOf(S.uid) || 'Staff').slice(0, 40), detail: 'Added a private staff note', at });
+        });
+        input.value = '';
+        await load();
+        App.toast('Private note saved.', 'good');
+      } catch {
+        App.toast('Could not save the private note.', 'warn');
+      } finally { save.disabled = false; }
+    };
+    async function load() {
+      try {
+        const snapshot = await reportRef.collection('internalNotes').orderBy('at', 'asc').limit(100).get();
+        list.replaceChildren();
+        snapshot.docs.forEach(doc => {
+          const note = doc.data();
+          list.append(elx('article', 'bug-thread-item',
+            elx('div', 'bug-thread-meta', elx('strong', '', note.name || 'Staff'), elx('span', 'muted', note.at && note.at.toMillis ? fmtTime(note.at.toMillis()) : '')),
+            elx('p', 'bug-thread-text', note.text || '')));
+        });
+        if (snapshot.empty) list.append(elx('p', 'muted', 'No internal notes yet.'));
+      } catch { list.replaceChildren(elx('p', 'muted', 'Private notes could not be loaded.')); }
+    }
+    card.append(heading, intro, list, input, elx('div', 'cz-row pin-row', save, closeButton));
+    overlay.append(card);
+    document.body.append(overlay);
+    await load();
+  }
+
+  async function bugActivity(b) {
+    const overlay = elx('div', 'pin-ov bug-activity-ov');
+    const card = elx('section', 'card pin-card bug-activity-card');
+    const heading = elx('h3', '', 'Report activity');
+    const list = elx('div', 'bug-activity-list');
+    const closeButton = elx('button', 'btn btn-ghost', 'Close');
+    closeButton.type = 'button';
+    closeButton.onclick = () => App.dismissOverlay(overlay);
+    card.append(heading, list, closeButton);
+    overlay.append(card);
+    document.body.append(overlay);
+    try {
+      const snapshot = await S.db.collection('bugReports').doc(b.id).collection('activity').orderBy('at', 'asc').limit(100).get();
+      snapshot.docs.forEach(doc => {
+        const event = doc.data();
+        const date = event.at && event.at.toMillis ? fmtTime(event.at.toMillis()) : 'Date unavailable';
+        list.append(elx('article', 'bug-activity-item',
+          elx('strong', '', event.detail || event.type || 'Report updated'),
+          elx('span', 'muted', (event.byName || 'Staff') + ' · ' + date)));
+      });
+      if (snapshot.empty) list.append(elx('p', 'muted', 'No activity has been recorded yet.'));
+    } catch { list.append(elx('p', 'muted', 'Activity could not be loaded.')); }
+  }
+
+  async function bugAssign(b) {
+    if (!S.isOwner) return App.toast('Only the Owner can assign reports.', 'warn');
+    const targets = [...S.roster.entries()].filter(([id, role]) => id !== S.uid && role === 'admin');
+    if (!targets.length) return App.toast('No authorised Admins are available for assignment.', 'warn');
+    const choices = targets.map(([id]) => [id, `${nameOf(id) || 'Team member'} · Admin`]);
+    const value = await ask({
+      title: 'Assign report',
+      intro: 'Choose an active Admin from the staff roster.',
+      fields: [{ key: 'to', label: 'Assign to', options: choices }],
+      ok: 'Assign',
+      validate: data => !data.to ? 'Choose an Admin.' : ''
+    });
+    if (!value) return;
+    const target = value.to;
+    const reportRef = S.db.doc('bugReports/' + b.id);
+    const activityRef = reportRef.collection('activity').doc();
+    const at = fsv().FieldValue.serverTimestamp();
+    try {
+      await S.db.runTransaction(async transaction => {
+        transaction.update(reportRef, { assignedToUid: target, assignedByUid: S.uid, assignedAt: at, updatedAt: at });
+        transaction.set(activityRef, {
+          type: 'assigned',
+          byUid: S.uid,
+          byName: String(nameOf(S.uid) || 'Owner').slice(0, 40),
+          targetUid: target,
+          targetName: String(nameOf(target) || 'Team member').slice(0, 40),
+          detail: 'Assigned to ' + String(nameOf(target) || 'team member').slice(0, 40),
+          at
+        });
+      });
+      await S.db.doc('notices/' + target).set({ text: 'A bug report has been assigned to you.', at, by: S.uid, byName: String(nameOf(S.uid) || 'Owner').slice(0, 40) });
+      App.toast('Report assigned.', 'good');
+    } catch {
+      App.toast('Could not assign this report. Check the staff roster and report permissions.', 'warn');
+    }
+  }
+
   async function bugDelete(b) {
     if (!await ask({ title: 'Delete this report?', intro: 'It disappears for you and for the player. This cannot be undone.', ok: 'Delete', danger: true })) return;
     if (await run(async () => {
