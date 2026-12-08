@@ -2849,6 +2849,14 @@ const Bugs = (() => {
     if (!reportId) throw new Error('REPORT_ID_REQUIRED');
     return githubRequest({ action: 'syncStatus', reportId: String(reportId) });
   }
+  async function shareScreenshot(reportId) {
+    if (!reportId) throw new Error('REPORT_ID_REQUIRED');
+    return githubRequest({ action: 'shareImage', reportId: String(reportId), privacyConfirmed: true });
+  }
+  async function revokeScreenshotShare(reportId) {
+    if (!reportId) throw new Error('REPORT_ID_REQUIRED');
+    return githubRequest({ action: 'revokeImage', reportId: String(reportId) });
+  }
   async function migrateExisting(onProgress) {
     let pageToken = '', totals = { scanned: 0, synced: 0, skipped: 0, failed: 0 }, pages = 0;
     do {
@@ -3025,7 +3033,7 @@ const Bugs = (() => {
     ov.append(f); document.body.append(ov); setTimeout(() => ta.focus(), 60);
   }
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#bug-open')) open(); });
-  return { open, start, syncOne, syncStatus, migrateExisting, viewScreenshot };
+  return { open, start, syncOne, syncStatus, shareScreenshot, revokeScreenshotShare, migrateExisting, viewScreenshot };
 })();
 
 const Adm = (() => {
@@ -3374,6 +3382,53 @@ const Adm = (() => {
   const BUG_FILTERS = [['open', 'Open'], ['fixing', 'Being fixed'], ['done', 'Fixed'], ['all', 'All']];
   const bugCat = c => (BUG_CATS.find(x => x[0] === c) || BUG_CATS[4])[1];
   const bugStatus = b => b.status || 'open';
+  function confirmBugImageShare() {
+    return new Promise(resolve => {
+      const overlay = elx('div', 'pin-ov bug-share-ov');
+      const card = elx('div', 'card pin-card bug-share-card');
+      const title = elx('h3', '', 'Share screenshot for AI review?');
+      const warning = elx('p', 'bug-share-warning',
+        'This adds a temporary image link to the public GitHub issue. Anyone who can view that issue can open the screenshot for up to 24 hours. Your full report and private Firestore original remain private, but the preview image itself is public during that time.');
+      const advice = elx('p', 'adm-info',
+        'Before sharing, check for names, email addresses, account details, private messages, school or personal information. Use Blur, Pixelate or Cover in Screenshot Studio first.');
+      const label = elx('label', 'bug-share-check');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.setAttribute('aria-label', 'I reviewed the screenshot for private information');
+      label.append(checkbox, elx('span', '', 'I reviewed this image and removed or confirmed it contains no private information.'));
+      const actions = elx('div', 'bug-share-actions');
+      const cancel = elx('button', 'btn btn-ghost', 'Cancel');
+      const confirm = elx('button', 'btn btn-primary', 'Publish preview for 24 hours');
+      cancel.type = confirm.type = 'button';
+      confirm.disabled = true;
+      actions.append(cancel, confirm);
+      card.append(title, warning, advice, label, actions);
+      overlay.append(card);
+      document.body.append(overlay);
+      let settled = false;
+      const finish = value => {
+        if (settled) return;
+        settled = true;
+        document.removeEventListener('keydown', onKey);
+        overlay.remove();
+        resolve(value);
+      };
+      const onKey = event => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          finish(false);
+        }
+      };
+      checkbox.addEventListener('change', () => { confirm.disabled = !checkbox.checked; });
+      cancel.addEventListener('click', () => finish(false));
+      confirm.addEventListener('click', () => finish(!!checkbox.checked));
+      overlay.addEventListener('click', event => { if (event.target === overlay) finish(false); });
+      document.addEventListener('keydown', onKey);
+      document.body.append(overlay);
+      confirm.focus();
+    });
+  }
+
   async function bugSet(b, status) {
     const saved = await run(() => S.db.doc('bugReports/' + b.id).update({ status, replyBy: String(nameOf(S.uid)).slice(0, 40), doneAt: status === 'open' ? 0 : Date.now() }), `Marked: ${BUG_STATUS[status][0]}.`);
     if (!saved) return;
