@@ -1277,7 +1277,7 @@ function buildProfileCard() {
   act.append(toggle); head.append(av, who, act);
   const tiles = o('div', 'stat-tiles'), meter = o('progress', 'meter');
   main.append(head, tiles, meter);
-  { const bugRow = o('div', 'pc-bug'), bb = o('button', 'btn btn-ghost btn-sm', '\u{1F41E} Report a bug'); bb.type = 'button'; bb.onclick = () => Bugs.open(); bugRow.append(o('span', 'muted', 'Something broken, or hard to read on your phone?'), bb); main.append(bugRow); }
+  { const bugRow = o('div', 'pc-bug'), bb = o('button', 'btn btn-ghost btn-sm', '\u{1F41E} Report a bug'), publicButton = o('button', 'btn btn-ghost btn-sm', 'Public reports'); bb.type = publicButton.type = 'button'; bb.onclick = () => Bugs.open(); publicButton.onclick = () => Bugs.openPublic(); bugRow.append(o('span', 'muted', 'Something broken, or hard to read on your phone?'), bb, publicButton); main.append(bugRow); }
   el.append(banner, main);
 
   const paintDoodles = ch => doodles.replaceChildren(...DOODLES.map(([x, y, r]) => {
