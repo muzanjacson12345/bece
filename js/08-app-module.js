@@ -4304,6 +4304,27 @@ const Adm = (() => {
     priorityFilter.value = st.bp || 'all';
     priorityFilter.setAttribute('aria-label', 'Filter by priority');
     priorityFilter.onchange = () => { st.bp = priorityFilter.value; fill(); };
+    const categoryFilter = document.createElement('select');
+    categoryFilter.className = 'adm-sel bug-category-filter';
+    categoryFilter.append(new Option('All categories', 'all'));
+    ((S.bugTaxonomy && S.bugTaxonomy.categories) || BUG_CATS.map(([id, label]) => ({ id, label }))).forEach(item => {
+      categoryFilter.append(new Option(item.label, item.id));
+    });
+    categoryFilter.value = st.bc || 'all';
+    categoryFilter.setAttribute('aria-label', 'Filter by category');
+    categoryFilter.onchange = () => { st.bc = categoryFilter.value; fill(); };
+    const visibilityFilter = document.createElement('select');
+    visibilityFilter.className = 'adm-sel bug-visibility-filter';
+    [['all', 'All visibility'], ['private', 'Private'], ['public', 'Public']].forEach(([value, label]) => visibilityFilter.append(new Option(label, value)));
+    visibilityFilter.value = st.bv || 'all';
+    visibilityFilter.setAttribute('aria-label', 'Filter by visibility');
+    visibilityFilter.onchange = () => { st.bv = visibilityFilter.value; fill(); };
+    const assignmentFilter = document.createElement('select');
+    assignmentFilter.className = 'adm-sel bug-assignment-filter';
+    [['all', 'All assignments'], ['unassigned', 'Unassigned'], ['mine', 'Assigned to me'], ['assigned', 'Assigned to someone']].forEach(([value, label]) => assignmentFilter.append(new Option(label, value)));
+    assignmentFilter.value = st.ba || 'all';
+    assignmentFilter.setAttribute('aria-label', 'Filter by assignment');
+    assignmentFilter.onchange = () => { st.ba = assignmentFilter.value; fill(); };
     const sortFilter = document.createElement('select');
     sortFilter.className = 'adm-sel bug-sort-filter';
     [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['priority', 'Highest priority'], ['updated', 'Recently updated']].forEach(([value, label]) => sortFilter.append(new Option(label, value)));
@@ -4335,6 +4356,12 @@ const Adm = (() => {
       const rs = S.bugs.filter(b =>
         (st.bf === 'all' || bugStatus(b) === st.bf)
         && (st.bp === 'all' || (b.priority || 'medium') === st.bp)
+        && (st.bc === 'all' || (b.cat || 'other') === st.bc)
+        && (st.bv === 'all' || ((b.visibility === 'public' || !!b.githubIssueUrl) ? 'public' : 'private') === st.bv)
+        && (st.ba === 'all'
+          || (st.ba === 'unassigned' && !b.assignedToUid)
+          || (st.ba === 'mine' && b.assignedToUid === S.uid)
+          || (st.ba === 'assigned' && !!b.assignedToUid))
         && quickMatch(b)
         && (!st.bq || `${b.name} ${b.title || ''} ${b.text} ${b.tags || ''} ${b.cat} ${b.screen} ${b.device} ${b.reply || ''}`.toLowerCase().includes(st.bq))
       );
@@ -4362,7 +4389,8 @@ const Adm = (() => {
       list.replaceChildren(...(rs.length ? rs.slice(0, 80).map(b => {
         const s0 = bugStatus(b), card = elx('div', 'adm-row adm-bug');
         const isPublicReport = (b.visibility === 'public' && b.visibilityLocked === true) || !!b.githubIssueUrl;
-        const top = elx('div', 'adm-who', elx('strong', '', b.title || bugCat(b.cat)), elx('span', 'adm-sub', `${b.name || 'Player'} · ${bugCat(b.cat)} · ${fmtTime(b.at)} · screen: ${b.screen || '?'}`));
+        const assignmentText = b.assignedToUid ? 'Assigned to: ' + (nameOf(b.assignedToUid) || 'Team member') : 'Unassigned';
+        const top = elx('div', 'adm-who', elx('strong', '', b.title || bugCat(b.cat)), elx('span', 'adm-sub', `${b.name || 'Player'} · ${bugCat(b.cat)} · ${fmtTime(b.at)} · screen: ${b.screen || '?'} · ${assignmentText}`));
         const chip = elx('span', 'bug-chip', `${BUG_STATUS[s0][1]} ${BUG_STATUS[s0][0]}`); chip.dataset.s = s0;
         const priorityChip = elx('span', 'bug-chip', 'Priority: ' + (b.priority || 'medium')); priorityChip.dataset.priority = b.priority || 'medium';
         const acts = [];
@@ -4471,7 +4499,8 @@ const Adm = (() => {
         return card;
       }) : [elx('p', 'muted', S.bugs.length ? 'No reports match.' : 'No bug reports yet. When players send one it shows up here.')]));
     }
-    fill(); w.append(heading, metrics, q, priorityFilter, sortFilter, chips, quick, info, list);
+    const filterControls = elx('div', 'bug-board-filters', categoryFilter, priorityFilter, visibilityFilter, assignmentFilter, sortFilter);
+    fill(); w.append(heading, metrics, q, filterControls, chips, quick, info, list);
     if (S.isOwner) {
       const migrate = btn('Migrate existing reports to GitHub', 'btn-primary btn-sm', async () => {
         migrate.disabled = true; migrate.textContent = 'Migrating…';
