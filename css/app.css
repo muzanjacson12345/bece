@@ -4126,3 +4126,30 @@ pre, code { overflow-wrap: anywhere; }
   .bug-item-actions { gap:5px; }
   .bug-item-actions .btn { min-height:38px; }
 }
+
+
+/* Bug report advanced filters and priority/tag controls */
+.bug-board-filters {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+  gap:7px; min-width:0;
+}
+.bug-board-filters .adm-sel { min-width:0; width:100%; }
+.bug-priority-filter, .bug-sort-filter, .bug-category-filter,
+.bug-visibility-filter, .bug-assignment-filter { max-width:100%; }
+.bug-tag-options { display:flex; flex-wrap:wrap; gap:7px; min-width:0; }
+.bug-tag-choice {
+  display:inline-flex; align-items:center; gap:7px; min-height:34px;
+  padding:6px 9px; border:1px solid var(--line); border-radius:999px;
+  background:var(--surface-2); color:var(--ink); font-size:11px;
+}
+.bug-tag-choice input { margin:0; accent-color:var(--primary); }
+.bug-public-item-title { font-size:14px; overflow-wrap:anywhere; }
+.bug-public-item .bug-chip { align-self:flex-start; }
+.bug-chip[data-priority='critical'] { border-color:#d46b6b; }
+.bug-chip[data-priority='high'] { border-color:#ce9650; }
+@media (max-width:700px) {
+  .bug-board-filters { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  .bug-board-filters .adm-sel { min-width:0; font-size:11px; }
+  .bug-tag-options { gap:5px; }
+  .bug-tag-choice { min-height:38px; padding:6px 8px; }
+}
