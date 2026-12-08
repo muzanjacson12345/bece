@@ -472,7 +472,7 @@ async function signBugImagePreview(reportId, expires, nonce, secret) {
   const signature = await crypto.subtle.sign('HMAC', key, message);
   return encodeBase64Url(new Uint8Array(signature));
 }
-async function saveBugImageShareState(reportId, accessToken, state) {
+async function saveBugImageShareState(reportId, accessToken, state, attachmentId = 'screenshot') {
   const mask = new URLSearchParams();
   ['aiShareNonce', 'aiShareExpiresAt', 'aiShareUrl'].forEach(key => mask.append('updateMask.fieldPaths', key));
   const fields = state && state.nonce ? {
@@ -481,7 +481,7 @@ async function saveBugImageShareState(reportId, accessToken, state) {
     aiShareUrl: { stringValue: state.url }
   } : {};
   const path = 'projects/' + PROJECT_ID + '/databases/(default)/documents/bugReports/'
-    + encodeURIComponent(reportId) + '/attachments/screenshot?' + mask.toString();
+    + encodeURIComponent(reportId) + '/attachments/' + encodeURIComponent(attachmentId) + '?' + mask.toString();
   await firestoreRequest(path, accessToken, { method: 'PATCH', body: { fields } });
 
   const parentMask = new URLSearchParams();
@@ -524,10 +524,16 @@ function replaceBugImagePreview(body, section) {
     : input.trimEnd();
   return (without ? without + '\n\n' : '') + (section ? section + '\n' : '');
 }
-async function getBugScreenshotDocument(reportId, accessToken) {
+async function getBugScreenshotDocument(reportId, accessToken, requiredNonce = '') {
   const report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
   if (!report || !bugBooleanField(report, 'hasScreenshot')) return null;
-  return getDocument('bugReports/' + encodeURIComponent(reportId) + '/attachments/screenshot', accessToken);
+  const base = 'projects/' + PROJECT_ID + '/databases/(default)/documents/bugReports/'
+    + encodeURIComponent(reportId) + '/attachments';
+  const legacy = await getDocument('bugReports/' + encodeURIComponent(reportId) + '/attachments/screenshot', accessToken);
+  if (legacy && (!requiredNonce || firestoreString(legacy, 'aiShareNonce') === requiredNonce)) return legacy;
+  const page = await firestoreRequest(base + '?pageSize=15', accessToken);
+  const documents = Array.isArray(page.documents) ? page.documents : [];
+  return documents.find(document => !requiredNonce || firestoreString(document, 'aiShareNonce') === requiredNonce) || null;
 }
 function decodeBugJpegDataUrl(value) {
   const match = String(value || '').match(/^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/);
@@ -567,7 +573,7 @@ async function handleBugImagePreview(url, env) {
     const accessToken = await getFirestoreAccessToken(env);
     const report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
     if (!isPublicBugReport(report)) return new Response('Preview unavailable or expired', { status: 404 });
-    const attachment = await getBugScreenshotDocument(reportId, accessToken);
+    const attachment = await getBugScreenshotDocument(reportId, accessToken, nonce);
     if (!attachment
       || firestoreString(attachment, 'aiShareNonce') !== nonce
       || bugDateFieldMs(attachment, 'aiShareExpiresAt') !== expires) {
@@ -763,12 +769,13 @@ async function handleBugSync(payload, identity, env, origin, workerOrigin) {
     if (!report) return json({ ok: false, code: 'PUBLIC_REPORT_REQUIRED', error: 'Only a published public report can share a screenshot preview.' }, 403, origin);
     const attachment = await getBugScreenshotDocument(reportId, accessToken);
     if (!attachment) return json({ ok: false, code: 'SCREENSHOT_NOT_FOUND', error: 'This report has no saved screenshot.' }, 404, origin);
+    const attachmentId = String(attachment.name || '').split('/').pop() || 'screenshot';
     const issue = await createOrFindGithubBugIssue(reportId, report, env.GITHUB_TOKEN, accessToken);
     const issuePath = 'repos/muzanjacson12345/bece/issues/' + issue.issueNumber;
     const currentIssue = await githubJson(issuePath, env.GITHUB_TOKEN);
 
     if (action === 'revokeImage') {
-      await saveBugImageShareState(reportId, accessToken, null);
+      await saveBugImageShareState(reportId, accessToken, null, attachmentId);
       const body = replaceBugImagePreview(currentIssue.body || '', '');
       if (body !== String(currentIssue.body || '')) {
         await githubJson(issuePath, env.GITHUB_TOKEN, { method: 'PATCH', body: { body } });
@@ -799,13 +806,13 @@ async function handleBugSync(payload, identity, env, origin, workerOrigin) {
     imageUrl.searchParams.set('nonce', nonce);
     imageUrl.searchParams.set('sig', signature);
     const urlString = imageUrl.toString();
-    await saveBugImageShareState(reportId, accessToken, { nonce, expiresAt, url: urlString });
+    await saveBugImageShareState(reportId, accessToken, { nonce, expiresAt, url: urlString }, attachmentId);
     try {
       const section = bugImagePreviewSection(urlString, expiresAt);
       const body = replaceBugImagePreview(currentIssue.body || '', section);
       await githubJson(issuePath, env.GITHUB_TOKEN, { method: 'PATCH', body: { body } });
     } catch (error) {
-      await saveBugImageShareState(reportId, accessToken, null).catch(() => {});
+      await saveBugImageShareState(reportId, accessToken, null, attachmentId).catch(() => {});
       throw error;
     }
     return json({
