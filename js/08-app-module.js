@@ -2900,6 +2900,9 @@ const Bugs = (() => {
       if (!reportSnapshot.exists) throw new Error('REPORT_NOT_FOUND');
       if (attachmentSnapshot.exists) return;
       const report = reportSnapshot.data() || {};
+      if (!Object.prototype.hasOwnProperty.call(report, 'attachmentCount') && report.hasScreenshot === true) {
+        throw new Error('LEGACY_SCREENSHOT_MIGRATION_REQUIRED');
+      }
       const count = Math.max(0, Number(report.attachmentCount) || 0);
       if (count >= 15) throw new Error('SCREENSHOT_LIMIT_REACHED');
       transaction.set(attachmentRef, {
@@ -2959,7 +2962,7 @@ const Bugs = (() => {
       privacyConfirm.checked = false;
     });
     const screenshots = [];
-    let savedReportRef = null, savedReportData = null, submissionCounted = false;
+    let savedReportRef = null, savedReportData = null, submissionCounted = false, publicationDone = false;
     const uploadedScreenshotIds = new Set();
     const filePicker = document.createElement('input');
     filePicker.type = 'file'; filePicker.accept = 'image/*'; filePicker.multiple = true; filePicker.hidden = true;
@@ -3048,7 +3051,15 @@ const Bugs = (() => {
     const cnt = elx('span', 'adm-info', '0 / 600'); ta.oninput = () => { cnt.textContent = `${ta.value.length} / 600`; };
     const msg = elx('p', 'pin-msg'); msg.setAttribute('role', 'alert');
     const no = elx('button', 'btn btn-ghost', 'Close'), go = elx('button', 'btn btn-primary', 'Send report'); no.type = 'button'; go.type = 'submit';
-    const close = () => { document.removeEventListener('keydown', esc); App.dismissOverlay(ov); }, esc = e => { if (e.key === 'Escape') close(); };
+    const close = () => {
+      const hasPendingScreenshots = savedReportRef && screenshots.some(shot => !uploadedScreenshotIds.has(shot.attachmentId));
+      const hasPendingPublication = savedReportRef && savedReportData && savedReportData.requestedVisibility === 'public' && !publicationDone;
+      if ((hasPendingScreenshots || hasPendingPublication) && !window.confirm(
+        'Some parts of this report are not finished yet. The report itself is saved, but unfinished screenshots or public publishing may still need a retry. Close anyway?'
+      )) return;
+      document.removeEventListener('keydown', esc);
+      App.dismissOverlay(ov);
+    }, esc = e => { if (e.key === 'Escape') close(); };
     no.onclick = close; ov.addEventListener('click', e => { if (e.target === ov) close(); }); document.addEventListener('keydown', esc);
     f.append(elx('h3', '', '\u{1F41E} Report a bug'), elx('p', 'muted', 'Tell us what went wrong. A real person reads every report.'), elx('label', 'adm-lbl', 'What kind of problem?'), cat, elx('label', 'adm-lbl', 'Report visibility'), visibility, visibilityHint, privacyConfirmLabel, elx('label', 'adm-lbl', 'What happened?'), ta, cnt, elx('label', 'adm-lbl', 'Add a screenshot (optional)'), shotActions, filePicker, cameraPicker, shotHint, shotPreview,
       elx('p', 'adm-info', `We also record your app section and device details (${deviceInfo()}). Private reports remain visible only to you and authorised staff. Public report text is visible to BECE Hub users; screenshots stay private unless separately approved for sharing.`), msg, elx('div', 'cz-row pin-row', no, go));
@@ -3135,15 +3146,21 @@ const Bugs = (() => {
           } catch (syncError) {
             console.warn('Public bug report publication pending:', syncError && syncError.message);
           }
-        }
-        if (savedReportData.requestedVisibility === 'private') {
-          App.toast('Your report was saved privately. It was not sent to GitHub.', 'good');
-        } else if (publication && publication.published && publication.syncPending) {
-          App.toast('Your report is now public in BECE Hub. GitHub issue sync is pending and staff can retry it.', 'warn');
-        } else if (publication && publication.issueUrl) {
-          App.toast('Your public report was published and linked to GitHub #' + (publication.issueNumber || '') + '.', 'good');
+          if (!publication || publication.published !== true) {
+            msg.textContent = 'All screenshots are saved, but the public publishing result could not be confirmed. Press Retry public publishing; the server will safely reuse any publication that already succeeded.';
+            go.disabled = false;
+            go.textContent = 'Retry public publishing';
+            return;
+          }
+          publicationDone = true;
+          if (publication.syncPending) {
+            App.toast('Your report is public in BECE Hub. GitHub issue sync is pending and can be retried by staff.', 'warn');
+          } else {
+            App.toast('Your public report was published and linked to GitHub #' + (publication.issueNumber || '') + '.', 'good');
+          }
         } else {
-          App.toast('Your report was saved privately for now. Public publishing did not complete.', 'warn');
+          publicationDone = true;
+          App.toast('Your report was saved privately. It was not sent to GitHub.', 'good');
         }
         close();
       } catch (er) {
