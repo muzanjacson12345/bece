@@ -57,6 +57,29 @@ assert.match(worker, /async function syncGithubBugStatus/);
 assert.match(worker, /action === 'syncStatus'/);
 assert.match(worker, /if \(role !== 'owner'\)/);
 
+// The expanded workflow uses one canonical vocabulary across the client,
+// Worker and staff-only Firestore updates while keeping historical aliases readable.
+const workflowStatuses = [
+  'received', 'reviewing', 'confirmed', 'planned', 'in_progress',
+  'blocked', 'waiting_for_reporter', 'ready_for_testing',
+  'resolved', 'closed', 'duplicate', 'wont_fix', 'reopened'
+];
+for (const status of workflowStatuses) {
+  assert.ok(app.includes("'" + status + "'"), 'client must know workflow status ' + status);
+  assert.ok(worker.includes("'" + status + "'"), 'Worker must normalize workflow status ' + status);
+  assert.ok(rules.includes("'" + status + "'"), 'Firestore must allow staff workflow status ' + status);
+}
+assert.match(app, /async function bugChooseStatus\(b\)/);
+assert.match(app, /status === 'duplicate'[\s\S]*duplicateOf/);
+assert.match(app, /status === 'wont_fix'[\s\S]*statusReason/);
+assert.match(worker, /accepted: 'confirmed'/);
+assert.match(worker, /testing: 'ready_for_testing'/);
+assert.match(worker, /wontfix: 'wont_fix'/);
+assert.match(worker, /return \['resolved', 'closed', 'duplicate', 'wont_fix'\]\.includes\(status\) \? 'closed' : 'open'/);
+assert.match(rules, /request\.resource\.data\.status != 'duplicate'/);
+assert.match(rules, /request\.resource\.data\.status != 'wont_fix'/);
+assert.match(rules, /exists\(\/databases\/\$\(database\)\/documents\/bugReports\/\$\(request\.resource\.data\.duplicateOf\)\)/);
+
 // Owner/Admin actions are validated with live Firestore sessions, and the
 // legacy migration iterates Firestore pages rather than the latest-200 UI feed.
 assert.match(worker, /ownerSessions\//);
