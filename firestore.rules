@@ -610,6 +610,7 @@ service cloud.firestore {
             resource.data.get('status', '') != 'reopened'
             && exists(/databases/$(database)/documents/bugReports/$(id)/reopenRequests/$(resource.data.uid))
             && getAfter(/databases/$(database)/documents/bugReports/$(id)/reopenRequests/$(resource.data.uid)).data.get('state', '') == 'approved'
+            && getAfter(/databases/$(database)/documents/bugReports/$(id)/reopenRequests/$(resource.data.uid)).data.get('reviewedAt', request.time) == request.time
           )
         );
 
