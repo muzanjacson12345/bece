@@ -20,6 +20,16 @@
   ]);
   let projectDatabasePromise = null;
 
+  function currentScreenshotProjectOwnerUid() {
+    try {
+      const sdk = window.firebase;
+      const auth = sdk && typeof sdk.auth === 'function' ? sdk.auth() : null;
+      const user = auth && auth.currentUser;
+      if (user && typeof user.uid === 'string' && user.uid.length > 0) return user.uid.slice(0, 128);
+    } catch {}
+    return 'local-device-guest';
+  }
+
   function createScreenshotProjectId() {
     if (window.crypto && typeof window.crypto.randomUUID === 'function') {
       return 'shot-' + window.crypto.randomUUID();
@@ -68,7 +78,10 @@
       let result = [];
       request.onsuccess = () => { result = Array.isArray(request.result) ? request.result : []; };
       request.onerror = () => reject(request.error || new Error('Could not read local projects.'));
-      transaction.oncomplete = () => resolve(result);
+      transaction.oncomplete = () => {
+        const ownerUid = currentScreenshotProjectOwnerUid();
+        resolve(result.filter(project => project && project.ownerUid === ownerUid));
+      };
       transaction.onerror = () => reject(transaction.error || new Error('Could not read local projects.'));
     });
   }
@@ -133,7 +146,9 @@
 
   function downloadScreenshotProject(project) {
     if (!validateScreenshotProject(project)) throw new Error('This project is not valid and cannot be exported.');
-    const blob = new Blob([JSON.stringify(project, null, 2)], {
+    const exportProject = { ...project };
+    delete exportProject.ownerUid;
+    const blob = new Blob([JSON.stringify(exportProject, null, 2)], {
       type: 'application/vnd.becehub.screenshot-project+json'
     });
     if (blob.size > MAX_PROJECT_FILE_BYTES) throw new Error('This project file is too large to export.');
@@ -1024,6 +1039,7 @@
         format: PROJECT_FORMAT,
         schemaVersion: 1,
         id: projectId,
+        ownerUid: currentScreenshotProjectOwnerUid(),
         name: projectName,
         manualSaved: projectManualSaved,
         createdAt: projectCreatedAt,
@@ -1065,6 +1081,9 @@
         }
       });
       const persistProjectRecord = async project => {
+        if (project.ownerUid !== currentScreenshotProjectOwnerUid()) {
+          throw new Error('This project belongs to a different player profile on this device.');
+        }
         if (!validateScreenshotProject(project)) {
           throw new Error('This screenshot cannot be saved as a supported editable project.');
         }
@@ -1277,6 +1296,10 @@
       resetImageEdits.addEventListener('click', () => updateImageTransformState('reset'));
       resizeWidth.addEventListener('input', syncResizeFromWidth);
       resizeHeight.addEventListener('input', syncResizeFromHeight);
+      [colour, width, fontSize, textInput, exportFormat].forEach(input => {
+        input.addEventListener('input', scheduleProjectAutosave);
+        input.addEventListener('change', scheduleProjectAutosave);
+      });
       aspectLock.addEventListener('change', () => {
         if (resizeWidth.value) syncResizeFromWidth();
         else if (resizeHeight.value) syncResizeFromHeight();
@@ -1532,7 +1555,8 @@
         overlay.remove();
         return true;
       };
-      const cancelEditor = () => {
+      const cancelEditor = async () => {
+        await flushProjectAutosave();
         if (cleanup() && onCancel) onCancel();
       };
       const openProjectLibrary = async () => {
@@ -1657,6 +1681,11 @@
             if (!validateScreenshotProject(parsed)) {
               throw new Error('This is not a supported BECE Hub Screenshot Studio project.');
             }
+            parsed.id = createScreenshotProjectId();
+            parsed.ownerUid = currentScreenshotProjectOwnerUid();
+            parsed.createdAt = Date.now();
+            parsed.updatedAt = parsed.createdAt;
+            parsed.manualSaved = true;
             overlayLibrary.remove();
             await flushProjectAutosave();
             if (!cleanup()) return;
@@ -1804,6 +1833,7 @@
           const original = await jpegData(originalOutput.toDataURL('image/png'));
           const annotated = await jpegData(annotatedOutput.toDataURL('image/png'));
           const redacted = !!editorOptions.priorRedacted || privacyStrokes.length > 0;
+          await flushProjectAutosave();
           if (cleanup() && onDone) {
             onDone({
               originalData: original.data,
