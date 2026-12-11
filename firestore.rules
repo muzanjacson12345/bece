@@ -434,6 +434,56 @@ service cloud.firestore {
       allow delete: if isOwner() && settingId == 'taxonomy';
     }
 
+    // ---------- Sanitised public bug report projection ----------
+    // Worker-written projection only: reporter UID/name, device details,
+    // assignments, private notes and screenshot references never live here.
+    match /publicBugReports/{id} {
+      allow read: if signedIn()
+        && resource.data.get('visibility', 'private') == 'public';
+      allow create, update, delete: if false;
+
+      match /comments/{commentId} {
+        function publicProjectionPath() {
+          return /databases/$(database)/documents/publicBugReports/$(id);
+        }
+        function privateReportPath() {
+          return /databases/$(database)/documents/bugReports/$(id);
+        }
+        function commentPath(parentId) {
+          return /databases/$(database)/documents/publicBugReports/$(id)/comments/$(parentId);
+        }
+
+        // Public viewers can see anonymous community comments. Staff may also
+        // open the thread for private reports, where posting remains disabled.
+        allow read: if signedIn()
+          && (
+            (exists(publicProjectionPath())
+              && get(publicProjectionPath()).data.get('visibility', 'private') == 'public')
+            || (isStaff() && exists(privateReportPath()))
+          );
+
+        // Deliberately omit uid and name: public comments do not expose account
+        // identifiers or profile names to other users.
+        allow create: if signedIn()
+          && !isBanned()
+          && exists(publicProjectionPath())
+          && get(publicProjectionPath()).data.get('visibility', 'private') == 'public'
+          && request.resource.data.keys().hasOnly(['text', 'parentId', 'at'])
+          && request.resource.data.keys().hasAll(['text', 'parentId', 'at'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 2
+          && request.resource.data.text.size() <= 1000
+          && request.resource.data.parentId is string
+          && request.resource.data.parentId.size() <= 150
+          && (request.resource.data.parentId == ''
+            || exists(commentPath(request.resource.data.parentId)))
+          && request.resource.data.at is timestamp
+          && request.resource.data.at == request.time;
+
+        allow update, delete: if false;
+      }
+    }
+
     match /bugReports/{id} {
       function isActiveBugAssignee() {
         let teamPath = /databases/$(database)/documents/bugSettings/team;
@@ -445,12 +495,13 @@ service cloud.firestore {
           );
       }
 
+      // Full report records contain reporter identity and device metadata.
+      // They are readable only by the reporter and authorised staff/assignees.
       allow read: if signedIn()
         && (
           resource.data.get('uid', '') == request.auth.uid
           || isStaff()
           || isActiveBugAssignee()
-          || resource.data.get('visibility', 'private') == 'public'
         );
 
       allow create: if signedIn()
@@ -668,7 +719,6 @@ service cloud.firestore {
                   || (exists(teamPath) && get(teamPath).data.get('userIds', []).hasAny([request.auth.uid]))
                 )
               )
-              || parent.get('visibility', 'private') == 'public'
             );
         }
 
@@ -735,12 +785,6 @@ service cloud.firestore {
             || (
               isActiveBugAssignee()
               && resource.data.get('type', '') in ['status_changed', 'public_reply', 'assigned', 'reopen_approved', 'reopen_declined']
-            )
-            || (
-              get(parentReportPath()).data.get('visibility', 'private') == 'public'
-              && resource.data.get('type', '') in [
-                'status_changed', 'public_reply', 'reopen_approved', 'reopen_declined'
-              ]
             )
           );
 
