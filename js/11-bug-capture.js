@@ -1337,10 +1337,11 @@
     const next = el('button', 'bug-tool-button', 'Next ›');
     const originalButton = el('button', 'bug-tool-button', 'Original');
     const markedButton = el('button', 'bug-tool-button', 'Marked-up');
-    const compareButton = el('button', 'bug-tool-button', 'Compare');
-    [previous, next, originalButton, markedButton, compareButton].forEach(button => { button.type = 'button'; });
+    const compareButton = el('button', 'bug-tool-button', 'Compare slider');
+    const sideBySideButton = el('button', 'bug-tool-button', 'Side by side');
+    [previous, next, originalButton, markedButton, compareButton, sideBySideButton].forEach(button => { button.type = 'button'; });
     const hint = el('span', 'bug-viewer-hint', 'Drag to move · pinch or scroll to zoom');
-    toolbar.append(previous, counter, next, originalButton, markedButton, compareButton, hint);
+    toolbar.append(previous, counter, next, originalButton, markedButton, compareButton, sideBySideButton, hint);
 
     const compareControls = el('div', 'bug-viewer-compare-controls');
     const compareLabel = el('label', 'bug-viewer-compare-label', 'Before / after');
@@ -1385,7 +1386,21 @@
     compareMarked.alt = 'Annotated screenshot';
     [compareOriginal, compareMarked].forEach(node => { node.draggable = false; });
     compareWrap.append(compareMarked, compareOriginal, compareDivider);
-    stage.append(image, compareWrap);
+    const sideBySideWrap = el('div', 'bug-image-viewer-side-by-side');
+    sideBySideWrap.hidden = true;
+    const sideBySideOriginalPane = el('figure', 'bug-image-viewer-side-pane');
+    const sideBySideMarkedPane = el('figure', 'bug-image-viewer-side-pane');
+    const sideBySideOriginal = el('img', 'bug-image-viewer-side-image');
+    const sideBySideMarked = el('img', 'bug-image-viewer-side-image');
+    const sideBySideOriginalCaption = el('figcaption', '', 'Privacy-safe original');
+    const sideBySideMarkedCaption = el('figcaption', '', 'Annotated');
+    sideBySideOriginal.alt = 'Privacy-safe original screenshot';
+    sideBySideMarked.alt = 'Annotated screenshot';
+    [sideBySideOriginal, sideBySideMarked].forEach(node => { node.draggable = false; });
+    sideBySideOriginalPane.append(sideBySideOriginal, sideBySideOriginalCaption);
+    sideBySideMarkedPane.append(sideBySideMarked, sideBySideMarkedCaption);
+    sideBySideWrap.append(sideBySideOriginalPane, sideBySideMarkedPane);
+    stage.append(image, compareWrap, sideBySideWrap);
     viewport.append(stage);
     const footer = el('p', 'bug-viewer-footer', 'Use Previous and Next to switch screenshots. Use one finger or your mouse to move, and two fingers or the mouse wheel to zoom.');
     card.append(head, toolbar, compareControls, zoomBar, viewport, footer);
@@ -1410,13 +1425,18 @@
       if (!currentPair) return;
       active = which;
       const comparing = which === 'compare';
+      const sideBySide = which === 'side_by_side';
       const selected = which === 'original' ? currentPair.original : currentPair.marked;
-      image.hidden = comparing;
+      let navigationWidth = selected.naturalWidth;
+      let navigationHeight = selected.naturalHeight;
+      image.hidden = comparing || sideBySide;
       compareWrap.hidden = !comparing;
       compareControls.hidden = !comparing;
+      sideBySideWrap.hidden = !sideBySide;
       originalButton.setAttribute('aria-pressed', String(which === 'original'));
       markedButton.setAttribute('aria-pressed', String(which === 'marked'));
       compareButton.setAttribute('aria-pressed', String(comparing));
+      sideBySideButton.setAttribute('aria-pressed', String(sideBySide));
       originalButton.textContent = currentPair.attachment.redactedOriginal ? 'Original · covered' : 'Original';
       if (comparing) {
         const width = currentPair.original.naturalWidth;
@@ -1432,6 +1452,23 @@
         title.textContent = 'Before / after comparison · ' + (currentIndex + 1) + ' of ' + attachments.length;
         hint.textContent = 'Drag the divider · pinch or scroll to zoom';
         footer.textContent = 'The privacy-safe original is on the left and the annotated screenshot is on the right. Drag the divider to reveal either version.';
+      } else if (sideBySide) {
+        const width = currentPair.original.naturalWidth;
+        const height = currentPair.original.naturalHeight;
+        const gap = 24;
+        sideBySideOriginal.src = currentPair.attachment.originalData;
+        sideBySideMarked.src = currentPair.attachment.annotatedData;
+        [sideBySideOriginal, sideBySideMarked].forEach(node => {
+          node.style.width = width + 'px';
+          node.style.height = height + 'px';
+        });
+        sideBySideWrap.style.width = (width * 2 + gap) + 'px';
+        sideBySideWrap.style.height = height + 'px';
+        navigationWidth = width * 2 + gap;
+        navigationHeight = height;
+        title.textContent = 'Side-by-side comparison · ' + (currentIndex + 1) + ' of ' + attachments.length;
+        hint.textContent = 'Drag to move · pinch or scroll to zoom';
+        footer.textContent = 'Compare the privacy-safe original on the left with the annotated screenshot on the right. Pan and zoom both together.';
       } else {
         image.src = which === 'original' ? currentPair.attachment.originalData : currentPair.attachment.annotatedData;
         image.alt = which === 'original' ? 'Privacy-safe original screenshot' : 'Annotated screenshot';
@@ -1442,10 +1479,10 @@
         hint.textContent = 'Drag to move · pinch or scroll to zoom';
         footer.textContent = 'Use Previous and Next to switch screenshots. Use one finger or your mouse to move, and two fingers or the mouse wheel to zoom.';
       }
-      if (navigator) navigator.setImage(selected.naturalWidth, selected.naturalHeight);
+      if (navigator) navigator.setImage(navigationWidth, navigationHeight);
       else {
         navigator = createImageNavigator(
-          viewport, stage, selected.naturalWidth, selected.naturalHeight,
+          viewport, stage, navigationWidth, navigationHeight,
           () => 'move', null, null, null,
           { slider, readout, zoomIn, zoomOut, fit: fitButton }
         );
@@ -1460,9 +1497,10 @@
       counter.textContent = (index + 1) + ' / ' + attachments.length;
       previous.disabled = index === 0;
       next.disabled = index === attachments.length - 1;
-      originalButton.disabled = markedButton.disabled = compareButton.disabled = true;
+      originalButton.disabled = markedButton.disabled = compareButton.disabled = sideBySideButton.disabled = true;
       compareWrap.hidden = true;
       compareControls.hidden = true;
+      sideBySideWrap.hidden = true;
       image.hidden = false;
       active = 'marked';
       title.textContent = 'Loading screenshot ' + (index + 1) + '…';
@@ -1473,13 +1511,14 @@
         ]);
         if (closed || token !== loadToken) return;
         currentPair = { attachment, original: images[0], marked: images[1] };
-        originalButton.disabled = markedButton.disabled = compareButton.disabled = false;
+        originalButton.disabled = markedButton.disabled = compareButton.disabled = sideBySideButton.disabled = false;
         selectImage('marked');
       } catch {
         if (closed || token !== loadToken) return;
         currentPair = null;
         compareWrap.hidden = true;
         compareControls.hidden = true;
+        sideBySideWrap.hidden = true;
         image.hidden = false;
         title.textContent = 'Screenshot ' + (index + 1) + ' could not be opened';
         image.removeAttribute('src');
@@ -1491,6 +1530,7 @@
     originalButton.addEventListener('click', () => selectImage('original'));
     markedButton.addEventListener('click', () => selectImage('marked'));
     compareButton.addEventListener('click', () => selectImage(active === 'compare' ? 'marked' : 'compare'));
+    sideBySideButton.addEventListener('click', () => selectImage(active === 'side_by_side' ? 'marked' : 'side_by_side'));
     compareSlider.addEventListener('input', updateCompare);
     const closeViewer = () => {
       if (closed) return;
