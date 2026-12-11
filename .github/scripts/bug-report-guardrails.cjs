@@ -65,6 +65,41 @@ assert.match(worker, /nextPageToken/);
 assert.match(worker, /GITHUB_SYNC_NOT_CONFIGURED/);
 assert.match(worker, /env\.GITHUB_TOKEN/);
 
+// Public reports are a separate, Worker-written projection. The public
+// collection deliberately excludes reporter identity, device metadata,
+// assignments, private notes and screenshot payloads.
+const publicProjection = section(
+  worker,
+  'async function savePublicBugProjection',
+  '// Existing links were already public',
+  'public report projection'
+);
+assert.match(publicProjection, /documents\/publicBugReports\//);
+for (const privateField of [
+  "bugStringField(report, 'uid'",
+  "bugStringField(report, 'name'",
+  "bugStringField(report, 'device'",
+  'assignedToUid',
+  'originalData',
+  'annotatedData'
+]) {
+  assert.ok(!publicProjection.includes(privateField), 'public projection must not contain ' + privateField);
+}
+assert.match(worker, /await savePublicBugProjection\(reportId, publishedReport, accessToken\)/);
+const publicRules = section(rules, 'match /publicBugReports/{id}', 'match /bugReports/{id}', 'public report rules');
+assert.match(publicRules, /allow read: if signedIn\(\)/);
+assert.match(publicRules, /allow create, update, delete: if false/);
+assert.match(publicRules, /keys\(\)\.hasOnly\(\['text', 'parentId', 'at'\]\)/);
+assert.doesNotMatch(publicRules, /request\.resource\.data\.uid/);
+const privateReportRules = section(rules, 'match /bugReports/{id}', 'match /players/{id}', 'private bug report rules');
+const privateReadRule = section(privateReportRules, 'allow read: if signedIn()', 'allow create:', 'private report read rule');
+assert.doesNotMatch(privateReadRule, /visibility/);
+assert.match(app, /S\.db\.collection\('publicBugReports'\)\s*\.where\('visibility', '==', 'public'\)/);
+const publicThread = section(app, 'async function openDiscussion(report)', 'async function openAssigned()', 'public discussion');
+assert.match(publicThread, /collection\('publicBugReports'\)/);
+assert.doesNotMatch(publicThread, /uid: S\.uid/);
+assert.match(app, /collection\('publicBugReports'\)\.doc\(b\.id\)\.collection\('comments'\)/);
+
 // Capture metadata follows the page actually captured. All privacy effects
 // (opaque cover, blur and pixelation) are locked into the safe original copy
 // before private storage; the marked-up copy also includes those effects.
