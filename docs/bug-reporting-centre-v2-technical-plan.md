@@ -182,7 +182,7 @@ Treat Firestore image documents as a bounded first-release compromise, not an un
 - Advanced mode is implemented and reveals the remaining current tools (line, Spotlight, pixelation, eraser and crop). Spotlight dims the area outside an elliptical focus aperture and is stored as an editable annotation layer. The mode choice is remembered locally on the device.
 - Full advanced object editing is still future work: selectable objects, object properties, layer ordering/visibility management, and richer object manipulation are not considered complete merely because the mode selector exists.
 - Privacy effects (blur, pixelate and cover) remain protected and are baked into every saved/public derivative.
-- Add the missing spotlight, rotate, flip, resize and image-adjustment features.
+- **Implemented in this draft:** Spotlight, 90-degree rotation, horizontal and vertical flips, brightness/contrast/saturation adjustments, and aspect-locked output resizing. Drawing coordinates follow the transformed artboard, and the same edits are baked into both the privacy-safe original and annotated export.
 - **Implemented in this draft:** choose PNG or JPEG for downloads, copy the edited image as PNG where the browser Clipboard API supports it, and preserve older annotation layers instead of silently dropping them at an arbitrary 80-layer cutoff.
 - Still needed: editable project output, richer object manipulation, and a verified complete undo/redo test across long editing sessions.
 - Keep privacy masks baked into exported and copied image output; a format change must not bypass the privacy-safe composition path.
