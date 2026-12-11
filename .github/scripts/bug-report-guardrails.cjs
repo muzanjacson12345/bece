@@ -185,8 +185,13 @@ assert.match(capture, /next\.addEventListener\('click'/);
 assert.match(capture, /bug-image-viewer-viewport/);
 assert.match(capture, /navigator\.setImage\(selected\.naturalWidth, selected\.naturalHeight\)/);
 const screenshotViewer = section(capture, 'function viewAttachment(input)', 'window.BeceBugCapture', 'screenshot comparison viewer');
-assert.match(screenshotViewer, /const compareButton = el\('button', 'bug-tool-button', 'Compare'\)/);
+assert.match(screenshotViewer, /const compareButton = el\('button', 'bug-tool-button', 'Compare slider'\)/);
+assert.match(screenshotViewer, /const sideBySideButton = el\('button', 'bug-tool-button', 'Side by side'\)/);
 assert.match(screenshotViewer, /const compareSlider = document\.createElement\('input'\)/);
+assert.match(screenshotViewer, /const sideBySideWrap = el\('div', 'bug-image-viewer-side-by-side'\)/);
+assert.match(screenshotViewer, /sideBySideButton\.addEventListener\('click'/);
+assert.match(screenshotViewer, /sideBySideWrap\.hidden = !sideBySide/);
+assert.match(screenshotViewer, /navigationWidth = width \* 2 \+ gap/);
 assert.match(screenshotViewer, /compareOriginal\.style\.clipPath = 'inset\(0 '/);
 assert.match(screenshotViewer, /compareDivider\.style\.left = value \+ '%'/);
 assert.match(screenshotViewer, /compareButton\.addEventListener\('click'/);
@@ -196,8 +201,11 @@ assert.match(screenshotViewer, /compareControls\.hidden = !comparing/);
 assert.match(styles, /\.bug-image-viewer-compare-original/);
 assert.match(styles, /\.bug-image-viewer-compare-divider::after/);
 assert.match(styles, /\.bug-viewer-compare-slider/);
+assert.match(styles, /\.bug-image-viewer-side-by-side/);
+assert.match(styles, /\.bug-image-viewer-side-pane figcaption/);
 assert.match(responsiveAudit, /draggable before-and-after comparison/);
 assert.match(responsiveAudit, /Before-and-after divider did not update both screenshot layers/);
+assert.match(responsiveAudit, /Side-by-side viewer did not show both screenshot versions/);
 
 // Private attachment access, upload restrictions, and cleanup are enforced
 // both in Firestore rules and in the Owner deletion actions.
