@@ -557,11 +557,15 @@ service cloud.firestore {
 
       allow update: if isStaff()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'status', 'reply', 'replyBy', 'doneAt', 'updatedAt', 'resolvedAt', 'closedAt'
+          'status', 'reply', 'replyBy', 'doneAt', 'updatedAt', 'resolvedAt',
+          'closedAt', 'duplicateOf', 'statusReason'
         ])
         && request.resource.data.status in [
-          'received', 'reviewing', 'accepted', 'in_progress', 'testing',
-          'resolved', 'closed', 'reopened', 'open', 'fixing', 'done', 'wontfix'
+          'received', 'reviewing', 'confirmed', 'planned', 'in_progress',
+          'blocked', 'waiting_for_reporter', 'ready_for_testing',
+          'resolved', 'closed', 'duplicate', 'wont_fix', 'reopened',
+          // Compatibility for reports and older clients that still use legacy values.
+          'accepted', 'testing', 'open', 'fixing', 'done', 'wontfix'
         ]
         && request.resource.data.get('reply', '') is string
         && request.resource.data.get('reply', '').size() <= 300
@@ -570,7 +574,34 @@ service cloud.firestore {
         && request.resource.data.get('doneAt', 0) is int
         && request.resource.data.get('updatedAt', request.time) is timestamp
         && request.resource.data.get('resolvedAt', request.time) is timestamp
-        && request.resource.data.get('closedAt', request.time) is timestamp;
+        && request.resource.data.get('closedAt', request.time) is timestamp
+        && (
+          !request.resource.data.keys().hasAny(['duplicateOf'])
+          || (
+            request.resource.data.duplicateOf is string
+            && request.resource.data.duplicateOf.size() <= 150
+            && request.resource.data.duplicateOf != id
+          )
+        )
+        && (
+          request.resource.data.status != 'duplicate'
+          || (
+            request.resource.data.get('duplicateOf', '') is string
+            && request.resource.data.get('duplicateOf', '').size() >= 1
+            && exists(/databases/$(database)/documents/bugReports/$(request.resource.data.duplicateOf))
+          )
+        )
+        && (
+          !request.resource.data.keys().hasAny(['statusReason'])
+          || (
+            request.resource.data.statusReason is string
+            && request.resource.data.statusReason.size() <= 300
+          )
+        )
+        && (
+          request.resource.data.status != 'wont_fix'
+          || request.resource.data.get('statusReason', '').size() >= 5
+        );
 
       // Only the Owner may assign to an active staff-roster member.
       allow update: if isOwner()
