@@ -179,7 +179,7 @@ Treat Firestore image documents as a bounded first-release compromise, not an un
 ### 6.1 Editor modes
 
 - Simple mode is implemented as the default and exposes common annotation and privacy tools.
-- Advanced mode is implemented and reveals the remaining current tools (line, pixelation, eraser and crop). The mode choice is remembered locally on the device.
+- Advanced mode is implemented and reveals the remaining current tools (line, Spotlight, pixelation, eraser and crop). Spotlight dims the area outside an elliptical focus aperture and is stored as an editable annotation layer. The mode choice is remembered locally on the device.
 - Full advanced object editing is still future work: selectable objects, object properties, layer ordering/visibility management, and richer object manipulation are not considered complete merely because the mode selector exists.
 - Privacy effects (blur, pixelate and cover) remain protected and are baked into every saved/public derivative.
 - Add the missing spotlight, rotate, flip, resize and image-adjustment features.
