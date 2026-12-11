@@ -923,6 +923,10 @@ service cloud.firestore {
       allow read, write: if false;
 
       match /items/{notificationId} {
+        function sourceReportPath() {
+          return /databases/$(database)/documents/bugReports/$(request.resource.data.reportId);
+        }
+
         allow read: if signedIn() && request.auth.uid == uid;
 
         allow create: if isStaff()
@@ -941,6 +945,11 @@ service cloud.firestore {
           && request.resource.data.reportId is string
           && request.resource.data.reportId.size() >= 1
           && request.resource.data.reportId.size() <= 150
+          && exists(sourceReportPath())
+          && (
+            get(sourceReportPath()).data.get('uid', '') == uid
+            || get(sourceReportPath()).data.get('assignedToUid', '') == uid
+          )
           && request.resource.data.reportTitle is string
           && request.resource.data.reportTitle.size() <= 120
           && request.resource.data.text is string
