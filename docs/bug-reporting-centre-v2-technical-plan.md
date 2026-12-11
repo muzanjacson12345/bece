@@ -93,18 +93,36 @@ Use strict allowed-field validation and field-specific types/length limits. Neve
 
 Use these canonical statuses:
 
-`received → reviewing → accepted → in_progress → testing → resolved → closed`
+- `received` — New report awaiting review.
+- `reviewing` — Under review by the team.
+- `confirmed` — The team verified that the report describes a real issue.
+- `planned` — Accepted and scheduled for work.
+- `in_progress` — Someone is actively working on it.
+- `blocked` — Work is paused by a dependency or another blocker.
+- `waiting_for_reporter` — The team needs more information from the reporter.
+- `ready_for_testing` — A proposed fix is ready to be checked.
+- `resolved` — The team believes the issue is fixed.
+- `closed` — The workflow is complete.
+- `duplicate` — A final outcome linked to the original report through `duplicateOf`.
+- `wont_fix` — A final outcome that records a short staff reason in `statusReason`.
+- `reopened` — Entered only after an Owner/Admin approves a reporter's reopening request.
 
-A `reopened` state is entered only after an Owner/Admin approves a reporter's reopening request. A report may then move back to `reviewing` or `in_progress`.
+The normal progression is:
+
+`received → reviewing → confirmed → planned → in_progress → ready_for_testing → resolved → closed`
+
+Staff may move a report to `blocked` or `waiting_for_reporter` when appropriate. When the blocker is removed or the reporter supplies information, the report can return to the relevant active stage. `duplicate` and `wont_fix` are explicit final outcomes. A reporter may request reopening of any final outcome; only an Owner/Admin can approve it.
 
 Legacy mapping:
 
 - `open` → `received`
+- `accepted` → `confirmed`
 - `fixing` → `in_progress`
+- `testing` → `ready_for_testing`
 - `done` → `resolved`
-- `wontfix` → `closed`
+- `wontfix` → `wont_fix`
 
-Keep the original legacy value in a migration/audit field until verification is complete.
+Keep legacy values readable until migration is verified. New client actions must write only canonical values. GitHub issues stay open for active states and close for `resolved`, `closed`, `duplicate` and `wont_fix`.
 
 ### 4.3 Screenshot attachments
 
