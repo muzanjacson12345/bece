@@ -1106,7 +1106,7 @@ async function main() {
         }
 
         const toolLabels = (await page.locator('.bug-tool-button').allTextContents()).map(value => value.trim());
-        const requiredTools = ['Move', 'Pen', 'Highlight', 'Arrow', 'Circle', 'Cover', 'Undo', 'Redo', 'Clear'];
+        const requiredTools = ['Move', 'Pen', 'Highlight', 'Arrow', 'Circle', 'Spotlight', 'Cover', 'Undo', 'Redo', 'Clear'];
         const missingTools = requiredTools.filter(label => !toolLabels.includes(label));
         if (missingTools.length) throw new Error('Annotation tools missing: ' + missingTools.join(', '));
 
@@ -1334,6 +1334,34 @@ async function main() {
         await page.mouse.down();
         await page.mouse.move(coverGeometry.x2, coverGeometry.y2, { steps: 5 });
         await page.mouse.up();
+
+        bugCaptureStage = 'draw spotlight focus';
+        await page.locator('.bug-tool-button[data-tool="spotlight"]').click({ timeout: 5000 });
+        await page.waitForTimeout(120);
+        const spotlightGeometry = await page.evaluate(() => {
+          const canvas = document.querySelector('.bug-editor-drawing');
+          const viewport = document.querySelector('.bug-editor-viewport');
+          if (!canvas || !viewport) throw new Error('Spotlight drawing surface is missing.');
+          const c = canvas.getBoundingClientRect();
+          const v = viewport.getBoundingClientRect();
+          const left = Math.max(c.left, v.left);
+          const top = Math.max(c.top, v.top);
+          const width = Math.max(0, Math.min(c.right, v.right) - left);
+          const height = Math.max(0, Math.min(c.bottom, v.bottom) - top);
+          if (width < 20 || height < 20) throw new Error('Spotlight has no visible drawing area.');
+          return {
+            x1: left + Math.min(20, width / 5),
+            y1: top + Math.min(20, height / 5),
+            x2: left + Math.min(150, width * 0.65),
+            y2: top + Math.min(90, height * 0.65)
+          };
+        });
+        await page.mouse.move(spotlightGeometry.x1, spotlightGeometry.y1);
+        await page.mouse.down();
+        await page.mouse.move(spotlightGeometry.x2, spotlightGeometry.y2, { steps: 5 });
+        await page.mouse.up();
+        const layerCountAfterSpotlight = Number(await page.locator('.bug-studio-layer-count').textContent());
+        if (layerCountAfterSpotlight < 3) throw new Error('Spotlight did not create an editable annotation layer.');
 
         bugCaptureStage = 'save annotated screenshot';
         await page.getByRole('button', { name: 'Use screenshot', exact: true }).click({ timeout: 5000 });
