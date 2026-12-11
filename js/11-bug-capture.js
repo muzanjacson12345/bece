@@ -662,7 +662,7 @@
       brand.append(brandIcon, heading);
       const headerActions = el('div', 'bug-studio-header-actions');
       const resolution = el('span', 'bug-studio-resolution', image.naturalWidth + ' × ' + image.naturalHeight);
-      const projectLibraryButton = el('button', 'bug-studio-mode-toggle bug-studio-projects-button', 'Projects');
+      const projectLibraryButton = el('button', 'bug-studio-projects-button', 'Projects');
       projectLibraryButton.type = 'button';
       projectLibraryButton.setAttribute('aria-label', 'Open local screenshot project library');
       let editorMode = 'simple';
