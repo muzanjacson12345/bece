@@ -31,7 +31,7 @@ The current system already has report submission and personal report tracking, a
 
 The newer Screenshot Studio branch adds a stronger editor, annotation layers, blur/pixelate tools, crop, more responsive styling, and an Owner-controlled temporary screenshot preview. Use that work as the starting point; do not rebuild it from scratch.
 
-The newer editor is not the complete requested product. Its layers do not yet provide full object-property editing, its export is PNG-only, the viewer switches between original and marked-up images rather than showing a side-by-side/draggable comparison, and there is no complete project library, project file format, automatic draft recovery, Simple/Advanced mode selector, template system, or bottom mobile toolbar.
+The current editor is still not the complete requested product. The Simple/Advanced mode selector is now implemented, with Simple as the default and Advanced revealing the full current toolset. However, layers do not yet provide full object-property editing; export is PNG-only; the viewer switches between original and marked-up images rather than showing a side-by-side/draggable comparison; and there is no complete project library, editable project file format, automatic draft recovery, template system, or dedicated mobile bottom toolbar.
 
 ## 3. Privacy and publication model
 
@@ -178,8 +178,9 @@ Treat Firestore image documents as a bounded first-release compromise, not an un
 
 ### 6.1 Editor modes
 
-- Simple mode is the default and exposes the common annotation tools.
-- Advanced mode exposes individually selectable/editable objects, layers, object properties, ordering and visibility.
+- Simple mode is implemented as the default and exposes common annotation and privacy tools.
+- Advanced mode is implemented and reveals the remaining current tools (line, pixelation, eraser and crop). The mode choice is remembered locally on the device.
+- Full advanced object editing is still future work: selectable objects, object properties, layer ordering/visibility management, and richer object manipulation are not considered complete merely because the mode selector exists.
 - Privacy effects (blur, pixelate and cover) remain protected and are baked into every saved/public derivative.
 - Add the missing spotlight, rotate, flip, resize and image-adjustment features.
 - Support PNG and JPEG output, editable project output, and clipboard copy where browser permissions allow.
