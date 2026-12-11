@@ -2998,6 +2998,120 @@ const Bugs = (() => {
       if (changed) lsSet('bug-seen', JSON.stringify(seen));
     }, () => {});
   }
+  async function addBugNotification(targetUid, report, type, text, status) {
+    if (!targetUid || !S.db || !report || !report.id) return false;
+    const allowedTypes = ['status_changed', 'assigned', 'reopen_approved', 'reopen_declined'];
+    if (!allowedTypes.includes(type)) return false;
+    const target = String(targetUid);
+    const reportId = String(report.id);
+    if (!/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) return false;
+    const reference = S.db.collection('bugNotifications').doc(target).collection('items').doc();
+    try {
+      await reference.set({
+        type,
+        reportId,
+        reportTitle: String(report.title || bugCat(report.cat)).slice(0, 120),
+        text: String(text || 'Your bug report was updated.').slice(0, 200),
+        status: BUG_CANONICAL_STATUSES.includes(status) ? status : bugStatusKey(report.status || 'received'),
+        byUid: S.uid,
+        byName: String(nameOf(S.uid) || (S.isOwner ? 'Owner' : 'Staff')).slice(0, 40),
+        at: fsv().FieldValue.serverTimestamp(),
+        read: false
+      });
+      return true;
+    } catch (error) {
+      console.warn('Bug report notification could not be saved:', error && error.message);
+      return false;
+    }
+  }
+
+  async function openUpdates() {
+    if (!S.db || !S.uid) return App.toast('Sign in to view report updates.', 'warn');
+    if ($('bug-updates-ov')) return;
+    const overlay = elx('div', 'pin-ov bug-activity-ov');
+    overlay.id = 'bug-updates-ov';
+    const card = elx('section', 'card pin-card bug-activity-card');
+    const heading = elx('h3', '', 'Report updates');
+    const intro = elx('p', 'adm-info', 'Private notifications about your bug reports, replies, assignments and reopening requests.');
+    const message = elx('p', 'adm-info', 'Loading your updates…');
+    const list = elx('div', 'bug-activity-list');
+    const markAll = elx('button', 'btn btn-ghost btn-sm', 'Mark all as read');
+    const closeButton = elx('button', 'btn btn-primary', 'Close');
+    markAll.type = closeButton.type = 'button';
+    markAll.disabled = true;
+    const close = () => App.dismissOverlay(overlay);
+    closeButton.onclick = close;
+    overlay.onclick = event => { if (event.target === overlay) close(); };
+    const render = notifications => {
+      list.replaceChildren();
+      const unread = notifications.filter(item => item.read !== true);
+      message.textContent = notifications.length
+        ? notifications.length + ' recent update(s) · ' + unread.length + ' unread'
+        : 'There are no report updates yet.';
+      markAll.disabled = unread.length === 0;
+      notifications.forEach(notification => {
+        const item = elx('article', 'bug-activity-item');
+        const title = elx('strong', '', notification.reportTitle || 'Bug report update');
+        const detail = elx('p', 'bug-thread-text', notification.text || 'Your report was updated.');
+        const at = notification.at && notification.at.toMillis ? fmtTime(notification.at.toMillis()) : 'Date unavailable';
+        const status = notification.status && BUG_STATUS[bugStatusKey(notification.status)]
+          ? ' · ' + BUG_STATUS[bugStatusKey(notification.status)][0] : '';
+        item.append(title, detail, elx('span', 'muted', at + status));
+        if (notification.read !== true) {
+          const readButton = elx('button', 'btn btn-ghost btn-sm', 'Mark as read');
+          readButton.type = 'button';
+          readButton.onclick = async () => {
+            readButton.disabled = true;
+            try {
+              await S.db.collection('bugNotifications').doc(S.uid).collection('items').doc(notification.id).update({
+                read: true,
+                readAt: fsv().FieldValue.serverTimestamp()
+              });
+              notification.read = true;
+              render(notifications);
+            } catch {
+              readButton.disabled = false;
+              App.toast('Could not mark this update as read.', 'warn');
+            }
+          };
+          item.append(readButton);
+        }
+        list.append(item);
+      });
+    };
+    markAll.onclick = async () => {
+      const unread = notifications.filter(item => item.read !== true);
+      if (!unread.length) return;
+      markAll.disabled = true;
+      try {
+        const batch = S.db.batch();
+        const at = fsv().FieldValue.serverTimestamp();
+        unread.forEach(item => batch.update(
+          S.db.collection('bugNotifications').doc(S.uid).collection('items').doc(item.id),
+          { read: true, readAt: at }
+        ));
+        await batch.commit();
+        unread.forEach(item => { item.read = true; });
+        render(notifications);
+      } catch {
+        markAll.disabled = false;
+        App.toast('Could not mark all updates as read.', 'warn');
+      }
+    };
+    card.append(heading, intro, message, list, elx('div', 'cz-row pin-row', markAll, closeButton));
+    overlay.append(card);
+    document.body.append(overlay);
+    let notifications = [];
+    try {
+      const snapshot = await S.db.collection('bugNotifications').doc(S.uid).collection('items')
+        .orderBy('at', 'desc').limit(50).get();
+      notifications = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      render(notifications);
+    } catch {
+      message.textContent = 'Report updates could not be loaded. Check your connection and try again.';
+    }
+  }
+
   async function open() {
     if ($('bug-ov')) return;
     if (!S.db) return App.toast('Reporting needs an internet connection. Reload and try again.', 'warn');
@@ -3149,6 +3263,14 @@ const Bugs = (() => {
     const cnt = elx('span', 'adm-info', '0 / 600'); ta.oninput = () => { cnt.textContent = `${ta.value.length} / 600`; };
     const msg = elx('p', 'pin-msg'); msg.setAttribute('role', 'alert');
     const no = elx('button', 'btn btn-ghost', 'Close'), go = elx('button', 'btn btn-primary', 'Send report'); no.type = 'button'; go.type = 'submit';
+    const updatesButton = elx('button', 'btn btn-ghost btn-sm', 'Report updates');
+    updatesButton.type = 'button';
+    updatesButton.onclick = () => Bugs.openUpdates();
+    S.db.collection('bugNotifications').doc(S.uid).collection('items')
+      .where('read', '==', false).limit(50).get()
+      .then(snapshot => {
+        if (updatesButton.isConnected) updatesButton.textContent = 'Report updates' + (snapshot.size ? ' · ' + snapshot.size : '');
+      }).catch(() => {});
     const close = () => {
       const hasPendingScreenshots = savedReportRef && screenshots.some(shot => !uploadedScreenshotIds.has(shot.attachmentId));
       const hasPendingPublication = savedReportRef && savedReportData && savedReportData.requestedVisibility === 'public' && !publicationDone;
@@ -3159,7 +3281,7 @@ const Bugs = (() => {
       App.dismissOverlay(ov);
     }, esc = e => { if (e.key === 'Escape') close(); };
     no.onclick = close; ov.addEventListener('click', e => { if (e.target === ov) close(); }); document.addEventListener('keydown', esc);
-    f.append(elx('h3', '', '\u{1F41E} Report a bug'), elx('p', 'muted', 'Tell us what went wrong. A real person reads every report.'), elx('label', 'adm-lbl', 'What kind of problem?'), cat, elx('label', 'adm-lbl', 'Report title'), titleInput, elx('label', 'adm-lbl', 'Priority'), priority, ...(tagPanel.childElementCount ? [elx('label', 'adm-lbl', 'Tags (optional)'), tagPanel] : []), elx('label', 'adm-lbl', 'Report visibility'), visibility, visibilityHint, privacyConfirmLabel, elx('label', 'adm-lbl', 'What happened?'), ta, cnt, elx('label', 'adm-lbl', 'Add a screenshot (optional)'), shotActions, filePicker, cameraPicker, shotHint, shotPreview,
+    f.append(elx('h3', '', '\u{1F41E} Report a bug'), elx('p', 'muted', 'Tell us what went wrong. A real person reads every report.'), elx('div', 'cz-row pin-row', updatesButton), elx('label', 'adm-lbl', 'What kind of problem?'), cat, elx('label', 'adm-lbl', 'Report title'), titleInput, elx('label', 'adm-lbl', 'Priority'), priority, ...(tagPanel.childElementCount ? [elx('label', 'adm-lbl', 'Tags (optional)'), tagPanel] : []), elx('label', 'adm-lbl', 'Report visibility'), visibility, visibilityHint, privacyConfirmLabel, elx('label', 'adm-lbl', 'What happened?'), ta, cnt, elx('label', 'adm-lbl', 'Add a screenshot (optional)'), shotActions, filePicker, cameraPicker, shotHint, shotPreview,
       elx('p', 'adm-info', `We also record your app section and device details (${deviceInfo()}). Private reports remain visible only to you and authorised staff. Public report text is visible to BECE Hub users; screenshots stay private unless separately approved for sharing.`), msg, elx('div', 'cz-row pin-row', no, go));
     const mine = S.myBugs.slice(0, 5);
     if (mine.length) {
@@ -3563,7 +3685,7 @@ const Bugs = (() => {
     setTimeout(() => search.focus(), 60);
   }
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#bug-open')) open(); });
-  return { open, openPublic, openDiscussion, openActivity, openAssigned, start, syncOne, publishReport, syncStatus, shareScreenshot, revokeScreenshotShare, migrateExisting, viewScreenshot };
+  return { open, openPublic, openDiscussion, openActivity, openAssigned, openUpdates, start, syncOne, publishReport, syncStatus, shareScreenshot, revokeScreenshotShare, migrateExisting, viewScreenshot };
 })();
 
 const Adm = (() => {
@@ -4052,12 +4174,7 @@ const Adm = (() => {
           : status === 'closed'
             ? 'Your bug report has been closed.'
             : 'Your bug report status changed to ' + label + '.';
-    S.db.doc('notices/' + b.uid).set({
-      text: noticeText,
-      at: fsv().FieldValue.serverTimestamp(),
-      by: S.uid,
-      byName: String(nameOf(S.uid) || 'Staff').slice(0, 40)
-    }).catch(() => {});
+    await addBugNotification(b.uid, b, 'status_changed', noticeText, status);
     try {
       if (b.githubIssueUrl || (b.visibility === 'public' && b.visibilityLocked === true)) {
         if (b.githubIssueUrl) await Bugs.syncStatus(b.id);
@@ -4349,12 +4466,7 @@ const Adm = (() => {
           at
         });
       });
-      await S.db.doc('notices/' + target).set({
-        text: 'A bug report has been assigned to you.',
-        at,
-        by: S.uid,
-        byName: String(nameOf(S.uid) || 'Owner').slice(0, 40)
-      });
+      await addBugNotification(target, b, 'assigned', 'A bug report has been assigned to you.', bugStatus(b));
       App.toast('Report assigned.', 'good');
     } catch {
       App.toast('Could not assign this report. Check the team list and report permissions.', 'warn');
@@ -4406,14 +4518,15 @@ const Adm = (() => {
           at
         });
       });
-      await S.db.doc('notices/' + b.uid).set({
-        text: choice.decision === 'approved'
+      await addBugNotification(
+        b.uid,
+        b,
+        choice.decision === 'approved' ? 'reopen_approved' : 'reopen_declined',
+        choice.decision === 'approved'
           ? 'Your request to reopen the report was approved.'
           : 'Your request to reopen the report was declined.',
-        at: fsv().FieldValue.serverTimestamp(),
-        by: S.uid,
-        byName: String(nameOf(S.uid) || 'Staff').slice(0, 40)
-      }).catch(() => {});
+        choice.decision === 'approved' ? 'reopened' : bugStatus(b)
+      );
       App.toast(choice.decision === 'approved' ? 'Report reopened.' : 'Reopen request declined.', 'good');
       Adm.paint(true);
     } catch { App.toast('Could not update the reopen request.', 'warn'); }
