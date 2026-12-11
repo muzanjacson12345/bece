@@ -4288,3 +4288,78 @@ pre, code { overflow-wrap: anywhere; }
   .bug-studio-actions .bug-studio-export-format { grid-column:1 / -1; width:100%; }
   .bug-studio-actions .bug-studio-export-format select { flex:1 1 auto; }
 }
+
+
+/* Mobile Screenshot Studio dock: tool groups expand from the bottom edge. */
+.bug-studio-tool-group-toggle { display:none; }
+@media (max-width:700px) {
+  .bug-studio-top-row { display:contents; }
+  .bug-studio-shell {
+    grid-template-areas:
+      "header"
+      "workspace"
+      "options"
+      "zoom"
+      "help"
+      "history"
+      "footer"
+      "tools";
+    grid-template-rows:auto minmax(0,1fr) auto auto auto auto auto auto;
+  }
+  .bug-studio-header { grid-area:header; }
+  .bug-studio-workspace { grid-area:workspace; }
+  .bug-studio-options { grid-area:options; }
+  .bug-studio-zoom { grid-area:zoom; }
+  .bug-studio-help { grid-area:help; }
+  .bug-studio-history { grid-area:history; }
+  .bug-studio-footer { grid-area:footer; }
+  .bug-studio-tools {
+    grid-area:tools;
+    display:flex;
+    align-items:stretch;
+    flex:0 0 auto;
+    width:100%;
+    max-height:112px;
+    min-height:48px;
+    overflow-x:auto;
+    overflow-y:hidden;
+    padding:5px;
+    border-radius:12px;
+    border:1px solid var(--line-strong,rgba(255,255,255,.16));
+    background:var(--surface-2,rgba(255,255,255,.05));
+    box-shadow:0 -6px 20px rgba(0,0,0,.18);
+  }
+  .bug-studio-tool-group {
+    display:flex;
+    flex:0 0 auto;
+    flex-direction:column;
+    align-items:stretch;
+    gap:4px;
+    min-width:68px;
+    padding:0 6px 0 0;
+    border-right:1px solid var(--line,rgba(255,255,255,.1));
+  }
+  .bug-studio-tool-group-title { display:none; }
+  .bug-studio-tool-group-toggle {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-height:40px;
+    padding:6px 9px;
+    border:1px solid var(--line,rgba(255,255,255,.12));
+    border-radius:9px;
+    background:var(--surface,#101a14);
+    color:var(--muted,#a5b2a8);
+    font:700 10px var(--sans);
+    white-space:nowrap;
+    cursor:pointer;
+  }
+  .bug-studio-tool-group[data-expanded='true'] .bug-studio-tool-group-toggle {
+    border-color:var(--primary,#77b87e);
+    background:var(--primary-soft,rgba(104,170,111,.18));
+    color:var(--primary-ink,var(--ink,#f2fff2));
+  }
+  .bug-studio-tool-group[data-expanded='false'] .bug-studio-tool-buttons { display:none; }
+  .bug-studio-tool-buttons { display:flex; align-items:center; gap:4px; }
+  .bug-studio-tool-button { min-width:46px; min-height:40px; padding:6px; }
+}
