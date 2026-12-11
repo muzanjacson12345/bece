@@ -3299,14 +3299,20 @@ const Bugs = (() => {
     const overlay = elx('div', 'pin-ov bug-thread-ov');
     const card = elx('section', 'card pin-card bug-thread-card');
     const heading = elx('h3', '', 'Report discussion');
-    const intro = elx('p', 'adm-info', 'Public comments and replies. Keep personal details out of public discussions.');
+    const publicDiscussion = report.visibility === 'public' && report.visibilityLocked === true;
+    const commentsRef = publicDiscussion
+      ? S.db.collection('publicBugReports').doc(report.id).collection('comments')
+      : S.db.collection('bugReports').doc(report.id).collection('comments');
+    const intro = elx('p', 'adm-info', publicDiscussion
+      ? 'Public comments and replies. Avoid sharing personal details.'
+      : 'Private conversation for this report. Only you and authorised BECE Hub staff can read it.');
     const message = elx('p', 'adm-info', 'Loading comments…');
     const list = elx('div', 'bug-thread-list');
     const input = document.createElement('textarea');
     input.className = 'adm-ta';
     input.rows = 3;
     input.maxLength = 1000;
-    input.placeholder = 'Write a comment…';
+    input.placeholder = publicDiscussion ? 'Write a public comment…' : 'Write a private comment to the report team…';
     const post = elx('button', 'btn btn-primary', 'Post comment');
     const closeButton = elx('button', 'btn btn-ghost', 'Close');
     post.type = closeButton.type = 'button';
@@ -3320,10 +3326,10 @@ const Bugs = (() => {
       roots.forEach(comment => {
         const item = elx('article', 'bug-thread-item');
         const at = comment.at && comment.at.toMillis ? fmtTime(comment.at.toMillis()) : '';
-        item.append(elx('div', 'bug-thread-meta', elx('strong', '', comment.name || 'Community member'), elx('span', 'muted', at)), elx('p', 'bug-thread-text', comment.text || ''));
+        item.append(elx('div', 'bug-thread-meta', elx('strong', '', comment.name || (publicDiscussion ? 'Community member' : 'Player')), elx('span', 'muted', at)), elx('p', 'bug-thread-text', comment.text || ''));
         comments.filter(reply => reply.parentId === comment.id).forEach(reply => {
           item.append(elx('div', 'bug-thread-reply',
-            elx('strong', '', reply.name || 'Community member'),
+            elx('strong', '', reply.name || (publicDiscussion ? 'Community member' : 'Player')),
             elx('p', '', reply.text || '')));
         });
         const reply = elx('button', 'btn btn-ghost btn-sm', 'Reply');
@@ -3332,11 +3338,11 @@ const Bugs = (() => {
         item.append(reply);
         list.append(item);
       });
-      message.textContent = comments.length ? comments.length + ' comments and replies' : 'No comments yet.';
+      message.textContent = comments.length ? comments.length + ' comments and replies' : (publicDiscussion ? 'No public comments yet.' : 'No private messages yet.');
     };
     async function load() {
       try {
-        const snapshot = await S.db.collection('publicBugReports').doc(report.id).collection('comments').orderBy('at', 'asc').limit(100).get();
+        const snapshot = await commentsRef.orderBy('at', 'asc').limit(100).get();
         if (closed) return;
         comments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         render();
@@ -3347,14 +3353,19 @@ const Bugs = (() => {
       if (text.length < 2) return App.toast('Write a comment first.', 'warn');
       post.disabled = true;
       try {
-        await S.db.collection('publicBugReports').doc(report.id).collection('comments').add({
+        const commentData = {
           text: text.slice(0, 1000),
           parentId,
           at: fsv().FieldValue.serverTimestamp()
-        });
+        };
+        if (!publicDiscussion) {
+          commentData.uid = S.uid;
+          commentData.name = String(nameOf(S.uid) || 'Player').slice(0, 40);
+        }
+        await commentsRef.add(commentData);
         input.value = '';
         parentId = '';
-        input.placeholder = 'Write a comment…';
+        input.placeholder = publicDiscussion ? 'Write a public comment…' : 'Write a private comment to the report team…';
         await load();
       } catch {
         App.toast('Could not post your comment. Check your connection and report access.', 'warn');
@@ -4031,15 +4042,21 @@ const Adm = (() => {
     const overlay = elx('div', 'pin-ov bug-thread-ov');
     const card = elx('section', 'card pin-card bug-thread-card');
     const heading = elx('h3', '', 'Report discussion');
-    const intro = elx('p', 'adm-info', 'Public comments and replies. Private staff notes are stored separately.');
+    const publicDiscussion = b.visibility === 'public' && b.visibilityLocked === true;
+    const commentsRef = publicDiscussion
+      ? S.db.collection('publicBugReports').doc(b.id).collection('comments')
+      : S.db.collection('bugReports').doc(b.id).collection('comments');
+    const intro = elx('p', 'adm-info', publicDiscussion
+      ? 'Public comments and replies. These are visible to BECE Hub community members.'
+      : 'Private conversation with the reporter. Only the reporter and authorised staff can read this thread.');
     const message = elx('p', 'adm-info', 'Loading discussion…');
     const list = elx('div', 'bug-thread-list');
     const input = document.createElement('textarea');
     input.className = 'adm-ta';
     input.rows = 3;
     input.maxLength = 1000;
-    input.placeholder = 'Write a public comment…';
-    input.setAttribute('aria-label', 'Public comment');
+    input.placeholder = publicDiscussion ? 'Write a public comment…' : 'Write a private reply to the reporter…';
+    input.setAttribute('aria-label', publicDiscussion ? 'Public comment' : 'Private reply to reporter');
     const post = elx('button', 'btn btn-primary', 'Post comment');
     const closeButton = elx('button', 'btn btn-ghost', 'Close');
     post.type = closeButton.type = 'button';
@@ -4055,12 +4072,12 @@ const Adm = (() => {
       roots.forEach(comment => {
         const item = elx('article', 'bug-thread-item');
         item.append(
-          elx('div', 'bug-thread-meta', elx('strong', '', comment.name || 'Community member'), elx('span', 'muted', comment.at && comment.at.toDate ? fmtTime(comment.at.toMillis()) : '')),
+          elx('div', 'bug-thread-meta', elx('strong', '', comment.name || (publicDiscussion ? 'Community member' : 'Player')), elx('span', 'muted', comment.at && comment.at.toDate ? fmtTime(comment.at.toMillis()) : '')),
           elx('p', 'bug-thread-text', comment.text || '')
         );
         const replies = comments.filter(reply => reply.parentId === comment.id);
         replies.forEach(reply => item.append(elx('div', 'bug-thread-reply',
-          elx('strong', '', reply.name || 'Community member'),
+          elx('strong', '', reply.name || (publicDiscussion ? 'Community member' : 'Player')),
           elx('p', '', reply.text || ''))));
         const replyButton = elx('button', 'btn btn-ghost btn-sm', 'Reply');
         replyButton.type = 'button';
@@ -4072,21 +4089,26 @@ const Adm = (() => {
         item.append(replyButton);
         list.append(item);
       });
-      message.textContent = comments.length ? comments.length + ' comments and replies' : 'No public comments yet.';
+      message.textContent = comments.length ? comments.length + ' comments and replies' : (publicDiscussion ? 'No public comments yet.' : 'No private messages yet.');
     };
     post.onclick = async () => {
       const text = input.value.trim();
       if (text.length < 2) return App.toast('Write a comment first.', 'warn');
       post.disabled = true;
       try {
-        await S.db.collection('publicBugReports').doc(b.id).collection('comments').add({
+        const commentData = {
           text: text.slice(0, 1000),
           parentId: replyTo,
           at: fsv().FieldValue.serverTimestamp()
-        });
+        };
+        if (!publicDiscussion) {
+          commentData.uid = S.uid;
+          commentData.name = String(nameOf(S.uid) || 'Staff').slice(0, 40);
+        }
+        await commentsRef.add(commentData);
         input.value = '';
         replyTo = '';
-        input.placeholder = 'Write a public comment…';
+        input.placeholder = publicDiscussion ? 'Write a public comment…' : 'Write a private reply to the reporter…';
         await load();
       } catch {
         App.toast('Could not post this comment. Check your connection and report access.', 'warn');
@@ -4094,7 +4116,7 @@ const Adm = (() => {
     };
     async function load() {
       try {
-        const snapshot = await S.db.collection('publicBugReports').doc(b.id).collection('comments').orderBy('at', 'asc').limit(100).get();
+        const snapshot = await commentsRef.orderBy('at', 'asc').limit(100).get();
         if (closed) return;
         comments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         render();
@@ -4105,13 +4127,7 @@ const Adm = (() => {
     card.append(heading, intro, message, list, input, elx('div', 'cz-row pin-row', post, closeButton));
     overlay.append(card);
     document.body.append(overlay);
-    const publicDiscussionEnabled = b.visibility === 'public' && b.visibilityLocked === true;
-    if (!publicDiscussionEnabled) {
-      input.disabled = true;
-      post.disabled = true;
-    }
     await load();
-    if (!publicDiscussionEnabled) message.textContent = 'This report is private. Public discussion is disabled.';
   }
 
   async function bugInternalNote(b) {
