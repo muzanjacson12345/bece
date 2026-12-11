@@ -19,6 +19,136 @@
     'text', 'cover', 'blur', 'pixelate', 'eraser', 'crop'
   ]);
   let projectDatabasePromise = null;
+
+  function createScreenshotProjectId() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return 'shot-' + window.crypto.randomUUID();
+    }
+    return 'shot-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+  }
+
+  function openScreenshotProjectDatabase() {
+    if (!window.indexedDB) return Promise.reject(new Error('Offline project storage is not available in this browser.'));
+    if (projectDatabasePromise) return projectDatabasePromise;
+    projectDatabasePromise = new Promise((resolve, reject) => {
+      const request = window.indexedDB.open(PROJECT_DB_NAME, PROJECT_DB_VERSION);
+      request.onupgradeneeded = () => {
+        const database = request.result;
+        if (!database.objectStoreNames.contains(PROJECT_STORE_NAME)) {
+          const store = database.createObjectStore(PROJECT_STORE_NAME, { keyPath: 'id' });
+          store.createIndex('updatedAt', 'updatedAt', { unique: false });
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error('Could not open local project storage.'));
+      request.onblocked = () => reject(new Error('Local project storage is busy in another BECE Hub tab. Close the other tab and try again.'));
+    }).catch(error => {
+      projectDatabasePromise = null;
+      throw error;
+    });
+    return projectDatabasePromise;
+  }
+
+  async function putScreenshotProject(project) {
+    const database = await openScreenshotProjectDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction(PROJECT_STORE_NAME, 'readwrite');
+      transaction.objectStore(PROJECT_STORE_NAME).put(project);
+      transaction.oncomplete = () => resolve(true);
+      transaction.onerror = () => reject(transaction.error || new Error('Could not save the local project.'));
+      transaction.onabort = () => reject(transaction.error || new Error('The local project save was cancelled.'));
+    });
+  }
+
+  async function getScreenshotProjects() {
+    const database = await openScreenshotProjectDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction(PROJECT_STORE_NAME, 'readonly');
+      const request = transaction.objectStore(PROJECT_STORE_NAME).getAll();
+      let result = [];
+      request.onsuccess = () => { result = Array.isArray(request.result) ? request.result : []; };
+      request.onerror = () => reject(request.error || new Error('Could not read local projects.'));
+      transaction.oncomplete = () => resolve(result);
+      transaction.onerror = () => reject(transaction.error || new Error('Could not read local projects.'));
+    });
+  }
+
+  async function deleteScreenshotProject(id) {
+    if (typeof id !== 'string' || !/^shot-[a-z0-9-]{8,80}$/i.test(id)) {
+      throw new Error('That project ID is not valid.');
+    }
+    const database = await openScreenshotProjectDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction(PROJECT_STORE_NAME, 'readwrite');
+      transaction.objectStore(PROJECT_STORE_NAME).delete(id);
+      transaction.oncomplete = () => resolve(true);
+      transaction.onerror = () => reject(transaction.error || new Error('Could not delete the local project.'));
+    });
+  }
+
+  function validateScreenshotProject(project) {
+    if (!project || typeof project !== 'object' || Array.isArray(project)
+      || project.format !== PROJECT_FORMAT || project.schemaVersion !== 1
+      || typeof project.id !== 'string' || !/^shot-[a-z0-9-]{8,80}$/i.test(project.id)
+      || typeof project.name !== 'string' || project.name.length > 80
+      || typeof project.imageData !== 'string' || project.imageData.length > MAX_PROJECT_DOCUMENT_CHARS
+      || !PROJECT_IMAGE_PATTERN.test(project.imageData)
+      || !(project.privacyBaseData === null || project.privacyBaseData === undefined
+        || (typeof project.privacyBaseData === 'string'
+          && project.privacyBaseData.length <= MAX_PROJECT_DOCUMENT_CHARS
+          && PROJECT_IMAGE_PATTERN.test(project.privacyBaseData)))) return false;
+    if (!Number.isSafeInteger(project.imageWidth) || !Number.isSafeInteger(project.imageHeight)
+      || project.imageWidth < 1 || project.imageHeight < 1
+      || project.imageWidth > 20000 || project.imageHeight > 20000
+      || project.imageWidth * project.imageHeight > 100000000) return false;
+    if (!Array.isArray(project.strokes) || project.strokes.length > 3000) return false;
+    let totalPoints = 0;
+    for (const stroke of project.strokes) {
+      if (!stroke || typeof stroke !== 'object' || !PROJECT_TOOLS.has(stroke.tool)
+        || !Array.isArray(stroke.points) || stroke.points.length < 1
+        || stroke.points.length > 10000) return false;
+      totalPoints += stroke.points.length;
+      if (totalPoints > 50000) return false;
+      if (stroke.points.some(point => !point || !Number.isFinite(point.x) || !Number.isFinite(point.y)
+        || Math.abs(point.x) > 20000 || Math.abs(point.y) > 20000)) return false;
+      if (stroke.color !== undefined && !/^#[0-9a-f]{6}$/i.test(String(stroke.color))) return false;
+      if (stroke.width !== undefined && (!Number.isFinite(stroke.width) || stroke.width < 0.1 || stroke.width > 500)) return false;
+      if (stroke.pixelSize !== undefined && (!Number.isFinite(stroke.pixelSize) || stroke.pixelSize < 1 || stroke.pixelSize > 256)) return false;
+      if (stroke.text !== undefined && (typeof stroke.text !== 'string' || stroke.text.length > 120)) return false;
+      if (stroke.name !== undefined && (typeof stroke.name !== 'string' || stroke.name.length > 80)) return false;
+      if (stroke.visible !== undefined && typeof stroke.visible !== 'boolean') return false;
+    }
+    const edits = project.imageEdits;
+    if (!edits || typeof edits !== 'object'
+      || ![-360,-270,-180,-90,0,90,180,270,360].includes(edits.rotation)
+      || typeof edits.flipX !== 'boolean' || typeof edits.flipY !== 'boolean'
+      || !Number.isFinite(edits.brightness) || edits.brightness < 50 || edits.brightness > 150
+      || !Number.isFinite(edits.contrast) || edits.contrast < 50 || edits.contrast > 150
+      || !Number.isFinite(edits.saturation) || edits.saturation < 0 || edits.saturation > 200) return false;
+    if (project.sourceMeta && (typeof project.sourceMeta !== 'object'
+      || String(project.sourceMeta.screen || '').length > 30
+      || String(project.sourceMeta.route || '').length > 120)) return false;
+    return true;
+  }
+
+  function downloadScreenshotProject(project) {
+    if (!validateScreenshotProject(project)) throw new Error('This project is not valid and cannot be exported.');
+    const blob = new Blob([JSON.stringify(project, null, 2)], {
+      type: 'application/vnd.becehub.screenshot-project+json'
+    });
+    if (blob.size > MAX_PROJECT_FILE_BYTES) throw new Error('This project file is too large to export.');
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const safeName = String(project.name || 'screenshot-project')
+      .toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'screenshot-project';
+    link.download = safeName + '.beceproject';
+    link.href = url;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
   let session = null;
   let libraryPromise = null;
 
