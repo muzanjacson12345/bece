@@ -493,9 +493,18 @@
       brand.append(brandIcon, heading);
       const headerActions = el('div', 'bug-studio-header-actions');
       const resolution = el('span', 'bug-studio-resolution', image.naturalWidth + ' × ' + image.naturalHeight);
+      let editorMode = 'simple';
+      try {
+        editorMode = window.localStorage.getItem('bece-screenshot-studio-mode') === 'advanced'
+          ? 'advanced' : 'simple';
+      } catch {}
+      const modeButton = el('button', 'bug-studio-mode-toggle',
+        editorMode === 'simple' ? 'Advanced mode' : 'Simple mode');
+      modeButton.type = 'button';
+      modeButton.setAttribute('aria-label', editorMode === 'simple' ? 'Switch to Advanced mode' : 'Switch to Simple mode');
       const close = el('button', 'bug-editor-close', 'Close');
       close.type = 'button';
-      headerActions.append(resolution, close);
+      headerActions.append(resolution, modeButton, close);
       header.append(brand, headerActions);
 
       const tools = [
@@ -517,6 +526,9 @@
       let selectedLayerId = null;
       let nextLayerId = 1;
       const toolButtons = new Map();
+      // Simple mode keeps the common annotation and privacy controls visible.
+      // Less frequently used editing tools remain available in Advanced mode.
+      const simpleTools = new Set(['move', 'pen', 'highlight', 'arrow', 'rect', 'ellipse', 'text', 'blur', 'cover']);
       const toolbar = el('div', 'bug-editor-toolbar bug-studio-tools');
       const toolGroups = [
         ['Navigate', ['move']],
@@ -528,9 +540,11 @@
         const group = el('div', 'bug-studio-tool-group');
         group.append(el('span', 'bug-studio-tool-group-title', groupName));
         const buttons = el('div', 'bug-studio-tool-buttons');
+        group.hidden = editorMode === 'simple' && !keys.some(key => simpleTools.has(key));
         tools.filter(item => keys.includes(item[0])).forEach(([key, label, description]) => {
           const button = el('button', 'bug-tool-button bug-studio-tool-button', label);
           button.type = 'button';
+          button.hidden = editorMode === 'simple' && !simpleTools.has(key);
           button.dataset.tool = key;
           button.title = description;
           button.setAttribute('aria-label', label + ': ' + description);
@@ -649,6 +663,34 @@
       workspace.append(viewport, layerPanel);
 
       const help = el('div', 'bug-editor-help bug-studio-help', 'Move mode: drag with one finger or mouse. Pinch with two fingers to zoom and move.');
+
+      const applyEditorMode = () => {
+        const simple = editorMode === 'simple';
+        toolbar.dataset.mode = editorMode;
+        modeButton.textContent = simple ? 'Advanced mode' : 'Simple mode';
+        modeButton.setAttribute('aria-label', simple ? 'Switch to Advanced mode' : 'Switch to Simple mode');
+        toolButtons.forEach((button, key) => { button.hidden = simple && !simpleTools.has(key); });
+        toolbar.querySelectorAll('.bug-studio-tool-group').forEach(group => {
+          group.hidden = !Array.from(group.querySelectorAll('.bug-studio-tool-button')).some(button => !button.hidden);
+        });
+        if (simple && !simpleTools.has(currentTool)) {
+          currentTool = 'move';
+          viewport.dataset.navigationMode = 'move';
+          toolButtons.forEach((button, key) => button.setAttribute('aria-pressed', String(key === 'move')));
+          options.hidden = true;
+          textInput.disabled = true;
+          fontSize.disabled = true;
+          help.textContent = 'Move mode: drag with one finger or mouse. Pinch with two fingers to zoom and move.';
+        }
+        shell.dataset.editorMode = editorMode;
+      };
+      modeButton.addEventListener('click', () => {
+        editorMode = editorMode === 'simple' ? 'advanced' : 'simple';
+        try { window.localStorage.setItem('bece-screenshot-studio-mode', editorMode); } catch {}
+        applyEditorMode();
+      });
+      applyEditorMode();
+
       const footer = el('footer', 'bug-editor-footer bug-studio-footer');
       const note = el('p', 'bug-editor-note bug-studio-note',
         'Your private-safe copy and marked-up copy stay separate. Blur, pixelate and cover are baked into both copies.');
