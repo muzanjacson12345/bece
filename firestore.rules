@@ -917,6 +917,61 @@ service cloud.firestore {
       allow delete: if isOwner();
     }
 
+    // ---------- Private report update notifications ----------
+    // Each user has a private, append-only inbox for bug-report events.
+    match /bugNotifications/{uid} {
+      allow read, write: if false;
+
+      match /items/{notificationId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+
+        allow create: if isStaff()
+          && (isOwner() || !targetIsOwner(uid))
+          && request.resource.data.keys().hasOnly([
+            'type', 'reportId', 'reportTitle', 'text', 'status',
+            'byUid', 'byName', 'at', 'read'
+          ])
+          && request.resource.data.keys().hasAll([
+            'type', 'reportId', 'reportTitle', 'text', 'status',
+            'byUid', 'byName', 'at', 'read'
+          ])
+          && request.resource.data.type in [
+            'status_changed', 'assigned', 'reopen_approved', 'reopen_declined'
+          ]
+          && request.resource.data.reportId is string
+          && request.resource.data.reportId.size() >= 1
+          && request.resource.data.reportId.size() <= 150
+          && request.resource.data.reportTitle is string
+          && request.resource.data.reportTitle.size() <= 120
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 3
+          && request.resource.data.text.size() <= 200
+          && request.resource.data.status in [
+            'received', 'reviewing', 'confirmed', 'planned', 'in_progress',
+            'blocked', 'waiting_for_reporter', 'ready_for_testing',
+            'resolved', 'closed', 'duplicate', 'wont_fix', 'reopened'
+          ]
+          && request.resource.data.byUid == request.auth.uid
+          && request.resource.data.byName is string
+          && request.resource.data.byName.size() <= 40
+          && request.resource.data.at is timestamp
+          && request.resource.data.at == request.time
+          && request.resource.data.read == false;
+
+        // A recipient may mark their own notification as read, but cannot
+        // rewrite its content, author, report reference or event type.
+        allow update: if signedIn()
+          && request.auth.uid == uid
+          && resource.data.get('read', false) == false
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt'])
+          && request.resource.data.read == true
+          && request.resource.data.readAt is timestamp
+          && request.resource.data.readAt == request.time;
+
+        allow delete: if signedIn() && request.auth.uid == uid;
+      }
+    }
+
     // ---------- Private staff-to-player notices ----------
     match /notices/{id} {
       allow read: if signedIn() && (request.auth.uid == id || isStaff());
