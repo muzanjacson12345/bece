@@ -183,7 +183,7 @@ assert.match(capture, /Array\.isArray\(input\)/);
 assert.match(capture, /previous\.addEventListener\('click'/);
 assert.match(capture, /next\.addEventListener\('click'/);
 assert.match(capture, /bug-image-viewer-viewport/);
-assert.match(capture, /navigator\.setImage\(selected\.naturalWidth, selected\.naturalHeight\)/);
+assert.match(capture, /navigator\.setImage\((?:selected\.naturalWidth, selected\.naturalHeight|navigationWidth, navigationHeight)\)/);
 const screenshotViewer = section(capture, 'function viewAttachment(input)', 'window.BeceBugCapture', 'screenshot comparison viewer');
 assert.match(screenshotViewer, /const compareButton = el\('button', 'bug-tool-button', 'Compare slider'\)/);
 assert.match(screenshotViewer, /const sideBySideButton = el\('button', 'bug-tool-button', 'Side by side'\)/);
