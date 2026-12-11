@@ -48,6 +48,8 @@ Proposed publication states:
 
 The public transition must be a trusted backend action. The client must not be able to set `visibilityLocked`, `publishedAt`, or GitHub linkage fields directly.
 
+Public discovery must use a separate Worker-written `publicBugReports/{reportId}` projection. That document contains only the fields explicitly approved for public display (title, description, category, priority, app section, status and public dates). It must not contain the reporter UID/name, device/browser details, assignment data, private notes, attachment references or private screenshot payloads. The source `bugReports/{reportId}` stays readable only by its reporter and authorised staff/assignees. Public comments live below the projection and omit account UID/profile-name fields.
+
 A public selection at submission time still requires a clear final publication confirmation. A private report may be deliberately published later. After the publication succeeds, visibility is immutable. Do not offer a public-to-private switch.
 
 ### 3.2 GitHub rules
@@ -123,9 +125,11 @@ The report limit is 15 attachments. The trusted Worker should create/delete atta
 
 Keep separate collections/subcollections so private information cannot accidentally appear in public report queries:
 
-- `bugReports/{reportId}/comments/{commentId}`: public replies and threaded replies.
+- `publicBugReports/{reportId}`: Worker-written, sanitised projection for public discovery; never include reporter identity or private operational metadata.
+- `publicBugReports/{reportId}/comments/{commentId}`: public replies and threaded replies; store only text, parent comment ID and timestamp (no account UID or profile name).
+- `bugReports/{reportId}/comments/{commentId}`: retain legacy/private discussion records for reporter and staff access only; do not expose this collection publicly.
 - `bugReports/{reportId}/internalNotes/{noteId}`: staff-only notes, readable only by Owner/Admin.
-- `bugReports/{reportId}/activity/{eventId}`: append-only status, assignment, publication, attachment and moderation events.
+- `bugReports/{reportId}/activity/{eventId}`: append-only status, assignment, publication, attachment and moderation events; keep raw audit metadata staff/private. A separate safe activity projection can be added later if the public timeline needs it.
 
 Do not store internal notes inside the public report document or reuse the single legacy reply field as the new discussion system. Preserve the legacy reply for history during migration.
 
