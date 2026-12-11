@@ -132,7 +132,7 @@ const staffDiscussion = section(app, 'async function bugDiscussion(b)', 'async f
 assert.match(staffDiscussion, /const publicDiscussion = b\.visibility === 'public' && b\.visibilityLocked === true/);
 assert.match(staffDiscussion, /S\.db\.collection\('publicBugReports'\)/);
 assert.match(staffDiscussion, /S\.db\.collection\('bugReports'\)/);
-assert.match(styles, /grid-template-rows:minmax\(180px,1fr\) auto/);
+assert.match(styles, /grid-template-rows:minmax\(140px,1fr\) auto/);
 assert.match(styles, /\.bug-studio-viewport \{ height:100%; min-height:180px/);
 assert.match(responsiveAudit, /const coverGeometry = await page\.evaluate/);
 assert.match(responsiveAudit, /darkCoverBakedIn/);
