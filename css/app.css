@@ -4025,7 +4025,7 @@ pre, code { overflow-wrap: anywhere; }
   .bug-studio-layer-row { flex:0 0 190px; }
   .bug-studio-footer { flex-direction:column; align-items:stretch; gap:6px; }
   .bug-studio-note { font-size:10px; }
-  .bug-studio-actions { display:grid; grid-template-columns:.8fr 1fr 1.2fr; width:100%; }
+  .bug-studio-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; }
   .bug-studio-actions .btn { min-height:43px; padding:7px 6px; font-size:11px; }
   .bug-studio-help { font-size:10px; }
   .bug-board-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
