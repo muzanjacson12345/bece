@@ -2822,22 +2822,40 @@ const BUGS_API_URL = 'https://bece-hub-gems-api.abeikcrentsil.workers.dev/bugs';
 const BUG_CATS = [['bug', '\u{1F41E} Something is broken'], ['display', '\u{1F4F1} Looks wrong on my phone'], ['content', '\u{1F4DA} Wrong answer or note'], ['idea', '\u{1F4A1} Idea or suggestion'], ['other', 'Something else']];
 const BUG_STATUS = {
   received: ['Received', '📥'],
-  reviewing: ['Reviewing', '🔎'],
-  accepted: ['Accepted', '✅'],
+  reviewing: ['Under review', '🔎'],
+  confirmed: ['Confirmed', '✅'],
+  planned: ['Planned', '🗓️'],
   in_progress: ['In progress', '🛠️'],
-  testing: ['Testing', '🧪'],
+  blocked: ['Blocked', '⛔'],
+  waiting_for_reporter: ['Waiting for reporter', '⏳'],
+  ready_for_testing: ['Ready for testing', '🧪'],
   resolved: ['Resolved', '🎉'],
   closed: ['Closed', '📕'],
+  duplicate: ['Duplicate', '🔗'],
+  wont_fix: ["Won't fix", '🚫'],
   reopened: ['Reopened', '🔄'],
-  // Legacy values remain readable until all old reports are migrated.
+  // Legacy values remain readable while old reports are still in the database.
   open: ['Received', '📥'],
+  accepted: ['Confirmed', '✅'],
   fixing: ['In progress', '🛠️'],
+  testing: ['Ready for testing', '🧪'],
   done: ['Resolved', '🎉'],
-  wontfix: ['Closed', '📕']
+  wontfix: ["Won't fix", '🚫']
 };
+const BUG_TERMINAL = new Set(['resolved', 'closed', 'duplicate', 'wont_fix']);
+const BUG_CANONICAL_STATUSES = [
+  'received', 'reviewing', 'confirmed', 'planned', 'in_progress',
+  'blocked', 'waiting_for_reporter', 'ready_for_testing',
+  'resolved', 'closed', 'duplicate', 'wont_fix', 'reopened'
+];
 const bugStatusKey = value => ({
-  open: 'received', fixing: 'in_progress', done: 'resolved', wontfix: 'closed'
-})[value] || (BUG_STATUS[value] ? value : 'received');
+  open: 'received',
+  accepted: 'confirmed',
+  fixing: 'in_progress',
+  testing: 'ready_for_testing',
+  done: 'resolved',
+  wontfix: 'wont_fix'
+})[value] || (BUG_CANONICAL_STATUSES.includes(value) ? value : 'received');
 const Bugs = (() => {
   const defaultTaxonomy = {
     categories: BUG_CATS.map(([id, label]) => ({ id, label })),
@@ -3167,7 +3185,7 @@ const Bugs = (() => {
           view.onclick = () => Bugs.viewScreenshot(b);
           actions.append(view);
         }
-        if (['resolved', 'closed'].includes(s0)) {
+        if (BUG_TERMINAL.has(s0)) {
           const reopen = elx('button', 'btn btn-ghost btn-sm', 'Request reopen');
           reopen.type = 'button';
           reopen.onclick = async () => {
@@ -3807,7 +3825,7 @@ const Adm = (() => {
     const tiles = elx('div', 'stat-tiles',
       tile(ps.length, 'Players'), tile(ps.filter(p => p.lastDay === td).length, 'Active today'), tile(ps.filter(p => p.weekKey === wk && (p.weekExp || 0) > 0).length, 'Active this week'), tile(ps.filter(p => daysSince(p.lastDay) >= 7).length, 'Inactive 7d+'),
       tile(sum(p => p.totalExp), 'Total EXP'), tile(sum(p => p.coins), 'Coins in circulation'), tile(duels, 'Duels played'), tile(sum(p => p.dayKey === td ? p.dayExp : 0), 'EXP earned today'),
-      tile(avgLv, 'Average level'), tile(S.bans.size, 'Banned now'), tile(S.admins.size, 'Staff online'), tile(ps.filter(p => !p.lastDay).length, 'Never studied'), tile(S.bugs.filter(b => ['received', 'reviewing', 'accepted', 'in_progress', 'testing', 'reopened'].includes(bugStatusKey(b.status || 'open'))).length, 'Active bug reports'));
+      tile(avgLv, 'Average level'), tile(S.bans.size, 'Banned now'), tile(S.admins.size, 'Staff online'), tile(ps.filter(p => !p.lastDay).length, 'Never studied'), tile(S.bugs.filter(b => !BUG_TERMINAL.has(bugStatusKey(b.status || 'open'))).length, 'Active bug reports'));
     const bar = (title, rows) => { const mx = Math.max(1, ...rows.map(r => r[1])), c = elx('div', 'adm-top'); c.append(elx('h4', '', title)); rows.forEach(([l, v]) => { const r = elx('div', 'adm-bar'), f = elx('i'); f.style.width = Math.max(v ? 4 : 0, Math.round(v / mx * 100)) + '%'; r.append(elx('span', '', l), elx('div', 'adm-bar-track', f), elx('strong', '', String(v))); c.append(r); }); return c; };
     const buckets = [['Today', p => daysSince(p.lastDay) === 0], ['Yesterday', p => daysSince(p.lastDay) === 1], ['2\u20137 days', p => { const d = daysSince(p.lastDay); return d >= 2 && d <= 7; }], ['8\u201330 days', p => { const d = daysSince(p.lastDay); return d >= 8 && d <= 30; }], ['Over 30 days / never', p => daysSince(p.lastDay) > 30]].map(([l, f]) => [l, ps.filter(f).length]);
     const lvls = [['Level 1\u20132', 1, 2], ['Level 3\u20135', 3, 5], ['Level 6\u201310', 6, 10], ['Level 11+', 11, 999]].map(([l, a, b]) => [l, ps.filter(p => { const x = lv(p.totalExp || 0).level; return x >= a && x <= b; }).length]);
@@ -3816,8 +3834,8 @@ const Adm = (() => {
   }
 
   function overview() {
-    const openBugs = S.bugs.filter(b => ['received', 'reviewing', 'accepted', 'in_progress', 'testing', 'reopened'].includes(bugStatusKey(b.status || 'open'))).length;
-    const fixingBugs = S.bugs.filter(b => (b.status || 'open') === 'fixing').length;
+    const openBugs = S.bugs.filter(b => !BUG_TERMINAL.has(bugStatusKey(b.status || 'open'))).length;
+    const fixingBugs = S.bugs.filter(b => ['planned', 'in_progress', 'blocked', 'ready_for_testing'].includes(bugStatusKey(b.status || 'open'))).length;
     const activeBans = S.bans.size;
     const activeAdmins = [...S.badgeMap].filter(([id, until]) => until > Date.now() && S.badgeRole.get(id) !== 'owner').length;
     const activeToday = S.players.filter(p => p.lastDay === today()).length;
@@ -3827,8 +3845,8 @@ const Adm = (() => {
       elx('span', 'adm-info', note));
     const go = (key, label) => btn(label, 'btn-ghost btn-sm', () => { st.sub = key; paint(true); });
     const notice = openBugs
-      ? elx('div', 'adm-card adm-overview-alert', elx('strong', '', '\u{1F41E} ' + openBugs + ' bug report(s) need attention'), elx('p', 'adm-info', 'Review reports, reply to players and update their status.'), go('bugs', 'Review bug reports'))
-      : elx('div', 'adm-card adm-overview-alert', elx('strong', '', '\u2705 No new bug reports waiting'), elx('p', 'adm-info', fixingBugs + ' report(s) are marked as being fixed.'));
+      ? elx('div', 'adm-card adm-overview-alert', elx('strong', '', '\\u{1F41E} ' + openBugs + ' active bug report(s)'), elx('p', 'adm-info', 'Review reports, update their workflow stage and reply to players.'), go('bugs', 'Review bug reports'))
+      : elx('div', 'adm-card adm-overview-alert', elx('strong', '', '\\u2705 No active bug reports'), elx('p', 'adm-info', fixingBugs + ' report(s) are in planned, blocked, in-progress or testing stages.'));
     const shortcuts = elx('div', 'adm-overview-grid',
       card('Players', S.players.length, activeToday + ' active today'),
       card('Active bans', activeBans, 'Review or remove restrictions'),
@@ -3892,19 +3910,32 @@ const Adm = (() => {
 
   /* ---------- bug reports (staff) ---------- */
   const BUG_FILTERS = [
-    ['received', 'Received'], ['reviewing', 'Reviewing'], ['accepted', 'Accepted'],
-    ['in_progress', 'In progress'], ['testing', 'Testing'], ['resolved', 'Resolved'],
-    ['closed', 'Closed'], ['all', 'All']
+    ['received', 'Received'],
+    ['reviewing', 'Under review'],
+    ['confirmed', 'Confirmed'],
+    ['planned', 'Planned'],
+    ['in_progress', 'In progress'],
+    ['blocked', 'Blocked'],
+    ['waiting_for_reporter', 'Waiting for reporter'],
+    ['ready_for_testing', 'Ready for testing'],
+    ['resolved', 'Resolved'],
+    ['closed', 'Closed'],
+    ['duplicate', 'Duplicate'],
+    ['wont_fix', "Won't fix"],
+    ['all', 'All']
   ];
   const bugCat = c => (S.bugTaxonomy && S.bugTaxonomy.categories || []).find(item => item.id === c)?.label
     || (BUG_CATS.find(x => x[0] === c) || BUG_CATS[4])[1];
   const bugStatus = b => bugStatusKey(b.status || 'open');
   const BUG_NEXT = {
     received: ['Start review', 'reviewing'],
-    reviewing: ['Accept report', 'accepted'],
-    accepted: ['Start work', 'in_progress'],
-    in_progress: ['Send to testing', 'testing'],
-    testing: ['Mark resolved', 'resolved'],
+    reviewing: ['Confirm report', 'confirmed'],
+    confirmed: ['Plan work', 'planned'],
+    planned: ['Start work', 'in_progress'],
+    in_progress: ['Ready for testing', 'ready_for_testing'],
+    blocked: ['Resume work', 'in_progress'],
+    waiting_for_reporter: ['Information received', 'reviewing'],
+    ready_for_testing: ['Mark resolved', 'resolved'],
     reopened: ['Resume work', 'in_progress'],
     resolved: ['Close report', 'closed']
   };
@@ -3955,25 +3986,48 @@ const Adm = (() => {
     });
   }
 
-  async function bugSet(b, status) {
-    const label = BUG_STATUS[status] ? BUG_STATUS[status][0] : status;
+  async function bugSet(b, status, extra = {}) {
+    if (!BUG_CANONICAL_STATUSES.includes(status)) return App.toast('Choose a valid report status.', 'warn');
+    const label = BUG_STATUS[status][0];
+    const duplicateOf = String(extra.duplicateOf || '').trim();
+    const statusReason = String(extra.reason || '').trim();
+    if (status === 'duplicate' && (!/^[A-Za-z0-9_-]{1,150}$/.test(duplicateOf) || duplicateOf === b.id)) {
+      return App.toast('Enter a different, valid report ID for the original report.', 'warn');
+    }
+    if (status === 'wont_fix' && statusReason.length < 5) {
+      return App.toast("Add a brief reason before marking a report Won't fix.", 'warn');
+    }
     const saved = await run(async () => {
       const reportRef = S.db.doc('bugReports/' + b.id);
       const activityRef = reportRef.collection('activity').doc();
+      const duplicateRef = status === 'duplicate' ? S.db.doc('bugReports/' + duplicateOf) : null;
       const at = fsv().FieldValue.serverTimestamp();
       await S.db.runTransaction(async transaction => {
         const snapshot = await transaction.get(reportRef);
         if (!snapshot.exists) throw new Error('REPORT_NOT_FOUND');
         const report = snapshot.data() || {};
         const previous = bugStatusKey(report.status || 'open');
+        if (duplicateRef) {
+          const duplicateSnapshot = await transaction.get(duplicateRef);
+          if (!duplicateSnapshot.exists) throw new Error('DUPLICATE_TARGET_NOT_FOUND');
+        }
         const changed = {
           status,
           updatedAt: at,
           replyBy: String(nameOf(S.uid) || 'Staff').slice(0, 40),
-          doneAt: ['resolved', 'closed'].includes(status) ? Date.now() : 0
+          doneAt: BUG_TERMINAL.has(status) ? Date.now() : 0
         };
         if (status === 'resolved') changed.resolvedAt = at;
-        if (status === 'closed') changed.closedAt = at;
+        if (BUG_TERMINAL.has(status) && status !== 'resolved') changed.closedAt = at;
+        if (status === 'duplicate') changed.duplicateOf = duplicateOf;
+        else if (report.duplicateOf) changed.duplicateOf = fsv().FieldValue.delete();
+        if (status === 'wont_fix') changed.statusReason = statusReason.slice(0, 300);
+        else if (report.statusReason) changed.statusReason = fsv().FieldValue.delete();
+        const detail = status === 'duplicate'
+          ? 'Marked as duplicate of report ' + duplicateOf
+          : status === 'wont_fix'
+            ? "Marked as Won't fix: " + statusReason.slice(0, 150)
+            : 'Status changed to ' + label;
         transaction.update(reportRef, changed);
         transaction.set(activityRef, {
           type: 'status_changed',
@@ -3981,7 +4035,7 @@ const Adm = (() => {
           toStatus: status,
           byUid: S.uid,
           byName: String(nameOf(S.uid) || 'Staff').slice(0, 40),
-          detail: 'Status changed to ' + label,
+          detail: detail.slice(0, 200),
           at
         });
       });
@@ -3990,8 +4044,13 @@ const Adm = (() => {
     logAct('bug-' + status, b.uid, String(b.text || '').slice(0, 80));
     const noticeText = status === 'resolved'
       ? 'Your bug report was marked as resolved.'
-      : status === 'closed' ? 'Your bug report has been closed.'
-      : 'Your bug report status changed to ' + label + '.';
+      : status === 'duplicate'
+        ? 'Your bug report was marked as a duplicate.'
+        : status === 'wont_fix'
+          ? "Your bug report was closed without a planned fix."
+          : status === 'closed'
+            ? 'Your bug report has been closed.'
+            : 'Your bug report status changed to ' + label + '.';
     S.db.doc('notices/' + b.uid).set({
       text: noticeText,
       at: fsv().FieldValue.serverTimestamp(),
@@ -4006,6 +4065,45 @@ const Adm = (() => {
     } catch {
       App.toast('The BECE Hub status changed, but GitHub could not be updated yet. Use Sync to GitHub to retry.', 'warn');
     }
+  }
+
+  async function bugChooseStatus(b) {
+    const options = BUG_CANONICAL_STATUSES.map(key => [key, BUG_STATUS[key][0]]);
+    const choice = await ask({
+      title: 'Change report status',
+      intro: 'Choose the most accurate stage or final outcome for this report.',
+      fields: [{ key: 'status', label: 'New status', options }],
+      ok: 'Continue'
+    });
+    if (!choice) return;
+    const extra = {};
+    if (choice.status === 'duplicate') {
+      const linked = await ask({
+        title: 'Link duplicate report',
+        intro: 'Enter the ID of the original report. The link will be checked before the status changes.',
+        fields: [{ key: 'duplicateOf', label: 'Original report ID', max: 150 }],
+        ok: 'Mark duplicate',
+        validate: value => {
+          const id = String(value.duplicateOf || '').trim();
+          return !/^[A-Za-z0-9_-]{1,150}$/.test(id) || id === b.id
+            ? 'Enter a different, valid report ID.' : '';
+        }
+      });
+      if (!linked) return;
+      extra.duplicateOf = linked.duplicateOf;
+    } else if (choice.status === 'wont_fix') {
+      const reason = await ask({
+        title: "Why won't this report be fixed?",
+        intro: 'This reason is saved in the private report record and activity history.',
+        fields: [{ key: 'reason', label: 'Reason', multiline: true, max: 300 }],
+        ok: "Mark Won't fix",
+        validate: value => String(value.reason || '').trim().length < 5
+          ? 'Please add at least five characters.' : ''
+      });
+      if (!reason) return;
+      extra.reason = reason.reason;
+    }
+    await bugSet(b, choice.status, extra);
   }
 
   async function bugReply(b) {
@@ -4309,9 +4407,9 @@ const Adm = (() => {
     }, 'Report deleted.')) logAct('bug-delete', b.uid, String(b.text || '').slice(0, 80));
   }
   async function bugClearDone() {
-    const ids = S.bugs.filter(b => ['resolved', 'closed'].includes(bugStatus(b))).map(b => b.id);
-    if (!ids.length) return App.toast('No fixed or closed reports to clear.', 'warn');
-    if (!await ask({ title: `Delete ${ids.length} fixed/closed reports?`, ok: 'Delete them', danger: true })) return;
+    const ids = S.bugs.filter(b => BUG_TERMINAL.has(bugStatus(b))).map(b => b.id);
+    if (!ids.length) return App.toast('No resolved or final-outcome reports to clear.', 'warn');
+    if (!await ask({ title: `Delete ${ids.length} resolved/final-outcome reports?`, intro: 'This permanently deletes the selected reports and their screenshot attachments.', ok: 'Delete them', danger: true })) return;
     if (await run(async () => {
       const deletes = [];
       for (const id of ids) {
@@ -4539,7 +4637,7 @@ const Adm = (() => {
       });
       const statData = [
         ['Received', S.bugs.filter(b => bugStatus(b) === 'received').length],
-        ['In progress', S.bugs.filter(b => bugStatus(b) === 'in_progress').length],
+        ['In progress', S.bugs.filter(b => ['planned', 'in_progress', 'blocked'].includes(bugStatus(b))).length],
         ['Screenshots', S.bugs.filter(b => !!b.hasScreenshot).length],
         ['GitHub linked', S.bugs.filter(b => !!b.githubIssueUrl).length]
       ];
@@ -4597,7 +4695,8 @@ const Adm = (() => {
         const acts = [];
         const nextStage = BUG_NEXT[s0];
         if (nextStage) acts.push(btn(nextStage[0], 'btn-primary btn-sm', () => bugSet(b, nextStage[1])));
-        if (!['closed', 'resolved'].includes(s0)) acts.push(btn('Close report', 'btn-ghost btn-sm', async () => {
+        acts.push(btn('Change status', 'btn-ghost btn-sm', () => bugChooseStatus(b)));
+        if (!BUG_TERMINAL.has(s0)) acts.push(btn('Close report', 'btn-ghost btn-sm', async () => {
           if (await ask({ title: 'Close this report?', intro: 'The report will move to Closed.', ok: 'Close report', danger: true })) bugSet(b, 'closed');
         }));
         acts.push(btn('Discussion', 'btn-ghost btn-sm', () => bugDiscussion(b)));
