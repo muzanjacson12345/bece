@@ -187,7 +187,7 @@ Treat Firestore image documents as a bounded first-release compromise, not an un
 - Still needed: editable project output, richer object manipulation, and a verified complete undo/redo test across long editing sessions.
 - Keep privacy masks baked into exported and copied image output; a format change must not bypass the privacy-safe composition path.
 - Add built-in templates and Owner-created templates.
-- Add side-by-side and draggable before/after comparison.
+- **Implemented in this draft:** a draggable before/after slider in the screenshot viewer, using the existing privacy-safe original and annotated image pair. A separate side-by-side comparison layout remains to be added.
 - Keep a dark editing workspace independent of the app's light/dark theme.
 
 ### 6.2 Responsive interaction
