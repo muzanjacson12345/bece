@@ -650,13 +650,91 @@
       fontLabel.append(fontSize);
       options.append(colourLabel, widthLabel, textLabel, fontLabel);
 
+      const imageControls = el('section', 'bug-studio-adjustments');
+      imageControls.hidden = true;
+      imageControls.setAttribute('aria-label', 'Image adjustment controls');
+      const orientationRow = el('div', 'bug-studio-adjustment-row');
+      const rotateLeft = el('button', 'bug-tool-button', 'Rotate −90°');
+      const rotateRight = el('button', 'bug-tool-button', 'Rotate +90°');
+      const flipHorizontal = el('button', 'bug-tool-button', 'Flip horizontal');
+      const flipVertical = el('button', 'bug-tool-button', 'Flip vertical');
+      const resetImageEdits = el('button', 'bug-tool-button', 'Reset image');
+      [rotateLeft, rotateRight, flipHorizontal, flipVertical, resetImageEdits]
+        .forEach(button => { button.type = 'button'; });
+      orientationRow.append(rotateLeft, rotateRight, flipHorizontal, flipVertical, resetImageEdits);
+
+      const filterRow = el('div', 'bug-studio-filter-row');
+      const makeFilterControl = (labelText, min, max, value, ariaLabel) => {
+        const label = el('label', 'bug-editor-control bug-studio-adjustment-control', labelText);
+        const input = document.createElement('input');
+        input.type = 'range';
+        input.min = String(min);
+        input.max = String(max);
+        input.step = '5';
+        input.value = String(value);
+        input.setAttribute('aria-label', ariaLabel);
+        const readout = el('output', 'bug-studio-adjustment-value', value + '%');
+        label.append(input, readout);
+        input.addEventListener('input', () => {
+          readout.textContent = input.value + '%';
+          if (ariaLabel === 'Image brightness') imageEdits.brightness = Number(input.value);
+          if (ariaLabel === 'Image contrast') imageEdits.contrast = Number(input.value);
+          if (ariaLabel === 'Image saturation') imageEdits.saturation = Number(input.value);
+          updateImagePreview();
+        });
+        filterRow.append(label);
+        return input;
+      };
+      const brightnessInput = makeFilterControl('Brightness', 50, 150, 100, 'Image brightness');
+      const contrastInput = makeFilterControl('Contrast', 50, 150, 100, 'Image contrast');
+      const saturationInput = makeFilterControl('Saturation', 0, 200, 100, 'Image saturation');
+
+      const resizeRow = el('div', 'bug-studio-resize-row');
+      const resizeHeading = el('strong', '', 'Export size');
+      const resizeWidthLabel = el('label', 'bug-editor-control bug-studio-resize-control', 'Width');
+      const resizeWidth = document.createElement('input');
+      resizeWidth.type = 'number';
+      resizeWidth.min = '1';
+      resizeWidth.max = '4096';
+      resizeWidth.step = '1';
+      resizeWidth.placeholder = 'Auto';
+      resizeWidth.inputMode = 'numeric';
+      resizeWidth.setAttribute('aria-label', 'Export image width');
+      resizeWidthLabel.append(resizeWidth);
+      const resizeHeightLabel = el('label', 'bug-editor-control bug-studio-resize-control', 'Height');
+      const resizeHeight = document.createElement('input');
+      resizeHeight.type = 'number';
+      resizeHeight.min = '1';
+      resizeHeight.max = '4096';
+      resizeHeight.step = '1';
+      resizeHeight.placeholder = 'Auto';
+      resizeHeight.inputMode = 'numeric';
+      resizeHeight.setAttribute('aria-label', 'Export image height');
+      resizeHeightLabel.append(resizeHeight);
+      const aspectLockLabel = el('label', 'bug-studio-aspect-lock');
+      const aspectLock = document.createElement('input');
+      aspectLock.type = 'checkbox';
+      aspectLock.checked = true;
+      aspectLock.setAttribute('aria-label', 'Lock export aspect ratio');
+      aspectLockLabel.append(aspectLock, document.createTextNode('Lock aspect ratio'));
+      const resizeHint = el('span', 'bug-studio-resize-hint', 'Blank width and height keeps the cropped image size.');
+      resizeRow.append(resizeHeading, resizeWidthLabel, resizeHeightLabel, aspectLockLabel, resizeHint);
+      imageControls.append(orientationRow, filterRow, resizeRow);
+
       const history = el('div', 'bug-studio-history');
       const undo = el('button', 'bug-tool-button', 'Undo');
       const redo = el('button', 'bug-tool-button', 'Redo');
       const clear = el('button', 'bug-tool-button', 'Clear');
       const resetCrop = el('button', 'bug-tool-button', 'Reset crop');
-      [undo, redo, clear, resetCrop].forEach(button => { button.type = 'button'; });
-      history.append(undo, redo, clear, resetCrop);
+      const adjustImage = el('button', 'bug-tool-button bug-studio-adjust-toggle', 'Adjust image');
+      [undo, redo, clear, resetCrop, adjustImage].forEach(button => { button.type = 'button'; });
+      adjustImage.setAttribute('aria-expanded', 'false');
+      adjustImage.addEventListener('click', () => {
+        imageControls.hidden = !imageControls.hidden;
+        adjustImage.setAttribute('aria-expanded', String(!imageControls.hidden));
+        adjustImage.textContent = imageControls.hidden ? 'Adjust image' : 'Hide image tools';
+      });
+      history.append(undo, redo, clear, resetCrop, adjustImage);
 
       const zoomBar = el('div', 'bug-editor-zoombar bug-studio-zoom');
       const zoomLabel = el('label', 'bug-editor-zoom', 'Zoom');
@@ -675,10 +753,13 @@
       const viewport = el('div', 'bug-editor-viewport bug-studio-viewport');
       viewport.dataset.navigationMode = currentTool;
       const stage = el('div', 'bug-editor-stage bug-studio-stage');
+      const artboard = el('div', 'bug-studio-artboard');
       const baseImage = el('img', 'bug-editor-image');
       baseImage.alt = 'Screenshot being edited';
       baseImage.src = source;
       baseImage.draggable = false;
+      baseImage.style.width = image.naturalWidth + 'px';
+      baseImage.style.height = image.naturalHeight + 'px';
       const canvas = document.createElement('canvas');
       canvas.className = 'bug-editor-drawing';
       canvas.width = image.naturalWidth;
@@ -692,7 +773,10 @@
       cropCanvas.height = image.naturalHeight;
       cropCanvas.style.width = image.naturalWidth + 'px';
       cropCanvas.style.height = image.naturalHeight + 'px';
-      stage.append(baseImage, canvas, cropCanvas);
+      artboard.style.width = image.naturalWidth + 'px';
+      artboard.style.height = image.naturalHeight + 'px';
+      artboard.append(baseImage, canvas, cropCanvas);
+      stage.append(artboard);
       viewport.append(stage);
 
       const layerPanel = el('aside', 'bug-editor-layers bug-studio-layers');
@@ -754,7 +838,7 @@
 
       const topRow = el('div', 'bug-studio-top-row');
       topRow.append(toolbar, history);
-      shell.append(header, topRow, options, zoomBar, workspace, help, footer);
+      shell.append(header, topRow, options, imageControls, zoomBar, workspace, help, footer);
       overlay.append(shell);
       document.body.append(overlay);
       overlay.tabIndex = -1;
@@ -770,6 +854,8 @@
       let strokes = [];
       let redoStack = [];
       let activeStroke = null;
+      let navigator = null;
+      const imageEdits = { rotation: 0, flipX: false, flipY: false, brightness: 100, contrast: 100, saturation: 100 };
       const isPrivacyLayer = stroke => ['cover', 'blur', 'pixelate'].includes(stroke.tool);
       const latestCrop = () => {
         for (let i = strokes.length - 1; i >= 0; i--) {
@@ -777,6 +863,168 @@
         }
         return null;
       };
+      const normalizeRotation = () => ((imageEdits.rotation % 360) + 360) % 360;
+      const orientedDimensions = (width = image.naturalWidth, height = image.naturalHeight) => {
+        const rotation = normalizeRotation();
+        return rotation === 90 || rotation === 270
+          ? { width: height, height: width }
+          : { width, height };
+      };
+      const cropDimensions = () => {
+        const crop = latestCrop();
+        if (!crop) return { width: image.naturalWidth, height: image.naturalHeight };
+        const first = crop.points[0];
+        const last = crop.points[crop.points.length - 1] || first;
+        return {
+          width: Math.max(1, Math.ceil(Math.max(first.x, last.x)) - Math.floor(Math.min(first.x, last.x))),
+          height: Math.max(1, Math.ceil(Math.max(first.y, last.y)) - Math.floor(Math.min(first.y, last.y)))
+        };
+      };
+      const exportBaseDimensions = () => {
+        const cropped = cropDimensions();
+        return orientedDimensions(cropped.width, cropped.height);
+      };
+      const imageFilter = () => 'brightness(' + imageEdits.brightness + '%) contrast('
+        + imageEdits.contrast + '%) saturate(' + imageEdits.saturation + '%)';
+      const updateResizeHint = () => {
+        const base = exportBaseDimensions();
+        let widthValue = Number(resizeWidth.value) || 0;
+        let heightValue = Number(resizeHeight.value) || 0;
+        if (aspectLock.checked) {
+          if (widthValue) heightValue = Math.max(1, Math.round(widthValue * base.height / base.width));
+          else if (heightValue) widthValue = Math.max(1, Math.round(heightValue * base.width / base.height));
+        }
+        resizeHint.textContent = widthValue || heightValue
+          ? 'Exporting at ' + (widthValue || base.width) + ' × ' + (heightValue || base.height) + ' px.'
+          : 'Automatic size: ' + base.width + ' × ' + base.height + ' px after crop and rotation.';
+      };
+      const updateImagePreview = () => {
+        baseImage.style.filter = imageFilter();
+        updateResizeHint();
+      };
+      const updateArtboardTransform = () => {
+        const display = orientedDimensions();
+        artboard.style.left = ((display.width - image.naturalWidth) / 2) + 'px';
+        artboard.style.top = ((display.height - image.naturalHeight) / 2) + 'px';
+        artboard.style.transform = 'rotate(' + normalizeRotation() + 'deg) scale('
+          + (imageEdits.flipX ? -1 : 1) + ',' + (imageEdits.flipY ? -1 : 1) + ')';
+        if (navigator) navigator.setImage(display.width, display.height);
+        updateResizeHint();
+      };
+      const mapEditorPoint = event => {
+        const display = orientedDimensions();
+        const stageRect = stage.getBoundingClientRect();
+        const artboardRect = artboard.getBoundingClientRect();
+        const scale = stageRect.width / Math.max(1, display.width);
+        if (!(scale > 0)) return { x: 0, y: 0 };
+        const visualX = (event.clientX - artboardRect.left - artboardRect.width / 2) / scale;
+        const visualY = (event.clientY - artboardRect.top - artboardRect.height / 2) / scale;
+        const radians = normalizeRotation() * Math.PI / 180;
+        const cosine = Math.cos(radians);
+        const sine = Math.sin(radians);
+        let localX = visualX * cosine + visualY * sine;
+        let localY = -visualX * sine + visualY * cosine;
+        if (imageEdits.flipX) localX = -localX;
+        if (imageEdits.flipY) localY = -localY;
+        return {
+          x: localX + image.naturalWidth / 2,
+          y: localY + image.naturalHeight / 2
+        };
+      };
+      const applyImageOrientation = sourceCanvas => {
+        const rotation = normalizeRotation();
+        if (!rotation && !imageEdits.flipX && !imageEdits.flipY) return sourceCanvas;
+        const dimensions = orientedDimensions(sourceCanvas.width, sourceCanvas.height);
+        const output = document.createElement('canvas');
+        output.width = dimensions.width;
+        output.height = dimensions.height;
+        const outputContext = output.getContext('2d', { alpha: false });
+        if (!outputContext) throw new Error('Image transformation is unavailable in this browser.');
+        outputContext.fillStyle = '#ffffff';
+        outputContext.fillRect(0, 0, output.width, output.height);
+        outputContext.translate(output.width / 2, output.height / 2);
+        outputContext.rotate(rotation * Math.PI / 180);
+        outputContext.scale(imageEdits.flipX ? -1 : 1, imageEdits.flipY ? -1 : 1);
+        outputContext.drawImage(sourceCanvas, -sourceCanvas.width / 2, -sourceCanvas.height / 2);
+        return output;
+      };
+      const applyExportResize = sourceCanvas => {
+        const baseWidth = sourceCanvas.width;
+        const baseHeight = sourceCanvas.height;
+        let targetWidth = Number(resizeWidth.value) || 0;
+        let targetHeight = Number(resizeHeight.value) || 0;
+        if (aspectLock.checked) {
+          if (targetWidth) targetHeight = Math.max(1, Math.round(targetWidth * baseHeight / baseWidth));
+          else if (targetHeight) targetWidth = Math.max(1, Math.round(targetHeight * baseWidth / baseHeight));
+        }
+        targetWidth = targetWidth || baseWidth;
+        targetHeight = targetHeight || baseHeight;
+        if (!Number.isSafeInteger(targetWidth) || !Number.isSafeInteger(targetHeight)
+          || targetWidth < 1 || targetHeight < 1 || targetWidth > 4096 || targetHeight > 4096
+          || targetWidth * targetHeight > 16000000) {
+          throw new Error('Choose an export size up to 4096 px per side and 16 megapixels total.');
+        }
+        if (targetWidth === baseWidth && targetHeight === baseHeight) return sourceCanvas;
+        const output = document.createElement('canvas');
+        output.width = targetWidth;
+        output.height = targetHeight;
+        const outputContext = output.getContext('2d', { alpha: false });
+        if (!outputContext) throw new Error('Image resizing is unavailable in this browser.');
+        outputContext.drawImage(sourceCanvas, 0, 0, targetWidth, targetHeight);
+        return output;
+      };
+      const prepareExportCanvas = sourceCanvas => applyExportResize(
+        applyImageOrientation(cropCanvasIfNeeded(sourceCanvas))
+      );
+      const syncResizeFromWidth = () => {
+        const base = exportBaseDimensions();
+        if (aspectLock.checked && resizeWidth.value) {
+          resizeHeight.value = String(Math.max(1, Math.round(Number(resizeWidth.value) * base.height / base.width)));
+        }
+        updateResizeHint();
+      };
+      const syncResizeFromHeight = () => {
+        const base = exportBaseDimensions();
+        if (aspectLock.checked && resizeHeight.value) {
+          resizeWidth.value = String(Math.max(1, Math.round(Number(resizeHeight.value) * base.width / base.height)));
+        }
+        updateResizeHint();
+      };
+      const updateImageTransformState = (kind, value) => {
+        if (kind === 'rotate') imageEdits.rotation = normalizeRotation() + value;
+        if (kind === 'flipX') imageEdits.flipX = !imageEdits.flipX;
+        if (kind === 'flipY') imageEdits.flipY = !imageEdits.flipY;
+        if (kind === 'reset') {
+          imageEdits.rotation = 0;
+          imageEdits.flipX = false;
+          imageEdits.flipY = false;
+          imageEdits.brightness = 100;
+          imageEdits.contrast = 100;
+          imageEdits.saturation = 100;
+          brightnessInput.value = '100';
+          contrastInput.value = '100';
+          saturationInput.value = '100';
+          brightnessInput.dispatchEvent(new Event('input'));
+          contrastInput.dispatchEvent(new Event('input'));
+          saturationInput.dispatchEvent(new Event('input'));
+          resizeWidth.value = '';
+          resizeHeight.value = '';
+        }
+        updateArtboardTransform();
+        updateImagePreview();
+      };
+      rotateLeft.addEventListener('click', () => updateImageTransformState('rotate', -90));
+      rotateRight.addEventListener('click', () => updateImageTransformState('rotate', 90));
+      flipHorizontal.addEventListener('click', () => updateImageTransformState('flipX'));
+      flipVertical.addEventListener('click', () => updateImageTransformState('flipY'));
+      resetImageEdits.addEventListener('click', () => updateImageTransformState('reset'));
+      resizeWidth.addEventListener('input', syncResizeFromWidth);
+      resizeHeight.addEventListener('input', syncResizeFromHeight);
+      aspectLock.addEventListener('change', () => {
+        if (resizeWidth.value) syncResizeFromWidth();
+        else if (resizeHeight.value) syncResizeFromHeight();
+        else updateResizeHint();
+      });
       const strokeLabel = stroke => ({
         pen: 'Pen', highlight: 'Highlighter', arrow: 'Arrow', line: 'Line',
         rect: 'Rectangle', ellipse: 'Ellipse', spotlight: 'Spotlight', text: 'Text',
@@ -864,6 +1112,7 @@
           .forEach(stroke => drawStroke(ctx, stroke, image));
         if (activeStroke && activeStroke.tool !== 'crop') drawStroke(ctx, activeStroke, image);
         redrawCrop();
+        updateResizeHint();
         undo.disabled = strokes.length === 0;
         redo.disabled = redoStack.length === 0;
         clear.disabled = strokes.length === 0;
@@ -898,7 +1147,7 @@
         redraw();
       };
 
-      const navigator = createImageNavigator(
+      navigator = createImageNavigator(
         viewport, stage, image.naturalWidth, image.naturalHeight,
         () => currentTool,
         (event, point, scale) => {
@@ -946,7 +1195,7 @@
           redraw();
         },
         finishStroke,
-        { slider: zoom, readout: zoomReadout, zoomIn, zoomOut, fit: fitButton }
+        { slider: zoom, readout: zoomReadout, zoomIn, zoomOut, fit: fitButton, mapPoint: mapEditorPoint }
       );
 
       const undoAction = () => {
@@ -1020,7 +1269,10 @@
         if (!out) throw new Error('Image editing is unavailable in this browser.');
         out.fillStyle = '#ffffff';
         out.fillRect(0, 0, result.width, result.height);
+        out.save();
+        out.filter = imageFilter();
         out.drawImage(image, 0, 0);
+        out.restore();
         const selectedStrokes = includePrivacyOnly
           ? strokes.filter(stroke => isPrivacyLayer(stroke))
           : strokes.filter(stroke => stroke.tool !== 'crop' && stroke.visible !== false);
@@ -1048,7 +1300,7 @@
 
       const downloadImage = () => {
         try {
-          const output = cropCanvasIfNeeded(composeCanvas(false));
+          const output = prepareExportCanvas(composeCanvas(false));
           const mimeType = exportFormat.value === 'image/jpeg' ? 'image/jpeg' : 'image/png';
           const extension = mimeType === 'image/jpeg' ? 'jpg' : 'png';
           const link = document.createElement('a');
@@ -1069,7 +1321,7 @@
             || typeof ClipboardItemClass !== 'function') {
             throw new Error('Image copying is not supported in this browser. Use Download image instead.');
           }
-          const output = cropCanvasIfNeeded(composeCanvas(false));
+          const output = prepareExportCanvas(composeCanvas(false));
           const blob = await new Promise(resolve => output.toBlob(resolve, 'image/png'));
           if (!blob) throw new Error('Could not prepare the image for copying.');
           await navigator.clipboard.write([new ClipboardItemClass({ 'image/png': blob })]);
@@ -1109,10 +1361,13 @@
           if (!originalContext) throw new Error('Image editing is unavailable in this browser.');
           originalContext.fillStyle = '#ffffff';
           originalContext.fillRect(0, 0, originalFull.width, originalFull.height);
+          originalContext.save();
+          originalContext.filter = imageFilter();
           originalContext.drawImage(privacyBase, 0, 0, originalFull.width, originalFull.height);
+          originalContext.restore();
           privacyStrokes.forEach(stroke => drawStroke(originalContext, { ...stroke, visible: true }, privacyBase));
-          const originalOutput = cropCanvasIfNeeded(originalFull);
-          const annotatedOutput = cropCanvasIfNeeded(composeCanvas(false));
+          const originalOutput = prepareExportCanvas(originalFull);
+          const annotatedOutput = prepareExportCanvas(composeCanvas(false));
           const original = await jpegData(originalOutput.toDataURL('image/png'));
           const annotated = await jpegData(annotatedOutput.toDataURL('image/png'));
           const redacted = !!editorOptions.priorRedacted || privacyStrokes.length > 0;
