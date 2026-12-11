@@ -265,6 +265,18 @@ assert.match(notificationRules, /request\.resource\.data\.type in \[/);
 assert.match(notificationRules, /allow update: if signedIn\(\)[\s\S]*affectedKeys\(\)\.hasOnly\(\['read', 'readAt'\]\)/);
 assert.match(notificationRules, /allow delete: if signedIn\(\) && request\.auth\.uid == uid/);
 
+// Screenshot Studio opens in Simple mode and retains the full toolset in Advanced.
+assert.match(capture, /bece-screenshot-studio-mode/);
+assert.match(capture, /const simpleTools = new Set\(\['move', 'pen', 'highlight', 'arrow', 'rect', 'ellipse', 'text', 'blur', 'cover'\]\)/);
+assert.match(capture, /const applyEditorMode = \(\) =>/);
+assert.match(capture, /toolbar\.dataset\.mode = editorMode/);
+assert.match(capture, /shell\.dataset\.editorMode = editorMode/);
+assert.match(capture, /modeButton\.addEventListener\('click'/);
+assert.match(capture, /button\.hidden = editorMode === 'simple' && !simpleTools\.has\(key\)/);
+assert.match(styles, /\.bug-studio-mode-toggle/);
+assert.match(styles, /\.bug-studio-tools \[hidden\] \{ display:none !important; \}/);
+assert.match(responsiveAudit, /Screenshot Studio must open in Simple mode by default/);
+assert.match(responsiveAudit, /Advanced mode did not reveal the full Screenshot Studio toolset/);
 const reportSyncButton = section(app, "acts.push(btn('Sync to GitHub'", "const issueInfo", 'report sync button');
 assert.ok(reportSyncButton.includes('Number.isSafeInteger(issueNumber)'));
 assert.ok(reportSyncButton.includes('b.githubIssueNumber = issueNumber'));
