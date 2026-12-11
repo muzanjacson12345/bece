@@ -558,7 +558,27 @@
       ];
       toolGroups.forEach(([groupName, keys]) => {
         const group = el('div', 'bug-studio-tool-group');
+        const groupKey = groupName.toLowerCase();
+        group.dataset.group = groupKey;
+        group.dataset.expanded = groupName === 'Navigate' ? 'true' : 'false';
         group.append(el('span', 'bug-studio-tool-group-title', groupName));
+        const groupToggle = el('button', 'bug-studio-tool-group-toggle', groupName);
+        groupToggle.type = 'button';
+        groupToggle.setAttribute('aria-expanded', String(group.dataset.expanded === 'true'));
+        groupToggle.setAttribute('aria-label', 'Expand ' + groupName + ' tools');
+        groupToggle.addEventListener('click', () => {
+          if (!window.matchMedia || !window.matchMedia('(max-width:700px)').matches) return;
+          const open = group.dataset.expanded !== 'true';
+          toolbar.querySelectorAll('.bug-studio-tool-group').forEach(other => {
+            other.dataset.expanded = String(other === group && open);
+            const toggle = other.querySelector('.bug-studio-tool-group-toggle');
+            if (toggle) {
+              toggle.setAttribute('aria-expanded', String(other.dataset.expanded === 'true'));
+              toggle.setAttribute('aria-label', (other.dataset.expanded === 'true' ? 'Collapse ' : 'Expand ')
+                + (other.dataset.group || 'tool') + ' tools');
+            }
+          });
+        });
         const buttons = el('div', 'bug-studio-tool-buttons');
         group.hidden = editorMode === 'simple' && !keys.some(key => simpleTools.has(key));
         tools.filter(item => keys.includes(item[0])).forEach(([key, label, description]) => {
@@ -571,6 +591,7 @@
           button.setAttribute('aria-pressed', String(key === currentTool));
           button.addEventListener('click', () => {
             currentTool = key;
+            groupToggle.textContent = groupName + ' · ' + label;
             toolButtons.forEach((node, name) => node.setAttribute('aria-pressed', String(name === key)));
             viewport.dataset.navigationMode = key;
             help.textContent = description + (key === 'move'
@@ -591,7 +612,7 @@
           toolButtons.set(key, button);
           buttons.append(button);
         });
-        group.append(buttons);
+        group.append(groupToggle, buttons);
         toolbar.append(group);
       });
 
