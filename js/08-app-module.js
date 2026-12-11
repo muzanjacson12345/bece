@@ -3988,6 +3988,7 @@ const Adm = (() => {
 
   async function bugSet(b, status, extra = {}) {
     if (!BUG_CANONICAL_STATUSES.includes(status)) return App.toast('Choose a valid report status.', 'warn');
+    if (status === 'reopened') return App.toast('Reports can only be reopened after an Owner/Admin approves a reopen request.', 'warn');
     const label = BUG_STATUS[status][0];
     const duplicateOf = String(extra.duplicateOf || '').trim();
     const statusReason = String(extra.reason || '').trim();
@@ -4068,7 +4069,9 @@ const Adm = (() => {
   }
 
   async function bugChooseStatus(b) {
-    const options = BUG_CANONICAL_STATUSES.map(key => [key, BUG_STATUS[key][0]]);
+    const options = BUG_CANONICAL_STATUSES
+      .filter(key => key !== 'reopened')
+      .map(key => [key, BUG_STATUS[key][0]]);
     const choice = await ask({
       title: 'Change report status',
       intro: 'Choose the most accurate stage or final outcome for this report.',
