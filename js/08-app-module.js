@@ -3000,7 +3000,7 @@ const Bugs = (() => {
   }
   async function addBugNotification(targetUid, report, type, text, status) {
     if (!targetUid || !S.db || !report || !report.id) return false;
-    const allowedTypes = ['status_changed', 'assigned', 'reopen_approved', 'reopen_declined'];
+    const allowedTypes = ['status_changed', 'staff_reply', 'assigned', 'reopen_approved', 'reopen_declined'];
     if (!allowedTypes.includes(type)) return false;
     const target = String(targetUid);
     const reportId = String(report.id);
@@ -4253,7 +4253,10 @@ const Adm = (() => {
         detail: 'Posted a public reply',
         at
       });
-    }), 'Public reply posted.')) logAct('bug-reply', b.uid, value.t.trim().slice(0, 80));
+    }), 'Public reply posted.')) {
+      logAct('bug-reply', b.uid, value.t.trim().slice(0, 80));
+      await Bugs.addNotification(b.uid, b, 'staff_reply', 'The team replied to your public report.', bugStatusKey(b.status || 'received'));
+    }
   }
 
   async function bugDiscussion(b) {
@@ -4324,6 +4327,15 @@ const Adm = (() => {
           commentData.name = String(nameOf(S.uid) || 'Staff').slice(0, 40);
         }
         await commentsRef.add(commentData);
+        if (b.uid && b.uid !== S.uid) {
+          await Bugs.addNotification(
+            b.uid,
+            b,
+            'staff_reply',
+            publicDiscussion ? 'The team replied to your public report.' : 'The team sent a private reply to your report.',
+            bugStatusKey(b.status || 'received')
+          );
+        }
         input.value = '';
         replyTo = '';
         input.placeholder = publicDiscussion ? 'Write a public comment…' : 'Write a private reply to the reporter…';
