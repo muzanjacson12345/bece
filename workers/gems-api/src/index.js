@@ -453,6 +453,7 @@ async function savePublicBugProjection(reportId, report, accessToken) {
     screen: { stringValue: bugStringField(report, 'screen', '').slice(0, 30) },
     status: { stringValue: bugStatusValue(report) },
     visibility: { stringValue: 'public' },
+    visibilityLocked: { booleanValue: true },
     at: { timestampValue: at },
     publishedAt: { timestampValue: publishedAt },
     updatedAt: { timestampValue: updatedAt }
