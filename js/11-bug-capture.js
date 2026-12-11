@@ -307,18 +307,21 @@
       const rect = stage.getBoundingClientRect();
       const scaleX = rect.width / Math.max(1, state.width);
       const scaleY = rect.height / Math.max(1, state.height);
+      let point;
       if (!(scaleX > 0) || !(scaleY > 0)) {
-        const point = pointInViewport(event);
+        const position = pointInViewport(event);
         const scale = Math.max(0.0001, displayScale());
-        return {
-          x: (point.x - state.panX) / scale,
-          y: (point.y - state.panY) / scale
+        point = {
+          x: (position.x - state.panX) / scale,
+          y: (position.y - state.panY) / scale
+        };
+      } else {
+        point = {
+          x: (event.clientX - rect.left) / scaleX,
+          y: (event.clientY - rect.top) / scaleY
         };
       }
-      return {
-        x: (event.clientX - rect.left) / scaleX,
-        y: (event.clientY - rect.top) / scaleY
-      };
+      return typeof controls.mapPoint === 'function' ? controls.mapPoint(event, point) : point;
     }
     function zoomTo(nextZoom, anchor) {
       const size = viewSize();
