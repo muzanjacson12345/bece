@@ -1227,16 +1227,52 @@ async function main() {
         const moveButton = page.locator('.bug-tool-button[data-tool="move"]');
         if (mobileStudio) await toolGroupToggle('navigate').click({ timeout: 5000 });
         await moveButton.click({ timeout: 5000 });
-        const zoomSlider = page.locator('.bug-editor-zoombar input[type="range"]');
-        await zoomSlider.evaluate(node => { node.value = '200'; node.dispatchEvent(new Event('input', { bubbles: true })); });
         const editorViewport = page.locator('.bug-editor-viewport');
         const editorStage = page.locator('.bug-editor-stage');
+        const waitForEditorGeometry = async () => page.evaluate(async () => {
+          const read = () => {
+            const viewport = document.querySelector('.bug-editor-viewport');
+            const stage = document.querySelector('.bug-editor-stage');
+            if (!viewport || !stage) return null;
+            const rect = node => {
+              const r = node.getBoundingClientRect();
+              return [r.x, r.y, r.width, r.height];
+            };
+            return [...rect(viewport), ...rect(stage)];
+          };
+          let previous = null, stableFrames = 0;
+          for (let frame = 0; frame < 90; frame++) {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            const current = read();
+            if (!current) throw new Error('Screenshot navigation geometry is missing.');
+            if (previous && current.every((value, index) => Math.abs(value - previous[index]) < 0.25)) stableFrames++;
+            else stableFrames = 0;
+            previous = current;
+            if (stableFrames >= 3) return;
+          }
+          throw new Error('Screenshot navigation layout did not settle.');
+        });
+        await waitForEditorGeometry();
+        const navigationMode = await editorViewport.getAttribute('data-navigation-mode');
+        if (navigationMode !== 'move') throw new Error('Move tool was selected but navigation mode is ' + navigationMode + '.');
+        const zoomSlider = page.locator('.bug-editor-zoombar input[type="range"]');
+        await zoomSlider.evaluate(node => { node.value = '200'; node.dispatchEvent(new Event('input', { bubbles: true })); });
+        await waitForEditorGeometry();
         const transformBeforePan = await editorStage.evaluate(node => node.style.transform);
-        const editorBounds = await editorViewport.boundingBox();
-        if (!editorBounds) throw new Error('Screenshot navigation viewport is not visible.');
-        await page.mouse.move(editorBounds.x + editorBounds.width * 0.52, editorBounds.y + editorBounds.height * 0.48);
+        const panGeometry = await page.evaluate(() => {
+          const viewport = document.querySelector('.bug-editor-viewport');
+          const stage = document.querySelector('.bug-editor-stage');
+          const v = viewport.getBoundingClientRect(), s = stage.getBoundingClientRect();
+          const left = Math.max(v.left, s.left), top = Math.max(v.top, s.top);
+          const right = Math.min(v.right, s.right), bottom = Math.min(v.bottom, s.bottom);
+          const width = Math.max(0, right - left), height = Math.max(0, bottom - top);
+          if (width < 24 || height < 24) throw new Error('Screenshot has no visible area to pan.');
+          const dx = Math.min(22, width * 0.18), dy = Math.min(18, height * 0.18);
+          return { x: left + width / 2, y: top + height / 2, dx, dy, width, height };
+        });
+        await page.mouse.move(panGeometry.x, panGeometry.y);
         await page.mouse.down();
-        await page.mouse.move(editorBounds.x + editorBounds.width * 0.60, editorBounds.y + editorBounds.height * 0.60, { steps: 5 });
+        await page.mouse.move(panGeometry.x + panGeometry.dx, panGeometry.y + panGeometry.dy, { steps: 5 });
         await page.mouse.up();
         const transformAfterPan = await editorStage.evaluate(node => node.style.transform);
         if (transformBeforePan === transformAfterPan) throw new Error('Move mode did not pan the screenshot.');
@@ -1333,9 +1369,22 @@ async function main() {
         const hitTest = await page.evaluate(({ x, y }) => {
           const canvas = document.querySelector('.bug-editor-drawing');
           const target = document.elementFromPoint(x, y);
+          const options = document.querySelector('.bug-studio-options');
+          const workspace = document.querySelector('.bug-studio-workspace');
+          const shell = document.querySelector('.bug-studio-shell');
+          const rect = node => {
+            if (!node) return null;
+            const r = node.getBoundingClientRect();
+            return { x:r.x, y:r.y, width:r.width, height:r.height, top:r.top, bottom:r.bottom };
+          };
           return {
             isCanvas: !!canvas && (target === canvas || canvas.contains(target)),
-            target: target ? target.tagName + (typeof target.className === 'string' ? '.' + target.className.trim().replace(/\\s+/g, '.') : '') : null
+            target: target ? target.tagName + (typeof target.className === 'string' ? '.' + target.className.trim().replace(/\\s+/g, '.') : '') : null,
+            hitStack: document.elementsFromPoint(x,y).slice(0,6).map(node => node.tagName + (typeof node.className === 'string' ? '.' + node.className.trim().replace(/\\s+/g, '.') : '')),
+            optionsRect: rect(options), workspaceRect: rect(workspace), shellRect: rect(shell),
+            shellGridAreas: shell ? getComputedStyle(shell).gridTemplateAreas : '',
+            optionsGridArea: options ? getComputedStyle(options).gridArea : '',
+            optionsHidden: options ? options.hidden : null
           };
         }, { x: x1, y: y1 });
         if (!hitTest.isCanvas) {
@@ -1632,7 +1681,7 @@ async function main() {
           || !compareState.markedSource.startsWith('data:image/jpeg;base64,')) {
           throw new Error('Before-and-after divider did not update both screenshot layers: ' + JSON.stringify(compareState));
         }
-        await viewer.getByRole('button', { name: 'Original', exact: true }).click({ timeout: 5000 });
+        await viewer.getByRole('button', { name: /^Original/ }).click({ timeout: 5000 });
         if (await compareControls.isVisible()) throw new Error('Switching to Original did not exit comparison mode.');
         await viewer.getByRole('button', { name: 'Marked-up', exact: true }).click({ timeout: 5000 });
 
