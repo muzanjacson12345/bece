@@ -4003,8 +4003,10 @@ pre, code { overflow-wrap: anywhere; }
   .bug-studio-zoom .bug-editor-zoom { min-width:90px; flex:1 1 auto; gap:4px; }
   .bug-studio-zoom .bug-editor-zoom input { width:100%; min-width:55px; }
   .bug-studio-zoom .bug-zoom-button { min-width:36px; min-height:36px; }
-  .bug-studio-workspace { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto; gap:6px; }
-  .bug-studio-viewport { height:100%; min-height:0; border-radius:10px; }
+  /* Keep a real drawing surface on narrow screens even when the other
+     editor rows wrap. A zero-sized 1fr track made canvas hit-testing fail. */
+  .bug-studio-workspace { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(180px,1fr) auto; gap:6px; min-height:180px; }
+  .bug-studio-viewport { height:100%; min-height:180px; border-radius:10px; }
   .bug-studio-layers { max-height:112px; min-height:0; padding:6px; gap:4px; }
   .bug-studio-layer-hint { display:none; }
   .bug-studio-layer-list { display:flex; flex-direction:row; flex-wrap:nowrap; gap:5px; overflow-x:auto; overflow-y:hidden; }
