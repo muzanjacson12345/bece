@@ -1065,6 +1065,9 @@
         }
       });
       const persistProjectRecord = async project => {
+        if (!validateScreenshotProject(project)) {
+          throw new Error('This screenshot cannot be saved as a supported editable project.');
+        }
         const serialized = JSON.stringify(project);
         if (serialized.length > MAX_PROJECT_DOCUMENT_CHARS) {
           throw new Error('This project is too large to save locally. Try a smaller screenshot.');
@@ -1524,6 +1527,7 @@
       const cleanup = () => {
         if (closed) return false;
         closed = true;
+        void flushProjectAutosave();
         navigator.destroy();
         overlay.remove();
         return true;
@@ -1532,6 +1536,7 @@
         if (cleanup() && onCancel) onCancel();
       };
       const openProjectLibrary = async () => {
+        await flushProjectAutosave();
         const overlayLibrary = el('section', 'bug-project-library-overlay');
         overlayLibrary.setAttribute('role', 'dialog');
         overlayLibrary.setAttribute('aria-modal', 'true');
