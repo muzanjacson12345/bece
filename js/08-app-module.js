@@ -3010,7 +3010,7 @@ const Bugs = (() => {
       await reference.set({
         type,
         reportId,
-        reportTitle: String(report.title || bugCat(report.cat)).slice(0, 120),
+        reportTitle: String(report.title || ((BUG_CATS.find(item => item[0] === report.cat) || BUG_CATS[4])[1])).slice(0, 120),
         text: String(text || 'Your bug report was updated.').slice(0, 200),
         status: BUG_CANONICAL_STATUSES.includes(status) ? status : bugStatusKey(report.status || 'received'),
         byUid: S.uid,
@@ -3685,7 +3685,7 @@ const Bugs = (() => {
     setTimeout(() => search.focus(), 60);
   }
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#bug-open')) open(); });
-  return { open, openPublic, openDiscussion, openActivity, openAssigned, openUpdates, start, syncOne, publishReport, syncStatus, shareScreenshot, revokeScreenshotShare, migrateExisting, viewScreenshot };
+  return { open, openPublic, openDiscussion, openActivity, openAssigned, openUpdates, addNotification: addBugNotification, start, syncOne, publishReport, syncStatus, shareScreenshot, revokeScreenshotShare, migrateExisting, viewScreenshot };
 })();
 
 const Adm = (() => {
@@ -4174,7 +4174,7 @@ const Adm = (() => {
           : status === 'closed'
             ? 'Your bug report has been closed.'
             : 'Your bug report status changed to ' + label + '.';
-    await addBugNotification(b.uid, b, 'status_changed', noticeText, status);
+    await Bugs.addNotification(b.uid, b, 'status_changed', noticeText, status);
     try {
       if (b.githubIssueUrl || (b.visibility === 'public' && b.visibilityLocked === true)) {
         if (b.githubIssueUrl) await Bugs.syncStatus(b.id);
@@ -4466,7 +4466,7 @@ const Adm = (() => {
           at
         });
       });
-      await addBugNotification(target, b, 'assigned', 'A bug report has been assigned to you.', bugStatus(b));
+      await Bugs.addNotification(target, b, 'assigned', 'A bug report has been assigned to you.', bugStatusKey(b.status || 'received'));
       App.toast('Report assigned.', 'good');
     } catch {
       App.toast('Could not assign this report. Check the team list and report permissions.', 'warn');
@@ -4518,7 +4518,7 @@ const Adm = (() => {
           at
         });
       });
-      await addBugNotification(
+      await Bugs.addNotification(
         b.uid,
         b,
         choice.decision === 'approved' ? 'reopen_approved' : 'reopen_declined',
