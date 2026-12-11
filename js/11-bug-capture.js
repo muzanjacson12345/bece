@@ -7,6 +7,18 @@
   const HTML2CANVAS_URL = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
   const MAX_FILE_BYTES = 8 * 1024 * 1024;
   const MAX_IMAGE_CHARS = 320000;
+  const PROJECT_DB_NAME = 'bece-hub-screenshot-projects';
+  const PROJECT_DB_VERSION = 1;
+  const PROJECT_STORE_NAME = 'projects';
+  const PROJECT_FORMAT = 'BECEHUB_SCREENSHOT_PROJECT';
+  const MAX_PROJECT_FILE_BYTES = 32 * 1024 * 1024;
+  const MAX_PROJECT_DOCUMENT_CHARS = 30000000;
+  const PROJECT_IMAGE_PATTERN = /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=]+$/i;
+  const PROJECT_TOOLS = new Set([
+    'pen', 'highlight', 'arrow', 'line', 'rect', 'ellipse', 'spotlight',
+    'text', 'cover', 'blur', 'pixelate', 'eraser', 'crop'
+  ]);
+  let projectDatabasePromise = null;
   let session = null;
   let libraryPromise = null;
 
@@ -520,6 +532,9 @@
       brand.append(brandIcon, heading);
       const headerActions = el('div', 'bug-studio-header-actions');
       const resolution = el('span', 'bug-studio-resolution', image.naturalWidth + ' × ' + image.naturalHeight);
+      const projectLibraryButton = el('button', 'bug-studio-mode-toggle bug-studio-projects-button', 'Projects');
+      projectLibraryButton.type = 'button';
+      projectLibraryButton.setAttribute('aria-label', 'Open local screenshot project library');
       let editorMode = 'simple';
       try {
         editorMode = window.localStorage.getItem('bece-screenshot-studio-mode') === 'advanced'
@@ -531,7 +546,7 @@
       modeButton.setAttribute('aria-label', editorMode === 'simple' ? 'Switch to Advanced mode' : 'Switch to Simple mode');
       const close = el('button', 'bug-editor-close', 'Close');
       close.type = 'button';
-      headerActions.append(resolution, modeButton, close);
+      headerActions.append(resolution, projectLibraryButton, modeButton, close);
       header.append(brand, headerActions);
 
       const tools = [
@@ -865,6 +880,99 @@
       let activeStroke = null;
       let navigator = null;
       const imageEdits = { rotation: 0, flipX: false, flipY: false, brightness: 100, contrast: 100, saturation: 100 };
+      const projectId = editorOptions.project && typeof editorOptions.project.id === 'string'
+        ? editorOptions.project.id : createScreenshotProjectId();
+      let projectName = editorOptions.project && typeof editorOptions.project.name === 'string'
+        ? editorOptions.project.name.slice(0, 80) : 'Untitled screenshot project';
+      let projectManualSaved = !!(editorOptions.project && editorOptions.project.manualSaved);
+      const projectCreatedAt = editorOptions.project && Number.isFinite(editorOptions.project.createdAt)
+        ? editorOptions.project.createdAt : Date.now();
+      let projectAutosaveReady = false;
+      let projectDirty = false;
+      let projectAutosaveTimer = null;
+      const buildProjectSnapshot = () => ({
+        format: PROJECT_FORMAT,
+        schemaVersion: 1,
+        id: projectId,
+        name: projectName,
+        manualSaved: projectManualSaved,
+        createdAt: projectCreatedAt,
+        updatedAt: Date.now(),
+        imageData: source,
+        privacyBaseData: privacyBaseImage ? privacyBaseImage.src : null,
+        imageWidth: image.naturalWidth,
+        imageHeight: image.naturalHeight,
+        sourceMeta: {
+          screen: String(sourceMeta.screen || '').slice(0, 30),
+          route: String(sourceMeta.route || '').slice(0, 120)
+        },
+        imageEdits: { ...imageEdits },
+        strokes: strokes.map(stroke => ({
+          id: stroke.id,
+          tool: stroke.tool,
+          color: stroke.color,
+          width: stroke.width,
+          pixelSize: stroke.pixelSize,
+          text: stroke.text,
+          fontSize: stroke.fontSize,
+          visible: stroke.visible !== false,
+          name: stroke.name,
+          points: Array.isArray(stroke.points)
+            ? stroke.points.map(point => ({ x: point.x, y: point.y }))
+            : []
+        })),
+        toolSettings: {
+          color: colour.value,
+          brushSize: Number(width.value) || 7,
+          fontSize: Number(fontSize.value) || 28,
+          text: String(textInput.value || '').slice(0, 120)
+        },
+        exportSettings: {
+          width: resizeWidth.value || '',
+          height: resizeHeight.value || '',
+          aspectLock: !!aspectLock.checked,
+          mimeType: exportFormat.value || 'image/png'
+        }
+      });
+      const persistProjectRecord = async project => {
+        const serialized = JSON.stringify(project);
+        if (serialized.length > MAX_PROJECT_DOCUMENT_CHARS) {
+          throw new Error('This project is too large to save locally. Try a smaller screenshot.');
+        }
+        await putScreenshotProject(project);
+      };
+      const flushProjectAutosave = async () => {
+        if (projectAutosaveTimer) {
+          window.clearTimeout(projectAutosaveTimer);
+          projectAutosaveTimer = null;
+        }
+        if (!projectAutosaveReady || !projectDirty) return;
+        try {
+          await persistProjectRecord(buildProjectSnapshot());
+          projectDirty = false;
+        } catch (error) {
+          note.textContent = error && error.message
+            ? error.message : 'The local draft could not be saved on this device.';
+        }
+      };
+      const scheduleProjectAutosave = () => {
+        if (!projectAutosaveReady) return;
+        projectDirty = true;
+        if (projectAutosaveTimer) window.clearTimeout(projectAutosaveTimer);
+        projectAutosaveTimer = window.setTimeout(async () => {
+          projectAutosaveTimer = null;
+          try {
+            await persistProjectRecord(buildProjectSnapshot());
+            projectDirty = false;
+            note.textContent = projectManualSaved
+              ? 'Project saved locally on this device.'
+              : 'Draft saved locally on this device.';
+          } catch (error) {
+            note.textContent = error && error.message
+              ? error.message : 'Local draft saving is unavailable in this browser.';
+          }
+        }, 750);
+      };
       const isPrivacyLayer = stroke => ['cover', 'blur', 'pixelate'].includes(stroke.tool);
       const latestCrop = () => {
         for (let i = strokes.length - 1; i >= 0; i--) {
@@ -910,6 +1018,7 @@
       const updateImagePreview = () => {
         baseImage.style.filter = imageFilter();
         updateResizeHint();
+        scheduleProjectAutosave();
       };
       const updateArtboardTransform = () => {
         const display = orientedDimensions();
@@ -922,6 +1031,7 @@
         artboard.dataset.flipY = String(imageEdits.flipY);
         if (navigator) navigator.setImage(display.width, display.height);
         updateResizeHint();
+        scheduleProjectAutosave();
       };
       const mapEditorPoint = event => {
         const display = orientedDimensions();
@@ -1038,7 +1148,43 @@
         if (resizeWidth.value) syncResizeFromWidth();
         else if (resizeHeight.value) syncResizeFromHeight();
         else updateResizeHint();
+        scheduleProjectAutosave();
       });
+      const restoreProjectState = project => {
+        if (!validateScreenshotProject(project)) return;
+        const savedEdits = project.imageEdits || {};
+        imageEdits.rotation = savedEdits.rotation;
+        imageEdits.flipX = savedEdits.flipX;
+        imageEdits.flipY = savedEdits.flipY;
+        imageEdits.brightness = savedEdits.brightness;
+        imageEdits.contrast = savedEdits.contrast;
+        imageEdits.saturation = savedEdits.saturation;
+        strokes = project.strokes.map(stroke => ({
+          ...stroke,
+          points: stroke.points.map(point => ({ x: point.x, y: point.y }))
+        }));
+        nextLayerId = Math.max(1, ...strokes.map(stroke => Number(stroke.id) || 0)) + 1;
+        const settings = project.toolSettings || {};
+        if (typeof settings.color === 'string') colour.value = settings.color;
+        if (Number.isFinite(settings.brushSize)) width.value = String(settings.brushSize);
+        if (Number.isFinite(settings.fontSize)) fontSize.value = String(settings.fontSize);
+        if (typeof settings.text === 'string') textInput.value = settings.text.slice(0, 120);
+        const savedExport = project.exportSettings || {};
+        resizeWidth.value = savedExport.width || '';
+        resizeHeight.value = savedExport.height || '';
+        aspectLock.checked = savedExport.aspectLock !== false;
+        if (savedExport.mimeType === 'image/jpeg') exportFormat.value = 'image/jpeg';
+        brightnessInput.value = String(imageEdits.brightness);
+        contrastInput.value = String(imageEdits.contrast);
+        saturationInput.value = String(imageEdits.saturation);
+        [brightnessInput, contrastInput, saturationInput].forEach(input => {
+          input.dispatchEvent(new Event('input'));
+        });
+        updateArtboardTransform();
+        updateImagePreview();
+        selectedLayerId = strokes.length ? strokes[strokes.length - 1].id : null;
+      };
+      if (editorOptions.project) restoreProjectState(editorOptions.project);
       const strokeLabel = stroke => ({
         pen: 'Pen', highlight: 'Highlighter', arrow: 'Arrow', line: 'Line',
         rect: 'Rectangle', ellipse: 'Ellipse', spotlight: 'Spotlight', text: 'Text',
@@ -1132,6 +1278,7 @@
         clear.disabled = strokes.length === 0;
         resetCrop.disabled = !latestCrop();
         refreshLayers();
+        scheduleProjectAutosave();
       };
 
       const finishStroke = () => {
@@ -1254,6 +1401,142 @@
       const cancelEditor = () => {
         if (cleanup() && onCancel) onCancel();
       };
+      const openProjectLibrary = async () => {
+        const overlayLibrary = el('section', 'bug-project-library-overlay');
+        overlayLibrary.setAttribute('role', 'dialog');
+        overlayLibrary.setAttribute('aria-modal', 'true');
+        overlayLibrary.setAttribute('aria-label', 'Screenshot project library');
+        overlayLibrary.setAttribute('data-bug-capture-ignore', '');
+        const card = el('div', 'bug-project-library-card');
+        const head = el('header', 'bug-project-library-head');
+        const title = el('div', 'bug-project-library-title');
+        title.append(el('strong', '', 'Your projects'), el('span', '', 'Private to this device · works offline'));
+        const closeLibrary = el('button', 'bug-editor-close', 'Close');
+        closeLibrary.type = 'button';
+        closeLibrary.addEventListener('click', () => overlayLibrary.remove());
+        head.append(title, closeLibrary);
+        const notice = el('p', 'bug-project-library-notice',
+          'Project files contain the original screenshot and editable layers. Keep exports private.');
+        notice.setAttribute('role', 'note');
+        const actions = el('div', 'bug-project-library-actions');
+        const saveCurrent = el('button', 'bug-tool-button', 'Save project');
+        const exportCurrent = el('button', 'bug-tool-button', 'Export editable file');
+        const importProject = el('button', 'bug-tool-button', 'Import project');
+        [saveCurrent, exportCurrent, importProject].forEach(button => { button.type = 'button'; });
+        const importInput = document.createElement('input');
+        importInput.type = 'file';
+        importInput.accept = '.beceproject,application/json';
+        importInput.hidden = true;
+        actions.append(saveCurrent, exportCurrent, importProject, importInput);
+        const list = el('div', 'bug-project-library-list');
+        card.append(head, notice, actions, list);
+        overlayLibrary.append(card);
+        document.body.append(overlayLibrary);
+        const renderProjects = async () => {
+          list.replaceChildren();
+          try {
+            const projects = await getScreenshotProjects();
+            if (!projects.length) {
+              list.append(el('p', 'bug-project-library-empty', 'No saved projects yet. Make an edit to create an automatic draft, or save this project manually.'));
+              return;
+            }
+            projects.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+            projects.forEach(project => {
+              const row = el('article', 'bug-project-library-row');
+              const details = el('div', 'bug-project-library-details');
+              const name = el('strong', '', String(project.name || 'Untitled project').slice(0, 80));
+              const savedAt = Number.isFinite(project.updatedAt)
+                ? new Date(project.updatedAt).toLocaleString()
+                : 'Saved on this device';
+              details.append(name, el('span', '', (project.manualSaved ? 'Saved project' : 'Automatic draft') + ' · ' + savedAt));
+              const open = el('button', 'bug-tool-button', 'Open');
+              open.type = 'button';
+              open.addEventListener('click', async () => {
+                if (!validateScreenshotProject(project)) {
+                  notice.textContent = 'This saved project is damaged or uses an unsupported format.';
+                  return;
+                }
+                overlayLibrary.remove();
+                await flushProjectAutosave();
+                if (!cleanup()) return;
+                openEditor(project.imageData, onDone, onCancel, project.sourceMeta || {}, {
+                  privacyBaseData: project.privacyBaseData || null,
+                  project
+                });
+              });
+              const remove = el('button', 'bug-tool-button bug-project-delete', 'Delete');
+              remove.type = 'button';
+              remove.addEventListener('click', async () => {
+                if (!window.confirm('Delete this project from this device? This cannot be undone.')) return;
+                try {
+                  await deleteScreenshotProject(project.id);
+                  await renderProjects();
+                } catch {
+                  notice.textContent = 'Could not delete this project from this device.';
+                }
+              });
+              row.append(details, open, remove);
+              list.append(row);
+            });
+          } catch (error) {
+            list.append(el('p', 'bug-project-library-empty',
+              error && error.message ? error.message : 'Local project storage is not available in this browser.'));
+          }
+        };
+        saveCurrent.addEventListener('click', async () => {
+          const entered = window.prompt('Name this screenshot project', projectName);
+          if (entered === null) return;
+          const cleanName = entered.trim().slice(0, 80);
+          if (!cleanName) {
+            notice.textContent = 'Enter a project name before saving.';
+            return;
+          }
+          projectName = cleanName;
+          projectManualSaved = true;
+          try {
+            await persistProjectRecord(buildProjectSnapshot());
+            projectDirty = false;
+            notice.textContent = 'Saved locally on this device.';
+            await renderProjects();
+          } catch (error) {
+            notice.textContent = error && error.message ? error.message : 'Could not save this project locally.';
+          }
+        });
+        exportCurrent.addEventListener('click', () => {
+          try {
+            downloadScreenshotProject(buildProjectSnapshot());
+            notice.textContent = 'Editable project file exported. It includes the original screenshot and your edits.';
+          } catch (error) {
+            notice.textContent = error && error.message ? error.message : 'Could not export this project.';
+          }
+        });
+        importProject.addEventListener('click', () => importInput.click());
+        importInput.addEventListener('change', async () => {
+          const selectedFile = importInput.files && importInput.files[0];
+          if (!selectedFile) return;
+          try {
+            if (selectedFile.size > MAX_PROJECT_FILE_BYTES) {
+              throw new Error('That project file is too large to import.');
+            }
+            const parsed = JSON.parse(await selectedFile.text());
+            if (!validateScreenshotProject(parsed)) {
+              throw new Error('This is not a supported BECE Hub Screenshot Studio project.');
+            }
+            overlayLibrary.remove();
+            await flushProjectAutosave();
+            if (!cleanup()) return;
+            openEditor(parsed.imageData, onDone, onCancel, parsed.sourceMeta || {}, {
+              privacyBaseData: parsed.privacyBaseData || null,
+              project: parsed
+            });
+          } catch (error) {
+            notice.textContent = error && error.message ? error.message : 'Could not import this project file.';
+            importInput.value = '';
+          }
+        });
+        await renderProjects();
+      };
+      projectLibraryButton.addEventListener('click', openProjectLibrary);
       close.addEventListener('click', cancelEditor);
       cancel.addEventListener('click', cancelEditor);
       overlay.addEventListener('keydown', event => {
@@ -1360,6 +1643,7 @@
         }
       });
       redraw();
+      projectAutosaveReady = true;
 
       save.addEventListener('click', async () => {
         if (activeStroke) finishStroke();
