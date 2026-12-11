@@ -183,8 +183,9 @@ Treat Firestore image documents as a bounded first-release compromise, not an un
 - Full advanced object editing is still future work: selectable objects, object properties, layer ordering/visibility management, and richer object manipulation are not considered complete merely because the mode selector exists.
 - Privacy effects (blur, pixelate and cover) remain protected and are baked into every saved/public derivative.
 - Add the missing spotlight, rotate, flip, resize and image-adjustment features.
-- Support PNG and JPEG output, editable project output, and clipboard copy where browser permissions allow.
-- Keep a complete undo/redo model; do not silently discard history at an arbitrary 80-action boundary.
+- **Implemented in this draft:** choose PNG or JPEG for downloads, copy the edited image as PNG where the browser Clipboard API supports it, and preserve older annotation layers instead of silently dropping them at an arbitrary 80-layer cutoff.
+- Still needed: editable project output, richer object manipulation, and a verified complete undo/redo test across long editing sessions.
+- Keep privacy masks baked into exported and copied image output; a format change must not bypass the privacy-safe composition path.
 - Add built-in templates and Owner-created templates.
 - Add side-by-side and draggable before/after comparison.
 - Keep a dark editing workspace independent of the app's light/dark theme.
