@@ -4197,3 +4197,36 @@ pre, code { overflow-wrap: anywhere; }
   .bug-board-chart:last-child { grid-column:auto; }
   .bug-board-chart { padding:10px; }
 }
+
+/* Bug report bulk actions: touch-friendly selection and status controls. */
+.bug-bulk-actions {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:10px;
+  padding:12px;
+}
+.bug-bulk-head { flex:1 1 180px; min-width:0; }
+.bug-bulk-actions > .adm-sel { flex:1 1 190px; width:auto; min-width:0; max-width:320px; }
+.bug-bulk-select {
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  min-height:32px;
+  margin:0 0 8px;
+  color:var(--muted);
+  font-size:11px;
+  font-weight:700;
+}
+.bug-bulk-select input {
+  width:18px;
+  height:18px;
+  margin:0;
+  accent-color:var(--primary);
+}
+@media (max-width:700px) {
+  .bug-bulk-actions { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+  .bug-bulk-actions > .adm-sel { width:100%; max-width:none; }
+  .bug-bulk-actions > .adm-btns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .bug-bulk-select { min-height:38px; }
+}
