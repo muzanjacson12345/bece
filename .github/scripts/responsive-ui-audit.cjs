@@ -1132,7 +1132,22 @@ async function main() {
         const bounds = await drawing.boundingBox();
         const viewportBounds = await editorViewport.boundingBox();
         if (!bounds || bounds.width < 20 || bounds.height < 20 || !viewportBounds) {
-          throw new Error('Annotation canvas is not visible.');
+          const geometry = await page.evaluate(() => {
+            const canvas = document.querySelector('.bug-editor-drawing');
+            const viewport = document.querySelector('.bug-editor-viewport');
+            const stage = document.querySelector('.bug-editor-stage');
+            const rect = node => {
+              if (!node) return null;
+              const r = node.getBoundingClientRect();
+              return { x: r.x, y: r.y, width: r.width, height: r.height };
+            };
+            return {
+              canvas: rect(canvas), viewport: rect(viewport), stage: rect(stage),
+              intrinsic: canvas ? { width: canvas.width, height: canvas.height } : null,
+              client: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight }
+            };
+          });
+          throw new Error('Annotation canvas is not visible: ' + JSON.stringify({ bounds, viewportBounds, geometry }));
         }
         // On very wide layouts, part of the full image canvas can sit outside
         // the clipped viewport. Draw only inside the actual visible intersection
@@ -1175,9 +1190,45 @@ async function main() {
 
         bugCaptureStage = 'draw privacy cover';
         await page.locator('.bug-tool-button[data-tool="cover"]').click({ timeout: 5000 });
-        await page.mouse.move(x1, y1);
+        // Selecting Cover changes the help copy and may reflow the workspace.
+        // Re-measure the visible drawing area after that layout change instead
+        // of reusing the Pen coordinates from the previous viewport geometry.
+        await page.waitForTimeout(120);
+        const coverGeometry = await page.evaluate(() => {
+          const canvas = document.querySelector('.bug-editor-drawing');
+          const viewport = document.querySelector('.bug-editor-viewport');
+          const stage = document.querySelector('.bug-editor-stage');
+          if (!canvas || !viewport || !stage) throw new Error('Cover drawing surface is missing.');
+          const c = canvas.getBoundingClientRect();
+          const v = viewport.getBoundingClientRect();
+          const visibleLeft = Math.max(c.left, v.left);
+          const visibleTop = Math.max(c.top, v.top);
+          const visibleRight = Math.min(c.right, v.right);
+          const visibleBottom = Math.min(c.bottom, v.bottom);
+          const visibleWidth = Math.max(0, visibleRight - visibleLeft);
+          const visibleHeight = Math.max(0, visibleBottom - visibleTop);
+          if (visibleWidth < 20 || visibleHeight < 20) {
+            throw new Error('Cover surface has no visible drawing area: ' +
+              JSON.stringify({ canvas: { x:c.x, y:c.y, width:c.width, height:c.height },
+                viewport: { x:v.x, y:v.y, width:v.width, height:v.height } }));
+          }
+          const x1 = visibleLeft + Math.min(18, visibleWidth / 5);
+          const y1 = visibleTop + Math.min(18, visibleHeight / 5);
+          const x2 = visibleLeft + Math.min(135, visibleWidth * 0.6);
+          const y2 = visibleTop + Math.min(75, visibleHeight * 0.6);
+          const centerX = (x1 + x2) / 2;
+          const centerY = (y1 + y2) / 2;
+          return {
+            x1, y1, x2, y2,
+            sourceWidth: canvas.width,
+            sourceHeight: canvas.height,
+            imageX: (centerX - c.left) / Math.max(0.0001, c.width / canvas.width),
+            imageY: (centerY - c.top) / Math.max(0.0001, c.height / canvas.height)
+          };
+        });
+        await page.mouse.move(coverGeometry.x1, coverGeometry.y1);
         await page.mouse.down();
-        await page.mouse.move(x2, y2, { steps: 5 });
+        await page.mouse.move(coverGeometry.x2, coverGeometry.y2, { steps: 5 });
         await page.mouse.up();
 
         bugCaptureStage = 'save annotated screenshot';
@@ -1197,7 +1248,7 @@ async function main() {
         if (!outcome.payload.redactedOriginal || !outcome.payload.originalData) {
           throw new Error('Privacy-cover metadata or original image is missing.');
         }
-        const redactionPixel = await page.evaluate(async dataUrl => {
+        const redactionPixel = await page.evaluate(async ({ dataUrl, probe, outputWidth, outputHeight }) => {
           const image = new Image();
           image.src = dataUrl;
           await image.decode();
@@ -1206,10 +1257,21 @@ async function main() {
           surface.height = image.naturalHeight;
           const ctx = surface.getContext('2d');
           ctx.drawImage(image, 0, 0);
-          const pixel = ctx.getImageData(50, 50, 1, 1).data;
-          return pixel[0] > 160 && pixel[0] > pixel[1] * 1.4 && pixel[0] > pixel[2] * 1.4;
-        }, outcome.payload.originalData);
-        if (!redactionPixel) throw new Error('Privacy cover was not baked into the unmarked original.');
+          const x = Math.max(0, Math.min(surface.width - 1,
+            Math.round(probe.imageX * outputWidth / probe.sourceWidth)));
+          const y = Math.max(0, Math.min(surface.height - 1,
+            Math.round(probe.imageY * outputHeight / probe.sourceHeight)));
+          const pixel = ctx.getImageData(x, y, 1, 1).data;
+          return { x, y, rgba: [...pixel], darkCoverBakedIn: pixel[0] < 85 && pixel[1] < 100 && pixel[2] < 120 };
+        }, {
+          dataUrl: outcome.payload.originalData,
+          probe: coverGeometry,
+          outputWidth: outcome.payload.width,
+          outputHeight: outcome.payload.height
+        });
+        if (!redactionPixel.darkCoverBakedIn) {
+          throw new Error('Privacy cover was not baked into the unmarked original: ' + JSON.stringify(redactionPixel));
+        }
 
         bugCaptureStage = 'open and navigate saved screenshot viewer';
         await page.evaluate(() => {
