@@ -1384,7 +1384,7 @@
     compareOriginal.alt = 'Privacy-safe original screenshot';
     compareMarked.alt = 'Annotated screenshot';
     [compareOriginal, compareMarked].forEach(node => { node.draggable = false; });
-    compareWrap.append(compareOriginal, compareMarked, compareDivider);
+    compareWrap.append(compareMarked, compareOriginal, compareDivider);
     stage.append(image, compareWrap);
     viewport.append(stage);
     const footer = el('p', 'bug-viewer-footer', 'Use Previous and Next to switch screenshots. Use one finger or your mouse to move, and two fingers or the mouse wheel to zoom.');
@@ -1401,9 +1401,9 @@
 
     const updateCompare = () => {
       const value = Math.max(0, Math.min(100, Number(compareSlider.value) || 0));
-      compareMarked.style.clipPath = 'inset(0 ' + (100 - value) + '% 0 0)';
+      compareOriginal.style.clipPath = 'inset(0 ' + (100 - value) + '% 0 0)';
       compareDivider.style.left = value + '%';
-      compareReadout.textContent = value + '% annotated';
+      compareReadout.textContent = value + '% original';
     };
 
     function selectImage(which) {
@@ -1431,7 +1431,7 @@
         updateCompare();
         title.textContent = 'Before / after comparison · ' + (currentIndex + 1) + ' of ' + attachments.length;
         hint.textContent = 'Drag the divider · pinch or scroll to zoom';
-        footer.textContent = 'Compare the privacy-safe original on the left with the marked-up screenshot on the right. Drag the divider to reveal either version.';
+        footer.textContent = 'The privacy-safe original is on the left and the annotated screenshot is on the right. Drag the divider to reveal either version.';
       } else {
         image.src = which === 'original' ? currentPair.attachment.originalData : currentPair.attachment.annotatedData;
         image.alt = which === 'original' ? 'Privacy-safe original screenshot' : 'Annotated screenshot';
@@ -1460,7 +1460,11 @@
       counter.textContent = (index + 1) + ' / ' + attachments.length;
       previous.disabled = index === 0;
       next.disabled = index === attachments.length - 1;
-      originalButton.disabled = markedButton.disabled = true;
+      originalButton.disabled = markedButton.disabled = compareButton.disabled = true;
+      compareWrap.hidden = true;
+      compareControls.hidden = true;
+      image.hidden = false;
+      active = 'marked';
       title.textContent = 'Loading screenshot ' + (index + 1) + '…';
       try {
         const images = await Promise.all([
@@ -1469,11 +1473,14 @@
         ]);
         if (closed || token !== loadToken) return;
         currentPair = { attachment, original: images[0], marked: images[1] };
-        originalButton.disabled = markedButton.disabled = false;
+        originalButton.disabled = markedButton.disabled = compareButton.disabled = false;
         selectImage('marked');
       } catch {
         if (closed || token !== loadToken) return;
         currentPair = null;
+        compareWrap.hidden = true;
+        compareControls.hidden = true;
+        image.hidden = false;
         title.textContent = 'Screenshot ' + (index + 1) + ' could not be opened';
         image.removeAttribute('src');
       }
