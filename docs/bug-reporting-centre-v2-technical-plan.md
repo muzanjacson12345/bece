@@ -232,8 +232,8 @@ The hybrid layout should contain:
 - Activity timeline.
 - Public comment thread and separate internal notes.
 - Owner-only assignment controls.
-- Bulk actions for safe triage tasks.
-- Duplicate suggestions (never auto-delete or silently merge reports).
+- Bulk actions for safe triage tasks. The current draft supports status changes for up to 30 selected reports, with per-report activity entries, reporter notifications, terminal-state protection and GitHub status sync attempts.
+- Duplicate suggestions based on shared title/description terms and category. Suggestions are advisory only; staff must verify and enter the original report ID, and reports are never automatically deleted or merged.
 - Statistics/charts for status, category, priority and resolution time.
 
 Use separate queries for public reports, the signed-in user's own reports, and the staff queue. Firestore rules are not query filters: every query must include constraints that prove its result set is readable.
