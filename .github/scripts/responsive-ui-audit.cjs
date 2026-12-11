@@ -1128,6 +1128,36 @@ async function main() {
         await page.locator('.bug-editor-zoombar .bug-zoom-fit').click({ timeout: 5000 });
         await page.locator('.bug-tool-button[data-tool="pen"]').click({ timeout: 5000 });
 
+        // Revealing the tool options changes the editor's grid tracks. Wait for
+        // the viewport and transformed stage to settle before measuring pointer
+        // coordinates; otherwise a late ResizeObserver update can move the
+        // image between measuring the canvas and sending pointerdown.
+        await page.evaluate(async () => {
+          const readGeometry = () => {
+            const viewport = document.querySelector('.bug-editor-viewport');
+            const stage = document.querySelector('.bug-editor-stage');
+            const canvas = document.querySelector('.bug-editor-drawing');
+            if (!viewport || !stage || !canvas) return null;
+            const rect = node => {
+              const r = node.getBoundingClientRect();
+              return [r.x, r.y, r.width, r.height];
+            };
+            return [...rect(viewport), ...rect(stage), ...rect(canvas)];
+          };
+          let previous = null;
+          let stableFrames = 0;
+          for (let frame = 0; frame < 90; frame++) {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            const current = readGeometry();
+            if (!current) throw new Error('Screenshot drawing geometry is missing.');
+            const stable = previous && current.every((value, index) => Math.abs(value - previous[index]) < 0.25);
+            stableFrames = stable ? stableFrames + 1 : 0;
+            previous = current;
+            if (stableFrames >= 3) return;
+          }
+          throw new Error('Screenshot drawing layout did not settle after selecting Pen.');
+        });
+
         const drawing = page.locator('.bug-editor-drawing');
         const bounds = await drawing.boundingBox();
         const viewportBounds = await editorViewport.boundingBox();
@@ -1166,6 +1196,17 @@ async function main() {
         const y1 = visibleTop + Math.min(18, visibleHeight / 5);
         const x2 = visibleLeft + Math.min(135, visibleWidth * 0.6);
         const y2 = visibleTop + Math.min(75, visibleHeight * 0.6);
+        const hitTest = await page.evaluate(({ x, y }) => {
+          const canvas = document.querySelector('.bug-editor-drawing');
+          const target = document.elementFromPoint(x, y);
+          return {
+            isCanvas: !!canvas && (target === canvas || canvas.contains(target)),
+            target: target ? target.tagName + (typeof target.className === 'string' ? '.' + target.className.trim().replace(/\\s+/g, '.') : '') : null
+          };
+        }, { x: x1, y: y1 });
+        if (!hitTest.isCanvas) {
+          throw new Error('The measured drawing start point does not hit the annotation canvas: ' + JSON.stringify({ hitTest, x1, y1, bounds, viewportBounds }));
+        }
         await page.evaluate(() => {
           window.__beceDrawingPointerTrace = [];
           const record = event => {
