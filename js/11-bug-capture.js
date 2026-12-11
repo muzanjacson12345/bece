@@ -716,11 +716,19 @@
         'Your private-safe copy and marked-up copy stay separate. Blur, pixelate and cover are baked into both copies.');
       note.setAttribute('aria-live', 'polite');
       const cancel = el('button', 'btn btn-ghost', 'Cancel');
-      const download = el('button', 'btn btn-ghost bug-studio-download', 'Download PNG');
+      const exportFormatLabel = el('label', 'bug-studio-export-format');
+      const exportFormatCaption = el('span', '', 'Export format');
+      const exportFormat = document.createElement('select');
+      exportFormat.className = 'adm-sel';
+      exportFormat.setAttribute('aria-label', 'Download image format');
+      exportFormat.append(new Option('PNG', 'image/png'), new Option('JPEG', 'image/jpeg'));
+      exportFormatLabel.append(exportFormatCaption, exportFormat);
+      const download = el('button', 'btn btn-ghost bug-studio-download', 'Download image');
+      const copyImageButton = el('button', 'btn btn-ghost bug-studio-copy', 'Copy image');
       const save = el('button', 'btn btn-primary', 'Use screenshot');
-      cancel.type = download.type = save.type = 'button';
+      [cancel, download, copyImageButton, save].forEach(button => { button.type = 'button'; });
       const actions = el('div', 'bug-editor-actions bug-studio-actions');
-      actions.append(cancel, download, save);
+      actions.append(cancel, exportFormatLabel, download, copyImageButton, save);
       footer.append(note, actions);
 
       const topRow = el('div', 'bug-studio-top-row');
@@ -865,7 +873,6 @@
         stroke.name = strokeLabel(stroke);
         strokes.push(stroke);
         selectedLayerId = stroke.id;
-        if (strokes.length > 80) strokes.shift();
         redoStack = [];
         redraw();
       };
@@ -1018,21 +1025,38 @@
         return cropped;
       };
 
-      const downloadPng = () => {
+      const downloadImage = () => {
         try {
           const output = cropCanvasIfNeeded(composeCanvas(false));
+          const mimeType = exportFormat.value === 'image/jpeg' ? 'image/jpeg' : 'image/png';
+          const extension = mimeType === 'image/jpeg' ? 'jpg' : 'png';
           const link = document.createElement('a');
-          link.download = 'bece-screenshot-marked-up.png';
-          link.href = output.toDataURL('image/png');
+          link.download = 'bece-screenshot-marked-up.' + extension;
+          link.href = output.toDataURL(mimeType, mimeType === 'image/jpeg' ? 0.92 : undefined);
           document.body.append(link);
           link.click();
           link.remove();
-          note.textContent = 'PNG exported. Your private original and privacy-safe copy have not been changed.';
+          note.textContent = extension.toUpperCase() + ' exported. Your private original and privacy-safe copy have not been changed.';
         } catch (error) {
           note.textContent = error && error.message ? error.message : 'Could not export this image.';
         }
       };
-      download.addEventListener('click', downloadPng);
+      const copyImage = async () => {
+        try {
+          if (!navigator.clipboard || typeof navigator.clipboard.write !== 'function' || typeof ClipboardItem === 'undefined') {
+            throw new Error('Image copying is not supported in this browser. Use Download image instead.');
+          }
+          const output = cropCanvasIfNeeded(composeCanvas(false));
+          const blob = await new Promise(resolve => output.toBlob(resolve, 'image/png'));
+          if (!blob) throw new Error('Could not prepare the image for copying.');
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          note.textContent = 'PNG image copied. Your private original and privacy-safe copy have not been changed.';
+        } catch (error) {
+          note.textContent = error && error.message ? error.message : 'Could not copy this image.';
+        }
+      };
+      download.addEventListener('click', downloadImage);
+      copyImageButton.addEventListener('click', copyImage);
 
       overlay.addEventListener('keydown', event => {
         if (event.key === 'Escape') {
