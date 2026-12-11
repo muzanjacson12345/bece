@@ -240,6 +240,9 @@ assert.match(privateReplyNotification, /Bugs\.addNotification\([\s\S]*'staff_rep
 const notificationRules = section(rules, 'match /bugNotifications/{uid}', '// ---------- Private staff-to-player notices', 'private report notification rules');
 assert.match(notificationRules, /allow read: if signedIn\(\) && request\.auth\.uid == uid/);
 assert.match(notificationRules, /allow create: if isStaff\(\)/);
+assert.match(notificationRules, /function sourceReportPath\(\)/);
+assert.match(notificationRules, /get\(sourceReportPath\(\)\)\.data\.get\('uid', ''\) == uid/);
+assert.match(notificationRules, /get\(sourceReportPath\(\)\)\.data\.get\('assignedToUid', ''\) == uid/);
 assert.match(notificationRules, /'status_changed', 'staff_reply', 'assigned'/);
 assert.match(notificationRules, /request\.resource\.data\.read == false/);
 assert.match(notificationRules, /request\.resource\.data\.byUid == request\.auth\.uid/);
