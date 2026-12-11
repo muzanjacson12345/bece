@@ -4781,3 +4781,24 @@ pre, code { overflow-wrap: anywhere; }
   .bug-studio-footer { order:7; flex:0 0 auto; }
   .bug-studio-tools { order:8; flex:0 0 auto; }
 }
+
+
+/* Keep the screenshot visible while mobile users scroll through its controls.
+   scroll-padding leaves room below the sticky canvas when buttons are brought
+   into view, avoiding both off-screen drawing and tap interception. */
+@media (max-width:700px) {
+  .bug-studio-shell {
+    scroll-padding-top:270px;
+    scroll-padding-bottom:12px;
+  }
+  .bug-studio-workspace {
+    position:sticky;
+    top:0;
+    z-index:5;
+    flex:0 0 260px;
+    min-height:260px;
+    height:260px;
+    background:var(--surface,#101a14);
+    box-shadow:0 8px 16px rgba(0,0,0,.18);
+  }
+}
