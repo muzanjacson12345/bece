@@ -1165,8 +1165,21 @@ async function main() {
           });
         });
         await page.locator('.bug-studio-copy').click({ timeout: 5000 });
-        await page.waitForFunction(() => window.__beceClipboardCopy?.type === 'image/png'
-          && window.__beceClipboardCopy.size > 0, null, { timeout: 8000 });
+        await page.waitForFunction(() => {
+          const note = document.querySelector('.bug-studio-note')?.textContent || '';
+          return (window.__beceClipboardCopy?.type === 'image/png'
+              && window.__beceClipboardCopy.size > 0)
+            || /not supported|could not|cannot/i.test(note);
+        }, null, { timeout: 8000 });
+        const copyOutcome = await page.evaluate(() => ({
+          copied: window.__beceClipboardCopy?.type === 'image/png'
+            && window.__beceClipboardCopy.size > 0,
+          payload: window.__beceClipboardCopy || null,
+          note: document.querySelector('.bug-studio-note')?.textContent || ''
+        }));
+        if (!copyOutcome.copied) {
+          throw new Error('Image clipboard copy did not complete: ' + copyOutcome.note);
+        }
 
         const toolLabels = (await page.locator('.bug-tool-button').allTextContents()).map(value => value.trim());
         const requiredTools = ['Move', 'Pen', 'Highlight', 'Arrow', 'Circle', 'Spotlight', 'Cover', 'Undo', 'Redo', 'Clear'];
