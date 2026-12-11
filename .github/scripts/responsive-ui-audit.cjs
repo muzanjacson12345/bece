@@ -1039,6 +1039,8 @@ async function main() {
         }
 
         await page.evaluate(() => {
+          // Keep this test deterministic: Screenshot Studio opens in Simple mode.
+          try { localStorage.setItem('bece-screenshot-studio-mode', 'simple'); } catch {}
           window.__beceBugCaptureTest = { done: false, canceled: false, error: '' };
           window.html2canvas = async (node, options = {}) => {
             window.__beceBugCaptureTest.captureTargetIsBody = node === document.body;
@@ -1085,6 +1087,23 @@ async function main() {
         bugCaptureStage = 'capture current screen';
         await page.getByRole('button', { name: 'Capture this screen' }).click({ timeout: 5000 });
         await page.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 12000 });
+
+        const studioShell = page.locator('.bug-studio-shell');
+        const modeToggle = page.locator('.bug-studio-mode-toggle');
+        const cropTool = page.locator('.bug-tool-button[data-tool="crop"]');
+        const penTool = page.locator('.bug-tool-button[data-tool="pen"]');
+        const initialMode = await studioShell.getAttribute('data-editor-mode');
+        if (initialMode !== 'simple') throw new Error('Screenshot Studio must open in Simple mode by default.');
+        if (!(await penTool.isVisible()) || await cropTool.isVisible()) {
+          throw new Error('Simple mode must show essential tools and hide advanced tools.');
+        }
+        if ((await modeToggle.textContent()).trim() !== 'Advanced mode') {
+          throw new Error('Simple mode must offer a clear switch to Advanced mode.');
+        }
+        await modeToggle.click({ timeout: 5000 });
+        if (await studioShell.getAttribute('data-editor-mode') !== 'advanced' || !(await cropTool.isVisible())) {
+          throw new Error('Advanced mode did not reveal the full Screenshot Studio toolset.');
+        }
 
         const toolLabels = (await page.locator('.bug-tool-button').allTextContents()).map(value => value.trim());
         const requiredTools = ['Move', 'Pen', 'Highlight', 'Arrow', 'Circle', 'Cover', 'Undo', 'Redo', 'Clear'];
