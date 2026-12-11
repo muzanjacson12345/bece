@@ -285,6 +285,12 @@ assert.match(capture, /copyImageButton\.addEventListener\('click', copyImage\)/)
 assert.doesNotMatch(capture, /strokes\.length > 80/, 'Screenshot Studio must not silently discard older layers at an arbitrary limit');
 assert.match(styles, /\.bug-studio-export-format/);
 assert.match(styles, /\.bug-studio-actions \.bug-studio-export-format \{ grid-column:1 \/ -1/);
+assert.match(capture, /groupToggle\.addEventListener\('click'/);
+assert.match(capture, /group\.dataset\.expanded = groupName === 'Navigate' \? 'true' : 'false'/);
+assert.match(styles, /grid-template-areas:[\s\S]*"tools"/);
+assert.match(styles, /\.bug-studio-tool-group\[data-expanded='false'\] \.bug-studio-tool-buttons/);
+assert.match(responsiveAudit, /Mobile Screenshot Studio tool dock is not positioned below the editor actions/);
+assert.match(responsiveAudit, /The mobile Draw group did not expand its tools/);
 assert.match(styles, /\.bug-studio-mode-toggle/);
 assert.match(styles, /\.bug-studio-tools \[hidden\] \{ display:none !important; \}/);
 assert.match(styles, /height:100%;[\s\S]*max-height:100%;[\s\S]*min-height:0;/);
