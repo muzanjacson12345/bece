@@ -1520,7 +1520,7 @@ async function main() {
         if (viewerZoomBefore === viewerZoomAfter) throw new Error('Bug screenshot viewer did not support pinch zoom.');
 
         bugCaptureStage = 'draggable before-and-after comparison';
-        const compareButton = viewer.getByRole('button', { name: 'Compare', exact: true });
+        const compareButton = viewer.getByRole('button', { name: 'Compare slider', exact: true });
         await compareButton.click({ timeout: 5000 });
         const compareControls = viewer.locator('.bug-viewer-compare-controls');
         const compareWrap = viewer.locator('.bug-image-viewer-compare');
