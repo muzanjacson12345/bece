@@ -272,7 +272,7 @@ assert.match(capture, /stroke\.tool === 'spotlight'/);
 assert.match(capture, /ctx\.fill\('evenodd'\)/);
 assert.match(capture, /spotlight: 'Spotlight'/);
 assert.match(capture, /'spotlight', 'Spotlight', 'Dim the screenshot outside a focused area'/);
-assert.match(capture, /'spotlight', 'crop'\.includes\(activeStroke\.tool\)/);
+assert.match(capture, /\['line', 'arrow', 'rect', 'ellipse', 'spotlight', 'crop'\]\.includes\(activeStroke\.tool\)/);
 assert.match(capture, /const applyEditorMode = \(\) =>/);
 assert.match(capture, /toolbar\.dataset\.mode = editorMode/);
 assert.match(capture, /shell\.dataset\.editorMode = editorMode/);
