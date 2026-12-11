@@ -642,15 +642,23 @@ async function handleBugImagePreview(url, env) {
 
 function bugStatusValue(report) {
   const raw = bugStringField(report, 'status', 'received');
-  const legacy = { open: 'received', fixing: 'in_progress', done: 'resolved', wontfix: 'closed' };
+  const legacy = {
+    open: 'received',
+    accepted: 'confirmed',
+    fixing: 'in_progress',
+    testing: 'ready_for_testing',
+    done: 'resolved',
+    wontfix: 'wont_fix'
+  };
   const status = legacy[raw] || raw;
   return [
-    'received', 'reviewing', 'accepted', 'in_progress', 'testing',
-    'resolved', 'closed', 'reopened'
+    'received', 'reviewing', 'confirmed', 'planned', 'in_progress',
+    'blocked', 'waiting_for_reporter', 'ready_for_testing',
+    'resolved', 'closed', 'duplicate', 'wont_fix', 'reopened'
   ].includes(status) ? status : 'received';
 }
 function githubStateForBugStatus(status) {
-  return ['resolved', 'closed'].includes(status) ? 'closed' : 'open';
+  return ['resolved', 'closed', 'duplicate', 'wont_fix'].includes(status) ? 'closed' : 'open';
 }
 async function syncGithubBugStatus(issueNumber, report, githubToken) {
   const status = bugStatusValue(report);
