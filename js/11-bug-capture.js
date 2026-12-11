@@ -1064,13 +1064,15 @@
       };
       const copyImage = async () => {
         try {
-          if (!navigator.clipboard || typeof navigator.clipboard.write !== 'function' || typeof ClipboardItem === 'undefined') {
+          const ClipboardItemClass = window.ClipboardItem;
+          if (!navigator.clipboard || typeof navigator.clipboard.write !== 'function'
+            || typeof ClipboardItemClass !== 'function') {
             throw new Error('Image copying is not supported in this browser. Use Download image instead.');
           }
           const output = cropCanvasIfNeeded(composeCanvas(false));
           const blob = await new Promise(resolve => output.toBlob(resolve, 'image/png'));
           if (!blob) throw new Error('Could not prepare the image for copying.');
-          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          await navigator.clipboard.write([new ClipboardItemClass({ 'image/png': blob })]);
           note.textContent = 'PNG image copied. Your private original and privacy-safe copy have not been changed.';
         } catch (error) {
           note.textContent = error && error.message ? error.message : 'Could not copy this image.';
