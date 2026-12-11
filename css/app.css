@@ -4533,3 +4533,171 @@ pre, code { overflow-wrap: anywhere; }
 /* Respect the viewer's mode switches in browsers whose component styles set display. */
 .bug-image-viewer-active-image[hidden],
 .bug-image-viewer-side-by-side[hidden] { display:none !important; }
+
+
+/* Shared Screenshot Studio artboard: the image, annotations and privacy masks rotate together. */
+.bug-studio-artboard {
+  position:absolute;
+  left:0;
+  top:0;
+  transform-origin:50% 50%;
+  will-change:transform;
+  line-height:0;
+}
+.bug-studio-artboard .bug-editor-image {
+  display:block;
+  max-width:none !important;
+}
+.bug-studio-artboard .bug-editor-drawing,
+.bug-studio-artboard .bug-studio-crop-overlay {
+  position:absolute;
+  inset:0;
+}
+
+/* Rotation, flips, image filters and output resizing controls. */
+.bug-studio-shell {
+  grid-template-rows:auto auto auto auto auto minmax(220px,1fr) auto auto;
+}
+.bug-studio-adjustments {
+  display:flex;
+  flex-direction:column;
+  gap:9px;
+  min-width:0;
+  max-height:230px;
+  overflow:auto;
+  padding:10px;
+  border:1px solid var(--line,rgba(255,255,255,.1));
+  border-radius:12px;
+  background:var(--surface-2,rgba(255,255,255,.025));
+}
+.bug-studio-adjustments[hidden] { display:none !important; }
+.bug-studio-adjustment-row,
+.bug-studio-filter-row,
+.bug-studio-resize-row {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:7px;
+  min-width:0;
+}
+.bug-studio-adjustment-row .bug-tool-button {
+  min-height:36px;
+  padding:6px 9px;
+  font-size:11px;
+}
+.bug-studio-filter-row {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+}
+.bug-studio-adjustment-control {
+  display:grid;
+  grid-template-columns:auto minmax(56px,1fr) auto;
+  align-items:center;
+  gap:7px;
+  min-width:0;
+  font-size:10px;
+}
+.bug-studio-adjustment-control input[type='range'] {
+  width:100%;
+  min-width:0;
+  accent-color:var(--primary,#77b87e);
+}
+.bug-studio-adjustment-value {
+  min-width:35px;
+  color:var(--ink);
+  text-align:right;
+  font:700 10px var(--mono,monospace);
+  font-variant-numeric:tabular-nums;
+}
+.bug-studio-resize-row { align-items:center; }
+.bug-studio-resize-row > strong {
+  flex:0 0 auto;
+  font-size:11px;
+}
+.bug-studio-resize-control {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  min-width:0;
+  font-size:10px;
+}
+.bug-studio-resize-control input {
+  width:78px;
+  min-width:0;
+  min-height:34px;
+  padding:5px 7px;
+  border:1px solid var(--line-strong,rgba(255,255,255,.15));
+  border-radius:8px;
+  background:var(--surface,#101a14);
+  color:var(--ink,#e8eee9);
+  font:600 12px var(--sans);
+  font-variant-numeric:tabular-nums;
+}
+.bug-studio-aspect-lock {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  min-height:34px;
+  color:var(--muted);
+  font-size:10px;
+}
+.bug-studio-aspect-lock input {
+  width:16px;
+  height:16px;
+  margin:0;
+  accent-color:var(--primary);
+}
+.bug-studio-resize-hint {
+  flex:1 1 100%;
+  color:var(--muted);
+  font-size:10px;
+  line-height:1.35;
+}
+.bug-studio-adjust-toggle[aria-expanded='true'] {
+  border-color:var(--primary,#77b87e);
+  color:var(--primary,#8dca92);
+}
+@media (max-width:700px) {
+  .bug-studio-shell {
+    grid-template-areas:
+      "header"
+      "workspace"
+      "options"
+      "image-controls"
+      "zoom"
+      "help"
+      "history"
+      "footer"
+      "tools";
+    grid-template-rows:auto minmax(0,1fr) auto auto auto auto auto auto auto;
+  }
+  .bug-studio-adjustments {
+    grid-area:image-controls;
+    max-height:174px;
+    gap:6px;
+    padding:7px;
+  }
+  .bug-studio-adjustment-row { gap:5px; }
+  .bug-studio-adjustment-row .bug-tool-button {
+    min-height:35px;
+    padding:5px 7px;
+    font-size:10px;
+  }
+  .bug-studio-filter-row { gap:5px; }
+  .bug-studio-adjustment-control {
+    grid-template-columns:minmax(0,1fr) auto;
+    gap:4px;
+    font-size:9px;
+  }
+  .bug-studio-adjustment-control input[type='range'] { grid-column:1 / -1; }
+  .bug-studio-adjustment-value { min-width:30px; font-size:9px; }
+  .bug-studio-resize-row { gap:5px 8px; }
+  .bug-studio-resize-control input { width:66px; min-height:32px; }
+  .bug-studio-resize-hint { font-size:9px; }
+}
+@media (max-width:370px) {
+  .bug-studio-adjustments { max-height:164px; padding:5px; }
+  .bug-studio-adjustment-row .bug-tool-button { padding:5px; font-size:9px; }
+  .bug-studio-resize-control input { width:58px; }
+}
