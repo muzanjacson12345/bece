@@ -1418,9 +1418,12 @@ async function main() {
           const canvas = document.querySelector('.bug-editor-drawing');
           const viewport = document.querySelector('.bug-editor-viewport');
           const stage = document.querySelector('.bug-editor-stage');
-          if (!canvas || !viewport || !stage) throw new Error('Cover drawing surface is missing.');
+          const artboard = document.querySelector('.bug-studio-artboard');
+          if (!canvas || !viewport || !stage || !artboard) throw new Error('Cover drawing surface is missing.');
           const c = canvas.getBoundingClientRect();
           const v = viewport.getBoundingClientRect();
+          const stageRect = stage.getBoundingClientRect();
+          const artboardRect = artboard.getBoundingClientRect();
           const visibleLeft = Math.max(c.left, v.left);
           const visibleTop = Math.max(c.top, v.top);
           const visibleRight = Math.min(c.right, v.right);
@@ -1438,12 +1441,26 @@ async function main() {
           const y2 = visibleTop + Math.min(75, visibleHeight * 0.6);
           const centerX = (x1 + x2) / 2;
           const centerY = (y1 + y2) / 2;
+          const rotation = Number(artboard.dataset.rotation || 0);
+          const displayWidth = rotation === 90 || rotation === 270 ? canvas.height : canvas.width;
+          const scale = stageRect.width / Math.max(1, displayWidth);
+          const visualX = (centerX - artboardRect.left - artboardRect.width / 2) / scale;
+          const visualY = (centerY - artboardRect.top - artboardRect.height / 2) / scale;
+          const radians = rotation * Math.PI / 180;
+          const cosine = Math.cos(radians), sine = Math.sin(radians);
+          let imageX = visualX * cosine + visualY * sine;
+          let imageY = -visualX * sine + visualY * cosine;
+          if (artboard.dataset.flipX === 'true') imageX = -imageX;
+          if (artboard.dataset.flipY === 'true') imageY = -imageY;
           return {
             x1, y1, x2, y2,
             sourceWidth: canvas.width,
             sourceHeight: canvas.height,
-            imageX: (centerX - c.left) / Math.max(0.0001, c.width / canvas.width),
-            imageY: (centerY - c.top) / Math.max(0.0001, c.height / canvas.height)
+            imageX: imageX + canvas.width / 2,
+            imageY: imageY + canvas.height / 2,
+            rotation,
+            flipX: artboard.dataset.flipX === 'true',
+            flipY: artboard.dataset.flipY === 'true'
           };
         });
         await page.mouse.move(coverGeometry.x1, coverGeometry.y1);
@@ -1515,7 +1532,7 @@ async function main() {
           throw new Error('Capture did not target the app document or exclude capture controls.');
         }
         if (!outcome.payload?.original || !outcome.payload?.annotated
-          || outcome.payload.width > 1280 || outcome.payload.height > 1280) {
+          || outcome.payload.width !== 320 || outcome.payload.height !== 512) {
           throw new Error('Original and annotated compressed images were not returned correctly.');
         }
         if (outcome.payload.screen !== 'shop' || !String(outcome.payload.route || '').includes('#/shop')) {
@@ -1533,10 +1550,18 @@ async function main() {
           surface.height = image.naturalHeight;
           const ctx = surface.getContext('2d');
           ctx.drawImage(image, 0, 0);
+          const dx = (probe.imageX - probe.sourceWidth / 2) * (probe.flipX ? -1 : 1);
+          const dy = (probe.imageY - probe.sourceHeight / 2) * (probe.flipY ? -1 : 1);
+          const radians = probe.rotation * Math.PI / 180;
+          const cosine = Math.cos(radians), sine = Math.sin(radians);
+          const rotatedX = dx * cosine - dy * sine + (probe.rotation % 180 ? probe.sourceHeight : probe.sourceWidth) / 2;
+          const rotatedY = dx * sine + dy * cosine + (probe.rotation % 180 ? probe.sourceWidth : probe.sourceHeight) / 2;
+          const transformedWidth = probe.rotation % 180 ? probe.sourceHeight : probe.sourceWidth;
+          const transformedHeight = probe.rotation % 180 ? probe.sourceWidth : probe.sourceHeight;
           const x = Math.max(0, Math.min(surface.width - 1,
-            Math.round(probe.imageX * outputWidth / probe.sourceWidth)));
+            Math.round(rotatedX * outputWidth / transformedWidth)));
           const y = Math.max(0, Math.min(surface.height - 1,
-            Math.round(probe.imageY * outputHeight / probe.sourceHeight)));
+            Math.round(rotatedY * outputHeight / transformedHeight)));
           const pixel = ctx.getImageData(x, y, 1, 1).data;
           return { x, y, rgba: [...pixel], darkCoverBakedIn: pixel[0] < 85 && pixel[1] < 100 && pixel[2] < 120 };
         }, {
