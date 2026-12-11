@@ -207,6 +207,25 @@ assert.match(responsiveAudit, /draggable before-and-after comparison/);
 assert.match(responsiveAudit, /Before-and-after divider did not update both screenshot layers/);
 assert.match(responsiveAudit, /Side-by-side viewer did not show both screenshot versions/);
 
+// Image transformations must affect the preview and both privacy-safe and annotated exports.
+assert.match(capture, /const artboard = el\('div', 'bug-studio-artboard'\)/);
+assert.match(capture, /const imageEdits = \{ rotation: 0, flipX: false, flipY: false, brightness: 100, contrast: 100, saturation: 100 \}/);
+assert.match(capture, /const updateArtboardTransform = \(\) =>/);
+assert.match(capture, /controls\.mapPoint\(event, point\)/);
+assert.match(capture, /const imageFilter = \(\) =>/);
+assert.match(capture, /const applyImageOrientation = sourceCanvas =>/);
+assert.match(capture, /const applyExportResize = sourceCanvas =>/);
+assert.match(capture, /const prepareExportCanvas = sourceCanvas =>/);
+assert.match(capture, /out\.filter = imageFilter\(\)/);
+assert.match(capture, /originalContext\.filter = imageFilter\(\)/);
+assert.match(capture, /const imageControls = el\('section', 'bug-studio-adjustments'\)/);
+assert.match(capture, /const rotateRight = el\('button', 'bug-tool-button', 'Rotate \+90°'\)/);
+assert.match(capture, /const resizeWidth = document\.createElement\('input'\)/);
+assert.match(styles, /\.bug-studio-adjustments/);
+assert.match(styles, /\.bug-studio-artboard/);
+assert.match(responsiveAudit, /image rotate, flip, adjustments and resize/);
+assert.match(responsiveAudit, /privacy masks survive transformed and resized screenshot exports/);
+
 // Private attachment access, upload restrictions, and cleanup are enforced
 // both in Firestore rules and in the Owner deletion actions.
 assert.match(rules, /match \/attachments\/\{attachmentId\}/);
