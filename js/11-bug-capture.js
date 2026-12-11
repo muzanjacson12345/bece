@@ -911,6 +911,9 @@
         artboard.style.top = ((display.height - image.naturalHeight) / 2) + 'px';
         artboard.style.transform = 'rotate(' + normalizeRotation() + 'deg) scale('
           + (imageEdits.flipX ? -1 : 1) + ',' + (imageEdits.flipY ? -1 : 1) + ')';
+        artboard.dataset.rotation = String(normalizeRotation());
+        artboard.dataset.flipX = String(imageEdits.flipX);
+        artboard.dataset.flipY = String(imageEdits.flipY);
         if (navigator) navigator.setImage(display.width, display.height);
         updateResizeHint();
       };
@@ -934,6 +937,8 @@
           y: localY + image.naturalHeight / 2
         };
       };
+      updateImagePreview();
+
       const applyImageOrientation = sourceCanvas => {
         const rotation = normalizeRotation();
         if (!rotation && !imageEdits.flipX && !imageEdits.flipY) return sourceCanvas;
