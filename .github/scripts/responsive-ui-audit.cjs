@@ -238,7 +238,7 @@ async function main() {
     ['Screen capture is limited to the current BECE Hub page and excludes capture controls', source.includes('html2canvas(document.body') && source.includes('ignoreElements: element =>') && source.includes('data-bug-capture-ignore')],
     ['Screenshot annotation supports mouse, touch panning and two-finger pinch navigation', source.includes("viewport.addEventListener('pointerdown'") && source.includes("viewport.addEventListener('pointermove'") && source.includes('function beginGesture()') && source.includes('function updateGesture()') && source.includes('setPointerCapture') && source.includes("addEventListener('wheel'")],
     ['Annotation editor includes pen, highlighter, arrows, rectangles, ellipses and privacy cover', ['pen', 'highlight', 'arrow', 'rect', 'ellipse', 'cover'].every(tool => captureScriptSource.includes("['" + tool + "'"))],
-    ['Screenshot editor appends real Cancel, Download and Use screenshot buttons', captureScriptSource.includes('actions.append(cancel, download, save)')],
+    ['Screenshot editor exposes PNG/JPEG download and clipboard-copy actions', captureScriptSource.includes('actions.append(cancel, exportFormatLabel, download, copyImageButton, save)') && captureScriptSource.includes("new Option('PNG', 'image/png')") && captureScriptSource.includes("new Option('JPEG', 'image/jpeg')") && captureScriptSource.includes('navigator.clipboard.write')],
     ['Screen capture preserves the app section and route that was captured', captureScriptSource.includes('sourceMeta.screen') && captureScriptSource.includes('sourceMeta.route')],
     ['Screen capture reports its failing stage and safe error detail', captureScriptSource.includes('[BECE bug capture] Failed during') && captureScriptSource.includes('Capture failed during')],
     ['Privacy cover, blur and pixelation are baked into the privacy-safe original', captureScriptSource.includes("const isPrivacyLayer = stroke => ['cover', 'blur', 'pixelate'].includes(stroke.tool)") && captureScriptSource.includes('const privacyStrokes = strokes.filter(stroke => isPrivacyLayer(stroke))') && captureScriptSource.includes('privacyStrokes.forEach(stroke => drawStroke(originalContext, { ...stroke, visible: true }, privacyBase))')],
@@ -1104,6 +1104,41 @@ async function main() {
         if (await studioShell.getAttribute('data-editor-mode') !== 'advanced' || !(await cropTool.isVisible())) {
           throw new Error('Advanced mode did not reveal the full Screenshot Studio toolset.');
         }
+
+        bugCaptureStage = 'PNG and JPEG export';
+        const exportFormat = page.locator('.bug-studio-export-format select');
+        if (!(await exportFormat.isVisible())) throw new Error('Screenshot export format picker is not visible.');
+        await exportFormat.selectOption('image/png');
+        const pngDownloadEvent = page.waitForEvent('download');
+        await page.locator('.bug-studio-download').click({ timeout: 5000 });
+        const pngDownload = await pngDownloadEvent;
+        if (!pngDownload.suggestedFilename().endsWith('.png')) {
+          throw new Error('PNG export did not produce a .png download.');
+        }
+        await exportFormat.selectOption('image/jpeg');
+        const jpegDownloadEvent = page.waitForEvent('download');
+        await page.locator('.bug-studio-download').click({ timeout: 5000 });
+        const jpegDownload = await jpegDownloadEvent;
+        if (!jpegDownload.suggestedFilename().endsWith('.jpg')) {
+          throw new Error('JPEG export did not produce a .jpg download.');
+        }
+
+        bugCaptureStage = 'copy edited image';
+        await page.evaluate(() => {
+          window.__beceClipboardCopy = null;
+          Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: {
+              write: async items => {
+                const blob = await items[0].getType('image/png');
+                window.__beceClipboardCopy = { type: blob.type, size: blob.size };
+              }
+            }
+          });
+        });
+        await page.locator('.bug-studio-copy').click({ timeout: 5000 });
+        await page.waitForFunction(() => window.__beceClipboardCopy?.type === 'image/png'
+          && window.__beceClipboardCopy.size > 0, null, { timeout: 8000 });
 
         const toolLabels = (await page.locator('.bug-tool-button').allTextContents()).map(value => value.trim());
         const requiredTools = ['Move', 'Pen', 'Highlight', 'Arrow', 'Circle', 'Spotlight', 'Cover', 'Undo', 'Redo', 'Clear'];
