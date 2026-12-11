@@ -4732,3 +4732,52 @@ pre, code { overflow-wrap: anywhere; }
     height:100%;
   }
 }
+
+
+/* Use a predictable vertical flow for the mobile editor.
+   Grid areas were allowing late-added image controls and short phone heights
+   to overlap zoom/help controls. Flex ordering keeps the canvas above options
+   and the collapsible tool dock at the bottom while the editor scrolls. */
+@media (max-width:700px) {
+  .bug-studio-shell {
+    display:flex;
+    flex-direction:column;
+    align-items:stretch;
+    gap:7px;
+    overflow-x:hidden;
+    overflow-y:auto;
+    overscroll-behavior-y:contain;
+  }
+  .bug-studio-header { order:0; flex:0 0 auto; }
+  .bug-studio-workspace {
+    order:1;
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:minmax(220px,1fr) auto;
+    flex:0 0 260px;
+    width:100%;
+    height:260px;
+    min-height:260px;
+    max-height:none;
+    overflow:hidden;
+  }
+  .bug-studio-viewport {
+    width:100%;
+    height:100%;
+    min-height:220px;
+    max-height:none;
+  }
+  .bug-studio-options { order:2; flex:0 0 auto; }
+  .bug-studio-adjustments { order:3; flex:0 0 auto; }
+  .bug-studio-zoom { order:4; flex:0 0 auto; min-height:42px; }
+  .bug-studio-help {
+    order:5;
+    flex:0 0 auto;
+    position:relative;
+    margin:0 2px;
+    z-index:0;
+  }
+  .bug-studio-history { order:6; flex:0 0 auto; }
+  .bug-studio-footer { order:7; flex:0 0 auto; }
+  .bug-studio-tools { order:8; flex:0 0 auto; }
+}
