@@ -78,6 +78,11 @@ assert.match(worker, /wontfix: 'wont_fix'/);
 assert.match(worker, /return \['resolved', 'closed', 'duplicate', 'wont_fix'\]\.includes\(status\) \? 'closed' : 'open'/);
 assert.match(rules, /request\.resource\.data\.status != 'duplicate'/);
 assert.match(rules, /request\.resource\.data\.status != 'wont_fix'/);
+assert.match(app, /status === 'reopened'\) return App\.toast/);
+assert.match(app, /if \(S\.isAdmin \|\| S\.isOwner\) \{\s*acts\.push\(btn\('Review reopen'/);
+assert.match(app, /Your request to reopen the report was approved/);
+assert.match(rules, /getAfter\(\/databases\/\$\(database\)\/documents\/bugReports\/\$\(id\)\/reopenRequests\/\$\(resource\.data\.uid\)\)/);
+assert.match(rules, /get\(parentReportPath\(\)\)\.data\.get\('status', ''\) in \[/);
 assert.match(rules, /exists\(\/databases\/\$\(database\)\/documents\/bugReports\/\$\(request\.resource\.data\.duplicateOf\)\)/);
 
 // Owner/Admin actions are validated with live Firestore sessions, and the
