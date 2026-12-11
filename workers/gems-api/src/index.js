@@ -433,14 +433,50 @@ async function saveBugPublicationState(reportId, accessToken, state, setPublishe
   await firestoreRequest(path, accessToken, { method: 'PATCH', body: { fields } });
 }
 
+// Public community data is stored in a separate, deliberately minimal
+// projection. The private bugReports document never needs public read access.
+async function savePublicBugProjection(reportId, report, accessToken) {
+  const sourceFields = report && report.fields ? report.fields : {};
+  const at = sourceFields.at && sourceFields.at.timestampValue
+    ? sourceFields.at.timestampValue : new Date().toISOString();
+  const publishedAt = sourceFields.publishedAt && sourceFields.publishedAt.timestampValue
+    ? sourceFields.publishedAt.timestampValue : new Date().toISOString();
+  const updatedAt = sourceFields.updatedAt && sourceFields.updatedAt.timestampValue
+    ? sourceFields.updatedAt.timestampValue : publishedAt;
+  const priority = ['low', 'medium', 'high', 'critical'].includes(bugStringField(report, 'priority', 'medium'))
+    ? bugStringField(report, 'priority', 'medium') : 'medium';
+  const values = {
+    title: { stringValue: bugStringField(report, 'title', 'Bug report').slice(0, 120) },
+    text: { stringValue: bugStringField(report, 'text', '').slice(0, 600) },
+    cat: { stringValue: bugStringField(report, 'cat', 'other').slice(0, 24) },
+    priority: { stringValue: priority },
+    screen: { stringValue: bugStringField(report, 'screen', '').slice(0, 30) },
+    status: { stringValue: bugStatusValue(report) },
+    visibility: { stringValue: 'public' },
+    at: { timestampValue: at },
+    publishedAt: { timestampValue: publishedAt },
+    updatedAt: { timestampValue: updatedAt }
+  };
+  const mask = new URLSearchParams();
+  Object.keys(values).forEach(key => mask.append('updateMask.fieldPaths', key));
+  const path = 'projects/' + PROJECT_ID + '/databases/(default)/documents/publicBugReports/'
+    + encodeURIComponent(reportId) + '?' + mask.toString();
+  await firestoreRequest(path, accessToken, { method: 'PATCH', body: { fields: values } });
+}
+
 // Existing links were already public in the old reporting model. Preserve those
 // reports as published, but never publish an unlinked historical report by migration.
 async function ensurePublicBugReport(reportId, report, accessToken) {
-  if (isPublicBugReport(report)) return report;
-  const hasLegacyPublicIssue = bugIssueNumber(report) > 0 && !!bugStringField(report, 'githubIssueUrl');
-  if (!hasLegacyPublicIssue) return null;
-  await saveBugPublicationState(reportId, accessToken, 'published', true);
-  return await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
+  let publishedReport = report;
+  if (!isPublicBugReport(publishedReport)) {
+    const hasLegacyPublicIssue = bugIssueNumber(publishedReport) > 0 && !!bugStringField(publishedReport, 'githubIssueUrl');
+    if (!hasLegacyPublicIssue) return null;
+    await saveBugPublicationState(reportId, accessToken, 'published', true);
+    publishedReport = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
+  }
+  if (!publishedReport || !isPublicBugReport(publishedReport)) return null;
+  await savePublicBugProjection(reportId, publishedReport, accessToken);
+  return publishedReport;
 }
 function safeIssueLine(value, maxLength, fallback = '') {
   return String(value || fallback)
@@ -737,6 +773,10 @@ async function handleBugSync(payload, identity, env, origin, workerOrigin) {
       }
       await saveBugPublicationState(reportId, accessToken, 'publishing', true);
       report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
+    }
+    report = await ensurePublicBugReport(reportId, report, accessToken);
+    if (!report) {
+      return json({ ok: false, code: 'PUBLIC_REPORT_REQUIRED', error: 'This report could not be published.' }, 403, origin);
     }
     if (!env.GITHUB_TOKEN) {
       await saveBugPublicationState(reportId, accessToken, 'sync_pending').catch(() => {});
