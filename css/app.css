@@ -4275,3 +4275,16 @@ pre, code { overflow-wrap: anywhere; }
   .bug-studio-mode-toggle { min-height:36px; padding:6px 8px; font-size:10px; }
   .bug-studio-header .bug-editor-close { min-height:36px; padding:6px 9px; }
 }
+
+
+/* Screenshot Studio export controls: compact desktop row and full-width mobile format picker. */
+.bug-studio-export-format {
+  display:flex; align-items:center; gap:8px; min-width:0;
+  color:var(--muted); font-size:12px; font-weight:700;
+}
+.bug-studio-export-format select { min-width:96px; min-height:40px; }
+.bug-studio-actions { flex-wrap:wrap; }
+@media (max-width:700px) {
+  .bug-studio-actions .bug-studio-export-format { grid-column:1 / -1; width:100%; }
+  .bug-studio-actions .bug-studio-export-format select { flex:1 1 auto; }
+}
