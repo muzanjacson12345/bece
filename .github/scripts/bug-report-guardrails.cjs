@@ -8,6 +8,8 @@ const worker = read('workers/gems-api/src/index.js');
 const app = read('js/08-app-module.js');
 const capture = read('js/11-bug-capture.js');
 const rules = read('firestore.rules');
+const styles = read('css/app.css');
+const responsiveAudit = read('.github/scripts/responsive-ui-audit.cjs');
 
 function section(source, startMarker, endMarker, label) {
   const start = source.indexOf(startMarker);
@@ -86,6 +88,20 @@ for (const privateField of [
   assert.ok(!publicProjection.includes(privateField), 'public projection must not contain ' + privateField);
 }
 assert.match(worker, /await savePublicBugProjection\(reportId, publishedReport, accessToken\)/);
+assert.match(publicProjection, /visibilityLocked: \{ booleanValue: true \}/);
+const reporterDiscussion = section(app, 'async function openDiscussion(report)', 'async function openAssigned()', 'reporter discussion');
+assert.match(reporterDiscussion, /const publicDiscussion = report\.visibility === 'public' && report\.visibilityLocked === true/);
+assert.match(reporterDiscussion, /S\.db\.collection\('publicBugReports'\)/);
+assert.match(reporterDiscussion, /S\.db\.collection\('bugReports'\)/);
+assert.match(reporterDiscussion, /if \(!publicDiscussion\) \{[\s\S]*commentData\.uid = S\.uid/);
+const staffDiscussion = section(app, 'async function bugDiscussion(b)', 'async function bugInternalNote(b)', 'staff discussion');
+assert.match(staffDiscussion, /const publicDiscussion = b\.visibility === 'public' && b\.visibilityLocked === true/);
+assert.match(staffDiscussion, /S\.db\.collection\('publicBugReports'\)/);
+assert.match(staffDiscussion, /S\.db\.collection\('bugReports'\)/);
+assert.match(styles, /grid-template-rows:minmax\(180px,1fr\) auto/);
+assert.match(styles, /\.bug-studio-viewport \{ height:100%; min-height:180px/);
+assert.match(responsiveAudit, /const coverGeometry = await page\.evaluate/);
+assert.match(responsiveAudit, /darkCoverBakedIn/);
 const publicRules = section(rules, 'match /publicBugReports/{id}', 'match /bugReports/{id}', 'public report rules');
 assert.match(publicRules, /allow read: if signedIn\(\)/);
 assert.match(publicRules, /allow create, update, delete: if false/);
