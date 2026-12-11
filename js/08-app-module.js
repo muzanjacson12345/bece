@@ -4381,9 +4381,22 @@ const Adm = (() => {
     const activityRef = S.db.collection('bugReports').doc(b.id).collection('activity').doc();
     try {
       await S.db.runTransaction(async transaction => {
+        const reportRef = S.db.doc('bugReports/' + b.id);
+        let reportData = null;
+        if (choice.decision === 'approved') {
+          const reportSnapshot = await transaction.get(reportRef);
+          if (!reportSnapshot.exists) throw new Error('REPORT_NOT_FOUND');
+          reportData = reportSnapshot.data() || {};
+          if (!BUG_TERMINAL.has(bugStatusKey(reportData.status || 'open'))) {
+            throw new Error('REPORT_NOT_REOPENABLE');
+          }
+        }
         transaction.update(requestRef, { state: choice.decision, reviewedBy: S.uid, reviewedAt: at, reviewerNote: '' });
         if (choice.decision === 'approved') {
-          transaction.update(S.db.doc('bugReports/' + b.id), { status: 'reopened', updatedAt: at, doneAt: 0 });
+          const changed = { status: 'reopened', updatedAt: at, doneAt: 0 };
+          if (reportData.duplicateOf) changed.duplicateOf = fsv().FieldValue.delete();
+          if (reportData.statusReason) changed.statusReason = fsv().FieldValue.delete();
+          transaction.update(reportRef, changed);
         }
         transaction.set(activityRef, {
           type: choice.decision === 'approved' ? 'reopen_approved' : 'reopen_declined',
