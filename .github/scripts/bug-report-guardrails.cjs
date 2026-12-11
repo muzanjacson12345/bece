@@ -69,6 +69,9 @@ for (const status of workflowStatuses) {
   assert.ok(worker.includes("'" + status + "'"), 'Worker must normalize workflow status ' + status);
   assert.ok(rules.includes("'" + status + "'"), 'Firestore must allow staff workflow status ' + status);
 }
+const adminBugTab = section(app, 'const tabList = () =>', 'const view =', 'Admin navigation tabs');
+assert.match(adminBugTab, /BUG_TERMINAL\.has\(bugStatusKey\(b\.status \|\| 'open'\)\)/);
+assert.doesNotMatch(adminBugTab, /\['received', 'reviewing', 'accepted', 'in_progress', 'testing', 'reopened'\]/);
 assert.match(app, /async function bugChooseStatus\(b\)/);
 assert.match(app, /status === 'duplicate'[\s\S]*duplicateOf/);
 assert.match(app, /status === 'wont_fix'[\s\S]*statusReason/);
