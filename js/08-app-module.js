@@ -4742,6 +4742,113 @@ const Adm = (() => {
     sortFilter.setAttribute('aria-label', 'Sort reports');
     sortFilter.onchange = () => { st.bsort = sortFilter.value; fill(); };
     const chips = elx('div', 'adm-chips'), info = elx('p', 'adm-info'), list = elx('div', 'adm-list');
+    const selectedIds = new Set();
+    const bulkBar = elx('section', 'adm-card bug-bulk-actions');
+    const bulkSummary = elx('strong', '', '0 reports selected');
+    const bulkStatus = document.createElement('select');
+    bulkStatus.className = 'adm-sel';
+    bulkStatus.setAttribute('aria-label', 'Bulk status');
+    [
+      ['received', 'Received'], ['reviewing', 'Under review'], ['confirmed', 'Confirmed'],
+      ['planned', 'Planned'], ['in_progress', 'In progress'], ['blocked', 'Blocked'],
+      ['waiting_for_reporter', 'Waiting for reporter'], ['ready_for_testing', 'Ready for testing'],
+      ['resolved', 'Resolved'], ['closed', 'Closed']
+    ].forEach(([value, label]) => bulkStatus.append(new Option(label, value)));
+    const bulkApply = elx('button', 'btn btn-primary btn-sm', 'Apply status');
+    const bulkClear = elx('button', 'btn btn-ghost btn-sm', 'Clear selection');
+    bulkApply.type = bulkClear.type = 'button';
+    const updateBulkBar = () => {
+      bulkSummary.textContent = selectedIds.size + ' report(s) selected · maximum 30';
+      bulkBar.hidden = selectedIds.size === 0;
+      bulkApply.disabled = selectedIds.size === 0;
+    };
+    bulkApply.onclick = async () => {
+      if (!(S.isAdmin || S.isOwner)) return App.toast('Staff access is required.', 'warn');
+      const ids = [...selectedIds].slice(0, 30);
+      const targetStatus = bulkStatus.value;
+      if (!BUG_CANONICAL_STATUSES.includes(targetStatus) || ['reopened', 'duplicate', 'wont_fix'].includes(targetStatus)) {
+        return App.toast('Choose a bulk-safe workflow status.', 'warn');
+      }
+      if (!ids.length) return;
+      if (!await ask({
+        title: 'Update ' + ids.length + ' reports?',
+        intro: 'Each report will receive its own activity entry and reporter notification. Final reports cannot be moved back into active work with a bulk action.',
+        ok: 'Update reports'
+      })) return;
+      bulkApply.disabled = true;
+      let updated = 0, skipped = 0, syncPending = 0;
+      for (const id of ids) {
+        const report = S.bugs.find(item => item.id === id);
+        if (!report) { skipped++; continue; }
+        try {
+          const reportRef = S.db.doc('bugReports/' + id);
+          const activityRef = reportRef.collection('activity').doc();
+          const at = fsv().FieldValue.serverTimestamp();
+          await S.db.runTransaction(async transaction => {
+            const snapshot = await transaction.get(reportRef);
+            if (!snapshot.exists) throw new Error('REPORT_NOT_FOUND');
+            const current = snapshot.data() || {};
+            const previous = bugStatusKey(current.status || 'open');
+            if (BUG_TERMINAL.has(previous) && !BUG_TERMINAL.has(targetStatus)) {
+              throw new Error('REOPEN_REQUEST_REQUIRED');
+            }
+            const terminal = BUG_TERMINAL.has(targetStatus);
+            const changed = {
+              status: targetStatus,
+              updatedAt: at,
+              replyBy: String(nameOf(S.uid) || 'Staff').slice(0, 40),
+              doneAt: terminal ? Date.now() : 0
+            };
+            if (targetStatus === 'resolved') changed.resolvedAt = at;
+            else if (current.resolvedAt) changed.resolvedAt = fsv().FieldValue.delete();
+            if (terminal && targetStatus !== 'resolved') changed.closedAt = at;
+            else if (current.closedAt) changed.closedAt = fsv().FieldValue.delete();
+            if (targetStatus !== 'duplicate' && current.duplicateOf) changed.duplicateOf = fsv().FieldValue.delete();
+            if (targetStatus !== 'wont_fix' && current.statusReason) changed.statusReason = fsv().FieldValue.delete();
+            transaction.update(reportRef, changed);
+            transaction.set(activityRef, {
+              type: 'status_changed',
+              fromStatus: previous,
+              toStatus: targetStatus,
+              byUid: S.uid,
+              byName: String(nameOf(S.uid) || 'Staff').slice(0, 40),
+              detail: 'Bulk status change to ' + BUG_STATUS[targetStatus][0],
+              at
+            });
+          });
+          report.status = targetStatus;
+          report.updatedAt = Date.now();
+          report.doneAt = BUG_TERMINAL.has(targetStatus) ? Date.now() : 0;
+          await Bugs.addNotification(
+            report.uid,
+            report,
+            'status_changed',
+            'Your bug report status changed to ' + BUG_STATUS[targetStatus][0] + '.',
+            targetStatus
+          );
+          if (report.githubIssueUrl || (report.visibility === 'public' && report.visibilityLocked === true)) {
+            try {
+              if (report.githubIssueUrl) await Bugs.syncStatus(report.id);
+              else await Bugs.syncOne(report.id);
+            } catch { syncPending++; }
+          }
+          updated++;
+        } catch (error) {
+          skipped++;
+        }
+      }
+      selectedIds.clear();
+      updateBulkBar();
+      fill();
+      bulkApply.disabled = false;
+      App.toast(
+        updated + ' report(s) updated; ' + skipped + ' skipped' + (syncPending ? '; ' + syncPending + ' GitHub sync(s) need retry' : '') + '.',
+        skipped || syncPending ? 'warn' : 'good'
+      );
+    };
+    bulkClear.onclick = () => { selectedIds.clear(); updateBulkBar(); fill(); };
+    bulkBar.append(elx('div', 'bug-bulk-head', bulkSummary), bulkStatus, elx('div', 'adm-btns', bulkApply, bulkClear));
+    bulkBar.hidden = true;
     const quick = elx('div', 'bug-board-quick');
     st.bx = st.bx || 'all';
     const quickOptions = [['all', 'All reports'], ['screenshots', 'Has screenshot'], ['unlinked', 'Needs GitHub link'], ['shared', 'AI preview shared']];
@@ -4836,6 +4943,21 @@ const Adm = (() => {
       info.textContent = `${rs.length} shown · latest 200 reports are kept in view`;
       list.replaceChildren(...(rs.length ? rs.slice(0, 80).map(b => {
         const s0 = bugStatus(b), card = elx('div', 'adm-row adm-bug');
+        const selectInput = document.createElement('input');
+        selectInput.type = 'checkbox';
+        selectInput.checked = selectedIds.has(b.id);
+        selectInput.setAttribute('aria-label', 'Select report ' + (b.title || b.id));
+        const selectLabel = elx('label', 'bug-bulk-select', selectInput, elx('span', '', 'Select'));
+        selectInput.onchange = () => {
+          if (selectInput.checked) {
+            if (selectedIds.size >= 30) {
+              selectInput.checked = false;
+              return App.toast('Bulk actions are limited to 30 reports at a time.', 'warn');
+            }
+            selectedIds.add(b.id);
+          } else selectedIds.delete(b.id);
+          updateBulkBar();
+        };
         const isPublicReport = (b.visibility === 'public' && b.visibilityLocked === true) || !!b.githubIssueUrl;
         const assignmentText = b.assignedToUid ? 'Assigned to: ' + (nameOf(b.assignedToUid) || 'Team member') : 'Unassigned';
         const top = elx('div', 'adm-who', elx('strong', '', b.title || bugCat(b.cat)), elx('span', 'adm-sub', `${b.name || 'Player'} · ${bugCat(b.cat)} · ${fmtTime(b.at)} · screen: ${b.screen || '?'} · ${assignmentText}`));
@@ -4936,6 +5058,7 @@ const Adm = (() => {
           ? elx('p', 'adm-info bug-ai-share-active', 'AI review preview is public until ' + fmtTime(shareExpires))
           : elx('p', 'adm-info', b.hasScreenshot ? 'Private screenshot attached · AI preview not shared' : 'No screenshot attached');
         const cardChildren = [
+          selectLabel,
           top,
           chip,
           priorityChip,
@@ -4951,7 +5074,7 @@ const Adm = (() => {
       }) : [elx('p', 'muted', S.bugs.length ? 'No reports match.' : 'No bug reports yet. When players send one it shows up here.')]));
     }
     const filterControls = elx('div', 'bug-board-filters', categoryFilter, priorityFilter, visibilityFilter, assignmentFilter, sortFilter);
-    fill(); w.append(heading, metrics, charts, q, filterControls, chips, quick, info, list);
+    fill(); w.append(heading, metrics, charts, q, filterControls, chips, quick, info, bulkBar, list);
     if (S.isOwner) {
       const migrate = btn('Migrate existing reports to GitHub', 'btn-primary btn-sm', async () => {
         migrate.disabled = true; migrate.textContent = 'Migrating…';
