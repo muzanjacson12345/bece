@@ -1166,10 +1166,54 @@ async function main() {
         const y1 = visibleTop + Math.min(18, visibleHeight / 5);
         const x2 = visibleLeft + Math.min(135, visibleWidth * 0.6);
         const y2 = visibleTop + Math.min(75, visibleHeight * 0.6);
+        await page.evaluate(() => {
+          window.__beceDrawingPointerTrace = [];
+          const record = event => {
+            const target = document.elementFromPoint(event.clientX, event.clientY);
+            const viewport = document.querySelector('.bug-editor-viewport');
+            const stage = document.querySelector('.bug-editor-stage');
+            const stageRect = stage && stage.getBoundingClientRect();
+            window.__beceDrawingPointerTrace.push({
+              type: event.type,
+              pointerType: event.pointerType,
+              pointerId: event.pointerId,
+              x: event.clientX,
+              y: event.clientY,
+              target: target ? target.tagName + (target.className && typeof target.className === 'string' ? '.' + target.className.trim().replace(/\\s+/g, '.') : '') : null,
+              viewportMode: viewport && viewport.dataset.navigationMode,
+              stageTransform: stage && stage.style.transform,
+              stageRect: stageRect ? { x: stageRect.x, y: stageRect.y, width: stageRect.width, height: stageRect.height } : null
+            });
+          };
+          document.addEventListener('pointerdown', record, true);
+          document.addEventListener('pointermove', record, true);
+          document.addEventListener('pointerup', record, true);
+        });
         await page.mouse.move(x1, y1);
         await page.mouse.down();
         await page.mouse.move(x2, y2, { steps: 5 });
         await page.mouse.up();
+
+        const drawingDiagnostics = await page.evaluate(({ x, y }) => {
+          const target = document.elementFromPoint(x, y);
+          const viewport = document.querySelector('.bug-editor-viewport');
+          const stage = document.querySelector('.bug-editor-stage');
+          const canvas = document.querySelector('.bug-editor-drawing');
+          const rect = node => {
+            if (!node) return null;
+            const r = node.getBoundingClientRect();
+            return { x: r.x, y: r.y, width: r.width, height: r.height };
+          };
+          return {
+            hitTarget: target ? target.tagName + (target.className && typeof target.className === 'string' ? '.' + target.className.trim().replace(/\\s+/g, '.') : '') : null,
+            viewportMode: viewport && viewport.dataset.navigationMode,
+            stageTransform: stage && stage.style.transform,
+            stageRect: rect(stage),
+            canvasRect: rect(canvas),
+            canvasSize: canvas ? { width: canvas.width, height: canvas.height } : null,
+            pointerTrace: window.__beceDrawingPointerTrace || []
+          };
+        }, { x: x1, y: y1 });
 
         const countInk = () => drawing.evaluate(canvas => {
           const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
@@ -1178,7 +1222,7 @@ async function main() {
           return count;
         });
         const inkAfterDraw = await countInk();
-        if (!inkAfterDraw) throw new Error('Drawing with pointer input did not leave any marks. ' + JSON.stringify({ bounds, viewportBounds, visibleWidth, visibleHeight, x1, y1, x2, y2 }));
+        if (!inkAfterDraw) throw new Error('Drawing with pointer input did not leave any marks. ' + JSON.stringify({ bounds, viewportBounds, visibleWidth, visibleHeight, x1, y1, x2, y2, drawingDiagnostics }));
         bugCaptureStage = 'undo annotation';
         await page.getByRole('button', { name: 'Undo', exact: true }).click({ timeout: 5000 });
         const inkAfterUndo = await countInk();
