@@ -4390,6 +4390,14 @@ const Adm = (() => {
           at
         });
       });
+      await S.db.doc('notices/' + b.uid).set({
+        text: choice.decision === 'approved'
+          ? 'Your request to reopen the report was approved.'
+          : 'Your request to reopen the report was declined.',
+        at: fsv().FieldValue.serverTimestamp(),
+        by: S.uid,
+        byName: String(nameOf(S.uid) || 'Staff').slice(0, 40)
+      }).catch(() => {});
       App.toast(choice.decision === 'approved' ? 'Report reopened.' : 'Reopen request declined.', 'good');
       Adm.paint(true);
     } catch { App.toast('Could not update the reopen request.', 'warn'); }
@@ -4702,9 +4710,11 @@ const Adm = (() => {
         acts.push(btn('Discussion', 'btn-ghost btn-sm', () => bugDiscussion(b)));
         acts.push(btn('Activity', 'btn-ghost btn-sm', () => bugActivity(b)));
         if (S.isAdmin || S.isOwner) acts.push(btn('Internal note', 'btn-ghost btn-sm', () => bugInternalNote(b)));
+        if (S.isAdmin || S.isOwner) {
+          acts.push(btn('Review reopen', 'btn-ghost btn-sm', () => bugReviewReopen(b)));
+        }
         if (S.isOwner) {
           acts.push(btn('Assign', 'btn-ghost btn-sm', () => bugAssign(b)));
-          acts.push(btn('Review reopen', 'btn-ghost btn-sm', () => bugReviewReopen(b)));
           acts.push(btn('Delete', 'btn-ghost btn-sm adm-danger', () => bugDelete(b)));
         }
         if (b.hasScreenshot) acts.push(btn('View screenshot', 'btn-ghost btn-sm', () => Bugs.viewScreenshot(b)));
