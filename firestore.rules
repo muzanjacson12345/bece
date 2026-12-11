@@ -601,6 +601,16 @@ service cloud.firestore {
         && (
           request.resource.data.status != 'wont_fix'
           || request.resource.data.get('statusReason', '').size() >= 5
+        )
+        // Reopened is only valid when this same atomic update approves the
+        // reporter's pending request. It cannot be selected as a normal status.
+        && (
+          request.resource.data.status != 'reopened'
+          || (
+            resource.data.get('status', '') != 'reopened'
+            && exists(/databases/$(database)/documents/bugReports/$(id)/reopenRequests/$(resource.data.uid))
+            && getAfter(/databases/$(database)/documents/bugReports/$(id)/reopenRequests/$(resource.data.uid)).data.get('state', '') == 'approved'
+          )
         );
 
       // Only the Owner may assign to an active staff-roster member.
