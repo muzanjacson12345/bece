@@ -936,7 +936,7 @@ service cloud.firestore {
             'byUid', 'byName', 'at', 'read'
           ])
           && request.resource.data.type in [
-            'status_changed', 'assigned', 'reopen_approved', 'reopen_declined'
+            'status_changed', 'staff_reply', 'assigned', 'reopen_approved', 'reopen_declined'
           ]
           && request.resource.data.reportId is string
           && request.resource.data.reportId.size() >= 1
