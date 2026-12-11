@@ -145,6 +145,24 @@
           ctx.imageSmoothingEnabled = true;
         }
       }
+    } else if (stroke.tool === 'spotlight') {
+      // Dim the full screenshot while leaving an elliptical aperture clear.
+      // even-odd fill keeps the focus area transparent without erasing layers.
+      const centerX = (first.x + last.x) / 2;
+      const centerY = (first.y + last.y) / 2;
+      const radiusX = Math.max(12, w / 2);
+      const radiusY = Math.max(12, h / 2);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(0,0,0,0.62)';
+      ctx.beginPath();
+      ctx.rect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      ctx.ellipse(centerX, centerY, radiusX, radiusY, 0, 0, Math.PI * 2);
+      ctx.fill('evenodd');
+      ctx.beginPath();
+      ctx.ellipse(centerX, centerY, radiusX, radiusY, 0, 0, Math.PI * 2);
+      ctx.lineWidth = Math.max(2, Number(stroke.width) * 1.4);
+      ctx.strokeStyle = stroke.color || '#ffffff';
+      ctx.stroke();
     } else if (stroke.tool === 'cover') {
       ctx.globalAlpha = 1;
       ctx.fillStyle = stroke.color || '#111111';
@@ -515,6 +533,7 @@
         ['line', 'Line', 'Straight line'],
         ['rect', 'Rectangle', 'Rectangle outline'],
         ['ellipse', 'Circle', 'Circle or ellipse outline'],
+        ['spotlight', 'Spotlight', 'Dim the screenshot outside a focused area'],
         ['text', 'Text', 'Add a text label'],
         ['blur', 'Blur', 'Blur private details'],
         ['pixelate', 'Pixelate', 'Pixelate private details'],
@@ -533,6 +552,7 @@
       const toolGroups = [
         ['Navigate', ['move']],
         ['Draw', ['pen', 'highlight', 'arrow', 'line', 'rect', 'ellipse', 'text']],
+        ['Focus', ['spotlight']],
         ['Privacy', ['blur', 'pixelate', 'cover', 'eraser']],
         ['Frame', ['crop']]
       ];
@@ -730,7 +750,7 @@
       };
       const strokeLabel = stroke => ({
         pen: 'Pen', highlight: 'Highlighter', arrow: 'Arrow', line: 'Line',
-        rect: 'Rectangle', ellipse: 'Ellipse', text: 'Text',
+        rect: 'Rectangle', ellipse: 'Ellipse', spotlight: 'Spotlight', text: 'Text',
         cover: 'Privacy cover', blur: 'Blur mask', pixelate: 'Pixelation',
         eraser: 'Eraser', crop: 'Crop frame'
       })[stroke.tool] || 'Annotation';
@@ -879,7 +899,7 @@
           }
           activeStroke = {
             tool: currentTool,
-            color: currentTool === 'cover' ? '#111827' : colour.value,
+            color: currentTool === 'cover' ? '#111827' : currentTool === 'spotlight' ? '#ffffff' : colour.value,
             width: Math.max(1, Number(width.value) / Math.max(0.05, scale)),
             pixelSize: Math.max(5, Number(width.value) * 2),
             points: [point]
@@ -889,7 +909,7 @@
         },
         (event, point) => {
           if (!activeStroke) return;
-          if (['line', 'arrow', 'rect', 'ellipse', 'crop'].includes(activeStroke.tool)) {
+          if (['line', 'arrow', 'rect', 'ellipse', 'spotlight', 'crop'].includes(activeStroke.tool)) {
             activeStroke.points[activeStroke.points.length - 1] = point;
           } else {
             const previous = activeStroke.points[activeStroke.points.length - 1];
