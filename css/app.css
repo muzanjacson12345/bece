@@ -4701,3 +4701,34 @@ pre, code { overflow-wrap: anywhere; }
   .bug-studio-adjustment-row .bug-tool-button { padding:5px; font-size:9px; }
   .bug-studio-resize-control input { width:58px; }
 }
+
+
+/* Mobile Screenshot Studio: preserve a usable canvas when the control rows wrap.
+   The editor becomes vertically scrollable on short/narrow screens instead of
+   allowing the workspace's 1fr grid track to collapse underneath its controls. */
+@media (max-width:700px) {
+  .bug-studio-shell {
+    overflow-x:hidden;
+    overflow-y:auto;
+    overscroll-behavior-y:contain;
+    grid-template-rows:
+      auto
+      minmax(220px,1fr)
+      auto
+      auto
+      auto
+      auto
+      auto
+      auto
+      auto;
+    align-content:start;
+  }
+  .bug-studio-workspace {
+    min-height:220px;
+    height:100%;
+  }
+  .bug-studio-viewport {
+    min-height:140px;
+    height:100%;
+  }
+}
