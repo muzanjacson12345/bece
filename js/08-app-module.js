@@ -4198,9 +4198,30 @@ const Adm = (() => {
     if (!choice) return;
     const extra = {};
     if (choice.status === 'duplicate') {
+      const stopWords = new Set(['the', 'and', 'for', 'with', 'this', 'that', 'from', 'into', 'when', 'then', 'have', 'has', 'was', 'were', 'you', 'your', 'app', 'bug', 'issue', 'report', 'problem', 'screen', 'error', 'not', 'but', 'are', 'can']);
+      const words = value => new Set(String(value || '').toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ').split(/\s+/)
+        .filter(word => word.length >= 3 && !stopWords.has(word)));
+      const targetWords = words([b.title || '', b.text || '', b.screen || ''].join(' '));
+      const candidates = S.bugs.filter(report => report.id !== b.id && bugStatus(report) !== 'duplicate')
+        .map(report => {
+          const reportWords = words([report.title || '', report.text || '', report.screen || ''].join(' '));
+          const shared = [...targetWords].filter(word => reportWords.has(word));
+          const sameCategory = (report.cat || 'other') === (b.cat || 'other');
+          return { report, shared, sameCategory, score: shared.length * 10 + (sameCategory ? 3 : 0) };
+        })
+        .filter(candidate => candidate.shared.length >= 2 || (candidate.sameCategory && candidate.shared.length >= 1))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 5);
+      const suggestionText = candidates.length
+        ? 'Possible matches based on title, description and category (verify before linking):\n'
+          + candidates.map((candidate, index) => (index + 1) + '. #' + candidate.report.id + ' — '
+            + String(candidate.report.title || candidate.report.text || 'Untitled report').replace(/\s+/g, ' ').slice(0, 76)
+            + ' (' + candidate.shared.length + ' shared terms' + (candidate.sameCategory ? ', same category' : '') + ')').join('\n')
+        : 'No likely matches were found in the reports currently loaded. You can still enter the original report ID manually.';
       const linked = await ask({
         title: 'Link duplicate report',
-        intro: 'Enter the ID of the original report. The link will be checked before the status changes.',
+        intro: suggestionText + '\n\nEnter the ID of the confirmed original report. The link will be checked before the status changes.',
         fields: [{ key: 'duplicateOf', label: 'Original report ID', max: 150 }],
         ok: 'Mark duplicate',
         validate: value => {
