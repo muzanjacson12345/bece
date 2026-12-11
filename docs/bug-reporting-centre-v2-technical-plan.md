@@ -153,7 +153,9 @@ Do not store internal notes inside the public report document or reuse the singl
 
 ### 4.5 Notifications
 
-Use per-user notification documents with a small payload: type, report ID, actor, creation time, read state, and safe preview text. Generate notifications on assignment, staff reply, status change, resolution and approved reopening. Do not put private report details in notifications delivered to an unrelated user.
+Use the private per-user inbox at `bugNotifications/{uid}/items/{notificationId}`. Store only a bounded, safe payload: event type, report ID and title, short preview text, canonical status, actor, creation timestamp, and read state. The recipient can read their own inbox, mark one or all items as read, and delete their own notifications; only authorised staff can create them. Notification text must never contain a private report description, screenshot data, internal notes, device metadata, or another user's personal details.
+
+The in-app **Report updates** inbox is opened from Bug Reports, not shown during normal studying. Keep it separate from the existing general Admin-message popup. Generate durable notifications for status changes (including resolution, blocked and waiting-for-reporter states), staff replies in public or private report discussions, assignment, and reopen approval/decline. Retain recent history instead of overwriting the user's previous notification whenever a new update arrives.
 
 ## 5. Screenshot storage within the no-billing constraint
 
