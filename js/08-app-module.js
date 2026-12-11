@@ -5564,7 +5564,7 @@ const Adm = (() => {
     ['stats', 'Stats', 'chart'],
     ['bans', `Bans${S.bans.size ? ' ' + S.bans.size : ''}`, 'ban'],
     ['announce', 'Announce', 'megaphone'],
-    ['bugs', `Bugs${S.bugs.filter(b => ['received', 'reviewing', 'accepted', 'in_progress', 'testing', 'reopened'].includes(bugStatusKey(b.status || 'open'))).length ? ' ' + S.bugs.filter(b => (b.status || 'open') === 'open').length : ''}`, 'bug'],
+    ['bugs', `Bugs${(() => { const active = S.bugs.filter(b => !BUG_TERMINAL.has(bugStatusKey(b.status || 'open'))).length; return active ? ' ' + active : ''; })()}`, 'bug'],
     ['tools', 'Tools', 'toolbox'],
     ...(S.isOwner ? [['owner', 'Owner commands', 'crown'], ['audit', 'Audit', 'scroll']] : [])
   ];
