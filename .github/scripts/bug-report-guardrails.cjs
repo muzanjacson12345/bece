@@ -83,6 +83,9 @@ assert.match(app, /if \(S\.isAdmin \|\| S\.isOwner\) \{\s*acts\.push\(btn\('Revi
 assert.match(app, /Your request to reopen the report was approved/);
 assert.match(rules, /getAfter\(\/databases\/\$\(database\)\/documents\/bugReports\/\$\(id\)\/reopenRequests\/\$\(resource\.data\.uid\)\)/);
 assert.match(rules, /get\(parentReportPath\(\)\)\.data\.get\('status', ''\) in \[/);
+assert.match(rules, /get\('reviewedAt', request\.time\) == request\.time/);
+assert.match(app, /const reportSnapshot = await transaction\.get\(reportRef\)/);
+assert.match(app, /REPORT_NOT_REOPENABLE/);
 assert.match(rules, /exists\(\/databases\/\$\(database\)\/documents\/bugReports\/\$\(request\.resource\.data\.duplicateOf\)\)/);
 
 // Owner/Admin actions are validated with live Firestore sessions, and the
