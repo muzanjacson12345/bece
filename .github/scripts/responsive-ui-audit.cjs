@@ -1142,6 +1142,18 @@ async function main() {
         bugCaptureStage = 'copy edited image';
         await page.evaluate(() => {
           window.__beceClipboardCopy = null;
+          // Headless browsers may omit ClipboardItem even though the app's
+          // clipboard integration is supported by secure desktop/mobile browsers.
+          // Provide a deterministic ClipboardItem contract and verify the PNG Blob
+          // that the editor passes to navigator.clipboard.write().
+          Object.defineProperty(window, 'ClipboardItem', {
+            configurable: true,
+            writable: true,
+            value: class TestClipboardItem {
+              constructor(items) { this.items = items; }
+              getType(type) { return Promise.resolve(this.items[type]); }
+            }
+          });
           Object.defineProperty(navigator, 'clipboard', {
             configurable: true,
             value: {
