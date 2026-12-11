@@ -217,6 +217,31 @@ assert.match(app, /if \(D\.os\) \{ D\.os\(\); D\.os = null; \}/);
 assert.match(app, /clearInterval\(D\.publicTimer\); D\.publicTimer = null/);
 assert.match(app, /if \(s === 'duels'\) Duel\.start\(\);\s*else Duel\.stop\(\);/);
 
+// Bug updates are stored as a private per-user inbox, not a single
+// overwrite-only notices/{uid} document. Only the recipient can read/mark read.
+assert.match(app, /async function addBugNotification\(targetUid, report, type, text, status\)/);
+assert.match(app, /async function openUpdates\(\)/);
+assert.match(app, /collection\('bugNotifications'\)\.doc\(S\.uid\)\.collection\('items'\)/);
+assert.match(app, /updatesButton\.onclick = \(\) => Bugs\.openUpdates\(\)/);
+assert.match(app, /async function openUpdates\(\)[\s\S]*orderBy\('at', 'desc'\)\.limit\(50\)/);
+const statusNotification = section(app, 'async function bugSet(b, status, extra = {})', 'async function bugChooseStatus(b)', 'status notification');
+assert.match(statusNotification, /addBugNotification\(b\.uid, b, 'status_changed'/);
+assert.doesNotMatch(statusNotification, /notices\//);
+const assignmentNotification = section(app, 'async function bugAssign(b)', 'async function bugReviewReopen(b)', 'assignment notification');
+assert.match(assignmentNotification, /addBugNotification\(target, b, 'assigned'/);
+assert.doesNotMatch(assignmentNotification, /notices\//);
+const reopenNotification = section(app, 'async function bugReviewReopen(b)', 'async function bugDelete(b)', 'reopen notification');
+assert.match(reopenNotification, /addBugNotification\([\s\S]*'reopen_approved' : 'reopen_declined'/);
+assert.doesNotMatch(reopenNotification, /notices\//);
+const notificationRules = section(rules, 'match /bugNotifications/{uid}', '// ---------- Private staff-to-player notices', 'private report notification rules');
+assert.match(notificationRules, /allow read: if signedIn\(\) && request\.auth\.uid == uid/);
+assert.match(notificationRules, /allow create: if isStaff\(\)/);
+assert.match(notificationRules, /request\.resource\.data\.read == false/);
+assert.match(notificationRules, /request\.resource\.data\.byUid == request\.auth\.uid/);
+assert.match(notificationRules, /request\.resource\.data\.type in \[/);
+assert.match(notificationRules, /allow update: if signedIn\(\)[\s\S]*affectedKeys\(\)\.hasOnly\(\['read', 'readAt'\]\)/);
+assert.match(notificationRules, /allow delete: if signedIn\(\) && request\.auth\.uid == uid/);
+
 const reportSyncButton = section(app, "acts.push(btn('Sync to GitHub'", "const issueInfo", 'report sync button');
 assert.ok(reportSyncButton.includes('Number.isSafeInteger(issueNumber)'));
 assert.ok(reportSyncButton.includes('b.githubIssueNumber = issueNumber'));
