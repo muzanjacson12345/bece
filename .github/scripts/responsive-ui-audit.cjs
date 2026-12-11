@@ -1092,7 +1092,22 @@ async function main() {
         const modeToggle = page.locator('.bug-studio-mode-toggle');
         const cropTool = page.locator('.bug-tool-button[data-tool="crop"]');
         const penTool = page.locator('.bug-tool-button[data-tool="pen"]');
+        const mobileStudio = viewport.width <= 700;
+        const toolDock = page.locator('.bug-studio-tools');
+        const toolGroupToggle = key => page.locator('.bug-studio-tool-group[data-group="' + key + '"] .bug-studio-tool-group-toggle');
+        const drawGroupToggle = toolGroupToggle('draw');
+        const frameGroupToggle = toolGroupToggle('frame');
         const initialMode = await studioShell.getAttribute('data-editor-mode');
+        if (mobileStudio) {
+          const dockBounds = await toolDock.boundingBox();
+          const footerBounds = await page.locator('.bug-studio-footer').boundingBox();
+          const shellBounds = await studioShell.boundingBox();
+          if (!dockBounds || !footerBounds || !shellBounds || dockBounds.y < footerBounds.y || dockBounds.bottom > shellBounds.bottom + 1) {
+            throw new Error('Mobile Screenshot Studio tool dock is not positioned below the editor actions.');
+          }
+          await drawGroupToggle.click({ timeout: 5000 });
+          if (!(await penTool.isVisible())) throw new Error('The mobile Draw group did not expand its tools.');
+        }
         if (initialMode !== 'simple') throw new Error('Screenshot Studio must open in Simple mode by default.');
         if (!(await penTool.isVisible()) || await cropTool.isVisible()) {
           throw new Error('Simple mode must show essential tools and hide advanced tools.');
@@ -1101,6 +1116,7 @@ async function main() {
           throw new Error('Simple mode must offer a clear switch to Advanced mode.');
         }
         await modeToggle.click({ timeout: 5000 });
+        if (mobileStudio) await frameGroupToggle.click({ timeout: 5000 });
         if (await studioShell.getAttribute('data-editor-mode') !== 'advanced' || !(await cropTool.isVisible())) {
           throw new Error('Advanced mode did not reveal the full Screenshot Studio toolset.');
         }
@@ -1147,6 +1163,7 @@ async function main() {
 
         bugCaptureStage = 'pan and pinch navigation';
         const moveButton = page.locator('.bug-tool-button[data-tool="move"]');
+        if (mobileStudio) await toolGroupToggle('navigate').click({ timeout: 5000 });
         await moveButton.click({ timeout: 5000 });
         const zoomSlider = page.locator('.bug-editor-zoombar input[type="range"]');
         await zoomSlider.evaluate(node => { node.value = '200'; node.dispatchEvent(new Event('input', { bubbles: true })); });
@@ -1180,6 +1197,7 @@ async function main() {
         const transformAfterPinch = await editorStage.evaluate(node => node.style.transform);
         if (transformBeforePinch === transformAfterPinch) throw new Error('Two-finger pinch did not change screenshot zoom.');
         await page.locator('.bug-editor-zoombar .bug-zoom-fit').click({ timeout: 5000 });
+        if (mobileStudio) await drawGroupToggle.click({ timeout: 5000 });
         await page.locator('.bug-tool-button[data-tool="pen"]').click({ timeout: 5000 });
 
         // Revealing the tool options changes the editor's grid tracks. Wait for
@@ -1328,6 +1346,7 @@ async function main() {
         if (!inkAfterRedo) throw new Error('Redo did not restore the annotation.');
 
         bugCaptureStage = 'draw privacy cover';
+        if (mobileStudio) await toolGroupToggle('privacy').click({ timeout: 5000 });
         await page.locator('.bug-tool-button[data-tool="cover"]').click({ timeout: 5000 });
         // Selecting Cover changes the help copy and may reflow the workspace.
         // Re-measure the visible drawing area after that layout change instead
@@ -1371,6 +1390,7 @@ async function main() {
         await page.mouse.up();
 
         bugCaptureStage = 'draw spotlight focus';
+        if (mobileStudio) await toolGroupToggle('focus').click({ timeout: 5000 });
         await page.locator('.bug-tool-button[data-tool="spotlight"]').click({ timeout: 5000 });
         await page.waitForTimeout(120);
         const spotlightGeometry = await page.evaluate(() => {
