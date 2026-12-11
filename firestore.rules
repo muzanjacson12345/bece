@@ -856,6 +856,9 @@ service cloud.firestore {
           && !isBanned()
           && exists(parentReportPath())
           && get(parentReportPath()).data.get('uid', '') == request.auth.uid
+          && get(parentReportPath()).data.get('status', '') in [
+            'resolved', 'closed', 'duplicate', 'wont_fix', 'done', 'wontfix'
+          ]
           && requestId == request.auth.uid
           && request.resource.data.keys().hasOnly(['uid', 'reason', 'at', 'state'])
           && request.resource.data.keys().hasAll(['uid', 'reason', 'at', 'state'])
@@ -884,6 +887,10 @@ service cloud.firestore {
           && !isBanned()
           && resource.data.get('uid', '') == request.auth.uid
           && resource.data.get('state', '') == 'declined'
+          && exists(parentReportPath())
+          && get(parentReportPath()).data.get('status', '') in [
+            'resolved', 'closed', 'duplicate', 'wont_fix', 'done', 'wontfix'
+          ]
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reason', 'at', 'state'])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.reason is string
