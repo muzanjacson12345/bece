@@ -133,7 +133,7 @@ assert.match(staffDiscussion, /const publicDiscussion = b\.visibility === 'publi
 assert.match(staffDiscussion, /S\.db\.collection\('publicBugReports'\)/);
 assert.match(staffDiscussion, /S\.db\.collection\('bugReports'\)/);
 assert.match(styles, /grid-template-rows:minmax\(140px,1fr\) auto/);
-assert.match(styles, /\.bug-studio-viewport \{ height:100%; min-height:180px/);
+assert.match(styles, /\.bug-studio-viewport \{ height:100%; min-height:0; max-height:none;/);
 assert.match(responsiveAudit, /const coverGeometry = await page\.evaluate/);
 assert.match(responsiveAudit, /darkCoverBakedIn/);
 const publicRules = section(rules, 'match /publicBugReports/{id}', 'match /bugReports/{id}', 'public report rules');
