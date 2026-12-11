@@ -268,6 +268,11 @@ assert.match(notificationRules, /allow delete: if signedIn\(\) && request\.auth\
 // Screenshot Studio opens in Simple mode and retains the full toolset in Advanced.
 assert.match(capture, /bece-screenshot-studio-mode/);
 assert.match(capture, /const simpleTools = new Set\(\['move', 'pen', 'highlight', 'arrow', 'rect', 'ellipse', 'text', 'blur', 'cover'\]\)/);
+assert.match(capture, /stroke\.tool === 'spotlight'/);
+assert.match(capture, /ctx\.fill\('evenodd'\)/);
+assert.match(capture, /spotlight: 'Spotlight'/);
+assert.match(capture, /'spotlight', 'Spotlight', 'Dim the screenshot outside a focused area'/);
+assert.match(capture, /'spotlight', 'crop'\.includes\(activeStroke\.tool\)/);
 assert.match(capture, /const applyEditorMode = \(\) =>/);
 assert.match(capture, /toolbar\.dataset\.mode = editorMode/);
 assert.match(capture, /shell\.dataset\.editorMode = editorMode/);
@@ -277,6 +282,9 @@ assert.match(styles, /\.bug-studio-mode-toggle/);
 assert.match(styles, /\.bug-studio-tools \[hidden\] \{ display:none !important; \}/);
 assert.match(responsiveAudit, /Screenshot Studio must open in Simple mode by default/);
 assert.match(responsiveAudit, /Advanced mode did not reveal the full Screenshot Studio toolset/);
+assert.match(responsiveAudit, /'Circle', 'Spotlight', 'Cover'/);
+assert.match(responsiveAudit, /bugCaptureStage = 'draw spotlight focus'/);
+assert.match(responsiveAudit, /Spotlight did not create an editable annotation layer/);
 const reportSyncButton = section(app, "acts.push(btn('Sync to GitHub'", "const issueInfo", 'report sync button');
 assert.ok(reportSyncButton.includes('Number.isSafeInteger(issueNumber)'));
 assert.ok(reportSyncButton.includes('b.githubIssueNumber = issueNumber'));
