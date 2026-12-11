@@ -4005,8 +4005,20 @@ pre, code { overflow-wrap: anywhere; }
   .bug-studio-zoom .bug-zoom-button { min-width:36px; min-height:36px; }
   /* Keep a real drawing surface on narrow screens even when the other
      editor rows wrap. A zero-sized 1fr track made canvas hit-testing fail. */
-  .bug-studio-workspace { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(180px,1fr) auto; gap:6px; min-height:180px; }
-  .bug-studio-viewport { height:100%; min-height:180px; border-radius:10px; }
+  /* Constrain the entire workspace to its shell grid track. The earlier
+     180px canvas + layers minimum could expand over the footer on 320px phones
+     after the tool/options rows wrapped. Keep the Save/Use action unobstructed. */
+  .bug-studio-workspace {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:minmax(140px,1fr) auto;
+    gap:6px;
+    height:100%;
+    max-height:100%;
+    min-height:0;
+    overflow:hidden;
+  }
+  .bug-studio-viewport { height:100%; min-height:0; max-height:none; border-radius:10px; }
   .bug-studio-layers { max-height:112px; min-height:0; padding:6px; gap:4px; }
   .bug-studio-layer-hint { display:none; }
   .bug-studio-layer-list { display:flex; flex-direction:row; flex-wrap:nowrap; gap:5px; overflow-x:auto; overflow-y:hidden; }
@@ -4025,6 +4037,12 @@ pre, code { overflow-wrap: anywhere; }
 @media (max-width:370px) {
   .bug-studio-shell { padding-left:5px; padding-right:5px; }
   .bug-studio-tool-button { min-width:44px; padding-left:4px; padding-right:4px; font-size:9px; }
+  .bug-studio-options { gap:4px 6px; padding:4px; }
+  .bug-studio-option { min-width:98px; }
+  .bug-studio-font-option { min-width:88px; }
+  .bug-studio-workspace { grid-template-rows:minmax(120px,1fr) auto; }
+  .bug-studio-viewport { min-height:0; }
+  .bug-studio-layers { max-height:76px; padding:4px; gap:3px; }
   .bug-studio-actions .btn { font-size:10px; }
 }
 
