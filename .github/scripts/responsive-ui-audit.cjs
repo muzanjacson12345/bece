@@ -1364,7 +1364,34 @@ async function main() {
         if (layerCountAfterSpotlight < 3) throw new Error('Spotlight did not create an editable annotation layer.');
 
         bugCaptureStage = 'save annotated screenshot';
-        await page.getByRole('button', { name: 'Use screenshot', exact: true }).click({ timeout: 5000 });
+        const useScreenshotButton = page.getByRole('button', { name: 'Use screenshot', exact: true });
+        const saveButtonBounds = await useScreenshotButton.boundingBox();
+        const saveButtonHitTest = await page.evaluate(bounds => {
+          if (!bounds) return { hit: false, reason: 'Save button has no visible bounds.' };
+          const x = bounds.x + bounds.width / 2;
+          const y = bounds.y + bounds.height / 2;
+          const target = document.elementFromPoint(x, y);
+          const button = Array.from(document.querySelectorAll('.bug-studio-actions button'))
+            .find(node => node.textContent.trim() === 'Use screenshot');
+          const canvas = document.querySelector('.bug-editor-drawing');
+          const viewport = document.querySelector('.bug-editor-viewport');
+          const rect = node => {
+            if (!node) return null;
+            const r = node.getBoundingClientRect();
+            return { x:r.x, y:r.y, width:r.width, height:r.height, bottom:r.bottom };
+          };
+          return {
+            hit: !!button && !!target && (button === target || button.contains(target)),
+            target: target ? target.tagName + (typeof target.className === 'string' ? '.' + target.className.trim().replace(/\\s+/g, '.') : '') : null,
+            button: rect(button),
+            canvas: rect(canvas),
+            viewport: rect(viewport)
+          };
+        }, saveButtonBounds);
+        if (!saveButtonHitTest.hit) {
+          throw new Error('Screenshot canvas overlaps or intercepts the Use screenshot action: ' + JSON.stringify(saveButtonHitTest));
+        }
+        await useScreenshotButton.click({ timeout: 5000 });
         await page.waitForFunction(() => window.__beceBugCaptureTest?.done === true, null, { timeout: 12000 });
         const outcome = await page.evaluate(() => window.__beceBugCaptureTest);
         if (!outcome.captureTargetIsBody || !outcome.hasIgnoreFilter) {
