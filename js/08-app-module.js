@@ -3320,10 +3320,10 @@ const Bugs = (() => {
       roots.forEach(comment => {
         const item = elx('article', 'bug-thread-item');
         const at = comment.at && comment.at.toMillis ? fmtTime(comment.at.toMillis()) : '';
-        item.append(elx('div', 'bug-thread-meta', elx('strong', '', comment.name || 'Player'), elx('span', 'muted', at)), elx('p', 'bug-thread-text', comment.text || ''));
+        item.append(elx('div', 'bug-thread-meta', elx('strong', '', comment.name || 'Community member'), elx('span', 'muted', at)), elx('p', 'bug-thread-text', comment.text || ''));
         comments.filter(reply => reply.parentId === comment.id).forEach(reply => {
           item.append(elx('div', 'bug-thread-reply',
-            elx('strong', '', reply.name || 'Player'),
+            elx('strong', '', reply.name || 'Community member'),
             elx('p', '', reply.text || '')));
         });
         const reply = elx('button', 'btn btn-ghost btn-sm', 'Reply');
@@ -3336,7 +3336,7 @@ const Bugs = (() => {
     };
     async function load() {
       try {
-        const snapshot = await S.db.collection('bugReports').doc(report.id).collection('comments').orderBy('at', 'asc').limit(100).get();
+        const snapshot = await S.db.collection('publicBugReports').doc(report.id).collection('comments').orderBy('at', 'asc').limit(100).get();
         if (closed) return;
         comments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         render();
@@ -3347,9 +3347,7 @@ const Bugs = (() => {
       if (text.length < 2) return App.toast('Write a comment first.', 'warn');
       post.disabled = true;
       try {
-        await S.db.collection('bugReports').doc(report.id).collection('comments').add({
-          uid: S.uid,
-          name: String(nameOf(S.uid) || 'Player').slice(0, 40),
+        await S.db.collection('publicBugReports').doc(report.id).collection('comments').add({
           text: text.slice(0, 1000),
           parentId,
           at: fsv().FieldValue.serverTimestamp()
@@ -3521,7 +3519,7 @@ const Bugs = (() => {
     );
     ov.append(card);
     document.body.append(ov);
-    S.db.collection('bugReports')
+    S.db.collection('publicBugReports')
       .where('visibility', '==', 'public')
       .orderBy('at', 'desc')
       .limit(50)
@@ -4000,6 +3998,7 @@ const Adm = (() => {
   }
 
   async function bugReply(b) {
+    if (!b || b.visibility !== 'public' || b.visibilityLocked !== true) return App.toast('Public replies are only available on published public reports.', 'warn');
     const value = await ask({
       title: `Reply to ${b.name || 'player'}`,
       intro: 'This is a public reply. Everyone who can read this public report may see it.',
@@ -4009,13 +4008,11 @@ const Adm = (() => {
     });
     if (!value) return;
     const reportRef = S.db.doc('bugReports/' + b.id);
-    const commentRef = reportRef.collection('comments').doc();
+    const commentRef = S.db.collection('publicBugReports').doc(b.id).collection('comments').doc();
     const activityRef = reportRef.collection('activity').doc();
     const at = fsv().FieldValue.serverTimestamp();
     if (await run(() => S.db.runTransaction(async transaction => {
       transaction.set(commentRef, {
-        uid: S.uid,
-        name: String(nameOf(S.uid) || 'Staff').slice(0, 40),
         text: value.t.trim().slice(0, 1000),
         parentId: '',
         at
@@ -4058,12 +4055,12 @@ const Adm = (() => {
       roots.forEach(comment => {
         const item = elx('article', 'bug-thread-item');
         item.append(
-          elx('div', 'bug-thread-meta', elx('strong', '', comment.name || 'Player'), elx('span', 'muted', comment.at && comment.at.toDate ? fmtTime(comment.at.toMillis()) : '')),
+          elx('div', 'bug-thread-meta', elx('strong', '', comment.name || 'Community member'), elx('span', 'muted', comment.at && comment.at.toDate ? fmtTime(comment.at.toMillis()) : '')),
           elx('p', 'bug-thread-text', comment.text || '')
         );
         const replies = comments.filter(reply => reply.parentId === comment.id);
         replies.forEach(reply => item.append(elx('div', 'bug-thread-reply',
-          elx('strong', '', reply.name || 'Player'),
+          elx('strong', '', reply.name || 'Community member'),
           elx('p', '', reply.text || ''))));
         const replyButton = elx('button', 'btn btn-ghost btn-sm', 'Reply');
         replyButton.type = 'button';
@@ -4082,9 +4079,7 @@ const Adm = (() => {
       if (text.length < 2) return App.toast('Write a comment first.', 'warn');
       post.disabled = true;
       try {
-        await S.db.collection('bugReports').doc(b.id).collection('comments').add({
-          uid: S.uid,
-          name: String(nameOf(S.uid) || 'Player').slice(0, 40),
+        await S.db.collection('publicBugReports').doc(b.id).collection('comments').add({
           text: text.slice(0, 1000),
           parentId: replyTo,
           at: fsv().FieldValue.serverTimestamp()
@@ -4099,7 +4094,7 @@ const Adm = (() => {
     };
     async function load() {
       try {
-        const snapshot = await S.db.collection('bugReports').doc(b.id).collection('comments').orderBy('at', 'asc').limit(100).get();
+        const snapshot = await S.db.collection('publicBugReports').doc(b.id).collection('comments').orderBy('at', 'asc').limit(100).get();
         if (closed) return;
         comments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         render();
@@ -4110,7 +4105,13 @@ const Adm = (() => {
     card.append(heading, intro, message, list, input, elx('div', 'cz-row pin-row', post, closeButton));
     overlay.append(card);
     document.body.append(overlay);
+    const publicDiscussionEnabled = b.visibility === 'public' && b.visibilityLocked === true;
+    if (!publicDiscussionEnabled) {
+      input.disabled = true;
+      post.disabled = true;
+    }
     await load();
+    if (!publicDiscussionEnabled) message.textContent = 'This report is private. Public discussion is disabled.';
   }
 
   async function bugInternalNote(b) {
