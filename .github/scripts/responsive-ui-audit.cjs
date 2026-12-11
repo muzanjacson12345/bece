@@ -1518,6 +1518,37 @@ async function main() {
         });
         const viewerZoomAfter = await viewerStage.evaluate(node => node.style.transform);
         if (viewerZoomBefore === viewerZoomAfter) throw new Error('Bug screenshot viewer did not support pinch zoom.');
+
+        bugCaptureStage = 'draggable before-and-after comparison';
+        const compareButton = viewer.getByRole('button', { name: 'Compare', exact: true });
+        await compareButton.click({ timeout: 5000 });
+        const compareControls = viewer.locator('.bug-viewer-compare-controls');
+        const compareWrap = viewer.locator('.bug-image-viewer-compare');
+        if (!(await compareControls.isVisible()) || await compareWrap.evaluate(node => node.hidden)) {
+          throw new Error('Before-and-after comparison did not open.');
+        }
+        const compareSlider = viewer.locator('.bug-viewer-compare-slider');
+        await compareSlider.evaluate(node => {
+          node.value = '72';
+          node.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        const compareState = await page.evaluate(() => ({
+          clipPath: document.querySelector('.bug-image-viewer-compare-original')?.style.clipPath || '',
+          divider: document.querySelector('.bug-image-viewer-compare-divider')?.style.left || '',
+          label: document.querySelector('.bug-viewer-compare-readout')?.textContent || '',
+          originalSource: document.querySelector('.bug-image-viewer-compare-original')?.getAttribute('src') || '',
+          markedSource: document.querySelector('.bug-image-viewer-compare-marked')?.getAttribute('src') || ''
+        }));
+        if (!compareState.clipPath.includes('28%') || compareState.divider !== '72%'
+          || compareState.label !== '72% original'
+          || !compareState.originalSource.startsWith('data:image/jpeg;base64,')
+          || !compareState.markedSource.startsWith('data:image/jpeg;base64,')) {
+          throw new Error('Before-and-after divider did not update both screenshot layers: ' + JSON.stringify(compareState));
+        }
+        await viewer.getByRole('button', { name: 'Original', exact: true }).click({ timeout: 5000 });
+        if (await compareControls.isVisible()) throw new Error('Switching to Original did not exit comparison mode.');
+        await viewer.getByRole('button', { name: 'Marked-up', exact: true }).click({ timeout: 5000 });
+
         await viewer.locator('.bug-image-viewer-head button').click();
         await viewer.waitFor({ state: 'detached', timeout: 5000 });
 
