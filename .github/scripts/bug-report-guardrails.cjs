@@ -224,7 +224,9 @@ assert.match(capture, /const resizeWidth = document\.createElement\('input'\)/);
 assert.match(styles, /\.bug-studio-adjustments/);
 assert.match(styles, /\.bug-studio-artboard/);
 assert.match(responsiveAudit, /image rotate, flip, adjustments and resize/);
-assert.match(responsiveAudit, /privacy masks survive transformed and resized screenshot exports/);
+assert.match(responsiveAudit, /const redactionPixel = await page\.evaluate/);
+assert.match(responsiveAudit, /rotatedX = dx \* cosine - dy \* sine/);
+assert.match(responsiveAudit, /Privacy cover was not baked into the unmarked original/);
 
 // Private attachment access, upload restrictions, and cleanup are enforced
 // both in Firestore rules and in the Owner deletion actions.
