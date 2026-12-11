@@ -4528,3 +4528,8 @@ pre, code { overflow-wrap: anywhere; }
   text-overflow:ellipsis;
   white-space:nowrap;
 }
+
+
+/* Respect the viewer's mode switches in browsers whose component styles set display. */
+.bug-image-viewer-active-image[hidden],
+.bug-image-viewer-side-by-side[hidden] { display:none !important; }
