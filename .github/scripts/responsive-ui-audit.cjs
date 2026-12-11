@@ -1549,6 +1549,37 @@ async function main() {
         if (await compareControls.isVisible()) throw new Error('Switching to Original did not exit comparison mode.');
         await viewer.getByRole('button', { name: 'Marked-up', exact: true }).click({ timeout: 5000 });
 
+        bugCaptureStage = 'side-by-side screenshot comparison';
+        await viewer.getByRole('button', { name: 'Side by side', exact: true }).click({ timeout: 5000 });
+        const sideBySide = viewer.locator('.bug-image-viewer-side-by-side');
+        if (!(await sideBySide.isVisible()) || await compareControls.isVisible()) {
+          throw new Error('Side-by-side comparison did not open.');
+        }
+        const sideBySideState = await page.evaluate(() => {
+          const wrap = document.querySelector('.bug-image-viewer-side-by-side');
+          const original = document.querySelector('.bug-image-viewer-side-image');
+          const marked = document.querySelectorAll('.bug-image-viewer-side-image')[1];
+          const rect = node => node ? node.getBoundingClientRect() : null;
+          return {
+            panes: document.querySelectorAll('.bug-image-viewer-side-pane').length,
+            originalSrc: original && original.getAttribute('src') || '',
+            markedSrc: marked && marked.getAttribute('src') || '',
+            originalRect: rect(original),
+            markedRect: rect(marked),
+            stageRect: rect(document.querySelector('.bug-image-viewer-stage')),
+            wrapHidden: !wrap || wrap.hidden
+          };
+        });
+        if (sideBySideState.panes !== 2 || sideBySideState.wrapHidden
+          || !sideBySideState.originalSrc.startsWith('data:image/jpeg;base64,')
+          || !sideBySideState.markedSrc.startsWith('data:image/jpeg;base64,')
+          || !sideBySideState.originalRect || !sideBySideState.markedRect
+          || sideBySideState.markedRect.x <= sideBySideState.originalRect.x) {
+          throw new Error('Side-by-side viewer did not show both screenshot versions in separate panes: ' + JSON.stringify(sideBySideState));
+        }
+        await viewer.getByRole('button', { name: 'Marked-up', exact: true }).click({ timeout: 5000 });
+        if (await sideBySide.isVisible()) throw new Error('Switching back to Marked-up did not close side-by-side view.');
+
         await viewer.locator('.bug-image-viewer-head button').click();
         await viewer.waitFor({ state: 'detached', timeout: 5000 });
 
