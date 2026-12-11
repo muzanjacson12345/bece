@@ -391,7 +391,13 @@
         viewport.classList.add('is-dragging');
       } else {
         const point = imagePoint(event);
-        if (point.x < 0 || point.y < 0 || point.x > state.width || point.y > state.height) return;
+        // mapPoint may convert from the rotated artboard back into the source
+        // screenshot's intrinsic pixel space. Pan/zoom uses oriented dimensions,
+        // but the drawing canvas still uses the source image dimensions.
+        const pointBounds = typeof controls.pointBounds === 'function'
+          ? controls.pointBounds()
+          : { width: state.width, height: state.height };
+        if (point.x < 0 || point.y < 0 || point.x > pointBounds.width || point.y > pointBounds.height) return;
         interaction = { type: 'draw', id: event.pointerId };
         if (onDrawStart && onDrawStart(event, point, displayScale()) === false) interaction = null;
       }
@@ -1203,7 +1209,7 @@
           redraw();
         },
         finishStroke,
-        { slider: zoom, readout: zoomReadout, zoomIn, zoomOut, fit: fitButton, mapPoint: mapEditorPoint }
+        { slider: zoom, readout: zoomReadout, zoomIn, zoomOut, fit: fitButton, mapPoint: mapEditorPoint, pointBounds: () => ({ width: image.naturalWidth, height: image.naturalHeight }) }
       );
 
       const undoAction = () => {
