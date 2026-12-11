@@ -240,6 +240,10 @@ assert.match(assignmentNotification, /Bugs\.addNotification\(target, b, 'assigne
 assert.doesNotMatch(assignmentNotification, /notices\//);
 const reopenNotification = section(app, 'async function bugReviewReopen(b)', 'async function bugDelete(b)', 'reopen notification');
 assert.match(reopenNotification, /Bugs\.addNotification\([\s\S]*'reopen_approved' : 'reopen_declined'/);
+const duplicateChooser = section(app, 'async function bugChooseStatus(b)', 'async function bugReply(b)', 'duplicate suggestions');
+assert.match(duplicateChooser, /Possible matches based on title, description and category/);
+assert.match(duplicateChooser, /shared\.length >= 2/);
+assert.match(duplicateChooser, /Original report ID/);
 assert.doesNotMatch(reopenNotification, /notices\//);
 const publicReplyNotification = section(app, 'async function bugReply(b)', 'async function bugDiscussion(b)', 'public staff reply notification');
 assert.match(publicReplyNotification, /Bugs\.addNotification\(b\.uid, b, 'staff_reply'/);
