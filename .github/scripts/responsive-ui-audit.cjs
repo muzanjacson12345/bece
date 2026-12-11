@@ -1121,7 +1121,44 @@ async function main() {
           throw new Error('Advanced mode did not reveal the full Screenshot Studio toolset.');
         }
 
-        bugCaptureStage = 'PNG and JPEG export';
+        bugCaptureStage = 'image rotate, flip, adjustments and resize';
+        await page.getByRole('button', { name: 'Adjust image', exact: true }).click({ timeout: 5000 });
+        const imageControls = page.locator('.bug-studio-adjustments');
+        if (!(await imageControls.isVisible())) throw new Error('Image adjustment controls did not open.');
+        await imageControls.getByRole('button', { name: 'Rotate +90°', exact: true }).click({ timeout: 5000 });
+        await imageControls.getByRole('button', { name: 'Flip horizontal', exact: true }).click({ timeout: 5000 });
+        await imageControls.getByLabel('Image brightness').evaluate(node => {
+          node.value = '125';
+          node.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        await imageControls.getByLabel('Image contrast').evaluate(node => {
+          node.value = '110';
+          node.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        await imageControls.getByLabel('Image saturation').evaluate(node => {
+          node.value = '80';
+          node.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        await imageControls.getByLabel('Export image width').fill('320');
+        const imageEditState = await page.evaluate(() => ({
+          rotation: document.querySelector('.bug-studio-artboard')?.dataset.rotation || '',
+          flipX: document.querySelector('.bug-studio-artboard')?.dataset.flipX || '',
+          filter: document.querySelector('.bug-studio-artboard .bug-editor-image')?.style.filter || '',
+          width: document.querySelector('[aria-label="Export image width"]')?.value || '',
+          height: document.querySelector('[aria-label="Export image height"]')?.value || '',
+          resizeHint: document.querySelector('.bug-studio-resize-hint')?.textContent || ''
+        }));
+        if (imageEditState.rotation !== '90' || imageEditState.flipX !== 'true'
+          || !imageEditState.filter.includes('brightness(125%)')
+          || !imageEditState.filter.includes('contrast(110%)')
+          || !imageEditState.filter.includes('saturate(80%)')
+          || imageEditState.width !== '320' || imageEditState.height !== '512'
+          || !imageEditState.resizeHint.includes('320 × 512')) {
+          throw new Error('Image transforms, adjustment filters or locked-aspect resize did not update correctly: '
+            + JSON.stringify(imageEditState));
+        }
+
+                bugCaptureStage = 'PNG and JPEG export';
         const exportFormat = page.locator('.bug-studio-export-format select');
         if (!(await exportFormat.isVisible())) throw new Error('Screenshot export format picker is not visible.');
         await exportFormat.selectOption('image/png');
