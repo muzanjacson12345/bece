@@ -1337,9 +1337,25 @@
     const next = el('button', 'bug-tool-button', 'Next ›');
     const originalButton = el('button', 'bug-tool-button', 'Original');
     const markedButton = el('button', 'bug-tool-button', 'Marked-up');
-    [previous, next, originalButton, markedButton].forEach(button => { button.type = 'button'; });
+    const compareButton = el('button', 'bug-tool-button', 'Compare');
+    [previous, next, originalButton, markedButton, compareButton].forEach(button => { button.type = 'button'; });
     const hint = el('span', 'bug-viewer-hint', 'Drag to move · pinch or scroll to zoom');
-    toolbar.append(previous, counter, next, originalButton, markedButton, hint);
+    toolbar.append(previous, counter, next, originalButton, markedButton, compareButton, hint);
+
+    const compareControls = el('div', 'bug-viewer-compare-controls');
+    const compareLabel = el('label', 'bug-viewer-compare-label', 'Before / after');
+    const compareSlider = document.createElement('input');
+    compareSlider.type = 'range';
+    compareSlider.min = '0';
+    compareSlider.max = '100';
+    compareSlider.step = '1';
+    compareSlider.value = '50';
+    compareSlider.className = 'bug-viewer-compare-slider';
+    compareSlider.setAttribute('aria-label', 'Before and after divider');
+    const compareReadout = el('output', 'bug-viewer-compare-readout', '50% annotated');
+    compareLabel.append(compareSlider);
+    compareControls.append(compareLabel, compareReadout);
+    compareControls.hidden = true;
 
     const zoomBar = el('div', 'bug-editor-zoombar bug-viewer-zoombar');
     const zoomLabel = el('label', 'bug-editor-zoom', 'Zoom');
@@ -1360,10 +1376,19 @@
     image.alt = 'Marked-up bug screenshot';
     image.draggable = false;
     image.style.maxWidth = 'none';
-    stage.append(image);
+    const compareWrap = el('div', 'bug-image-viewer-compare');
+    compareWrap.hidden = true;
+    const compareOriginal = el('img', 'bug-image-viewer-compare-image bug-image-viewer-compare-original');
+    const compareMarked = el('img', 'bug-image-viewer-compare-image bug-image-viewer-compare-marked');
+    const compareDivider = el('span', 'bug-image-viewer-compare-divider');
+    compareOriginal.alt = 'Privacy-safe original screenshot';
+    compareMarked.alt = 'Annotated screenshot';
+    [compareOriginal, compareMarked].forEach(node => { node.draggable = false; });
+    compareWrap.append(compareOriginal, compareMarked, compareDivider);
+    stage.append(image, compareWrap);
     viewport.append(stage);
     const footer = el('p', 'bug-viewer-footer', 'Use Previous and Next to switch screenshots. Use one finger or your mouse to move, and two fingers or the mouse wheel to zoom.');
-    card.append(head, toolbar, zoomBar, viewport, footer);
+    card.append(head, toolbar, compareControls, zoomBar, viewport, footer);
     overlay.append(card);
     document.body.append(overlay);
 
@@ -1374,19 +1399,49 @@
     let loadToken = 0;
     let closed = false;
 
+    const updateCompare = () => {
+      const value = Math.max(0, Math.min(100, Number(compareSlider.value) || 0));
+      compareMarked.style.clipPath = 'inset(0 ' + (100 - value) + '% 0 0)';
+      compareDivider.style.left = value + '%';
+      compareReadout.textContent = value + '% annotated';
+    };
+
     function selectImage(which) {
       if (!currentPair) return;
       active = which;
+      const comparing = which === 'compare';
       const selected = which === 'original' ? currentPair.original : currentPair.marked;
-      image.src = which === 'original' ? currentPair.attachment.originalData : currentPair.attachment.annotatedData;
-      image.alt = which === 'original' ? 'Privacy-safe original screenshot' : 'Annotated screenshot';
-      image.style.width = selected.naturalWidth + 'px';
-      image.style.height = selected.naturalHeight + 'px';
-      originalButton.textContent = currentPair.attachment.redactedOriginal ? 'Original · covered' : 'Original';
+      image.hidden = comparing;
+      compareWrap.hidden = !comparing;
+      compareControls.hidden = !comparing;
       originalButton.setAttribute('aria-pressed', String(which === 'original'));
       markedButton.setAttribute('aria-pressed', String(which === 'marked'));
-      title.textContent = (which === 'original' ? 'Original screenshot' : 'Marked-up screenshot')
-        + ' · ' + (currentIndex + 1) + ' of ' + attachments.length;
+      compareButton.setAttribute('aria-pressed', String(comparing));
+      originalButton.textContent = currentPair.attachment.redactedOriginal ? 'Original · covered' : 'Original';
+      if (comparing) {
+        const width = currentPair.original.naturalWidth;
+        const height = currentPair.original.naturalHeight;
+        compareOriginal.src = currentPair.attachment.originalData;
+        compareMarked.src = currentPair.attachment.annotatedData;
+        [compareOriginal, compareMarked].forEach(node => {
+          node.style.width = width + 'px';
+          node.style.height = height + 'px';
+        });
+        compareSlider.value = '50';
+        updateCompare();
+        title.textContent = 'Before / after comparison · ' + (currentIndex + 1) + ' of ' + attachments.length;
+        hint.textContent = 'Drag the divider · pinch or scroll to zoom';
+        footer.textContent = 'Compare the privacy-safe original on the left with the marked-up screenshot on the right. Drag the divider to reveal either version.';
+      } else {
+        image.src = which === 'original' ? currentPair.attachment.originalData : currentPair.attachment.annotatedData;
+        image.alt = which === 'original' ? 'Privacy-safe original screenshot' : 'Annotated screenshot';
+        image.style.width = selected.naturalWidth + 'px';
+        image.style.height = selected.naturalHeight + 'px';
+        title.textContent = (which === 'original' ? 'Original screenshot' : 'Marked-up screenshot')
+          + ' · ' + (currentIndex + 1) + ' of ' + attachments.length;
+        hint.textContent = 'Drag to move · pinch or scroll to zoom';
+        footer.textContent = 'Use Previous and Next to switch screenshots. Use one finger or your mouse to move, and two fingers or the mouse wheel to zoom.';
+      }
       if (navigator) navigator.setImage(selected.naturalWidth, selected.naturalHeight);
       else {
         navigator = createImageNavigator(
@@ -1428,6 +1483,8 @@
     next.addEventListener('click', () => loadAttachment(currentIndex + 1));
     originalButton.addEventListener('click', () => selectImage('original'));
     markedButton.addEventListener('click', () => selectImage('marked'));
+    compareButton.addEventListener('click', () => selectImage(active === 'compare' ? 'marked' : 'compare'));
+    compareSlider.addEventListener('input', updateCompare);
     const closeViewer = () => {
       if (closed) return;
       closed = true;
