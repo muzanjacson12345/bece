@@ -1251,9 +1251,14 @@ service cloud.firestore {
       allow delete: if projectOwner();
 
       match /collaborators/{collaboratorUid} {
-        allow read: if projectOwner()
-          || (signedIn()
-            && resource.data.get('uid', '') == request.auth.uid);
+        // invitedBy is immutable and can only be set by the owner during create.
+        // This avoids re-reading the root project document while its own
+        // active-collaborator check reads this membership document.
+        allow read: if signedIn()
+          && (
+            resource.data.get('invitedBy', '') == request.auth.uid
+            || resource.data.get('uid', '') == request.auth.uid
+          );
 
         allow create: if projectOwner()
           && collaboratorUid != request.auth.uid
@@ -1275,7 +1280,8 @@ service cloud.firestore {
           && request.resource.data.updatedAt is timestamp
           && request.resource.data.updatedAt == request.time;
 
-        allow update: if projectOwner()
+        allow update: if signedIn()
+          && request.auth.uid == resource.data.get('invitedBy', '')
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'role', 'status', 'updatedAt'
           ])
@@ -1321,7 +1327,8 @@ service cloud.firestore {
           && request.resource.data.updatedAt is timestamp
           && request.resource.data.updatedAt == request.time;
 
-        allow delete: if projectOwner();
+        allow delete: if signedIn()
+          && request.auth.uid == resource.data.get('invitedBy', '');
       }
 
       match /assets/{assetId} {
