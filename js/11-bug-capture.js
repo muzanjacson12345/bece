@@ -54,7 +54,6 @@
       ])
     })
   ]);
-  let projectDatabasePromise = null;
 
   function getScreenshotStudioAccount() {
     try {
