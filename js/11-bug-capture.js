@@ -2841,8 +2841,9 @@
         const importProject = el('button', 'bug-tool-button', 'Import project');
         const cloudBackup = el('button', 'bug-tool-button', cloudSyncEnabled ? 'Sync private cloud backup' : 'Enable private cloud backup');
         cloudBackup.type = 'button';
-        cloudBackup.disabled = !cloudAccount.db || !cloudAccount.uid;
-        if (!cloudAccount.db || !cloudAccount.uid) cloudBackup.title = 'Sign in to back up projects to your private account.';
+        cloudBackup.disabled = !cloudAccount.db || !cloudAccount.uid || cloudRole === 'view';
+        if (cloudRole === 'view') cloudBackup.title = 'This shared project is view-only. Local edits cannot be synced to the shared cloud project.';
+        else if (!cloudAccount.db || !cloudAccount.uid) cloudBackup.title = 'Sign in to back up projects to your private account.';
         [saveCurrent, exportCurrent, importProject].forEach(button => { button.type = 'button'; });
         const cloudInfo = el('p', 'bug-project-library-notice',
           'Cloud backups are private by default. Owners can invite signed-in players with view or edit access; invitations must be accepted. Each project has a 4 MiB combined image limit and a 450,000-character editable-state limit. Local copies remain available offline. Revocable share links are still being built.');
