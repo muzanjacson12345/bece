@@ -1170,6 +1170,20 @@ service cloud.firestore {
       function collaboratorPath(uid) {
         return /databases/$(database)/documents/screenshotProjects/$(projectId)/collaborators/$(uid);
       }
+      function shareLinkPath(tokenId) {
+        return /databases/$(database)/documents/screenshotProjects/$(projectId)/shareLinks/$(tokenId);
+      }
+      function activeShareLink(tokenId, expectedRole) {
+        return tokenId is string
+          && tokenId.size() == 43
+          && exists(shareLinkPath(tokenId))
+          && get(shareLinkPath(tokenId)).data.get('ownerUid', '') == get(projectDocPath()).data.get('ownerUid', '')
+          && get(shareLinkPath(tokenId)).data.get('projectId', '') == projectId
+          && get(shareLinkPath(tokenId)).data.get('active', false) == true
+          && get(shareLinkPath(tokenId)).data.get('role', '') == expectedRole
+          && get(shareLinkPath(tokenId)).data.get('expiresAt', request.time) is timestamp
+          && get(shareLinkPath(tokenId)).data.expiresAt > request.time;
+      }
       function projectOwner() {
         return signedIn()
           && exists(projectDocPath())
@@ -1180,7 +1194,14 @@ service cloud.firestore {
           && exists(collaboratorPath(request.auth.uid))
           && get(collaboratorPath(request.auth.uid)).data.get('uid', '') == request.auth.uid
           && get(collaboratorPath(request.auth.uid)).data.get('status', '') == 'active'
-          && get(collaboratorPath(request.auth.uid)).data.get('role', '') in ['view', 'edit'];
+          && get(collaboratorPath(request.auth.uid)).data.get('role', '') in ['view', 'edit']
+          && (
+            !get(collaboratorPath(request.auth.uid)).data.keys().hasAny(['shareLinkId'])
+            || activeShareLink(
+              get(collaboratorPath(request.auth.uid)).data.get('shareLinkId', ''),
+              get(collaboratorPath(request.auth.uid)).data.get('role', '')
+            )
+          );
       }
       function canReadProjectData() {
         return projectOwner() || isActiveCollaborator();
@@ -1268,6 +1289,33 @@ service cloud.firestore {
         allow read: if signedIn()
           && resource.data.get('invitedBy', '') == request.auth.uid;
 
+        // A recipient may accept a valid share link by creating their own
+        // active membership. The token's role and owner cannot be changed by the recipient.
+        allow create: if signedIn()
+          && collaboratorUid == request.auth.uid
+          && request.auth.uid != get(projectDocPath()).data.get('ownerUid', '')
+          && request.resource.data.keys().hasOnly([
+            'uid', 'role', 'status', 'invitedBy', 'projectName',
+            'createdAt', 'updatedAt', 'acceptedAt', 'shareLinkId'
+          ])
+          && request.resource.data.keys().hasAll([
+            'uid', 'role', 'status', 'invitedBy', 'projectName',
+            'createdAt', 'updatedAt', 'acceptedAt', 'shareLinkId'
+          ])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.shareLinkId is string
+          && request.resource.data.role in ['view', 'edit']
+          && request.resource.data.status == 'active'
+          && activeShareLink(request.resource.data.shareLinkId, request.resource.data.role)
+          && request.resource.data.invitedBy == get(projectDocPath()).data.get('ownerUid', '')
+          && request.resource.data.projectName == get(projectDocPath()).data.get('name', '')
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.acceptedAt is timestamp
+          && request.resource.data.acceptedAt == request.time
+          && request.resource.data.updatedAt is timestamp
+          && request.resource.data.updatedAt == request.time;
+
         allow create: if projectOwner()
           && collaboratorUid != request.auth.uid
           && request.resource.data.keys().hasOnly([
@@ -1337,6 +1385,56 @@ service cloud.firestore {
 
         allow delete: if signedIn()
           && request.auth.uid == resource.data.get('invitedBy', '');
+      }
+
+      // Share-link tokens are high-entropy document IDs. Signed-in users who
+      // know a token may fetch its active metadata, but only the project Owner
+      // may list links or create/revoke them. The active link is rechecked for
+      // every project, asset, chunk and draft access through isActiveCollaborator().
+      match /shareLinks/{tokenId} {
+        allow get: if signedIn()
+          && (
+            projectOwner()
+            || (
+              resource.data.get('active', false) == true
+              && resource.data.get('expiresAt', request.time) is timestamp
+              && resource.data.expiresAt > request.time
+            )
+          );
+        allow list: if projectOwner();
+
+        allow create: if projectOwner()
+          && !isBanned()
+          && tokenId.size() == 43
+          && request.resource.data.keys().hasOnly([
+            'ownerUid', 'projectId', 'role', 'active', 'createdAt', 'expiresAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'ownerUid', 'projectId', 'role', 'active', 'createdAt', 'expiresAt'
+          ])
+          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.projectId == projectId
+          && request.resource.data.role in ['view', 'edit']
+          && request.resource.data.active == true
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt > request.time
+          && request.resource.data.expiresAt <= request.time + duration.value(30, 'd');
+
+        allow update: if projectOwner()
+          && resource.data.get('active', false) == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'revokedAt'])
+          && request.resource.data.active == false
+          && request.resource.data.revokedAt is timestamp
+          && request.resource.data.revokedAt == request.time
+          && request.resource.data.ownerUid == resource.data.ownerUid
+          && request.resource.data.projectId == resource.data.projectId
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.expiresAt == resource.data.expiresAt;
+
+        allow delete: if projectOwner();
       }
 
       match /assets/{assetId} {
