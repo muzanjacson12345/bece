@@ -1165,13 +1165,16 @@
           window.clearTimeout(projectAutosaveTimer);
           projectAutosaveTimer = null;
         }
-        if (!projectAutosaveReady || !projectDirty) return;
+        if (!projectAutosaveReady || !projectDirty) return true;
         try {
           await persistProjectRecord(buildProjectSnapshot());
           projectDirty = false;
+          return true;
         } catch (error) {
-          note.textContent = error && error.message
-            ? error.message : 'The local draft could not be saved on this device.';
+          note.textContent = error && error.code === 'PROJECT_VERSION_CONFLICT'
+            ? 'This project changed in another tab. Your edits are still open; save them as a separate version or export a copy.'
+            : (error && error.message ? error.message : 'The local draft could not be saved on this device.');
+          return false;
         }
       };
       const scheduleProjectAutosave = () => {
@@ -1631,7 +1634,11 @@
         return true;
       };
       const cancelEditor = async () => {
-        await flushProjectAutosave();
+        const saved = await flushProjectAutosave();
+        if (!saved) {
+          note.textContent = 'Your editable draft is not saved yet. Open Projects to save a separate version or export a project file before closing.';
+          return;
+        }
         if (cleanup() && onCancel) onCancel();
       };
       const openProjectLibrary = async () => {
@@ -1693,8 +1700,12 @@
                   notice.textContent = 'This saved project is damaged or uses an unsupported format.';
                   return;
                 }
+                const saved = await flushProjectAutosave();
+                if (!saved) {
+                  notice.textContent = 'Your current edits could not be saved because this project changed elsewhere. Save or export them before opening another project.';
+                  return;
+                }
                 overlayLibrary.remove();
-                await flushProjectAutosave();
                 if (!cleanup()) return;
                 openEditor(project.imageData, onDone, onCancel, project.sourceMeta || {}, {
                   privacyBaseData: project.privacyBaseData || null,
@@ -1745,7 +1756,31 @@
             notice.textContent = 'Saved locally on this device.';
             await renderProjects();
           } catch (error) {
-            notice.textContent = error && error.message ? error.message : 'Could not save this project locally.';
+            if (error && error.code === 'PROJECT_VERSION_CONFLICT') {
+              notice.textContent = 'Another tab saved a newer copy. Your edits are still here.';
+              if (window.confirm('This project changed in another tab. Save your current edits as a separate new version so neither copy is lost?')) {
+                try {
+                  projectRecordId = createScreenshotProjectId();
+                  projectRevisionToken = null;
+                  projectVersion = latestVersion + 1;
+                  projectManualSaved = true;
+                  await persistProjectRecord(buildProjectSnapshot());
+                  projectDirty = false;
+                  notice.textContent = 'Saved your edits as a separate version. The other tab’s copy was left unchanged.';
+                  await renderProjects();
+                } catch (forkError) {
+                  projectManualSaved = false;
+                  notice.textContent = forkError && forkError.message
+                    ? forkError.message : 'Could not save a separate project version.';
+                }
+              } else {
+                projectManualSaved = false;
+                projectVersion = 0;
+                notice.textContent = 'Your edits remain open. Export a project file or save them as a separate version before switching away.';
+              }
+            } else {
+              notice.textContent = error && error.message ? error.message : 'Could not save this project locally.';
+            }
           }
         });
         exportCurrent.addEventListener('click', () => {
@@ -1923,7 +1958,12 @@
           const original = await jpegData(originalOutput.toDataURL('image/png'));
           const annotated = await jpegData(annotatedOutput.toDataURL('image/png'));
           const redacted = !!editorOptions.priorRedacted || privacyStrokes.length > 0;
-          await flushProjectAutosave();
+          const draftSaved = await flushProjectAutosave();
+          if (!draftSaved && !window.confirm('Your editable project draft could not be saved. Use this screenshot anyway and close without keeping the editable project changes?')) {
+            save.disabled = false;
+            save.textContent = 'Use screenshot';
+            return;
+          }
           if (cleanup() && onDone) {
             onDone({
               originalData: original.data,
