@@ -1097,3 +1097,45 @@ test('banned collaborators lose access to both direct and share-link Screenshot 
   await assertFails(getDoc(doc(bannedDirectUser, rootPath + '/drafts/current')));
 });
 
+test('Admins can edit ordinary player profiles but cannot edit staff or protected service fields', async () => {
+  await seedAdmin();
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'players/profile-target'), {
+      displayName: 'Original player',
+      bio: 'Before edit',
+      avatar: '📘',
+      coins: 100,
+      gems: 0,
+      gemOps: {},
+      gemCosmetics: {},
+      equippedGemCosmetic: ''
+    });
+    await setDoc(doc(db, 'staffRoster/staff-target'), {
+      role: 'admin',
+      appointed: true,
+      at: Timestamp.now()
+    });
+    await setDoc(doc(db, 'adminSessions/staff-target'), { at: Timestamp.now() });
+    await setDoc(doc(db, 'players/staff-target'), {
+      displayName: 'Protected staff account',
+      bio: 'Do not edit from another Admin session'
+    });
+  });
+
+  const admin = env.authenticatedContext('admin-1').firestore();
+  await assertSucceeds(updateDoc(doc(admin, 'players/profile-target'), {
+    displayName: 'Updated player',
+    bio: 'Guided profile editor test',
+    avatar: '📚',
+    coins: 125
+  }));
+  await assertFails(updateDoc(doc(admin, 'players/profile-target'), { gems: 50 }));
+  await assertFails(updateDoc(doc(admin, 'players/profile-target'), { gemOps: { forged: true } }));
+  await assertFails(updateDoc(doc(admin, 'players/profile-target'), { gemCosmetics: { 'profile-ring-gold': true } }));
+  await assertFails(updateDoc(doc(admin, 'players/profile-target'), { equippedGemCosmetic: 'profile-ring-gold' }));
+  await assertFails(updateDoc(doc(admin, 'players/staff-target'), {
+    displayName: 'Changed by another Admin'
+  }));
+});
+
