@@ -2560,7 +2560,7 @@ async function main() {
           if (await navigateGroup.getAttribute('data-expanded') !== 'true') {
             await navigateGroup.locator('.bug-studio-tool-group-toggle').click({ timeout: 5000 });
           }
-          await activateMoveTool();
+          await propertyPage.locator('.bug-tool-button[data-tool="move"]').click({ timeout: 5000 });
         };
         await propertyPage.getByRole('button', { name: 'Close layer properties' }).click();
         const textPoint = await drawPoint(false);
