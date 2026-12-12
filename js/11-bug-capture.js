@@ -122,11 +122,31 @@
       throw new Error('That project ID is not valid.');
     }
     const database = await openScreenshotProjectDatabase();
+    const ownerUid = currentScreenshotProjectOwnerUid();
     return new Promise((resolve, reject) => {
       const transaction = database.transaction(PROJECT_STORE_NAME, 'readwrite');
-      transaction.objectStore(PROJECT_STORE_NAME).delete(id);
+      const store = transaction.objectStore(PROJECT_STORE_NAME);
+      const lookup = store.get(id);
+      let ownershipConflict = false;
+      lookup.onsuccess = () => {
+        const project = lookup.result;
+        if (!project || project.ownerUid !== ownerUid) {
+          ownershipConflict = true;
+          try { transaction.abort(); } catch {}
+          return;
+        }
+        store.delete(id);
+      };
+      lookup.onerror = () => {
+        try { transaction.abort(); } catch {}
+      };
       transaction.oncomplete = () => resolve(true);
-      transaction.onerror = () => reject(transaction.error || new Error('Could not delete the local project.'));
+      transaction.onerror = () => {
+        if (!ownershipConflict) reject(transaction.error || new Error('Could not delete the local project.'));
+      };
+      transaction.onabort = () => reject(ownershipConflict
+        ? new Error('This project is not available in the current player library.')
+        : (transaction.error || new Error('The local project delete was cancelled.')));
     });
   }
 
