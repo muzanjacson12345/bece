@@ -1576,11 +1576,11 @@ service cloud.firestore {
     match /screenshotTemplates/{templateId} {
       function validTemplateFields(data) {
         return data.keys().hasOnly([
-            'name', 'description', 'ownerUid', 'layersJson',
+            'name', 'description', 'layersJson',
             'active', 'createdAt', 'updatedAt'
           ])
           && data.keys().hasAll([
-            'name', 'description', 'ownerUid', 'layersJson',
+            'name', 'description', 'layersJson',
             'active', 'createdAt', 'updatedAt'
           ])
           && data.name is string
@@ -1588,8 +1588,6 @@ service cloud.firestore {
           && data.name.size() <= 50
           && data.description is string
           && data.description.size() <= 240
-          && data.ownerUid is string
-          && data.ownerUid.size() <= 128
           && data.layersJson is string
           && data.layersJson.size() >= 2
           && data.layersJson.size() <= 220000
@@ -1605,13 +1603,11 @@ service cloud.firestore {
 
       allow create: if isOwner()
         && validTemplateFields(request.resource.data)
-        && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
 
       allow update: if isOwner()
         && validTemplateFields(request.resource.data)
-        && request.resource.data.ownerUid == resource.data.ownerUid
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time;
 
