@@ -4986,6 +4986,126 @@ const Adm = (() => {
     a.href = URL.createObjectURL(blob); a.download = `bece-bug-reports-${today()}.csv`; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
     ok('Bug reports exported.'); logAct('export', '', `${rows.length} bug reports to CSV`);
   }
+
+  function bugBackupValue(value) {
+    if (value === undefined) return null;
+    if (value === null || typeof value !== 'object') return value;
+    if (value instanceof Date) return { __type: 'date', iso: value.toISOString() };
+    if (typeof value.toDate === 'function' && Number.isFinite(value.seconds)) {
+      return {
+        __type: 'firestore-timestamp',
+        seconds: value.seconds,
+        nanoseconds: value.nanoseconds || 0,
+        iso: value.toDate().toISOString()
+      };
+    }
+    if (Array.isArray(value)) return value.map(bugBackupValue);
+    const result = {};
+    Object.keys(value).forEach(key => { result[key] = bugBackupValue(value[key]); });
+    return result;
+  }
+
+  async function readBugBackupSubcollection(reference, name) {
+    const snapshot = await reference.collection(name).get();
+    return snapshot.docs.map(document => ({
+      id: document.id,
+      data: bugBackupValue(document.data({ serverTimestamps: 'estimate' }))
+    }));
+  }
+
+  async function downloadFullBugBackup(onProgress) {
+    if (!S.isOwner || !S.db) throw new Error('OWNER_REQUIRED');
+    const backup = {
+      format: 'BECE_HUB_BUG_REPORT_BACKUP',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      source: 'Owner-only in-app export',
+      counts: { reports: 0, attachments: 0, comments: 0, internalNotes: 0, activity: 0, reopenRequests: 0, publicReports: 0 },
+      settings: {},
+      reports: []
+    };
+
+    for (const settingId of ['team', 'taxonomy']) {
+      const setting = await S.db.collection('bugSettings').doc(settingId).get();
+      backup.settings[settingId] = setting.exists
+        ? bugBackupValue(setting.data({ serverTimestamps: 'estimate' })) : null;
+    }
+
+    let cursor = null;
+    let pageNumber = 0;
+    const pageSize = 20;
+    do {
+      let query = S.db.collection('bugReports')
+        .orderBy(firebase.firestore.FieldPath.documentId())
+        .limit(pageSize);
+      if (cursor) query = query.startAfter(cursor);
+      const page = await query.get();
+      if (!page.docs.length) break;
+
+      for (const document of page.docs) {
+        const reference = document.ref;
+        const record = {
+          id: document.id,
+          data: bugBackupValue(document.data({ serverTimestamps: 'estimate' })),
+          attachments: [],
+          comments: [],
+          internalNotes: [],
+          activity: [],
+          reopenRequests: [],
+          publicProjection: null,
+          publicComments: []
+        };
+
+        record.attachments = await readBugBackupSubcollection(reference, 'attachments');
+        record.comments = await readBugBackupSubcollection(reference, 'comments');
+        record.internalNotes = await readBugBackupSubcollection(reference, 'internalNotes');
+        record.activity = await readBugBackupSubcollection(reference, 'activity');
+        record.reopenRequests = await readBugBackupSubcollection(reference, 'reopenRequests');
+
+        const publicRef = S.db.collection('publicBugReports').doc(document.id);
+        const publicSnapshot = await publicRef.get();
+        if (publicSnapshot.exists) {
+          record.publicProjection = bugBackupValue(publicSnapshot.data({ serverTimestamps: 'estimate' }));
+          record.publicComments = await readBugBackupSubcollection(publicRef, 'comments');
+          backup.counts.publicReports++;
+          backup.counts.comments += record.publicComments.length;
+        }
+
+        backup.counts.attachments += record.attachments.length;
+        backup.counts.comments += record.comments.length;
+        backup.counts.internalNotes += record.internalNotes.length;
+        backup.counts.activity += record.activity.length;
+        backup.counts.reopenRequests += record.reopenRequests.length;
+        backup.reports.push(record);
+      }
+
+      backup.counts.reports = backup.reports.length;
+      cursor = page.docs[page.docs.length - 1];
+      pageNumber++;
+      if (onProgress) onProgress({
+        reports: backup.counts.reports,
+        pages: pageNumber,
+        attachments: backup.counts.attachments
+      });
+      if (page.docs.length < pageSize) break;
+      if (pageNumber > 1000) throw new Error('BACKUP_PAGE_LIMIT');
+    } while (cursor);
+
+    if (!backup.counts.reports) throw new Error('NO_REPORTS_TO_BACKUP');
+    const blob = new Blob([JSON.stringify(backup)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'bece-bug-reports-backup-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+
+    logAct('bug-reports-backup', '', backup.counts.reports + ' reports, ' + backup.counts.attachments + ' screenshot attachments');
+    return backup.counts;
+  }
+
   async function bugManageTeam() {
     if (!S.isOwner) return App.toast('Only the Owner can manage the Bug Team.', 'warn');
     if (!S.playersReady || S.playersError) return App.toast('The player list is not ready. Open the Admin screen again and retry.', 'warn');
@@ -5534,6 +5654,31 @@ const Adm = (() => {
           migrate.textContent = 'Preview & migrate existing reports';
         }
       });
+      const backupReports = btn('Download full report backup', 'btn-ghost btn-sm', async () => {
+        if (!S.isOwner) return App.toast('Only the Owner can export the complete report backup.', 'warn');
+        if (!await ask({
+          title: 'Download private report backup?',
+          intro: 'This file includes every report, private staff note, activity record, reopen request, public discussion and screenshot image. It contains private player and device information. Save it somewhere private and check that the downloaded JSON file opens before migrating anything.',
+          ok: 'Download backup'
+        })) return;
+        backupReports.disabled = true;
+        backupReports.textContent = 'Exporting…';
+        try {
+          const counts = await downloadFullBugBackup(progress => {
+            backupReports.textContent = 'Exporting… ' + progress.reports + ' reports';
+          });
+          App.toast(
+            'Backup download started: ' + counts.reports + ' reports and '
+              + counts.attachments + ' screenshot attachments. Check the downloaded JSON file before continuing.',
+            'good'
+          );
+        } catch (error) {
+          App.toast(error && error.message ? error.message : 'The full report backup could not be created.', 'warn');
+        } finally {
+          backupReports.disabled = false;
+          backupReports.textContent = 'Download full report backup';
+        }
+      });
       const legacyScreenshots = btn('Preview & migrate old screenshots', 'btn-ghost btn-sm', async () => {
         legacyScreenshots.disabled = true;
         legacyScreenshots.textContent = 'Previewing old screenshots…';
@@ -5585,7 +5730,7 @@ const Adm = (() => {
           legacyScreenshots.textContent = 'Preview & migrate old screenshots';
         }
       });
-      w.append(elx('div', 'adm-card', elx('h4', '', '\\u{1F451} Owner tools'), elx('div', 'adm-btns', migrate, legacyScreenshots, btn('Manage categories & tags', 'btn-ghost btn-sm', bugManageTaxonomy), btn('Manage team members', 'btn-ghost btn-sm', bugManageTeam), btn('Export CSV', 'btn-ghost btn-sm', bugCsv), btn('Clear fixed/closed\\u2026', 'btn-ghost btn-sm adm-danger', bugClearDone))));
+      w.append(elx('div', 'adm-card', elx('h4', '', '\\u{1F451} Owner tools'), elx('div', 'adm-btns', migrate, backupReports, legacyScreenshots, btn('Manage categories & tags', 'btn-ghost btn-sm', bugManageTaxonomy), btn('Manage team members', 'btn-ghost btn-sm', bugManageTeam), btn('Export CSV', 'btn-ghost btn-sm', bugCsv), btn('Clear fixed/closed\\u2026', 'btn-ghost btn-sm adm-danger', bugClearDone))));
     }
     return w;
   }
