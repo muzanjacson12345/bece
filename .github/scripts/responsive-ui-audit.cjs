@@ -447,6 +447,7 @@ async function main() {
     motionChecks: [],
     bugCaptureChecks: [],
     screenshotProjectChecks: [],
+    screenshotTemplateChecks: [],
   };
 
   try {
@@ -2174,6 +2175,91 @@ async function main() {
         report.failures.push('phone-390/project-privacy-recovery: ' + String(error));
       } finally {
         await privacyContext.close();
+      }
+    }
+
+    // Verify built-in reusable annotation templates in a non-Owner browser.
+    // This isolates the template picker from all live player accounts and shared data.
+    {
+      const templateContext = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 2,
+        isMobile: true,
+        hasTouch: true,
+        reducedMotion: 'reduce',
+        serviceWorkers: 'block',
+      });
+      const templatePage = await templateContext.newPage();
+      templatePage.on('pageerror', error => report.pageErrors.push({
+        viewport: 'template-library-phone-390', message: String(error), stack: error.stack || '',
+      }));
+      try {
+        await templatePage.route('https://www.gstatic.com/firebasejs/**', route =>
+          route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
+        await templatePage.goto(BASE + '/#/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await templatePage.waitForFunction(() => window.BeceBugCapture
+          && typeof window.BeceBugCapture.editFile === 'function', null, { timeout: 30000 });
+        await templatePage.evaluate(() => {
+          window.firebase = null;
+          if (typeof S !== 'undefined') {
+            S.db = null;
+            S.uid = '';
+            S.isOwner = false;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = 640;
+          canvas.height = 400;
+          const context = canvas.getContext('2d');
+          context.fillStyle = '#f0f4f8';
+          context.fillRect(0, 0, 640, 400);
+          const data = canvas.toDataURL('image/png');
+          const bytes = Uint8Array.from(atob(data.split(',')[1]), character => character.charCodeAt(0));
+          const file = new File([bytes], 'builtin-templates-qa.png', { type: 'image/png' });
+          window.BeceBugCapture.editFile(file, () => {}, () => {});
+        });
+        await templatePage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
+        const templatesButton = templatePage.getByRole('button', { name: 'Open screenshot templates' });
+        await templatesButton.click({ timeout: 5000 });
+        await templatePage.locator('.bug-template-library-row').first().waitFor({ state: 'visible', timeout: 5000 });
+        if (await templatePage.locator('.bug-template-library-row').count() !== 3) {
+          throw new Error('A non-Owner library should show the three built-in templates only.');
+        }
+        if (await templatePage.locator('.bug-template-save-button').count() !== 0) {
+          throw new Error('A non-Owner should not see the shared-template publishing control.');
+        }
+        const applyBuiltIn = async name => {
+          const row = templatePage.locator('.bug-template-library-row').filter({ hasText: name });
+          await row.getByRole('button', { name: 'Apply', exact: true }).click({ timeout: 5000 });
+          await templatePage.locator('.bug-template-library-overlay').waitFor({ state: 'detached', timeout: 5000 });
+        };
+        await applyBuiltIn('Highlight a problem');
+        let layerCount = Number(await templatePage.locator('.bug-studio-layer-count').textContent());
+        if (layerCount !== 3) throw new Error('The problem highlight template should add three editable layers.');
+        await templatesButton.click({ timeout: 5000 });
+        await applyBuiltIn('Step by step');
+        layerCount = Number(await templatePage.locator('.bug-studio-layer-count').textContent());
+        if (layerCount !== 9) throw new Error('The step-by-step template should add six layers without replacing existing ones.');
+        await templatesButton.click({ timeout: 5000 });
+        await applyBuiltIn('Focus area');
+        layerCount = Number(await templatePage.locator('.bug-studio-layer-count').textContent());
+        if (layerCount !== 10) throw new Error('The focus template should add one editable spotlight layer.');
+        const privacyLayerCount = await templatePage.locator('.bug-studio-layer-action[title="Privacy layers are locked on"]').count();
+        if (privacyLayerCount !== 0) throw new Error('Built-in reusable templates must not apply privacy masks to unrelated screenshots.');
+        report.screenshotTemplateChecks.push({
+          viewport: 'phone-390',
+          threeBuiltInsAvailable: true,
+          problemHighlightAddsEditableLayers: true,
+          stepByStepAddsEditableLayers: true,
+          focusAreaAddsEditableSpotlight: true,
+          templatesApplyAdditively: true,
+          privacyMasksExcluded: true,
+          ownerPublishingControlHiddenForPlayer: true,
+        });
+        console.log('Screenshot template library passed — phone-390');
+      } catch (error) {
+        report.failures.push('phone-390/template-library: ' + String(error));
+      } finally {
+        await templateContext.close();
       }
     }
 
