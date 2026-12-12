@@ -1989,9 +1989,11 @@ async function main() {
         });
         await projectPage.locator('.bug-project-library-head button').click();
         await projectsButton.click({ timeout: 5000 });
-        await projectPage.locator('.bug-project-library-empty').waitFor({ state: 'visible', timeout: 5000 });
-        const otherPlayerLibrary = await projectPage.locator('.bug-project-library-empty').textContent();
-        if (!otherPlayerLibrary || !otherPlayerLibrary.includes('No saved projects yet')) {
+        const otherPlayerLocalLibrary = projectPage.locator('.bug-project-local-list');
+        await otherPlayerLocalLibrary.locator('.bug-project-library-empty').waitFor({ state: 'visible', timeout: 5000 });
+        const otherPlayerLibrary = await otherPlayerLocalLibrary.locator('.bug-project-library-empty').textContent();
+        const otherPlayerProjectCount = await otherPlayerLocalLibrary.locator('.bug-project-library-row').count();
+        if (!otherPlayerLibrary || !otherPlayerLibrary.includes('No saved projects yet') || otherPlayerProjectCount !== 0) {
           throw new Error('A different player UID could see another player’s local screenshot projects.');
         }
         await projectPage.locator('.bug-project-library-head button').click();
