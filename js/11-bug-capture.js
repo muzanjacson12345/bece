@@ -4137,11 +4137,15 @@
     let currentUrl;
     try { currentUrl = new URL(window.location.href); }
     catch { return false; }
-    const token = currentUrl.searchParams.get('beceProjectShare') || '';
-    const projectId = currentUrl.searchParams.get('beceProjectId') || '';
+    const earlyLink = window.__BECE_STUDIO_SHARE_LINK__ || null;
+    const token = earlyLink && typeof earlyLink.token === 'string'
+      ? earlyLink.token : currentUrl.searchParams.get('beceProjectShare') || '';
+    const projectId = earlyLink && typeof earlyLink.projectId === 'string'
+      ? earlyLink.projectId : currentUrl.searchParams.get('beceProjectId') || '';
+    try { delete window.__BECE_STUDIO_SHARE_LINK__; } catch {}
     if (!token && !projectId) return false;
 
-    // Remove the bearer token from the address bar as soon as it has been captured.
+    // Fallback cleanup for links opened without the early HTML bootstrap.
     try {
       currentUrl.searchParams.delete('beceProjectShare');
       currentUrl.searchParams.delete('beceProjectId');
@@ -4248,7 +4252,9 @@
               updatedAt: cloudServerTimestamp()
             });
             acceptedRole = existing.role;
-          } else if (existing.status === 'active' && !existing.shareLinkId) {
+          } else if (existing.status === 'active') {
+            // Re-opening an accepted link never changes the existing role.
+            // Firestore still checks the recorded link remains active and unexpired.
             acceptedRole = existing.role;
           } else {
             throw new Error('This account already has a previous membership for this project. Ask the project owner to review that access before using another link.');
