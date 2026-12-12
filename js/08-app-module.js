@@ -2956,6 +2956,7 @@ const Bugs = (() => {
       if (onProgress) onProgress({ ...totals, pages, hasMore: !!pageToken });
       if (pages > 500) throw new Error('MIGRATION_PAGE_LIMIT');
     } while (pageToken);
+    totals.pages = pages;
     return totals;
   }
   async function migrateExisting(onProgress) {
