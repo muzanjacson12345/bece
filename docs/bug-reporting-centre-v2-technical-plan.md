@@ -204,7 +204,9 @@ Treat Firestore image documents as a bounded first-release compromise, not an un
 ### 6.3 Project library and sharing
 
 - **Implemented locally in this draft:** the Projects library stores editable project records in browser IndexedDB, separated by the current Firebase player UID (or a guest-device partition if no player identity is available). Local records are not uploaded or shared.
-- **Implemented locally in this draft:** each project has a stable project ID, separate storage-record IDs, schema version, and manual version number. The library can reopen and delete local projects, and users can import/export a portable `.beceproject` file. The file contains the source image and editable content; it must be treated as private.
+- **Implemented locally in this draft:** each project has a stable project ID, separate storage-record IDs, schema version, manual version number, and a revision token for writes. Updates check the revision loaded by the editor; a stale tab is blocked from overwriting a newer record. The editor keeps conflicted edits open and supports saving them as a separate version.
+- **Verified in the browser audit:** project draft autosave/reopen, preservation of an earlier manual version while editing creates a separate draft, portable `.beceproject` export/import, separate library views for different player UIDs on the same device, and simulated second-tab conflict recovery. The newer revision remains unchanged while the stale editor saves a fork.
+- The library can reopen and delete local projects. Portable project files contain the source image and editable content; they must be treated as private and only shared deliberately.
 - Cloud collaboration and sharing are not implemented yet. Do not show a Share action or imply that a local project is backed up to the cloud.
 
 Use a private-by-default cloud project record with a versioned editable document format:
