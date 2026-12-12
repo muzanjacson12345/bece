@@ -1184,10 +1184,19 @@ async function main() {
         bugCaptureStage = 'copy edited image';
         await page.evaluate(() => {
           window.__beceClipboardCopy = null;
-          // Headless browsers may omit ClipboardItem even though the app's
-          // clipboard integration is supported by secure desktop/mobile browsers.
-          // Provide a deterministic ClipboardItem contract and verify the PNG Blob
-          // that the editor passes to navigator.clipboard.write().
+          window.__beceClipboardWriteCall = null;
+          window.__beceClipboardBlobReady = false;
+          // Delay toBlob's callback so the test can prove write() is invoked
+          // immediately, while the click's transient user activation is active.
+          const nativeToBlob = HTMLCanvasElement.prototype.toBlob;
+          HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+            return nativeToBlob.call(this, blob => {
+              window.setTimeout(() => {
+                window.__beceClipboardBlobReady = true;
+                callback(blob);
+              }, 75);
+            }, ...args);
+          };
           Object.defineProperty(window, 'ClipboardItem', {
             configurable: true,
             writable: true,
@@ -1200,8 +1209,17 @@ async function main() {
             configurable: true,
             value: {
               write: async items => {
+                const payload = items[0]?.items?.['image/png'];
+                window.__beceClipboardWriteCall = {
+                  calledBeforeBlobReady: window.__beceClipboardBlobReady !== true,
+                  usesPendingBlobPromise: !!payload && typeof payload.then === 'function'
+                };
                 const blob = await items[0].getType('image/png');
-                window.__beceClipboardCopy = { type: blob.type, size: blob.size };
+                window.__beceClipboardCopy = {
+                  type: blob.type,
+                  size: blob.size,
+                  ...window.__beceClipboardWriteCall
+                };
               }
             }
           });
@@ -1216,11 +1234,17 @@ async function main() {
         const copyOutcome = await page.evaluate(() => ({
           copied: window.__beceClipboardCopy?.type === 'image/png'
             && window.__beceClipboardCopy.size > 0,
+          writeCall: window.__beceClipboardWriteCall || null,
           payload: window.__beceClipboardCopy || null,
           note: document.querySelector('.bug-studio-note')?.textContent || ''
         }));
         if (!copyOutcome.copied) {
           throw new Error('Image clipboard copy did not complete: ' + copyOutcome.note);
+        }
+        if (!copyOutcome.writeCall?.calledBeforeBlobReady
+          || !copyOutcome.writeCall?.usesPendingBlobPromise) {
+          throw new Error('Clipboard write did not start synchronously with a pending PNG Blob: '
+            + JSON.stringify(copyOutcome));
         }
 
         const toolLabels = (await page.locator('.bug-tool-button').allTextContents()).map(value => value.trim());

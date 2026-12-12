@@ -325,6 +325,9 @@ assert.match(capture, /const exportFormatLabel = el\('label', 'bug-studio-export
 assert.ok(capture.includes("output.toDataURL(mimeType, mimeType === 'image/jpeg' ? 0.92 : undefined)"));
 assert.ok(capture.includes("new ClipboardItemClass({ 'image/png': blob })"));
 assert.match(capture, /const ClipboardItemClass = window\.ClipboardItem/);
+assert.match(capture, /const blobPromise = new Promise\(\(resolve, reject\) => \{/);
+assert.match(capture, /new ClipboardItemClass\(\{ 'image\/png': blobPromise \}\)/);
+assert.match(capture, /const writePromise = clipboard\.write\(\[item\]\)/);
 assert.match(capture, /copyImageButton\.addEventListener\('click', copyImage\)/);
 assert.doesNotMatch(capture, /strokes\.length > 80/, 'Screenshot Studio must not silently discard older layers at an arbitrary limit');
 assert.match(styles, /\.bug-studio-export-format/);

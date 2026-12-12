@@ -2898,15 +2898,26 @@
       };
       const copyImage = async () => {
         try {
+          const clipboard = window.navigator.clipboard;
           const ClipboardItemClass = window.ClipboardItem;
-          if (!window.navigator.clipboard || typeof window.navigator.clipboard.write !== 'function'
+          if (!clipboard || typeof clipboard.write !== 'function'
             || typeof ClipboardItemClass !== 'function') {
             throw new Error('Image copying is not supported in this browser. Use Download image instead.');
           }
           const output = prepareExportCanvas(composeCanvas(false));
-          const blob = await new Promise(resolve => output.toBlob(resolve, 'image/png'));
-          if (!blob) throw new Error('Could not prepare the image for copying.');
-          await window.navigator.clipboard.write([new ClipboardItemClass({ 'image/png': blob })]);
+
+          // Start the clipboard write during this button click's user activation.
+          // ClipboardItem accepts a Promise<Blob>, so canvas encoding can finish
+          // after write() has been called without losing Safari/Firefox activation.
+          const blobPromise = new Promise((resolve, reject) => {
+            output.toBlob(blob => {
+              if (blob) resolve(blob);
+              else reject(new Error('Could not prepare the image for copying.'));
+            }, 'image/png');
+          });
+          const item = new ClipboardItemClass({ 'image/png': blobPromise });
+          const writePromise = clipboard.write([item]);
+          await writePromise;
           note.textContent = 'PNG image copied. Your private original and privacy-safe copy have not been changed.';
         } catch (error) {
           note.textContent = error && error.message ? error.message : 'Could not copy this image.';
