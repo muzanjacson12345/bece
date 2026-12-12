@@ -851,8 +851,9 @@ async function migrateLegacyScreenshotRecord(reportId, accessToken) {
 }
 
 async function handleLegacyScreenshotMigration(payload, accessToken) {
-  if (payload.dryRun !== true && payload.confirmMigration !== true) {
-    return { ok: false, code: 'MIGRATION_CONFIRMATION_REQUIRED' };
+  if (payload.dryRun !== true
+    && !(payload.confirmMigration === true && payload.backupConfirmed === true)) {
+    return { ok: false, code: 'MIGRATION_BACKUP_CONFIRMATION_REQUIRED' };
   }
 
   const pageSize = Math.max(1, Math.min(10, Math.floor(Number(payload.pageSize) || 10)));
