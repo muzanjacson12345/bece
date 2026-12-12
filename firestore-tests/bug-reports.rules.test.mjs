@@ -752,7 +752,7 @@ test('revocable Screenshot Studio share links require acceptance and enforce own
   const outsider = env.authenticatedContext('share-outsider').firestore();
   const anonymous = env.unauthenticatedContext().firestore();
   const projectId = 'shot-share-link-12345678';
-  const token = 'A'.repeat(43);
+  const token = 'a'.repeat(64);
   const rootPath = 'screenshotProjects/' + projectId;
   const sharePath = rootPath + '/shareLinks/' + token;
   const memberPath = rootPath + '/collaborators/share-viewer';
@@ -795,7 +795,7 @@ test('revocable Screenshot Studio share links require acceptance and enforce own
     createdAt: serverTimestamp(),
     expiresAt: Timestamp.fromMillis(Date.now() + 7 * 86400000)
   }));
-  await assertFails(setDoc(doc(owner, rootPath + '/shareLinks/' + 'B'.repeat(43)), {
+  await assertFails(setDoc(doc(owner, rootPath + '/shareLinks/' + 'b'.repeat(64)), {
     ownerUid: 'share-owner',
     projectId,
     projectName: 'Shared screenshot project',
@@ -826,7 +826,7 @@ test('revocable Screenshot Studio share links require acceptance and enforce own
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
     acceptedAt: serverTimestamp(),
-    shareLinkId: 'D'.repeat(43)
+    shareLinkId: 'd'.repeat(64)
   }));
 
   await assertSucceeds(setDoc(doc(viewer, memberPath), {
@@ -864,7 +864,7 @@ test('an expired Screenshot Studio share link cannot be redeemed or preserve col
   const owner = env.authenticatedContext('expired-share-owner').firestore();
   const viewer = env.authenticatedContext('expired-share-viewer').firestore();
   const projectId = 'shot-expired-share-12345678';
-  const token = 'C'.repeat(43);
+  const token = 'c'.repeat(64);
   const rootPath = 'screenshotProjects/' + projectId;
   const sharePath = rootPath + '/shareLinks/' + token;
   const memberPath = rootPath + '/collaborators/expired-share-viewer';
