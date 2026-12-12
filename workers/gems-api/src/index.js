@@ -470,7 +470,12 @@ async function savePublicBugProjection(reportId, report, accessToken) {
 async function ensurePublicBugReport(reportId, report, accessToken) {
   let publishedReport = report;
   if (!isPublicBugReport(publishedReport)) {
-    const hasLegacyPublicIssue = bugIssueNumber(publishedReport) > 0 && !!bugStringField(publishedReport, 'githubIssueUrl');
+    const requestedVisibility = bugStringField(publishedReport, 'requestedVisibility', '');
+    // A report created by the new flow with an explicit private choice must
+    // remain private, even if an old/stale GitHub link is present on the record.
+    const hasLegacyPublicIssue = requestedVisibility !== 'private'
+      && bugIssueNumber(publishedReport) > 0
+      && !!bugStringField(publishedReport, 'githubIssueUrl');
     if (!hasLegacyPublicIssue) return null;
     await saveBugPublicationState(reportId, accessToken, 'published', true);
     publishedReport = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
@@ -946,6 +951,8 @@ async function handleBugSync(payload, identity, env, origin, workerOrigin) {
       const reportId = String(report.name || '').split('/').pop();
       if (!reportId || !/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) {
         preview.malformed++;
+      } else if (bugStringField(report, 'requestedVisibility', '') === 'private' && !isPublicBugReport(report)) {
+        preview.privateSkipped++;
       } else if (bugIssueNumber(report) && bugStringField(report, 'githubIssueUrl')) {
         preview.legacyLinkedToPreserve++;
       } else if (isPublicBugReport(report)) {
