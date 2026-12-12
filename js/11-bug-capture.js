@@ -235,11 +235,17 @@
     const projectRef = db.collection('screenshotProjects').doc(projectId);
     const draftRef = projectRef.collection('drafts').doc('current');
     let baseRevision = 0;
+    let cloudOwnerUid = ownerUid;
     await db.runTransaction(async transaction => {
       const existing = await transaction.get(projectRef);
       if (existing.exists) {
         const record = existing.data() || {};
-        if (record.ownerUid !== ownerUid) throw new Error('This cloud project belongs to another account.');
+        if (typeof record.ownerUid !== 'string' || !record.ownerUid) {
+          throw new Error('This cloud project has no valid owner record.');
+        }
+        // Firestore rules verify the caller's accepted edit membership. Stored
+        // ownership remains the original owner's namespace for all assets.
+        cloudOwnerUid = record.ownerUid;
         if (record.syncState === 'uploading' && project.cloudRevision === undefined) {
           baseRevision = Number(record.revision) || 0;
           return;
@@ -273,26 +279,27 @@
           updatedAt: cloudServerTimestamp()
         });
         baseRevision = 0;
+        cloudOwnerUid = ownerUid;
       }
     });
     const uniqueAssets = new Map([[sourceAsset.id, sourceAsset]]);
     if (privacyAsset) uniqueAssets.set(privacyAsset.id, privacyAsset);
     for (const asset of uniqueAssets.values()) {
-      await uploadScreenshotCloudAsset(db, projectRef, ownerUid, asset);
+      await uploadScreenshotCloudAsset(db, projectRef, cloudOwnerUid, asset);
     }
     const stamp = cloudServerTimestamp();
     await db.runTransaction(async transaction => {
       const existing = await transaction.get(projectRef);
       if (!existing.exists) throw new Error('The cloud project record disappeared during upload.');
       const record = existing.data() || {};
-      if (record.ownerUid !== ownerUid) throw new Error('This cloud project belongs to another account.');
+      if (record.ownerUid !== cloudOwnerUid) throw new Error('The project owner changed during upload.');
       if (Number(record.revision) !== baseRevision) {
         const error = new Error('This project changed in another tab or device during cloud sync. Restore the latest cloud copy before retrying.');
         error.code = 'PROJECT_CLOUD_CONFLICT';
         throw error;
       }
       transaction.set(draftRef, {
-        ownerUid,
+        ownerUid: cloudOwnerUid,
         name: String(project.name || 'Untitled screenshot project').slice(0, 80),
         format: PROJECT_FORMAT,
         schemaVersion: 1,
@@ -312,19 +319,74 @@
     });
     return baseRevision + 1;
   }
-
   async function listScreenshotCloudProjects(db, ownerUid) {
     if (!db || !ownerUid) return [];
-    const snapshot = await db.collection('screenshotProjects')
+    const ownSnapshot = await db.collection('screenshotProjects')
       .where('ownerUid', '==', ownerUid)
       .where('syncState', '==', 'ready')
       .orderBy('updatedAt', 'desc')
       .limit(30)
       .get();
-    return snapshot.docs.map(document => ({ id: document.id, ...document.data() }));
+    const projects = new Map(ownSnapshot.docs.map(document => [document.id, {
+      id: document.id,
+      ...document.data(),
+      collaboratorRole: 'owner',
+      sharedWithMe: false
+    }]));
+    const memberships = await db.collectionGroup('collaborators')
+      .where('uid', '==', ownerUid)
+      .where('status', '==', 'active')
+      .limit(40)
+      .get();
+    for (const membership of memberships.docs) {
+      const member = membership.data() || {};
+      if (!['view', 'edit'].includes(member.role) || !membership.ref.parent.parent) continue;
+      const projectRef = membership.ref.parent.parent;
+      if (projects.has(projectRef.id)) continue;
+      const snapshot = await projectRef.get();
+      if (!snapshot.exists) continue;
+      const project = snapshot.data() || {};
+      if (project.syncState !== 'ready') continue;
+      projects.set(projectRef.id, {
+        id: projectRef.id,
+        ...project,
+        collaboratorRole: member.role,
+        sharedWithMe: true
+      });
+    }
+    return [...projects.values()].sort((a, b) => {
+      const aTime = a.updatedAt && typeof a.updatedAt.toMillis === 'function' ? a.updatedAt.toMillis() : 0;
+      const bTime = b.updatedAt && typeof b.updatedAt.toMillis === 'function' ? b.updatedAt.toMillis() : 0;
+      return bTime - aTime;
+    }).slice(0, 40);
   }
 
-  async function restoreScreenshotCloudProject(db, ownerUid, projectId) {
+  async function listScreenshotCloudInvitations(db, uid) {
+    if (!db || !uid) return [];
+    const snapshot = await db.collectionGroup('collaborators')
+      .where('uid', '==', uid)
+      .where('status', '==', 'pending')
+      .limit(30)
+      .get();
+    const invitations = [];
+    for (const invitation of snapshot.docs) {
+      const projectRef = invitation.ref.parent.parent;
+      if (!projectRef) continue;
+      const projectSnapshot = await projectRef.get();
+      if (!projectSnapshot.exists) continue;
+      const project = projectSnapshot.data() || {};
+      invitations.push({
+        id: invitation.id,
+        projectId: projectRef.id,
+        role: invitation.data().role,
+        ownerUid: project.ownerUid,
+        projectName: String(project.name || 'Shared screenshot project').slice(0, 80),
+        ref: invitation.ref
+      });
+    }
+    return invitations;
+  }
+  async function restoreScreenshotCloudProject(db, ownerUid, projectId, collaboratorRole = 'owner') {
     const projectRef = db.collection('screenshotProjects').doc(projectId);
     const [projectSnapshot, draftSnapshot] = await Promise.all([
       projectRef.get(),
@@ -333,13 +395,16 @@
     if (!projectSnapshot.exists || !draftSnapshot.exists) throw new Error('This cloud project does not have a complete saved draft.');
     const record = projectSnapshot.data() || {};
     const draft = draftSnapshot.data() || {};
-    if (record.ownerUid !== ownerUid || draft.ownerUid !== ownerUid || record.syncState !== 'ready'
+    // Firestore rules decide whether the signed-in owner or collaborator may read.
+    if (typeof record.ownerUid !== 'string' || !record.ownerUid || draft.ownerUid !== record.ownerUid
+      || record.syncState !== 'ready' || record.visibility !== 'private'
       || record.format !== PROJECT_FORMAT || draft.format !== PROJECT_FORMAT) {
       throw new Error('This cloud project is not available to the signed-in account.');
     }
+    const role = ['view', 'edit'].includes(collaboratorRole) ? collaboratorRole : 'owner';
     const [imageData, privacyBaseData] = await Promise.all([
-      readScreenshotCloudAsset(db, projectRef, ownerUid, record.sourceAssetId),
-      record.privacyAssetId ? readScreenshotCloudAsset(db, projectRef, ownerUid, record.privacyAssetId) : Promise.resolve(null)
+      readScreenshotCloudAsset(db, projectRef, record.ownerUid, record.sourceAssetId),
+      record.privacyAssetId ? readScreenshotCloudAsset(db, projectRef, record.ownerUid, record.privacyAssetId) : Promise.resolve(null)
     ]);
     let state;
     try { state = JSON.parse(draft.stateJson); }
@@ -353,7 +418,9 @@
       version: Number(draft.version) || 0,
       revisionToken: null,
       cloudRevision: Number(record.revision) || 0,
-      cloudSyncEnabled: true,
+      cloudSyncEnabled: role !== 'view',
+      cloudRole: role,
+      cloudOwnerUid: record.ownerUid,
       ownerUid,
       name: String(record.name || draft.name || 'Cloud screenshot project').slice(0, 80),
       manualSaved: true,
@@ -365,7 +432,6 @@
     if (!validateScreenshotProject(project)) throw new Error('The restored cloud project did not pass its editable-project validation.');
     return project;
   }
-
   async function deleteScreenshotCloudProject(db, ownerUid, projectId) {
     const projectRef = db.collection('screenshotProjects').doc(projectId);
     const projectSnapshot = await projectRef.get();
@@ -381,6 +447,8 @@
     }
     const drafts = await projectRef.collection('drafts').get();
     drafts.docs.forEach(draft => deletes.push(draft.ref));
+    const collaborators = await projectRef.collection('collaborators').get();
+    collaborators.docs.forEach(collaborator => deletes.push(collaborator.ref));
     deletes.push(projectRef);
     for (let start = 0; start < deletes.length; start += 400) {
       const batch = db.batch();
