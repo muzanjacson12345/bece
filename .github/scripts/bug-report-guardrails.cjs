@@ -519,13 +519,12 @@ assert.ok(rules.includes('request.resource.data.stateJson.size() <= 450000'));
 assert.ok(capture.includes('Private cloud backup saved'));
 
 // A new report's explicit private setting overrides any stale/legacy GitHub link.
-assert.match(worker, /requestedVisibility !== 'private'/);
-assert.match(worker, /if \(bugStringField\(report, 'requestedVisibility', ''\) === 'private' && !isPublicBugReport\(report\)\)/);
-const legacyFallback = worker.slice(
-  worker.indexOf('const requestedVisibility = bugStringField(publishedReport'),
-  worker.indexOf('function safeIssueLine', worker.indexOf('const requestedVisibility = bugStringField(publishedReport'))
-);
-assert.match(legacyFallback, /requestedVisibility !== 'private'/);
+const migrationClassifier = read('workers/gems-api/src/migration-preview.mjs');
+assert.match(migrationClassifier, /requestedVisibility === 'private' && publicReport !== true/);
+assert.match(migrationClassifier, /return 'legacyLinkedToPreserve'/);
+assert.match(migrationClassifier, /return publicReport === true \? 'wouldSync' : 'privateSkipped'/);
+assert.match(migrationClassifier, /return 'malformed'/);
+assert.ok(read('firestore-tests/migration-preview.test.mjs').includes('explicitly saved as private'));
 
 // The dry-run classification is tested independently with explicit privacy cases.
 assert.match(worker, /import \{ classifyMigrationCandidate \} from '\.\/migration-preview\.mjs'/);
