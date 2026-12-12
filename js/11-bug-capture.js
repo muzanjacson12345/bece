@@ -379,15 +379,13 @@
     for (const invitation of snapshot.docs) {
       const projectRef = invitation.ref.parent.parent;
       if (!projectRef) continue;
-      const projectSnapshot = await projectRef.get();
-      if (!projectSnapshot.exists) continue;
-      const project = projectSnapshot.data() || {};
+      const inviteData = invitation.data() || {};
       invitations.push({
         id: invitation.id,
         projectId: projectRef.id,
-        role: invitation.data().role,
-        ownerUid: project.ownerUid,
-        projectName: String(project.name || 'Shared screenshot project').slice(0, 80),
+        role: inviteData.role,
+        ownerUid: inviteData.invitedBy,
+        projectName: String(inviteData.projectName || 'Shared screenshot project').slice(0, 80),
         ref: invitation.ref
       });
     }
@@ -2998,6 +2996,7 @@
                   role,
                   status: 'pending',
                   invitedBy: cloudAccount.uid,
+                  projectName: String(remote.name || 'Screenshot project').slice(0, 80),
                   createdAt: cloudServerTimestamp(),
                   updatedAt: cloudServerTimestamp()
                 });

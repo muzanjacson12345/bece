@@ -610,6 +610,7 @@ test('direct collaborator invitations require acceptance and obey view/edit role
     role: 'view',
     status: 'pending',
     invitedBy: 'cloud-owner',
+    projectName: 'Shared privately',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   }));
@@ -618,11 +619,13 @@ test('direct collaborator invitations require acceptance and obey view/edit role
     role: 'edit',
     status: 'pending',
     invitedBy: 'cloud-owner',
+    projectName: 'Shared privately',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   }));
 
-  await assertSucceeds(getDoc(doc(viewer, 'screenshotProjects/' + projectId)));
+  await assertSucceeds(getDoc(doc(viewer, 'screenshotProjects/' + projectId + '/collaborators/cloud-viewer')));
+  await assertFails(getDoc(doc(viewer, 'screenshotProjects/' + projectId)));
   await assertFails(getDoc(doc(viewer, 'screenshotProjects/' + projectId + '/drafts/current')));
   await assertFails(getDoc(doc(outsider, 'screenshotProjects/' + projectId)));
 
@@ -693,6 +696,7 @@ test('only the project owner can invite collaborators or change their role', asy
     role: 'view',
     status: 'pending',
     invitedBy: 'cloud-editor',
+    projectName: 'Private screenshot project',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   }));
@@ -701,6 +705,7 @@ test('only the project owner can invite collaborators or change their role', asy
     role: 'view',
     status: 'pending',
     invitedBy: 'cloud-owner',
+    projectName: 'Shared privately',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   }));

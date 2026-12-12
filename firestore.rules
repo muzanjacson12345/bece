@@ -1168,12 +1168,6 @@ service cloud.firestore {
           && exists(projectDocPath())
           && get(projectDocPath()).data.get('ownerUid', '') == request.auth.uid;
       }
-      function hasPendingInvite() {
-        return signedIn()
-          && exists(collaboratorPath(request.auth.uid))
-          && get(collaboratorPath(request.auth.uid)).data.get('uid', '') == request.auth.uid
-          && get(collaboratorPath(request.auth.uid)).data.get('status', '') == 'pending';
-      }
       function isActiveCollaborator() {
         return signedIn()
           && exists(collaboratorPath(request.auth.uid))
@@ -1190,11 +1184,12 @@ service cloud.firestore {
             && get(collaboratorPath(request.auth.uid)).data.get('role', '') == 'edit');
       }
 
+      // Pending invitees can read their invitation record, not the project itself.
+      // Project metadata and image assets become readable only after acceptance.
       allow read: if signedIn()
         && (
           resource.data.get('ownerUid', '') == request.auth.uid
           || isActiveCollaborator()
-          || hasPendingInvite()
         );
 
       allow create: if signedIn()
@@ -1263,15 +1258,18 @@ service cloud.firestore {
         allow create: if projectOwner()
           && collaboratorUid != request.auth.uid
           && request.resource.data.keys().hasOnly([
-            'uid', 'role', 'status', 'invitedBy', 'createdAt', 'updatedAt'
+            'uid', 'role', 'status', 'invitedBy', 'projectName', 'createdAt', 'updatedAt'
           ])
           && request.resource.data.keys().hasAll([
-            'uid', 'role', 'status', 'invitedBy', 'createdAt', 'updatedAt'
+            'uid', 'role', 'status', 'invitedBy', 'projectName', 'createdAt', 'updatedAt'
           ])
           && request.resource.data.uid == collaboratorUid
           && request.resource.data.role in ['view', 'edit']
           && request.resource.data.status == 'pending'
           && request.resource.data.invitedBy == request.auth.uid
+          && request.resource.data.projectName is string
+          && request.resource.data.projectName.size() >= 1
+          && request.resource.data.projectName.size() <= 80
           && request.resource.data.createdAt is timestamp
           && request.resource.data.createdAt == request.time
           && request.resource.data.updatedAt is timestamp
@@ -1283,6 +1281,7 @@ service cloud.firestore {
           ])
           && request.resource.data.uid == resource.data.uid
           && request.resource.data.invitedBy == resource.data.invitedBy
+          && request.resource.data.projectName == resource.data.projectName
           && request.resource.data.role in ['view', 'edit']
           && (
             request.resource.data.status == resource.data.get('status', '')
@@ -1304,6 +1303,7 @@ service cloud.firestore {
           && request.resource.data.uid == resource.data.uid
           && request.resource.data.role == resource.data.role
           && request.resource.data.invitedBy == resource.data.invitedBy
+          && request.resource.data.projectName == resource.data.projectName
           && request.resource.data.status in ['active', 'declined']
           && request.resource.data.acceptedAt is timestamp
           && request.resource.data.updatedAt is timestamp
@@ -1316,6 +1316,7 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
           && request.resource.data.uid == resource.data.uid
           && request.resource.data.role == resource.data.role
+          && request.resource.data.projectName == resource.data.projectName
           && request.resource.data.status == 'left'
           && request.resource.data.updatedAt is timestamp
           && request.resource.data.updatedAt == request.time;
