@@ -795,6 +795,12 @@ async function migrateLegacyScreenshotRecord(reportId, accessToken) {
   let attachments = await listBugReportAttachments(reportId, accessToken);
   let modernCount = countModernAttachmentDocuments(attachments);
   if (!target && modernCount >= 15) return { status: 'overLimit' };
+  const previousLastAttachmentId = bugStringField(report, 'lastAttachmentId');
+  const previousLastStillExists = attachments.some(item =>
+    legacyAttachmentDocumentId(item) === previousLastAttachmentId
+  );
+  const nextLastAttachmentId = previousLastStillExists
+    ? previousLastAttachmentId : LEGACY_SCREENSHOT_COPY_ID;
 
   if (!target) {
     const createPath = 'projects/' + PROJECT_ID + '/databases/(default)/documents/'
@@ -830,7 +836,7 @@ async function migrateLegacyScreenshotRecord(reportId, accessToken) {
       fields: {
         attachmentCount: { integerValue: String(modernCount) },
         hasScreenshot: { booleanValue: true },
-        lastAttachmentId: { stringValue: LEGACY_SCREENSHOT_COPY_ID }
+        lastAttachmentId: { stringValue: nextLastAttachmentId }
       }
     }
   });
@@ -911,8 +917,7 @@ async function handleLegacyScreenshotMigration(payload, accessToken) {
           } else {
             const storedCount = parseIntegerField(report.fields && report.fields.attachmentCount, -1);
             const correctParent = storedCount === modernCount
-              && bugBooleanField(report, 'hasScreenshot')
-              && bugStringField(report, 'lastAttachmentId') === LEGACY_SCREENSHOT_COPY_ID;
+              && bugBooleanField(report, 'hasScreenshot');
             if (correctParent) totals.alreadyMigrated++;
             else totals.wouldRepair++;
           }
