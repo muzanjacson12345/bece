@@ -1890,8 +1890,12 @@ async function main() {
         if (!emptyLibrary || !emptyLibrary.includes('No saved projects yet')) {
           throw new Error('A fresh local project library should start empty: ' + String(emptyLibrary));
         }
-        if (!signedOutCloudInfo || !signedOutCloudInfo.includes('Collaborator invitations and share links are not enabled yet')) {
-          throw new Error('The signed-out cloud panel did not explain its private sign-in and sharing boundary.');
+        if (!signedOutCloudInfo
+          || !signedOutCloudInfo.includes('Sign in to your BECE Hub account')
+          || !signedOutCloudInfo.includes('stay on this device')
+          || !signedOutCloudInfo.includes('not uploaded or shared')
+          || !signedOutCloudInfo.includes('Revocable share links are still being built')) {
+          throw new Error('The signed-out cloud panel did not explain its sign-in requirement and local-only project boundary.');
         }
         await projectPage.locator('.bug-project-library-head button').click();
         const drawGroup = projectPage.locator('.bug-studio-tool-group[data-group="draw"] .bug-studio-tool-group-toggle');
