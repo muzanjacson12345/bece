@@ -1110,7 +1110,13 @@ async function handleBugSync(payload, identity, env, origin, workerOrigin) {
   }
   const role = await verifyBugStaffRole(identity.uid, accessToken);
 
-  if (action === 'rollbackLegacyScreenshots') {\n    if (role !== 'owner') return json({ ok: false, code: 'OWNER_REQUIRED', error: 'Only the Owner can roll back legacy screenshot migration.' }, 403, origin);\n    const result = await handleLegacyScreenshotRollback(payload, accessToken);\n    return json(result, result.ok ? 200 : 400, origin);\n  }\n\n  if (action === 'migrateLegacyScreenshots') {
+  if (action === 'rollbackLegacyScreenshots') {
+    if (role !== 'owner') return json({ ok: false, code: 'OWNER_REQUIRED', error: 'Only the Owner can roll back legacy screenshot migration.' }, 403, origin);
+    const result = await handleLegacyScreenshotRollback(payload, accessToken);
+    return json(result, result.ok ? 200 : 400, origin);
+  }
+
+  if (action === 'migrateLegacyScreenshots') {
     if (role !== 'owner') return json({ ok: false, code: 'OWNER_REQUIRED', error: 'Only the Owner can migrate legacy screenshots.' }, 403, origin);
     const result = await handleLegacyScreenshotMigration(payload, accessToken);
     return json(result, result.ok ? 200 : 400, origin);
