@@ -99,6 +99,20 @@ assert.match(worker, /adminSessions\//);
 assert.match(worker, /config\/owner/);
 assert.match(worker, /config\/admin/);
 assert.match(worker, /nextPageToken/);
+
+assert.match(worker, /if \(payload\.dryRun === true\)/);
+assert.match(worker, /wouldSync: 0/);
+assert.match(worker, /legacyLinkedToPreserve: 0/);
+assert.match(worker, /privateSkipped: 0/);
+assert.match(worker, /malformed: 0/);
+assert.match(worker, /dryRun: true/);
+const migrationPreviewStart = worker.indexOf('if (payload.dryRun === true)');
+const migrationPreviewEnd = worker.indexOf('const totals = { scanned: 0, synced: 0, skipped: 0, failed: 0 };', migrationPreviewStart);
+assert.ok(migrationPreviewStart >= 0 && migrationPreviewEnd > migrationPreviewStart, 'migration preview must return before the write-enabled migration loop');
+const migrationPreview = worker.slice(migrationPreviewStart, migrationPreviewEnd);
+assert.doesNotMatch(migrationPreview, /saveBugPublicationState|createOrFindGithubBugIssue|ensurePublicBugReport|firestoreRequest\([^)]*PATCH/);
+
+
 assert.match(worker, /GITHUB_SYNC_NOT_CONFIGURED/);
 assert.match(worker, /env\.GITHUB_TOKEN/);
 
