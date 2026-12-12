@@ -444,7 +444,8 @@ for (const [source, required] of [
   [capture, 'async function handleShareLink()'],
   [capture, 'shareRef.get()'],
   [capture, "requestAnimationFrame"],
-  [capture, 'shareLinkId: token'],
+  [capture, 'async function hashScreenshotShareToken(token)'],
+  [capture, 'shareLinkId: tokenHash'],
   [capture, "else if (existing.status === 'active')"],
   [html, 'window.__BECE_STUDIO_SHARE_LINK__ = { token, projectId };'],
   [html, "url.searchParams.delete('beceProjectShare')"],
@@ -452,6 +453,64 @@ for (const [source, required] of [
   [app, 'window.BeceBugCapture.handleShareLink()'],
   [rules, 'function activeShareLink(tokenId, expectedRole)'],
   [rules, 'match /shareLinks/{tokenId}'],
+  [rules, "tokenId.matches('^[a-f0-9]{64}
+  [rules, "duration.value(30, 'd')"],
+  [rules, "request.resource.data.active == false"],
+  [rules, "get(shareLinkPath(tokenId)).data.expiresAt > request.time"]
+]) assert.ok(source.includes(required), 'Screenshot Studio share-link security is missing: ' + required);
+assert.ok(
+  rules.includes("allow create: if signedIn()\n          && !isBanned()\n          && exists(projectDocPath())"),
+  'banned accounts must not redeem a Screenshot Studio share link'
+);
+
+// Direct Screenshot Studio collaboration requires invite acceptance and owner-controlled grants.
+assert.match(rules, /match \/collaborators\/\{collaboratorUid\}/);
+assert.match(rules, /request.resource.data.status in \['active', 'declined'\]/);
+assert.match(rules, /request.resource.data.role in \['view', 'edit'\]/);
+assert.match(rules, /function canEditProjectData\(\)/);
+assert.match(rules, /function isActiveCollaborator\(\)/);
+// Private cloud project storage uses bounded image chunks and private owner-only rules.
+// Private cloud project storage uses bounded image chunks and private owner-only rules.
+assert.match(capture, /CLOUD_PROJECT_CHUNK_CHARS = 180000/);
+assert.match(capture, /CLOUD_PROJECT_MAX_ASSET_CHARS = 4 \* 1024 \* 1024/);
+assert.match(capture, /CLOUD_PROJECT_MAX_STATE_CHARS = 450000/);
+assert.match(capture, /async function saveScreenshotProjectToCloud/);
+assert.match(capture, /async function restoreScreenshotCloudProject/);
+assert.match(capture, /async function deleteScreenshotCloudProject/);
+assert.match(capture, /cloudSyncEnabled/);
+assert.ok(rules.includes('match /screenshotProjects/{projectId}'));
+assert.ok(rules.includes("request.resource.data.visibility == 'private'"));
+assert.ok(rules.includes('request.resource.data.data.size() <= 180000'));
+assert.ok(rules.includes('request.resource.data.stateJson.size() <= 450000'));
+assert.ok(capture.includes('Private cloud backup saved'));
+
+// Admins receive a guided, whitelisted profile editor. Only the Owner may use the
+// advanced full-record JSON editor or restore versioned backups.
+for (const required of [
+  'async function editProfile(p)',
+  'async function readFreshPlayerRecord(player)',
+  'const PROFILE_SUPPORTED_FIELDS = [',
+  'function isSafeProfileData(value, depth = 0)',
+  "if (!S.isOwner || !canAct(p)) return App.toast('Owner access is required for the advanced player record editor.'",
+  'function exportSupportedPlayerBackup()',
+  'function exportOwnerBagsBackup()',
+  'async function restoreOwnerBackup(bagOnly)',
+  "format: 'bece-player-backup', version: 1",
+  "format: 'bece-bag-backup', version: 1",
+  "id !== S.uid && roleOf(id) === 'owner'",
+  "value.confirm.trim() === 'RESTORE'",
+  'currentPlayers.has(id)',
+  'function ownerBagRestorePatch(data)',
+  'allowedIds.has(title)'
+]) assert.ok(app.includes(required), 'Owner profile/backup control is missing: ' + required);
+const staffPlayerControls = section(app, 'function controls(p)', '/* ---------- tabs ---------- */', 'staff player controls');
+assert.ok(staffPlayerControls.includes('Guided profile editor'));
+assert.ok(staffPlayerControls.includes('S.isOwner ? [btn(') && staffPlayerControls.includes('Advanced JSON editor'));
+const advancedEditor = section(app, 'async function editRecord(p)', 'async function setBagItem(p', 'Owner advanced record editor');
+assert.ok(advancedEditor.includes("if (!S.isOwner || !canAct(p))"), 'advanced JSON editor must be Owner-only');
+
+console.log('Performance and bug-report guardrails passed: exact-marker fail-closed sync, public/private data boundary, live staff sessions, migration paging, screenshot redaction, attachment access/cleanup, and Owner-only template publishing.');
+)"],
   [rules, "duration.value(30, 'd')"],
   [rules, "request.resource.data.active == false"],
   [rules, "get(shareLinkPath(tokenId)).data.expiresAt > request.time"]
