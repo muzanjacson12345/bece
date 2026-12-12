@@ -1851,6 +1851,7 @@ async function main() {
             .some(node => node.textContent.includes('Version 1')),
           null, { timeout: 8000 });
         await projectPage.locator('.bug-project-library-head button').click();
+        await drawGroup.click({ timeout: 5000 });
         await pen.click({ timeout: 5000 });
         await drawOnCanvas(24);
         await projectsButton.click({ timeout: 5000 });
