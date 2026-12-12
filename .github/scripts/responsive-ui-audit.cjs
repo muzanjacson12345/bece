@@ -2486,7 +2486,12 @@ async function main() {
             const right = Math.min(c.right, v.right);
             const bottom = Math.min(c.bottom, v.bottom);
             if (right - left < 60 || bottom - top < 40) throw new Error('Layer property test canvas is not visible.');
-            return { x: left + (right - left) * 0.28, y: top + (bottom - top) * 0.32 };
+            return {
+              x: left + (right - left) * 0.28,
+              y: top + (bottom - top) * 0.32,
+              textX: left + (right - left) * 0.16,
+              textY: top + (bottom - top) * 0.2
+            };
           });
           let targetPoint = point;
           if (drag) {
@@ -2495,7 +2500,8 @@ async function main() {
             await propertyPage.mouse.move(point.x + 58, point.y + 34, { steps: 5 });
             await propertyPage.mouse.up();
           } else {
-            targetPoint = { x: point.x + 90, y: point.y + 60 };
+            // Keep the text comfortably inside the visible artboard so every handle is reachable on phones.
+            targetPoint = { x: point.textX, y: point.textY };
             await propertyPage.mouse.click(targetPoint.x, targetPoint.y);
           }
           await propertyPage.waitForTimeout(250);
@@ -2564,7 +2570,6 @@ async function main() {
           await propertyPage.locator('.bug-tool-button[data-tool="move"]').click({ timeout: 5000 });
         };
         await propertyPage.getByRole('button', { name: 'Close layer properties' }).click();
-        await drawPoint(false);
         const textLayerId = await propertyPage.locator('.bug-studio-layer-row.is-selected').getAttribute('data-layer-id');
         if (!textLayerId) throw new Error('The text layer did not expose its selected identity.');
         await activateMoveTool();
@@ -2619,13 +2624,24 @@ async function main() {
         }, name);
         const initialFontSize = Number(await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-font-size'));
         const resizePoint = await selectionHandleClientPoint('se');
+        const resizeViewport = await propertyPage.locator('.bug-editor-viewport').boundingBox();
+        if (!resizeViewport || resizePoint.x < resizeViewport.x || resizePoint.x > resizeViewport.x + resizeViewport.width
+          || resizePoint.y < resizeViewport.y || resizePoint.y > resizeViewport.y + resizeViewport.height) {
+          throw new Error('The text resize handle is outside the visible canvas: ' + JSON.stringify({ resizePoint, resizeViewport }));
+        }
         await propertyPage.mouse.move(resizePoint.x, resizePoint.y);
         await propertyPage.mouse.down();
         await propertyPage.mouse.move(resizePoint.x + 34, resizePoint.y + 26, { steps: 6 });
         await propertyPage.mouse.up();
         await propertyPage.waitForTimeout(250);
         const resizedFontSize = Number(await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-font-size'));
-        if (!(resizedFontSize > initialFontSize)) throw new Error('Dragging a corner handle did not resize the selected text layer.');
+        if (!(resizedFontSize > initialFontSize)) {
+          throw new Error('Dragging a corner handle did not resize the selected text layer: ' + JSON.stringify({
+            initialFontSize, resizedFontSize, resizePoint,
+            selectedLayerId: await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-id'),
+            viewportMode: await propertyPage.locator('.bug-editor-viewport').getAttribute('data-navigation-mode')
+          }));
+        }
         const rotationTargets = await propertyPage.locator('.bug-studio-selection-overlay').evaluate(node => {
           const handles = JSON.parse(node.dataset.transformHandles || '{}');
           const point = handles.rotate, center = handles.center;
