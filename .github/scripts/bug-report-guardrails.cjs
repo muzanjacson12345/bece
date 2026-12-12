@@ -419,6 +419,8 @@ assert.match(responsiveAudit, /directCanvasSelectAndMove/);
 assert.match(responsiveAudit, /privacyCoverLocked/);
 
 
+assert.match(rules, /match \/\{path=\*\*\}\/collaborators\/\{collaboratorUid\}/);
+assert.match(rules, /resource\.data\.get\('uid', ''\) == request\.auth\.uid/);
 // Direct Screenshot Studio collaboration requires invite acceptance and owner-controlled grants.
 assert.match(rules, /match \/collaborators\/\{collaboratorUid\}/);
 assert.match(rules, /request.resource.data.status in \['active', 'declined'\]/);

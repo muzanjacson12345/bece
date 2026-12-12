@@ -1153,6 +1153,13 @@ service cloud.firestore {
             && resource.data.state == 'waiting');
     }
 
+    // Collection-group queries are limited to membership records that identify
+    // the signed-in recipient. Project-specific rules below control all writes.
+    match /{path=**}/collaborators/{collaboratorUid} {
+      allow read: if signedIn()
+        && resource.data.get('uid', '') == request.auth.uid;
+    }
+
     // ---------- Private Screenshot Studio cloud projects ----------
     // Cloud backups are private by default. The owner may invite direct
     // collaborators with view/edit access; invitees must accept before access.
