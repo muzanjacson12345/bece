@@ -446,6 +446,7 @@ async function main() {
     failures: [],
     motionChecks: [],
     bugCaptureChecks: [],
+    screenshotProjectChecks: [],
   };
 
   try {
@@ -1741,6 +1742,161 @@ async function main() {
       }
 
       await context.close();
+    }
+
+    // Exercise the private, offline Screenshot Studio project library without
+    // touching a Firebase player account. Firebase SDK loading is stubbed in this
+    // isolated browser context; the editor must use its device-guest project space.
+    {
+      const projectContext = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 2,
+        isMobile: true,
+        hasTouch: true,
+        reducedMotion: 'reduce',
+        serviceWorkers: 'block',
+        acceptDownloads: true,
+      });
+      const projectPage = await projectContext.newPage();
+      projectPage.on('pageerror', error => report.pageErrors.push({
+        viewport: 'project-library-phone-390', message: String(error), stack: error.stack || '',
+      }));
+      projectPage.on('console', message => {
+        if (message.type() === 'error') report.consoleErrors.push({
+          viewport: 'project-library-phone-390', message: message.text().slice(0, 500),
+        });
+      });
+      try {
+        await projectPage.route('https://www.gstatic.com/firebasejs/**', route =>
+          route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
+        await projectPage.goto(BASE + '/#/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await projectPage.waitForFunction(() => window.BeceBugCapture
+          && typeof window.BeceBugCapture.editFile === 'function', null, { timeout: 30000 });
+        await projectPage.evaluate(() => {
+          // Isolate IndexedDB projects from real player identities in this QA page.
+          window.firebase = null;
+          const canvas = document.createElement('canvas');
+          canvas.width = 640;
+          canvas.height = 400;
+          const context = canvas.getContext('2d');
+          context.fillStyle = '#eef2f7';
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.fillStyle = '#2563eb';
+          context.fillRect(30, 30, 120, 70);
+          const data = canvas.toDataURL('image/png');
+          const bytes = Uint8Array.from(atob(data.split(',')[1]), character => character.charCodeAt(0));
+          const file = new File([bytes], 'local-project-qa.png', { type: 'image/png' });
+          window.BeceBugCapture.editFile(file, () => {}, () => {});
+        });
+        await projectPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
+        const projectsButton = projectPage.getByRole('button', { name: 'Open local screenshot project library' });
+        await projectsButton.click({ timeout: 5000 });
+        await projectPage.locator('.bug-project-library-overlay').waitFor({ state: 'visible', timeout: 5000 });
+        const emptyLibrary = await projectPage.locator('.bug-project-library-empty').textContent();
+        if (!emptyLibrary || !emptyLibrary.includes('No saved projects yet')) {
+          throw new Error('A fresh device project library should start empty: ' + String(emptyLibrary));
+        }
+        await projectPage.locator('.bug-project-library-head button').click();
+        const drawGroup = projectPage.locator('.bug-studio-tool-group[data-group="draw"] .bug-studio-tool-group-toggle');
+        await drawGroup.click({ timeout: 5000 });
+        const pen = projectPage.locator('.bug-tool-button[data-tool="pen"]');
+        await pen.click({ timeout: 5000 });
+        const drawOnCanvas = async (offset = 0) => {
+          const area = await projectPage.evaluate(() => {
+            const canvas = document.querySelector('.bug-editor-drawing');
+            const viewport = document.querySelector('.bug-editor-viewport');
+            if (!canvas || !viewport) throw new Error('Project test drawing surface is missing.');
+            const c = canvas.getBoundingClientRect();
+            const v = viewport.getBoundingClientRect();
+            const left = Math.max(c.left, v.left);
+            const top = Math.max(c.top, v.top);
+            const right = Math.min(c.right, v.right);
+            const bottom = Math.min(c.bottom, v.bottom);
+            if (right - left < 60 || bottom - top < 40) {
+              throw new Error('Project test drawing surface is not visible: ' + JSON.stringify({ c, v }));
+            }
+            return { x: left + (right - left) * 0.25, y: top + (bottom - top) * 0.35 };
+          });
+          await projectPage.mouse.move(area.x, area.y + offset);
+          await projectPage.mouse.down();
+          await projectPage.mouse.move(area.x + 65, area.y + 45 + offset, { steps: 6 });
+          await projectPage.mouse.up();
+          await projectPage.waitForTimeout(1000);
+        };
+        await drawOnCanvas();
+        await projectsButton.click({ timeout: 5000 });
+        await projectPage.locator('.bug-project-library-row').first().waitFor({ state: 'visible', timeout: 8000 });
+        let projectRows = projectPage.locator('.bug-project-library-row');
+        if (await projectRows.count() !== 1
+          || !(await projectRows.first().textContent()).includes('Automatic draft')) {
+          throw new Error('The edited screenshot was not saved as a private automatic draft.');
+        }
+        await projectRows.first().getByRole('button', { name: 'Open', exact: true }).click();
+        await projectPage.locator('.bug-studio-layer-count').waitFor({ state: 'visible', timeout: 8000 });
+        await projectPage.waitForFunction(() =>
+          Number(document.querySelector('.bug-studio-layer-count')?.textContent || 0) === 1,
+          null, { timeout: 8000 });
+        const firstLayerInk = await projectPage.locator('.bug-editor-drawing').evaluate(canvas => {
+          const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+          let count = 0;
+          for (let index = 3; index < pixels.length; index += 4) if (pixels[index] > 0) count++;
+          return count;
+        });
+        if (!firstLayerInk) throw new Error('Reopening the automatic draft did not restore its editable drawing.');
+        await projectsButton.click({ timeout: 5000 });
+        projectPage.once('dialog', dialog => dialog.accept('QA local project'));
+        await projectPage.getByRole('button', { name: 'Save project', exact: true }).click({ timeout: 5000 });
+        await projectPage.waitForFunction(() =>
+          Array.from(document.querySelectorAll('.bug-project-library-details span'))
+            .some(node => node.textContent.includes('Version 1')),
+          null, { timeout: 8000 });
+        await projectPage.locator('.bug-project-library-head button').click();
+        await pen.click({ timeout: 5000 });
+        await drawOnCanvas(24);
+        await projectsButton.click({ timeout: 5000 });
+        await projectPage.waitForFunction(() => document.querySelectorAll('.bug-project-library-row').length === 2,
+          null, { timeout: 8000 });
+        const versionedRows = await projectPage.locator('.bug-project-library-details').allTextContents();
+        if (!versionedRows.some(text => text.includes('Version 1'))
+          || !versionedRows.some(text => text.includes('Automatic draft'))) {
+          throw new Error('Editing a saved project must preserve its manual version and create a separate draft: ' + JSON.stringify(versionedRows));
+        }
+        const downloadPromise = projectPage.waitForEvent('download', { timeout: 8000 });
+        await projectPage.getByRole('button', { name: 'Export editable file', exact: true }).click({ timeout: 5000 });
+        const projectDownload = await downloadPromise;
+        const projectFilePath = await projectDownload.path();
+        if (!projectDownload.suggestedFilename().endsWith('.beceproject') || !projectFilePath) {
+          throw new Error('Editable project export did not create a .beceproject file.');
+        }
+        const importInput = projectPage.locator('.bug-project-library-actions input[type="file"]');
+        await importInput.setInputFiles(projectFilePath);
+        await projectPage.locator('.bug-project-library-overlay').waitFor({ state: 'detached', timeout: 8000 });
+        await projectPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 8000 });
+        await projectsButton.click({ timeout: 5000 });
+        await projectPage.waitForFunction(() =>
+          document.querySelectorAll('.bug-project-library-row').length === 3,
+          null, { timeout: 8000 });
+        projectRows = projectPage.locator('.bug-project-library-row');
+        if (!(await projectRows.allTextContents()).some(text => text.includes('Version 1'))) {
+          throw new Error('The imported editable project did not appear in the current device library.');
+        }
+        report.screenshotProjectChecks.push({
+          viewport: 'phone-390',
+          emptyLibrary: true,
+          autosavedDraft: true,
+          reopenedEditableLayer: true,
+          numberedManualVersion: true,
+          editPreservesPreviousVersion: true,
+          editableProjectExport: true,
+          projectImport: true,
+          isolatedFromFirebasePlayerAccount: true,
+        });
+        console.log('Screenshot project library passed — phone-390');
+      } catch (error) {
+        report.failures.push('phone-390/project-library: ' + String(error));
+      } finally {
+        await projectContext.close();
+      }
     }
 
     // Exercise actual motion in normal-preference contexts at a phone and a desktop size.
