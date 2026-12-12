@@ -137,7 +137,7 @@ Proposed metadata fields:
 - `annotatedData`: marked-up copy with privacy masks baked in.
 - `redactedOriginal`, `privacyReviewed`, `publicShareState`, `uploadState`.
 
-The report limit is 15 attachments. The trusted Worker should create/delete attachment records and maintain `attachmentCount`; do not rely only on a client-side counter. Use sequential uploads with visible progress and retry behaviour.
+The report limit is 15 attachments. The client writes each new attachment and the matching parent `attachmentCount + 1` / `lastAttachmentId` update in a single Firestore transaction. Security rules require the attachment document and parent counter to change atomically, reject a 16th attachment, validate both JPEG payloads and cap each encoded image field at 320,000 characters. Attachment deletion is Owner-only while the report still has screenshots; do not rely only on a client-side counter. Use sequential uploads with visible progress and retry behaviour.
 
 ### 4.4 Public comments, internal notes and activity
 
@@ -268,8 +268,9 @@ Migrations must be additive and restartable.
 1. Take a verified backup/export of current bug report documents and attachment references before changing their structure.
 2. Create and test the new rules and indexes on a non-production project or emulator.
 3. For each existing report:
-   - If a valid public GitHub issue link exists, mark it public and visibility-locked; preserve the link and current public issue.
-   - If no public issue exists, mark it private and not published.
+   - If a valid public GitHub issue link exists and the record has no explicit private request, preserve its public history and mark it public/visibility-locked.
+   - If the record explicitly requests private visibility, keep it private even if a stale legacy GitHub link is present; do not publish a public projection for it.
+   - If no public issue exists and no deliberate publication has completed, keep the report private and unpublished.
    - Map the legacy status using the mapping above.
    - Retain old fields and old reply text as legacy history.
 4. For each existing `attachments/screenshot` document, expose it through a compatibility reader and migrate it to a new attachment ID only after verifying that the new copy can be read. Do not delete the old document during the first migration pass.
