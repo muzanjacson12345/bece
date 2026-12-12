@@ -2333,6 +2333,8 @@ async function main() {
               return mockCollection;
             }};
             S.uid = 'isolated-owner-role-fixture';
+            S.adminAt = 0;
+            S.ownerAt = Date.now();
             S.isOwner = true;
           }
           window.firebase = {
