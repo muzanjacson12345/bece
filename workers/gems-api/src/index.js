@@ -750,7 +750,7 @@ async function handleBugSync(payload, identity, env, origin, workerOrigin) {
   if (!['syncOne', 'syncStatus', 'migrate', 'publishReport', 'shareImage', 'revokeImage'].includes(action)) {
     return json({ ok: false, code: 'INVALID_BUG_ACTION', error: 'Unsupported bug-report action.' }, 400, origin);
   }
-  if (!env.GITHUB_TOKEN && action !== 'publishReport') {
+  if (!env.GITHUB_TOKEN && action !== 'publishReport' && !(action === 'migrate' && payload.dryRun === true)) {
     return json({
       ok: false,
       code: 'GITHUB_SYNC_NOT_CONFIGURED',
