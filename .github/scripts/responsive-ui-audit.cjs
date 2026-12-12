@@ -1885,9 +1885,13 @@ async function main() {
         const projectsButton = projectPage.getByRole('button', { name: 'Open local screenshot project library' });
         await projectsButton.click({ timeout: 5000 });
         await projectPage.locator('.bug-project-library-overlay').waitFor({ state: 'visible', timeout: 5000 });
-        const emptyLibrary = await projectPage.locator('.bug-project-library-empty').textContent();
+        const emptyLibrary = await projectPage.locator('.bug-project-library-card > .bug-project-library-list .bug-project-library-empty').textContent();
+        const signedOutCloudInfo = await projectPage.locator('.bug-project-cloud-panel .bug-project-library-notice').textContent();
         if (!emptyLibrary || !emptyLibrary.includes('No saved projects yet')) {
-          throw new Error('A fresh device project library should start empty: ' + String(emptyLibrary));
+          throw new Error('A fresh local project library should start empty: ' + String(emptyLibrary));
+        }
+        if (!signedOutCloudInfo || !signedOutCloudInfo.includes('Collaborator invitations and share links are not enabled yet')) {
+          throw new Error('The signed-out cloud panel did not explain its private sign-in and sharing boundary.');
         }
         await projectPage.locator('.bug-project-library-head button').click();
         const drawGroup = projectPage.locator('.bug-studio-tool-group[data-group="draw"] .bug-studio-tool-group-toggle');
