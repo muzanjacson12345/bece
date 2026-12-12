@@ -370,7 +370,7 @@ assert.doesNotMatch(screenshotTemplateRules, /ownerUid/);
 assert.match(screenshotTemplateRules, /layersJson\.size\(\) <= 220000/);
 assert.match(capture, /const TEMPLATE_TOOLS = new Set\(\[/);
 assert.match(capture, /function validateScreenshotTemplateLayers\(layers\)/);
-assert.match(core, /window\.BECE_STAFF_CONTEXT = \(\) =>/);
+assert.match(app, /window\.BECE_STAFF_CONTEXT = \(\) =>/);
 assert.match(capture, /const readContext = window\.BECE_STAFF_CONTEXT/);
 assert.match(capture, /const BUILTIN_SCREENSHOT_TEMPLATES = Object\.freeze\(\[/);
 assert.match(capture, /Privacy masks, crop frames and eraser strokes are not saved in templates/);
