@@ -29,8 +29,8 @@ export function buildLegacyScreenshotCopyFields(document, fallbackCreatedAt = ne
   const height = numberField(fields, 'height');
 
   if (mimeType !== 'image/jpeg'
-    || !/^data:image\\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(originalData)
-    || !/^data:image\\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(annotatedData)
+    || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(originalData)
+    || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(annotatedData)
     || originalData.length > 320000
     || annotatedData.length > 320000
     || !validDimension(width)
