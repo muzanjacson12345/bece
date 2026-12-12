@@ -1401,9 +1401,8 @@ service cloud.firestore {
             signedIn()
             && !isBanned()
             && resource.data.get('active', false) == true
-              && resource.data.get('expiresAt', request.time) is timestamp
-              && resource.data.expiresAt > request.time
-            )
+            && resource.data.get('expiresAt', request.time) is timestamp
+            && resource.data.expiresAt > request.time
           );
         allow list: if projectOwner();
 
