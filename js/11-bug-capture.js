@@ -96,6 +96,299 @@
     return true;
   }
 
+  const CLOUD_PROJECT_CHUNK_CHARS = 180000;
+  const CLOUD_PROJECT_MAX_ASSET_CHARS = 4 * 1024 * 1024;
+  const CLOUD_PROJECT_MAX_CHUNKS = 24;
+  const CLOUD_PROJECT_MAX_STATE_CHARS = 450000;
+
+  function cloudServerTimestamp() {
+    const sdk = window.firebase;
+    if (!sdk || !sdk.firestore || !sdk.firestore.FieldValue) {
+      throw new Error('Cloud backup is unavailable because Firebase is not ready.');
+    }
+    return sdk.firestore.FieldValue.serverTimestamp();
+  }
+
+  async function screenshotCloudHash(value) {
+    if (!window.crypto || !window.crypto.subtle || typeof TextEncoder !== 'function') {
+      throw new Error('Secure cloud backup needs a supported secure browser context. Your local draft is still available.');
+    }
+    const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  function screenshotCloudMimeType(value) {
+    const match = /^data:(image\\/(?:jpeg|png|webp));base64,/i.exec(String(value || ''));
+    return match ? match[1].toLowerCase() : '';
+  }
+
+  async function uploadScreenshotCloudAsset(db, projectRef, ownerUid, asset) {
+    const assetRef = projectRef.collection('assets').doc(asset.id);
+    const existing = await assetRef.get();
+    if (existing.exists) {
+      const saved = existing.data() || {};
+      if (saved.ownerUid !== ownerUid || saved.sha256 !== asset.sha256
+        || saved.charCount !== asset.data.length || saved.mimeType !== asset.mimeType) {
+        throw new Error('A cloud image asset did not match its saved integrity record. The local project was not changed.');
+      }
+      return asset.id;
+    }
+    const chunks = [];
+    for (let offset = 0; offset < asset.data.length; offset += CLOUD_PROJECT_CHUNK_CHARS) {
+      chunks.push(asset.data.slice(offset, offset + CLOUD_PROJECT_CHUNK_CHARS));
+    }
+    if (!chunks.length || chunks.length > CLOUD_PROJECT_MAX_CHUNKS) {
+      throw new Error('This image is too large for the private cloud backup limit. Keep the full project locally or export an editable project file.');
+    }
+    const batch = db.batch();
+    const stamp = cloudServerTimestamp();
+    batch.set(assetRef, {
+      ownerUid,
+      sha256: asset.sha256,
+      mimeType: asset.mimeType,
+      charCount: asset.data.length,
+      chunkCount: chunks.length,
+      createdAt: stamp,
+      updatedAt: stamp
+    });
+    chunks.forEach((part, index) => {
+      batch.set(assetRef.collection('chunks').doc(String(index).padStart(3, '0')), {
+        ownerUid,
+        index,
+        total: chunks.length,
+        data: part
+      });
+    });
+    await batch.commit();
+    return asset.id;
+  }
+
+  async function readScreenshotCloudAsset(db, projectRef, ownerUid, assetId) {
+    if (!assetId) return null;
+    const assetRef = projectRef.collection('assets').doc(assetId);
+    const metadataSnapshot = await assetRef.get();
+    if (!metadataSnapshot.exists) throw new Error('A cloud project image is missing. Your local files have not been changed.');
+    const metadata = metadataSnapshot.data() || {};
+    if (metadata.ownerUid !== ownerUid || !Number.isSafeInteger(metadata.chunkCount)
+      || metadata.chunkCount < 1 || metadata.chunkCount > CLOUD_PROJECT_MAX_CHUNKS
+      || !Number.isSafeInteger(metadata.charCount) || metadata.charCount < 1
+      || metadata.charCount > CLOUD_PROJECT_MAX_ASSET_CHARS
+      || !/^[a-f0-9]{64}$/i.test(String(metadata.sha256 || ''))
+      || !/^image\\/(?:jpeg|png|webp)$/.test(String(metadata.mimeType || ''))) {
+      throw new Error('A cloud project image record failed its integrity checks.');
+    }
+    const snapshot = await assetRef.collection('chunks').orderBy('index', 'asc').get();
+    if (snapshot.size !== metadata.chunkCount) throw new Error('A cloud project image is incomplete. Try again after it has synced.');
+    let data = '';
+    snapshot.docs.forEach((document, index) => {
+      const part = document.data() || {};
+      if (part.ownerUid !== ownerUid || part.index !== index || part.total !== metadata.chunkCount
+        || typeof part.data !== 'string' || part.data.length > CLOUD_PROJECT_CHUNK_CHARS) {
+        throw new Error('A cloud project image chunk failed its integrity checks.');
+      }
+      data += part.data;
+    });
+    if (data.length !== metadata.charCount || await screenshotCloudHash(data) !== metadata.sha256
+      || screenshotCloudMimeType(data) !== metadata.mimeType) {
+      throw new Error('A cloud project image failed its integrity check. The incomplete copy was not restored.');
+    }
+    return data;
+  }
+
+  async function saveScreenshotProjectToCloud(db, ownerUid, project) {
+    if (!db || typeof ownerUid !== 'string' || !ownerUid || project.ownerUid !== ownerUid) {
+      throw new Error('Sign in to the same BECE Hub account before backing up this project.');
+    }
+    if (!validateScreenshotProject(project)) throw new Error('This editable project is not valid for cloud backup.');
+    const imageData = String(project.imageData || '');
+    const privacyData = typeof project.privacyBaseData === 'string' ? project.privacyBaseData : '';
+    const assetChars = imageData.length + privacyData.length;
+    if (assetChars < 1 || assetChars > CLOUD_PROJECT_MAX_ASSET_CHARS) {
+      throw new Error('Private cloud backup supports up to 4 MiB of combined image data per project. This project remains available in your local library and can still be exported.');
+    }
+    const state = {
+      version: Number.isSafeInteger(project.version) ? project.version : 0,
+      manualSaved: project.manualSaved === true,
+      imageWidth: project.imageWidth,
+      imageHeight: project.imageHeight,
+      sourceMeta: project.sourceMeta || {},
+      imageEdits: project.imageEdits || {},
+      strokes: Array.isArray(project.strokes) ? project.strokes : [],
+      toolSettings: project.toolSettings || {},
+      exportSettings: project.exportSettings || {}
+    };
+    const stateJson = JSON.stringify(state);
+    if (stateJson.length > CLOUD_PROJECT_MAX_STATE_CHARS) {
+      throw new Error('This project has too many editable layers for the cloud draft limit. Keep editing locally or export the full project file.');
+    }
+    const projectId = String(project.projectId || '');
+    if (!/^shot-[a-z0-9-]{8,80}$/i.test(projectId)) throw new Error('The screenshot project ID is not valid for cloud backup.');
+    const sourceHash = await screenshotCloudHash(imageData);
+    const privacyHash = privacyData ? await screenshotCloudHash(privacyData) : '';
+    const sourceMimeType = screenshotCloudMimeType(imageData);
+    const privacyMimeType = privacyData ? screenshotCloudMimeType(privacyData) : '';
+    if (!sourceMimeType || (privacyData && !privacyMimeType)) throw new Error('The original or privacy-safe image format is not supported for cloud backup.');
+    const sourceAsset = { id: 'asset-' + sourceHash, sha256: sourceHash, mimeType: sourceMimeType, data: imageData };
+    const privacyAsset = privacyData
+      ? { id: 'asset-' + privacyHash, sha256: privacyHash, mimeType: privacyMimeType, data: privacyData }
+      : null;
+    const projectRef = db.collection('screenshotProjects').doc(projectId);
+    const draftRef = projectRef.collection('drafts').doc('current');
+    let baseRevision = 0;
+    await db.runTransaction(async transaction => {
+      const existing = await transaction.get(projectRef);
+      if (existing.exists) {
+        const record = existing.data() || {};
+        if (record.ownerUid !== ownerUid) throw new Error('This cloud project belongs to another account.');
+        if (record.syncState === 'uploading' && project.cloudRevision === undefined) {
+          baseRevision = Number(record.revision) || 0;
+          return;
+        }
+        if (!Number.isSafeInteger(project.cloudRevision)
+          || Number(record.revision) !== project.cloudRevision) {
+          const error = new Error('This project has a newer cloud version. Restore the cloud copy before uploading again.');
+          error.code = 'PROJECT_CLOUD_CONFLICT';
+          throw error;
+        }
+        baseRevision = Number(record.revision) || 0;
+      } else {
+        if (Number.isSafeInteger(project.cloudRevision)) {
+          const error = new Error('The cloud project was removed. Create a new backup to continue.');
+          error.code = 'PROJECT_CLOUD_REMOVED';
+          throw error;
+        }
+        transaction.set(projectRef, {
+          ownerUid,
+          projectId,
+          name: String(project.name || 'Untitled screenshot project').slice(0, 80),
+          format: PROJECT_FORMAT,
+          schemaVersion: 1,
+          visibility: 'private',
+          syncState: 'uploading',
+          revision: 0,
+          assetChars,
+          sourceAssetId: '',
+          privacyAssetId: '',
+          createdAt: cloudServerTimestamp(),
+          updatedAt: cloudServerTimestamp()
+        });
+        baseRevision = 0;
+      }
+    });
+    const uniqueAssets = new Map([[sourceAsset.id, sourceAsset]]);
+    if (privacyAsset) uniqueAssets.set(privacyAsset.id, privacyAsset);
+    for (const asset of uniqueAssets.values()) {
+      await uploadScreenshotCloudAsset(db, projectRef, ownerUid, asset);
+    }
+    const stamp = cloudServerTimestamp();
+    await db.runTransaction(async transaction => {
+      const existing = await transaction.get(projectRef);
+      if (!existing.exists) throw new Error('The cloud project record disappeared during upload.');
+      const record = existing.data() || {};
+      if (record.ownerUid !== ownerUid) throw new Error('This cloud project belongs to another account.');
+      if (Number(record.revision) !== baseRevision) {
+        const error = new Error('This project changed in another tab or device during cloud sync. Restore the latest cloud copy before retrying.');
+        error.code = 'PROJECT_CLOUD_CONFLICT';
+        throw error;
+      }
+      transaction.set(draftRef, {
+        ownerUid,
+        name: String(project.name || 'Untitled screenshot project').slice(0, 80),
+        format: PROJECT_FORMAT,
+        schemaVersion: 1,
+        version: state.version,
+        stateJson,
+        updatedAt: stamp
+      });
+      transaction.update(projectRef, {
+        name: String(project.name || 'Untitled screenshot project').slice(0, 80),
+        sourceAssetId: sourceAsset.id,
+        privacyAssetId: privacyAsset ? privacyAsset.id : '',
+        assetChars,
+        syncState: 'ready',
+        revision: baseRevision + 1,
+        updatedAt: stamp
+      });
+    });
+    return baseRevision + 1;
+  }
+
+  async function listScreenshotCloudProjects(db, ownerUid) {
+    if (!db || !ownerUid) return [];
+    const snapshot = await db.collection('screenshotProjects')
+      .where('ownerUid', '==', ownerUid)
+      .where('syncState', '==', 'ready')
+      .orderBy('updatedAt', 'desc')
+      .limit(30)
+      .get();
+    return snapshot.docs.map(document => ({ id: document.id, ...document.data() }));
+  }
+
+  async function restoreScreenshotCloudProject(db, ownerUid, projectId) {
+    const projectRef = db.collection('screenshotProjects').doc(projectId);
+    const [projectSnapshot, draftSnapshot] = await Promise.all([
+      projectRef.get(),
+      projectRef.collection('drafts').doc('current').get()
+    ]);
+    if (!projectSnapshot.exists || !draftSnapshot.exists) throw new Error('This cloud project does not have a complete saved draft.');
+    const record = projectSnapshot.data() || {};
+    const draft = draftSnapshot.data() || {};
+    if (record.ownerUid !== ownerUid || draft.ownerUid !== ownerUid || record.syncState !== 'ready'
+      || record.format !== PROJECT_FORMAT || draft.format !== PROJECT_FORMAT) {
+      throw new Error('This cloud project is not available to the signed-in account.');
+    }
+    const [imageData, privacyBaseData] = await Promise.all([
+      readScreenshotCloudAsset(db, projectRef, ownerUid, record.sourceAssetId),
+      record.privacyAssetId ? readScreenshotCloudAsset(db, projectRef, ownerUid, record.privacyAssetId) : Promise.resolve(null)
+    ]);
+    let state;
+    try { state = JSON.parse(draft.stateJson); }
+    catch { throw new Error('The cloud project draft could not be decoded.'); }
+    const project = {
+      ...state,
+      format: PROJECT_FORMAT,
+      schemaVersion: 1,
+      id: createScreenshotProjectId(),
+      projectId: record.projectId || projectId,
+      version: Number(draft.version) || 0,
+      revisionToken: null,
+      cloudRevision: Number(record.revision) || 0,
+      cloudSyncEnabled: true,
+      ownerUid,
+      name: String(record.name || draft.name || 'Cloud screenshot project').slice(0, 80),
+      manualSaved: true,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      imageData,
+      privacyBaseData
+    };
+    if (!validateScreenshotProject(project)) throw new Error('The restored cloud project did not pass its editable-project validation.');
+    return project;
+  }
+
+  async function deleteScreenshotCloudProject(db, ownerUid, projectId) {
+    const projectRef = db.collection('screenshotProjects').doc(projectId);
+    const projectSnapshot = await projectRef.get();
+    if (!projectSnapshot.exists || (projectSnapshot.data() || {}).ownerUid !== ownerUid) {
+      throw new Error('This cloud project is not available to the signed-in account.');
+    }
+    const assets = await projectRef.collection('assets').get();
+    const deletes = [];
+    for (const assetDoc of assets.docs) {
+      const chunks = await assetDoc.ref.collection('chunks').get();
+      chunks.docs.forEach(chunk => deletes.push(chunk.ref));
+      deletes.push(assetDoc.ref);
+    }
+    const drafts = await projectRef.collection('drafts').get();
+    drafts.docs.forEach(draft => deletes.push(draft.ref));
+    deletes.push(projectRef);
+    for (let start = 0; start < deletes.length; start += 400) {
+      const batch = db.batch();
+      deletes.slice(start, start + 400).forEach(ref => batch.delete(ref));
+      await batch.commit();
+    }
+  }
+
   let projectDatabasePromise = null;
 
   function currentScreenshotProjectOwnerUid() {
@@ -1401,6 +1694,11 @@
       let projectName = editorOptions.project && typeof editorOptions.project.name === 'string'
         ? editorOptions.project.name.slice(0, 80) : 'Untitled screenshot project';
       let projectManualSaved = !!(editorOptions.project && editorOptions.project.manualSaved);
+      let cloudSyncEnabled = !!(editorOptions.project && editorOptions.project.cloudSyncEnabled);
+      let cloudRevision = editorOptions.project && Number.isSafeInteger(editorOptions.project.cloudRevision)
+        ? editorOptions.project.cloudRevision : undefined;
+      let cloudSyncTimer = null;
+      let cloudSyncBusy = false;
       const projectCreatedAt = editorOptions.project && Number.isFinite(editorOptions.project.createdAt)
         ? editorOptions.project.createdAt : Date.now();
       let projectAutosaveReady = false;
@@ -1415,6 +1713,8 @@
         ownerUid: currentScreenshotProjectOwnerUid(),
         name: projectName,
         manualSaved: projectManualSaved,
+        cloudSyncEnabled,
+        ...(Number.isSafeInteger(cloudRevision) ? { cloudRevision } : {}),
         createdAt: projectCreatedAt,
         updatedAt: Date.now(),
         imageData: projectImageData,
@@ -1470,20 +1770,67 @@
         await putScreenshotProject(project, expectedRevision);
         if (project.id === projectRecordId) projectRevisionToken = project.revisionToken;
       };
+      const syncProjectCloudNow = async (showMessage = true) => {
+        const account = getScreenshotStudioAccount();
+        if (!account.db || !account.uid || account.uid !== currentScreenshotProjectOwnerUid()) {
+          throw new Error('Sign in to the same BECE Hub account to use private cloud backup.');
+        }
+        if (cloudSyncBusy) return false;
+        cloudSyncBusy = true;
+        try {
+          const snapshot = buildProjectSnapshot();
+          snapshot.cloudRevision = cloudRevision;
+          const nextRevision = await saveScreenshotProjectToCloud(account.db, account.uid, snapshot);
+          cloudRevision = nextRevision;
+          cloudSyncEnabled = true;
+          await persistProjectRecord(buildProjectSnapshot());
+          if (showMessage) note.textContent = 'Private cloud backup saved. Future edits will sync automatically when you are online.';
+          return true;
+        } finally {
+          cloudSyncBusy = false;
+        }
+      };
+      const scheduleCloudProjectAutosave = () => {
+        if (!cloudSyncEnabled) return;
+        if (cloudSyncTimer) window.clearTimeout(cloudSyncTimer);
+        cloudSyncTimer = window.setTimeout(async () => {
+          cloudSyncTimer = null;
+          try {
+            await syncProjectCloudNow(false);
+            note.textContent = 'Local draft saved. Private cloud backup is up to date.';
+          } catch (error) {
+            note.textContent = error && error.message ? error.message : 'Cloud backup could not sync. Your local draft is still saved.';
+          }
+        }, 12000);
+      };
+      const flushCloudProjectAutosave = async () => {
+        if (cloudSyncTimer) {
+          window.clearTimeout(cloudSyncTimer);
+          cloudSyncTimer = null;
+          if (cloudSyncEnabled) {
+            try {
+              return await syncProjectCloudNow(false);
+            } catch (error) {
+              note.textContent = error && error.message ? error.message : 'Cloud backup could not sync. Your local draft is still saved.';
+              return false;
+            }
+          }
+        }
+        return true;
+      };
       const flushProjectAutosave = async () => {
         if (projectAutosaveTimer) {
           window.clearTimeout(projectAutosaveTimer);
           projectAutosaveTimer = null;
         }
-        if (!projectAutosaveReady || !projectDirty) return true;
+        if (!projectAutosaveReady || !projectDirty) return flushCloudProjectAutosave();
         try {
           await persistProjectRecord(buildProjectSnapshot());
           projectDirty = false;
+          if (cloudSyncEnabled && !(await flushCloudProjectAutosave())) return false;
           return true;
         } catch (error) {
-          note.textContent = error && error.code === 'PROJECT_VERSION_CONFLICT'
-            ? 'This project changed in another tab. Your edits are still open; save them as a separate version or export a copy.'
-            : (error && error.message ? error.message : 'The local draft could not be saved on this device.');
+          note.textContent = error && error.message ? error.message : 'The local draft could not be saved on this device.';
           return false;
         }
       };
@@ -1507,6 +1854,7 @@
             note.textContent = projectManualSaved
               ? 'Project saved locally on this device.'
               : 'Draft saved locally on this device.';
+            if (cloudSyncEnabled) scheduleCloudProjectAutosave();
           } catch (error) {
             note.textContent = error && error.code === 'PROJECT_VERSION_CONFLICT'
               ? 'This project changed in another tab. Your edits are still open; save them as a separate version or export a copy.'
@@ -2375,6 +2723,7 @@
       const cleanup = () => {
         if (closed) return false;
         closed = true;
+        if (cloudSyncTimer) { window.clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
         void flushProjectAutosave();
         navigator.destroy();
         overlay.remove();
@@ -2390,6 +2739,7 @@
       };
       const openProjectLibrary = async () => {
         await flushProjectAutosave();
+        const cloudAccount = getScreenshotStudioAccount();
         const overlayLibrary = el('section', 'bug-project-library-overlay');
         overlayLibrary.setAttribute('role', 'dialog');
         overlayLibrary.setAttribute('aria-modal', 'true');
@@ -2398,7 +2748,7 @@
         const card = el('div', 'bug-project-library-card');
         const head = el('header', 'bug-project-library-head');
         const title = el('div', 'bug-project-library-title');
-        title.append(el('strong', '', 'Your projects'), el('span', '', 'Private to this device · works offline'));
+        title.append(el('strong', '', 'Your projects'), el('span', '', 'Local drafts work offline · cloud backup is optional and private'));
         const closeLibrary = el('button', 'bug-editor-close', 'Close');
         closeLibrary.type = 'button';
         closeLibrary.addEventListener('click', () => overlayLibrary.remove());
@@ -2410,16 +2760,93 @@
         const saveCurrent = el('button', 'bug-tool-button', 'Save project');
         const exportCurrent = el('button', 'bug-tool-button', 'Export editable file');
         const importProject = el('button', 'bug-tool-button', 'Import project');
+        const cloudBackup = el('button', 'bug-tool-button', cloudSyncEnabled ? 'Sync private cloud backup' : 'Enable private cloud backup');
+        cloudBackup.type = 'button';
+        cloudBackup.disabled = !cloudAccount.db || !cloudAccount.uid;
+        if (!cloudAccount.db || !cloudAccount.uid) cloudBackup.title = 'Sign in to back up projects to your private account.';
         [saveCurrent, exportCurrent, importProject].forEach(button => { button.type = 'button'; });
+        const cloudInfo = el('p', 'bug-project-library-notice',
+          'Cloud backups are private to your signed-in account. Each project has a 4 MiB combined image limit and a 450,000-character editable-state limit. Local copies remain available offline. Collaborator invitations and share links are not enabled yet.');
+        const cloudList = el('div', 'bug-project-library-list');
+        const cloudHeading = el('strong', 'bug-project-library-cloud-heading', 'Private cloud projects');
+        const cloudPanel = el('section', 'bug-project-cloud-panel');
+        cloudPanel.append(cloudHeading, cloudInfo, cloudBackup, cloudList);
         const importInput = document.createElement('input');
         importInput.type = 'file';
         importInput.accept = '.beceproject,application/json';
         importInput.hidden = true;
         actions.append(saveCurrent, exportCurrent, importProject, importInput);
         const list = el('div', 'bug-project-library-list');
-        card.append(head, notice, actions, list);
+        card.append(head, notice, actions, cloudPanel, list);
         overlayLibrary.append(card);
         document.body.append(overlayLibrary);
+        const renderCloudProjects = async () => {
+          cloudList.replaceChildren();
+          if (!cloudAccount.db || !cloudAccount.uid) {
+            cloudList.append(el('p', 'bug-project-library-empty', 'Sign in to use private cloud backups. Local projects remain available on this device.'));
+            return;
+          }
+          try {
+            const cloudProjects = await listScreenshotCloudProjects(cloudAccount.db, cloudAccount.uid);
+            if (!cloudProjects.length) {
+              cloudList.append(el('p', 'bug-project-library-empty', 'No private cloud projects yet. Choose “Enable private cloud backup” to back up this project.'));
+              return;
+            }
+            cloudProjects.forEach(remote => {
+              const row = el('article', 'bug-project-library-row');
+              row.dataset.cloudProjectId = remote.id;
+              const details = el('div', 'bug-project-library-details');
+              const savedDate = remote.updatedAt && typeof remote.updatedAt.toDate === 'function'
+                ? remote.updatedAt.toDate().toLocaleString() : 'Cloud draft';
+              details.append(
+                el('strong', '', String(remote.name || 'Untitled cloud project').slice(0, 80)),
+                el('span', '', 'Private cloud backup · revision ' + String(remote.revision || 0) + ' · ' + savedDate)
+              );
+              const restore = el('button', 'bug-tool-button', 'Restore');
+              restore.type = 'button';
+              restore.addEventListener('click', async () => {
+                restore.disabled = true;
+                try {
+                  const restored = await restoreScreenshotCloudProject(cloudAccount.db, cloudAccount.uid, remote.id);
+                  await persistProjectRecord(restored);
+                  overlayLibrary.remove();
+                  if (!cleanup()) return;
+                  openEditor(restored.imageData, onDone, onCancel, restored.sourceMeta || {}, {
+                    privacyBaseData: restored.privacyBaseData || null,
+                    project: restored
+                  });
+                } catch (error) {
+                  cloudInfo.textContent = error && error.message ? error.message : 'Could not restore this cloud project.';
+                  restore.disabled = false;
+                }
+              });
+              const removeCloud = el('button', 'bug-tool-button bug-project-delete', 'Delete cloud backup');
+              removeCloud.type = 'button';
+              removeCloud.addEventListener('click', async () => {
+                if (!window.confirm('Permanently delete this private cloud backup? The local project on this device will not be deleted.')) return;
+                removeCloud.disabled = true;
+                try {
+                  await deleteScreenshotCloudProject(cloudAccount.db, cloudAccount.uid, remote.id);
+                  await renderCloudProjects();
+                  if (remote.id === projectId) {
+                    cloudSyncEnabled = false;
+                    cloudRevision = undefined;
+                    cloudBackup.textContent = 'Enable private cloud backup';
+                    await persistProjectRecord(buildProjectSnapshot()).catch(() => {});
+                  }
+                } catch (error) {
+                  cloudInfo.textContent = error && error.message ? error.message : 'Could not delete the cloud backup.';
+                  removeCloud.disabled = false;
+                }
+              });
+              row.append(details, restore, removeCloud);
+              cloudList.append(row);
+            });
+          } catch (error) {
+            cloudList.append(el('p', 'bug-project-library-empty',
+              error && error.message ? error.message : 'Private cloud projects could not be loaded.'));
+          }
+        };
         const renderProjects = async () => {
           list.replaceChildren();
           try {
@@ -2505,6 +2932,12 @@
             projectDirty = false;
             notice.textContent = 'Saved locally on this device.';
             await renderProjects();
+            if (cloudSyncEnabled) await syncProjectCloudNow(false).then(() => {
+              cloudInfo.textContent = 'Local project version saved. Private cloud backup is up to date.';
+              return renderCloudProjects();
+            }).catch(error => {
+              cloudInfo.textContent = error && error.message ? error.message : 'Local save succeeded, but cloud sync needs attention.';
+            });
           } catch (error) {
             if (error && error.code === 'PROJECT_VERSION_CONFLICT') {
               notice.textContent = 'Another tab saved a newer copy. Your edits are still here.';
@@ -2533,6 +2966,35 @@
             }
           }
         });
+        cloudBackup.addEventListener('click', async () => {
+          if (!cloudAccount.db || !cloudAccount.uid) {
+            cloudInfo.textContent = 'Sign in to the same BECE Hub account to enable private cloud backup.';
+            return;
+          }
+          cloudBackup.disabled = true;
+          try {
+            const savedLocally = await flushProjectAutosave();
+            if (!savedLocally) throw new Error('Your latest local draft could not be saved. Fix the local save before starting cloud backup.');
+            if (!projectName || projectName === 'Untitled screenshot project') {
+              const entered = window.prompt('Name this private cloud project', 'My screenshot project');
+              if (entered === null) return;
+              const clean = entered.trim().slice(0, 80);
+              if (!clean) throw new Error('Enter a project name before backing up.');
+              projectName = clean;
+            }
+            const synced = await syncProjectCloudNow(false);
+            if (!synced) throw new Error('Cloud sync is already running. Try again after it finishes.');
+            cloudBackup.textContent = 'Sync private cloud backup';
+            cloudInfo.textContent = 'Private cloud backup saved. Future edits will sync automatically when you are online. The local offline copy is preserved.';
+            await renderCloudProjects();
+          } catch (error) {
+            cloudInfo.textContent = error && error.message ? error.message : 'Cloud backup could not be saved. Your local copy remains available.';
+          } finally {
+            cloudBackup.disabled = false;
+          }
+        });
+        const priorRenderCloudProjects = renderCloudProjects;
+        void priorRenderCloudProjects();
         exportCurrent.addEventListener('click', () => {
           try {
             downloadScreenshotProject(buildProjectSnapshot());
@@ -2578,6 +3040,7 @@
           }
         });
         await renderProjects();
+        await renderCloudProjects();
       };
       const openTemplateLibrary = async () => {
         const account = getScreenshotStudioAccount();

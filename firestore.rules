@@ -1153,6 +1153,240 @@ service cloud.firestore {
             && resource.data.state == 'waiting');
     }
 
+    // ---------- Private Screenshot Studio cloud projects ----------
+    match /screenshotProjects/{projectId} {
+      function ownsProject() {
+        return signedIn()
+          && resource.data.get('ownerUid', '') == request.auth.uid;
+      }
+
+      allow read: if ownsProject();
+
+      allow create: if signedIn()
+        && !isBanned()
+        && request.resource.data.keys().hasOnly([
+          'ownerUid', 'projectId', 'name', 'format', 'schemaVersion',
+          'visibility', 'syncState', 'revision', 'assetChars',
+          'sourceAssetId', 'privacyAssetId', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'ownerUid', 'projectId', 'name', 'format', 'schemaVersion',
+          'visibility', 'syncState', 'revision', 'assetChars',
+          'sourceAssetId', 'privacyAssetId', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.projectId == projectId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 80
+        && request.resource.data.format == 'BECEHUB_SCREENSHOT_PROJECT'
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.visibility == 'private'
+        && request.resource.data.syncState == 'uploading'
+        && request.resource.data.revision == 0
+        && request.resource.data.assetChars == 0
+        && request.resource.data.sourceAssetId == ''
+        && request.resource.data.privacyAssetId == ''
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if ownsProject()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'syncState', 'revision', 'assetChars',
+          'sourceAssetId', 'privacyAssetId', 'updatedAt'
+        ])
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.projectId == resource.data.projectId
+        && request.resource.data.format == resource.data.format
+        && request.resource.data.schemaVersion == resource.data.schemaVersion
+        && request.resource.data.visibility == 'private'
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 80
+        && request.resource.data.syncState in ['uploading', 'ready']
+        && request.resource.data.revision is int
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.assetChars is int
+        && request.resource.data.assetChars >= 1
+        && request.resource.data.assetChars <= 4194304
+        && request.resource.data.sourceAssetId is string
+        && request.resource.data.sourceAssetId.size() <= 80
+        && request.resource.data.privacyAssetId is string
+        && request.resource.data.privacyAssetId.size() <= 80
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if ownsProject();
+
+      match /assets/{assetId} {
+        function projectPath() {
+          return /databases/$(database)/documents/screenshotProjects/$(projectId);
+        }
+
+        function parentOwner() {
+          return signedIn()
+            && exists(projectPath())
+            && get(projectPath()).data.get('ownerUid', '') == request.auth.uid;
+        }
+
+        allow read: if parentOwner();
+
+        allow create: if signedIn()
+          && !isBanned()
+          && exists(projectPath())
+          && get(projectPath()).data.get('ownerUid', '') == request.auth.uid
+          && request.resource.data.keys().hasOnly([
+            'ownerUid', 'sha256', 'mimeType', 'charCount', 'chunkCount', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'ownerUid', 'sha256', 'mimeType', 'charCount', 'chunkCount', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.sha256 is string
+          && request.resource.data.sha256.matches('^[a-f0-9]{64}
+    // Templates contain small normalized annotation instructions only. They do
+    // not contain screenshots, project files, or private report attachments.
+    match /screenshotTemplates/{templateId} {
+      function validTemplateFields(data) {
+        return data.keys().hasOnly([
+            'name', 'description', 'layersJson',
+            'active', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasAll([
+            'name', 'description', 'layersJson',
+            'active', 'createdAt', 'updatedAt'
+          ])
+          && data.name is string
+          && data.name.size() >= 2
+          && data.name.size() <= 50
+          && data.description is string
+          && data.description.size() <= 240
+          && data.layersJson is string
+          && data.layersJson.size() >= 2
+          && data.layersJson.size() <= 220000
+          && data.active is bool
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      // Signed-in non-banned players can read only published templates.
+      // The Owner can also inspect inactive drafts and manage all templates.
+      allow read: if isOwner()
+        || (signedIn() && !isBanned() && resource.data.get('active', false) == true);
+
+      allow create: if isOwner()
+        && validTemplateFields(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isOwner()
+        && validTemplateFields(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if isOwner();
+    }
+
+    // All other documents are denied by default because no broader wildcard
+    // read/write rule is present here.
+  }
+}
+)
+          && request.resource.data.mimeType in ['image/jpeg', 'image/png', 'image/webp']
+          && request.resource.data.charCount is int
+          && request.resource.data.charCount >= 1
+          && request.resource.data.charCount <= 4194304
+          && request.resource.data.chunkCount is int
+          && request.resource.data.chunkCount >= 1
+          && request.resource.data.chunkCount <= 24
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt is timestamp
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if false;
+        allow delete: if parentOwner();
+
+        match /chunks/{chunkId} {
+          function projectPath() {
+            return /databases/$(database)/documents/screenshotProjects/$(projectId);
+          }
+          function assetPath() {
+            return /databases/$(database)/documents/screenshotProjects/$(projectId)/assets/$(assetId);
+          }
+          function parentOwner() {
+            return signedIn()
+              && exists(projectPath())
+              && get(projectPath()).data.get('ownerUid', '') == request.auth.uid;
+          }
+
+          allow read: if parentOwner()
+            && exists(assetPath())
+            && get(assetPath()).data.get('ownerUid', '') == request.auth.uid;
+
+          allow create: if parentOwner()
+            && exists(assetPath())
+            && get(assetPath()).data.get('ownerUid', '') == request.auth.uid
+            && request.resource.data.keys().hasOnly(['ownerUid', 'index', 'total', 'data'])
+            && request.resource.data.keys().hasAll(['ownerUid', 'index', 'total', 'data'])
+            && request.resource.data.ownerUid == request.auth.uid
+            && request.resource.data.index is int
+            && request.resource.data.index >= 0
+            && request.resource.data.index <= 23
+            && request.resource.data.total is int
+            && request.resource.data.total >= 1
+            && request.resource.data.total <= 24
+            && request.resource.data.index < request.resource.data.total
+            && request.resource.data.data is string
+            && request.resource.data.data.size() >= 1
+            && request.resource.data.data.size() <= 180000;
+
+          allow update: if false;
+          allow delete: if parentOwner();
+        }
+      }
+
+      match /drafts/{draftId} {
+        function projectPath() {
+          return /databases/$(database)/documents/screenshotProjects/$(projectId);
+        }
+        function parentOwner() {
+          return signedIn()
+            && exists(projectPath())
+            && get(projectPath()).data.get('ownerUid', '') == request.auth.uid;
+        }
+
+        allow read: if parentOwner();
+
+        allow create, update: if parentOwner()
+          && draftId == 'current'
+          && request.resource.data.keys().hasOnly([
+            'ownerUid', 'name', 'format', 'schemaVersion', 'version', 'stateJson', 'updatedAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'ownerUid', 'name', 'format', 'schemaVersion', 'version', 'stateJson', 'updatedAt'
+          ])
+          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 1
+          && request.resource.data.name.size() <= 80
+          && request.resource.data.format == 'BECEHUB_SCREENSHOT_PROJECT'
+          && request.resource.data.schemaVersion == 1
+          && request.resource.data.version is int
+          && request.resource.data.version >= 0
+          && request.resource.data.version <= 10000
+          && request.resource.data.stateJson is string
+          && request.resource.data.stateJson.size() >= 2
+          && request.resource.data.stateJson.size() <= 450000
+          && request.resource.data.updatedAt is timestamp
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if parentOwner();
+      }
+    }
+
     // ---------- Screenshot Studio shared templates ----------
     // Templates contain small normalized annotation instructions only. They do
     // not contain screenshots, project files, or private report attachments.

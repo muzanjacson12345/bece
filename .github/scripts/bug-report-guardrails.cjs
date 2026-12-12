@@ -418,4 +418,19 @@ assert.match(capture, /This privacy layer is protected and cannot be moved on th
 assert.match(responsiveAudit, /directCanvasSelectAndMove/);
 assert.match(responsiveAudit, /privacyCoverLocked/);
 
+
+// Private cloud project storage uses bounded image chunks and private owner-only rules.
+assert.match(capture, /CLOUD_PROJECT_CHUNK_CHARS = 180000/);
+assert.match(capture, /CLOUD_PROJECT_MAX_ASSET_CHARS = 4 \* 1024 \* 1024/);
+assert.match(capture, /CLOUD_PROJECT_MAX_STATE_CHARS = 450000/);
+assert.match(capture, /async function saveScreenshotProjectToCloud/);
+assert.match(capture, /async function restoreScreenshotCloudProject/);
+assert.match(capture, /async function deleteScreenshotCloudProject/);
+assert.match(capture, /cloudSyncEnabled/);
+assert.match(rules, /match \\/screenshotProjects\\/\\{projectId\\}/);
+assert.match(rules, /request\\.resource\\.data\\.visibility == 'private'/);
+assert.match(rules, /request\\.resource\\.data\\.data\\.size\\(\\) <= 180000/);
+assert.match(rules, /request\\.resource\\.data\\.stateJson\\.size\\(\\) <= 450000/);
+assert.match(responsiveAudit, /private cloud backup/i);
+
 console.log('Performance and bug-report guardrails passed: exact-marker fail-closed sync, public/private data boundary, live staff sessions, migration paging, screenshot redaction, attachment access/cleanup, and Owner-only template publishing.');

@@ -422,3 +422,135 @@ test('Screenshot Studio templates are Owner-managed and only active templates ar
   await assertSucceeds(getDoc(ownerRef));
   await assertSucceeds(deleteDoc(ownerRef));
 });
+test('private cloud projects, image chunks and drafts are readable only by their owner', async () => {
+  const owner = env.authenticatedContext('cloud-owner').firestore();
+  const other = env.authenticatedContext('cloud-other').firestore();
+  const projectRef = doc(owner, 'screenshotProjects/shot-cloud-private-12345678');
+  const assetRef = doc(owner, 'screenshotProjects/shot-cloud-private-12345678/assets/asset-image');
+  const chunkRef = doc(owner, 'screenshotProjects/shot-cloud-private-12345678/assets/asset-image/chunks/000');
+  const draftRef = doc(owner, 'screenshotProjects/shot-cloud-private-12345678/drafts/current');
+  const batch = writeBatch(owner);
+
+  batch.set(projectRef, {
+    ownerUid: 'cloud-owner',
+    projectId: 'shot-cloud-private-12345678',
+    name: 'Private screenshot project',
+    format: 'BECEHUB_SCREENSHOT_PROJECT',
+    schemaVersion: 1,
+    visibility: 'private',
+    syncState: 'uploading',
+    revision: 0,
+    assetChars: 0,
+    sourceAssetId: '',
+    privacyAssetId: '',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  });
+  batch.set(assetRef, {
+    ownerUid: 'cloud-owner',
+    sha256: 'a'.repeat(64),
+    mimeType: 'image/jpeg',
+    charCount: 26,
+    chunkCount: 1,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  });
+  batch.set(chunkRef, {
+    ownerUid: 'cloud-owner',
+    index: 0,
+    total: 1,
+    data: 'data:image/jpeg;base64,AAAA'
+  });
+  batch.set(draftRef, {
+    ownerUid: 'cloud-owner',
+    name: 'Private screenshot project',
+    format: 'BECEHUB_SCREENSHOT_PROJECT',
+    schemaVersion: 1,
+    version: 1,
+    stateJson: '{"strokes":[]}',
+    updatedAt: serverTimestamp()
+  });
+  await assertSucceeds(batch.commit());
+
+  await assertSucceeds(getDoc(doc(owner, 'screenshotProjects/shot-cloud-private-12345678')));
+  await assertSucceeds(getDoc(doc(owner, 'screenshotProjects/shot-cloud-private-12345678/assets/asset-image')));
+  await assertSucceeds(getDoc(doc(owner, 'screenshotProjects/shot-cloud-private-12345678/assets/asset-image/chunks/000')));
+  await assertSucceeds(getDoc(doc(owner, 'screenshotProjects/shot-cloud-private-12345678/drafts/current')));
+
+  await assertFails(getDoc(doc(other, 'screenshotProjects/shot-cloud-private-12345678')));
+  await assertFails(getDoc(doc(other, 'screenshotProjects/shot-cloud-private-12345678/assets/asset-image')));
+  await assertFails(getDoc(doc(other, 'screenshotProjects/shot-cloud-private-12345678/assets/asset-image/chunks/000')));
+  await assertFails(getDoc(doc(other, 'screenshotProjects/shot-cloud-private-12345678/drafts/current')));
+  await assertFails(updateDoc(doc(other, 'screenshotProjects/shot-cloud-private-12345678/drafts/current'), {
+    stateJson: '{"strokes":[{"tool":"cover"}]}',
+    updatedAt: serverTimestamp()
+  }));
+});
+
+test('cloud screenshot projects reject public records, oversized chunks and oversized editable drafts', async () => {
+  const owner = env.authenticatedContext('cloud-owner').firestore();
+  await assertFails(setDoc(doc(owner, 'screenshotProjects/shot-cloud-public-12345678'), {
+    ownerUid: 'cloud-owner',
+    projectId: 'shot-cloud-public-12345678',
+    name: 'Accidentally public project',
+    format: 'BECEHUB_SCREENSHOT_PROJECT',
+    schemaVersion: 1,
+    visibility: 'public',
+    syncState: 'uploading',
+    revision: 0,
+    assetChars: 0,
+    sourceAssetId: '',
+    privacyAssetId: '',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+
+  const projectRef = doc(owner, 'screenshotProjects/shot-cloud-private-12345678');
+  await seedCloudProjectForOversizeTest(owner);
+  await assertFails(setDoc(doc(owner, 'screenshotProjects/shot-cloud-private-12345678/assets/asset-image/chunks/oversized'), {
+    ownerUid: 'cloud-owner',
+    index: 0,
+    total: 1,
+    data: 'x'.repeat(180001)
+  }));
+  await assertFails(setDoc(doc(owner, 'screenshotProjects/shot-cloud-private-12345678/drafts/current'), {
+    ownerUid: 'cloud-owner',
+    name: 'Private screenshot project',
+    format: 'BECEHUB_SCREENSHOT_PROJECT',
+    schemaVersion: 1,
+    version: 1,
+    stateJson: 'x'.repeat(450001),
+    updatedAt: serverTimestamp()
+  }));
+});
+
+async function seedCloudProjectForOversizeTest(context) {
+  await env.withSecurityRulesDisabled(async disabled => {
+    const db = disabled.firestore();
+    await setDoc(doc(db, 'screenshotProjects/shot-cloud-private-12345678'), {
+      ownerUid: 'cloud-owner',
+      projectId: 'shot-cloud-private-12345678',
+      name: 'Private screenshot project',
+      format: 'BECEHUB_SCREENSHOT_PROJECT',
+      schemaVersion: 1,
+      visibility: 'private',
+      syncState: 'ready',
+      revision: 1,
+      assetChars: 26,
+      sourceAssetId: 'asset-image',
+      privacyAssetId: '',
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now()
+    });
+    await setDoc(doc(db, 'screenshotProjects/shot-cloud-private-12345678/assets/asset-image'), {
+      ownerUid: 'cloud-owner',
+      sha256: 'a'.repeat(64),
+      mimeType: 'image/jpeg',
+      charCount: 26,
+      chunkCount: 1,
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now()
+    });
+  });
+}
+
