@@ -577,3 +577,131 @@ async function seedCloudProjectForOversizeTest(context) {
   });
 }
 
+
+
+test('direct collaborator invitations require acceptance and obey view/edit roles and owner revocation', async () => {
+  const owner = env.authenticatedContext('cloud-owner').firestore();
+  const viewer = env.authenticatedContext('cloud-viewer').firestore();
+  const editor = env.authenticatedContext('cloud-editor').firestore();
+  const outsider = env.authenticatedContext('cloud-outsider').firestore();
+  const projectId = 'shot-cloud-collab-12345678';
+  const projectRef = doc(owner, 'screenshotProjects/' + projectId);
+
+  await assertSucceeds(setDoc(projectRef, {
+    ownerUid: 'cloud-owner',
+    projectId,
+    name: 'Shared privately',
+    format: 'BECEHUB_SCREENSHOT_PROJECT',
+    schemaVersion: 1,
+    visibility: 'private',
+    syncState: 'uploading',
+    revision: 0,
+    assetChars: 0,
+    sourceAssetId: '',
+    privacyAssetId: '',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+
+  const viewerInvite = doc(owner, 'screenshotProjects/' + projectId + '/collaborators/cloud-viewer');
+  const editorInvite = doc(owner, 'screenshotProjects/' + projectId + '/collaborators/cloud-editor');
+  await assertSucceeds(setDoc(viewerInvite, {
+    uid: 'cloud-viewer',
+    role: 'view',
+    status: 'pending',
+    invitedBy: 'cloud-owner',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(setDoc(editorInvite, {
+    uid: 'cloud-editor',
+    role: 'edit',
+    status: 'pending',
+    invitedBy: 'cloud-owner',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+
+  await assertSucceeds(getDoc(doc(viewer, 'screenshotProjects/' + projectId)));
+  await assertFails(getDoc(doc(viewer, 'screenshotProjects/' + projectId + '/drafts/current')));
+  await assertFails(getDoc(doc(outsider, 'screenshotProjects/' + projectId)));
+
+  await assertFails(updateDoc(doc(viewer, 'screenshotProjects/' + projectId + '/collaborators/cloud-viewer'), {
+    status: 'active',
+    acceptedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    role: 'edit'
+  }));
+  await assertSucceeds(updateDoc(doc(viewer, 'screenshotProjects/' + projectId + '/collaborators/cloud-viewer'), {
+    status: 'active',
+    acceptedAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(updateDoc(doc(editor, 'screenshotProjects/' + projectId + '/collaborators/cloud-editor'), {
+    status: 'active',
+    acceptedAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'screenshotProjects/' + projectId + '/drafts/current'), {
+      ownerUid: 'cloud-owner',
+      name: 'Shared privately',
+      format: 'BECEHUB_SCREENSHOT_PROJECT',
+      schemaVersion: 1,
+      version: 1,
+      stateJson: '{"layers":[]}',
+      updatedAt: Timestamp.now()
+    });
+  });
+
+  await assertSucceeds(getDoc(doc(viewer, 'screenshotProjects/' + projectId + '/drafts/current')));
+  await assertFails(updateDoc(doc(viewer, 'screenshotProjects/' + projectId + '/drafts/current'), {
+    stateJson: '{"layers":[{"tool":"pen"}]}',
+    updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(updateDoc(doc(editor, 'screenshotProjects/' + projectId + '/drafts/current'), {
+    stateJson: '{"layers":[{"tool":"pen"}]}',
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(deleteDoc(doc(editor, 'screenshotProjects/' + projectId)));
+
+  await assertSucceeds(deleteDoc(doc(owner, 'screenshotProjects/' + projectId + '/collaborators/cloud-viewer')));
+  await assertFails(getDoc(doc(viewer, 'screenshotProjects/' + projectId)));
+  await assertSucceeds(deleteDoc(projectRef));
+});
+
+test('only the project owner can invite collaborators or change their role', async () => {
+  const owner = env.authenticatedContext('cloud-owner').firestore();
+  const editor = env.authenticatedContext('cloud-editor').firestore();
+  await seedCloudProjectForOversizeTest(owner);
+  const invite = doc(owner, 'screenshotProjects/shot-cloud-private-12345678/collaborators/cloud-new');
+
+  await assertFails(setDoc(doc(editor, 'screenshotProjects/shot-cloud-private-12345678/collaborators/cloud-new'), {
+    uid: 'cloud-new',
+    role: 'view',
+    status: 'pending',
+    invitedBy: 'cloud-editor',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(setDoc(invite, {
+    uid: 'cloud-new',
+    role: 'view',
+    status: 'pending',
+    invitedBy: 'cloud-owner',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(updateDoc(invite, {
+    role: 'edit',
+    status: 'pending',
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(doc(editor, 'screenshotProjects/shot-cloud-private-12345678/collaborators/cloud-new'), {
+    role: 'edit',
+    status: 'active',
+    acceptedAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+});

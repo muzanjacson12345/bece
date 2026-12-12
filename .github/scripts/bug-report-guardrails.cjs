@@ -419,6 +419,12 @@ assert.match(responsiveAudit, /directCanvasSelectAndMove/);
 assert.match(responsiveAudit, /privacyCoverLocked/);
 
 
+// Direct Screenshot Studio collaboration requires invite acceptance and owner-controlled grants.
+assert.match(rules, /match \/collaborators\/\{collaboratorUid\}/);
+assert.match(rules, /request.resource.data.status in \['active', 'declined'\]/);
+assert.match(rules, /request.resource.data.role in \['view', 'edit'\]/);
+assert.match(rules, /function canEditProjectData\(\)/);
+assert.match(rules, /function isActiveCollaborator\(\)/);
 // Private cloud project storage uses bounded image chunks and private owner-only rules.
 // Private cloud project storage uses bounded image chunks and private owner-only rules.
 assert.match(capture, /CLOUD_PROJECT_CHUNK_CHARS = 180000/);

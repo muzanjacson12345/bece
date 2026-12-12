@@ -1154,15 +1154,48 @@ service cloud.firestore {
     }
 
     // ---------- Private Screenshot Studio cloud projects ----------
-    // Cloud backups are private to the owner. Assets are chunked so no image
-    // or project document approaches Firestore's per-document size limit.
+    // Cloud backups are private by default. The owner may invite direct
+    // collaborators with view/edit access; invitees must accept before access.
     match /screenshotProjects/{projectId} {
-      function ownsProject() {
+      function projectDocPath() {
+        return /databases/$(database)/documents/screenshotProjects/$(projectId);
+      }
+      function collaboratorPath(uid) {
+        return /databases/$(database)/documents/screenshotProjects/$(projectId)/collaborators/$(uid);
+      }
+      function projectOwner() {
         return signedIn()
-          && resource.data.get('ownerUid', '') == request.auth.uid;
+          && exists(projectDocPath())
+          && get(projectDocPath()).data.get('ownerUid', '') == request.auth.uid;
+      }
+      function hasPendingInvite() {
+        return signedIn()
+          && exists(collaboratorPath(request.auth.uid))
+          && get(collaboratorPath(request.auth.uid)).data.get('uid', '') == request.auth.uid
+          && get(collaboratorPath(request.auth.uid)).data.get('status', '') == 'pending';
+      }
+      function isActiveCollaborator() {
+        return signedIn()
+          && exists(collaboratorPath(request.auth.uid))
+          && get(collaboratorPath(request.auth.uid)).data.get('uid', '') == request.auth.uid
+          && get(collaboratorPath(request.auth.uid)).data.get('status', '') == 'active'
+          && get(collaboratorPath(request.auth.uid)).data.get('role', '') in ['view', 'edit'];
+      }
+      function canReadProjectData() {
+        return projectOwner() || isActiveCollaborator();
+      }
+      function canEditProjectData() {
+        return projectOwner()
+          || (isActiveCollaborator()
+            && get(collaboratorPath(request.auth.uid)).data.get('role', '') == 'edit');
       }
 
-      allow read: if ownsProject();
+      allow read: if signedIn()
+        && (
+          resource.data.get('ownerUid', '') == request.auth.uid
+          || isActiveCollaborator()
+          || hasPendingInvite()
+        );
 
       allow create: if signedIn()
         && !isBanned()
@@ -1194,7 +1227,7 @@ service cloud.firestore {
         && request.resource.data.updatedAt is timestamp
         && request.resource.data.updatedAt == request.time;
 
-      allow update: if ownsProject()
+      allow update: if canEditProjectData()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'name', 'syncState', 'revision', 'assetChars',
           'sourceAssetId', 'privacyAssetId', 'updatedAt'
@@ -1220,28 +1253,104 @@ service cloud.firestore {
         && request.resource.data.updatedAt is timestamp
         && request.resource.data.updatedAt == request.time;
 
-      allow delete: if ownsProject();
+      allow delete: if projectOwner();
+
+      match /collaborators/{collaboratorUid} {
+        allow read: if projectOwner()
+          || (signedIn()
+            && request.auth.uid == collaboratorUid
+            && resource.data.get('uid', '') == request.auth.uid);
+
+        allow create: if projectOwner()
+          && collaboratorUid != request.auth.uid
+          && request.resource.data.keys().hasOnly([
+            'uid', 'role', 'status', 'invitedBy', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'uid', 'role', 'status', 'invitedBy', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.uid == collaboratorUid
+          && request.resource.data.role in ['view', 'edit']
+          && request.resource.data.status == 'pending'
+          && request.resource.data.invitedBy == request.auth.uid
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt is timestamp
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if projectOwner()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'role', 'status', 'updatedAt'
+          ])
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.invitedBy == resource.data.invitedBy
+          && request.resource.data.role in ['view', 'edit']
+          && request.resource.data.status in ['pending', 'revoked']
+          && request.resource.data.updatedAt is timestamp
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if signedIn()
+          && request.auth.uid == collaboratorUid
+          && resource.data.get('uid', '') == request.auth.uid
+          && resource.data.get('status', '') == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'acceptedAt', 'updatedAt'
+          ])
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.invitedBy == resource.data.invitedBy
+          && request.resource.data.status in ['active', 'declined']
+          && request.resource.data.acceptedAt is timestamp
+          && request.resource.data.acceptedAt == request.time
+          && request.resource.data.updatedAt is timestamp
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if signedIn()
+          && request.auth.uid == collaboratorUid
+          && resource.data.get('uid', '') == request.auth.uid
+          && resource.data.get('status', '') == 'active'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.status == 'left'
+          && request.resource.data.updatedAt is timestamp
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if projectOwner();
+      }
 
       match /assets/{assetId} {
         function projectPath() {
           return /databases/$(database)/documents/screenshotProjects/$(projectId);
         }
-        function parentOwner() {
+        function parentCanRead() {
           return signedIn()
             && exists(projectPath())
-            && get(projectPath()).data.get('ownerUid', '') == request.auth.uid;
+            && (
+              get(projectPath()).data.get('ownerUid', '') == request.auth.uid
+              || isActiveCollaborator()
+            );
+        }
+        function parentCanEdit() {
+          return signedIn()
+            && exists(projectPath())
+            && (
+              get(projectPath()).data.get('ownerUid', '') == request.auth.uid
+              || (isActiveCollaborator()
+                && get(collaboratorPath(request.auth.uid)).data.get('role', '') == 'edit')
+            );
         }
 
-        allow read: if parentOwner();
+        allow read: if parentCanRead();
 
-        allow create: if parentOwner()
+        allow create: if parentCanEdit()
           && request.resource.data.keys().hasOnly([
             'ownerUid', 'sha256', 'mimeType', 'charCount', 'chunkCount', 'createdAt', 'updatedAt'
           ])
           && request.resource.data.keys().hasAll([
             'ownerUid', 'sha256', 'mimeType', 'charCount', 'chunkCount', 'createdAt', 'updatedAt'
           ])
-          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.ownerUid == get(projectPath()).data.get('ownerUid', '')
           && request.resource.data.sha256 is string
           && request.resource.data.sha256.size() == 64
           && request.resource.data.mimeType in ['image/jpeg', 'image/png', 'image/webp']
@@ -1257,7 +1366,7 @@ service cloud.firestore {
           && request.resource.data.updatedAt == request.time;
 
         allow update: if false;
-        allow delete: if parentOwner();
+        allow delete: if parentCanEdit();
 
         match /chunks/{chunkId} {
           function projectPath() {
@@ -1266,23 +1375,34 @@ service cloud.firestore {
           function assetPath() {
             return /databases/$(database)/documents/screenshotProjects/$(projectId)/assets/$(assetId);
           }
-          function parentOwner() {
+          function parentCanRead() {
             return signedIn()
               && exists(projectPath())
-              && get(projectPath()).data.get('ownerUid', '') == request.auth.uid;
+              && (
+                get(projectPath()).data.get('ownerUid', '') == request.auth.uid
+                || isActiveCollaborator()
+              );
+          }
+          function parentCanEdit() {
+            return signedIn()
+              && exists(projectPath())
+              && (
+                get(projectPath()).data.get('ownerUid', '') == request.auth.uid
+                || (isActiveCollaborator()
+                  && get(collaboratorPath(request.auth.uid)).data.get('role', '') == 'edit')
+              );
           }
 
-          allow read: if parentOwner()
+          allow read: if parentCanRead()
             && exists(assetPath())
-            && get(assetPath()).data.get('ownerUid', '') == request.auth.uid;
+            && get(assetPath()).data.get('ownerUid', '') == get(projectPath()).data.get('ownerUid', '');
 
-          // The asset metadata and its chunks are created in one batch.
-          allow create: if parentOwner()
+          allow create: if parentCanEdit()
             && existsAfter(assetPath())
-            && getAfter(assetPath()).data.get('ownerUid', '') == request.auth.uid
+            && getAfter(assetPath()).data.get('ownerUid', '') == get(projectPath()).data.get('ownerUid', '')
             && request.resource.data.keys().hasOnly(['ownerUid', 'index', 'total', 'data'])
             && request.resource.data.keys().hasAll(['ownerUid', 'index', 'total', 'data'])
-            && request.resource.data.ownerUid == request.auth.uid
+            && request.resource.data.ownerUid == get(projectPath()).data.get('ownerUid', '')
             && request.resource.data.index is int
             && request.resource.data.index >= 0
             && request.resource.data.index <= 23
@@ -1295,7 +1415,7 @@ service cloud.firestore {
             && request.resource.data.data.size() <= 180000;
 
           allow update: if false;
-          allow delete: if parentOwner();
+          allow delete: if parentCanEdit();
         }
       }
 
@@ -1303,15 +1423,27 @@ service cloud.firestore {
         function projectPath() {
           return /databases/$(database)/documents/screenshotProjects/$(projectId);
         }
-        function parentOwner() {
+        function parentCanRead() {
           return signedIn()
             && exists(projectPath())
-            && get(projectPath()).data.get('ownerUid', '') == request.auth.uid;
+            && (
+              get(projectPath()).data.get('ownerUid', '') == request.auth.uid
+              || isActiveCollaborator()
+            );
+        }
+        function parentCanEdit() {
+          return signedIn()
+            && exists(projectPath())
+            && (
+              get(projectPath()).data.get('ownerUid', '') == request.auth.uid
+              || (isActiveCollaborator()
+                && get(collaboratorPath(request.auth.uid)).data.get('role', '') == 'edit')
+            );
         }
 
-        allow read: if parentOwner();
+        allow read: if parentCanRead();
 
-        allow create, update: if parentOwner()
+        allow create, update: if parentCanEdit()
           && draftId == 'current'
           && request.resource.data.keys().hasOnly([
             'ownerUid', 'name', 'format', 'schemaVersion', 'version', 'stateJson', 'updatedAt'
@@ -1319,7 +1451,7 @@ service cloud.firestore {
           && request.resource.data.keys().hasAll([
             'ownerUid', 'name', 'format', 'schemaVersion', 'version', 'stateJson', 'updatedAt'
           ])
-          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.ownerUid == get(projectPath()).data.get('ownerUid', '')
           && request.resource.data.name is string
           && request.resource.data.name.size() >= 1
           && request.resource.data.name.size() <= 80
@@ -1334,7 +1466,7 @@ service cloud.firestore {
           && request.resource.data.updatedAt is timestamp
           && request.resource.data.updatedAt == request.time;
 
-        allow delete: if parentOwner();
+        allow delete: if parentCanEdit();
       }
     }
 
