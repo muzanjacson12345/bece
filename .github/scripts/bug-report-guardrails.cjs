@@ -423,15 +423,17 @@ assert.match(rules, /match \/\{path=\*\*\}\/collaborators\/\{collaboratorUid\}/)
 assert.match(rules, /resource\.data\.get\('uid', ''\) == request\.auth\.uid/);
 // A separate Screenshot Studio launcher is available outside the bug-report form.
 // It supports both capturing the current app screen and uploading an existing image.
-assert.match(capture, /function openStudio\\(\\)/);
-assert.match(capture, /start\\(\\{ onDone: finish \\}\\)/);
-assert.match(capture, /editFile\\(file, finish, \\(\\) => \\{\\}\\)/);
-assert.match(capture, /openStudio,/);
-assert.match(app, /Screenshot Studio/);
-assert.match(app, /window\\.BeceBugCapture\\.openStudio\\(\\)/);
-assert.match(app, /bece:screenshot-studio-finished/);
-assert.match(responsiveAudit, /separate Screenshot Studio entry is missing/);
-assert.match(responsiveAudit, /Screenshot Studio launcher is missing capture or upload options/);
+for (const [source, required] of [
+  [capture, 'function openStudio()'],
+  [capture, 'start({ onDone: finish })'],
+  [capture, 'editFile(file, finish, () => {})'],
+  [capture, 'openStudio,'],
+  [app, 'Screenshot Studio'],
+  [app, 'window.BeceBugCapture.openStudio()'],
+  [app, 'bece:screenshot-studio-finished'],
+  [responsiveAudit, 'separate Screenshot Studio entry is missing'],
+  [responsiveAudit, 'Screenshot Studio launcher is missing capture or upload options']
+]) assert.ok(source.includes(required), 'Standalone Screenshot Studio feature is missing: ' + required);
 
 // Direct Screenshot Studio collaboration requires invite acceptance and owner-controlled grants.
 assert.match(rules, /match \/collaborators\/\{collaboratorUid\}/);
