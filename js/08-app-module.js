@@ -3793,8 +3793,287 @@ const Adm = (() => {
     if (await run(() => t ? S.db.doc('adminNotes/' + p.id).set({ text: t, by: String(nameOf(S.uid)).slice(0, 40), at: Date.now() }) : S.db.doc('adminNotes/' + p.id).delete(), t ? 'Note saved.' : 'Note removed.')) logAct('note', p.id, t ? 'private note updated' : 'private note removed');
   }
 
+
+  /* ---------- Guided profile editor and safe Owner backups ---------- */
+  const PROFILE_NUMBER_FIELDS = ['totalExp', 'coins', 'streak', 'bestStreak', 'weekExp', 'dayExp', 'duelW', 'duelL', 'duelD', 'p50', 'sfreezes', 'xpBoost', 'dcN'];
+  const PROFILE_DATE_FIELDS = ['lastDay', 'dayKey', 'weekKey', 'dcDay'];
+  const PROFILE_OBJECT_FIELDS = ['owned', 'eq', 'achievements', 'challengeState', 'counted'];
+  const PROFILE_ARRAY_FIELDS = ['recent'];
+  const PROFILE_SUPPORTED_FIELDS = ['displayName', 'bio', 'avatar', 'photo', 'color', ...PROFILE_NUMBER_FIELDS, ...PROFILE_DATE_FIELDS, ...PROFILE_OBJECT_FIELDS, ...PROFILE_ARRAY_FIELDS];
+
+  function isPlainDataRecord(value) {
+    return !!value && typeof value === 'object' && !Array.isArray(value)
+      && Object.getPrototypeOf(value) === Object.prototype;
+  }
+  function isSafeProfileData(value, depth = 0) {
+    if (depth > 20) return false;
+    if (Array.isArray(value)) return value.length <= 1000 && value.every(item => isSafeProfileData(item, depth + 1));
+    if (value && typeof value === 'object') {
+      if (!isPlainDataRecord(value)) return false;
+      return Object.keys(value).every(key =>
+        !['__proto__', 'prototype', 'constructor'].includes(key)
+        && !/^__.*__$/.test(key)
+        && isSafeProfileData(value[key], depth + 1));
+    }
+    return value === null || ['string', 'number', 'boolean'].includes(typeof value);
+  }
+  function saveOwnerJson(filename, data) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob), link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1200);
+  }
+  async function readFreshPlayerRecord(player) {
+    const snapshot = await pdoc(player.id).get({ source: 'server' });
+    if (!snapshot.exists) throw new Error('This player record no longer exists. Refresh the staff panel.');
+    return snapshot.data() || {};
+  }
+  async function editProfile(p) {
+    if (!canAct(p)) return App.toast('You cannot edit this player.', 'warn');
+    let data;
+    try { data = await readFreshPlayerRecord(p); }
+    catch (error) { return fail(error); }
+    const fields = [
+      { key: 'displayName', label: 'Display name (2–30 characters)', value: data.displayName || '', max: 30 },
+      { key: 'bio', label: 'Bio (max 180 characters)', value: data.bio || '', multiline: true, max: 180 },
+      { key: 'avatar', label: 'Avatar / emoji', value: data.avatar || '', max: 50 },
+      { key: 'photo', label: 'Photo URL or saved photo data', value: data.photo || '', multiline: true, max: 12000 },
+      { key: 'color', label: 'Profile colour value', value: data.color || '', max: 50 },
+      ...PROFILE_NUMBER_FIELDS.map(key => ({ key, label: key, type: 'number', value: String(Number.isFinite(Number(data[key])) ? Number(data[key]) : 0) })),
+      ...PROFILE_DATE_FIELDS.map(key => ({ key, label: key + ' (YYYY-MM-DD or blank)', value: data[key] || '', max: 20 })),
+      ...PROFILE_OBJECT_FIELDS.map(key => ({
+        key, label: key + ' JSON (object)', multiline: true, max: 12000,
+        value: JSON.stringify(isPlainDataRecord(data[key]) ? data[key] : {}, null, 2)
+      })),
+      ...PROFILE_ARRAY_FIELDS.map(key => ({
+        key, label: key + ' JSON (array)', multiline: true, max: 12000,
+        value: JSON.stringify(Array.isArray(data[key]) ? data[key] : [], null, 2)
+      }))
+    ];
+    const values = await ask({
+      title: 'Guided profile editor · ' + nameOf(p.id),
+      intro: 'Edit supported profile details, progress, achievements and recent activity. Unknown fields are left untouched. Use the bag controls below the editor for simple item changes.',
+      fields,
+      ok: 'Review changes',
+      validate: value => {
+        if (value.displayName.trim().length < 2 || value.displayName.trim().length > 30) return 'Display name must contain 2–30 characters.';
+        if (value.bio.length > 180 || value.avatar.length > 50 || value.photo.length > 12000 || value.color.length > 50) return 'A profile text field is too long.';
+        for (const key of PROFILE_NUMBER_FIELDS) {
+          if (!/^\d+$/.test(String(value[key]).trim()) || !Number.isSafeInteger(Number(value[key])) || Number(value[key]) > 1000000000) {
+            return key + ' must be a whole number from 0 to 1,000,000,000.';
+          }
+        }
+        for (const key of PROFILE_DATE_FIELDS) {
+          if (value[key].trim() && !/^\d{4}-\d{2}-\d{2}$/.test(value[key].trim())) return key + ' must use YYYY-MM-DD or be blank.';
+        }
+        for (const key of PROFILE_OBJECT_FIELDS.concat(PROFILE_ARRAY_FIELDS)) {
+          let parsed;
+          try { parsed = JSON.parse(value[key]); } catch { return key + ' contains invalid JSON.'; }
+          const expectedArray = PROFILE_ARRAY_FIELDS.includes(key);
+          if (expectedArray ? !Array.isArray(parsed) : !isPlainDataRecord(parsed)) return key + (expectedArray ? ' must be an array.' : ' must be an object.');
+          if (value[key].length > 12000 || !isSafeProfileData(parsed)) return key + ' is too large or contains unsupported data.';
+          if (key === 'recent' && parsed.length > 20) return 'Recent activity can contain at most 20 entries.';
+        }
+        return '';
+      }
+    });
+    if (!values) return;
+    const patch = {
+      displayName: values.displayName.trim(),
+      bio: values.bio.trim(),
+      avatar: values.avatar.trim(),
+      photo: values.photo.trim(),
+      color: values.color.trim()
+    };
+    PROFILE_NUMBER_FIELDS.forEach(key => { patch[key] = Math.floor(Number(values[key])); });
+    PROFILE_DATE_FIELDS.forEach(key => { patch[key] = values[key].trim(); });
+    PROFILE_OBJECT_FIELDS.forEach(key => { patch[key] = JSON.parse(values[key]); });
+    PROFILE_ARRAY_FIELDS.forEach(key => { patch[key] = JSON.parse(values[key]); });
+    if (!await ask({
+      title: 'Save profile changes?',
+      intro: 'This updates ' + Object.keys(patch).length + ' supported fields for ' + nameOf(p.id) + '. Other fields remain unchanged.',
+      ok: 'Save profile'
+    })) return;
+    if (await run(() => pdoc(p.id).update(patch), 'Player profile updated.')) {
+      logAct('profile-edit', p.id, Object.keys(patch).join(', '));
+      st.open = p.id;
+      paint(true);
+    }
+  }
+  function ownerBagPayload(player) {
+    const data = player || {}, allowedIds = new Set((SHOP.titles || []).map(item => item.id));
+    const owned = {};
+    if (isPlainDataRecord(data.owned)) {
+      Object.keys(data.owned).forEach(id => { if (allowedIds.has(id) && data.owned[id] === true) owned[id] = true; });
+    }
+    const eq = {};
+    if (isPlainDataRecord(data.eq) && allowedIds.has(data.eq.title) && owned[data.eq.title]) eq.title = data.eq.title;
+    const count = key => Number.isSafeInteger(Number(data[key])) && Number(data[key]) >= 0 ? Number(data[key]) : 0;
+    return { owned, eq, p50: count('p50'), sfreezes: count('sfreezes'), xpBoost: count('xpBoost') };
+  }
+  function ownerBagRestorePatch(data) {
+    if (!isPlainDataRecord(data)) throw new Error('Bag data must be an object.');
+    const allowedIds = new Set((SHOP.titles || []).map(item => item.id));
+    const patch = {};
+    if (Object.prototype.hasOwnProperty.call(data, 'owned')) {
+      if (!isPlainDataRecord(data.owned) || JSON.stringify(data.owned).length > 12000) throw new Error('Invalid owned-items map.');
+      const owned = {};
+      for (const [id, value] of Object.entries(data.owned)) {
+        if (!allowedIds.has(id) || value !== true) throw new Error('The backup contains an unsupported owned item.');
+        owned[id] = true;
+      }
+      patch.owned = owned;
+    }
+    if (Object.prototype.hasOwnProperty.call(data, 'eq')) {
+      if (!isPlainDataRecord(data.eq) || Object.keys(data.eq).some(key => key !== 'title')) throw new Error('Invalid equipped-items map.');
+      const title = data.eq.title || '';
+      if (title && (!allowedIds.has(title) || !(patch.owned || {}). [title])) {
+        throw new Error('The equipped title must also be present in the backup’s owned-items list.');
+      }
+      patch.eq = title ? { title } : {};
+    }
+    for (const key of ['p50', 'sfreezes', 'xpBoost']) {
+      if (Object.prototype.hasOwnProperty.call(data, key)) {
+        if (!Number.isSafeInteger(data[key]) || data[key] < 0 || data[key] > 1000000) throw new Error('Invalid ' + key + ' count.');
+        patch[key] = data[key];
+      }
+    }
+    if (!Object.keys(patch).length) throw new Error('No supported bag fields were found.');
+    return patch;
+  }
+  function ownerProfileRestorePatch(data) {
+    if (!isPlainDataRecord(data)) throw new Error('Player data must be an object.');
+    const patch = {};
+    for (const key of PROFILE_SUPPORTED_FIELDS) {
+      if (!Object.prototype.hasOwnProperty.call(data, key)) continue;
+      const value = data[key];
+      if (['displayName', 'bio', 'avatar', 'photo', 'color'].includes(key)) {
+        const max = key === 'displayName' ? 30 : key === 'bio' ? 180 : key === 'photo' ? 12000 : 50;
+        if (typeof value !== 'string' || value.length > max || (key === 'displayName' && value.trim().length < 2)) throw new Error('Invalid ' + key + ' value.');
+        patch[key] = value;
+      } else if (PROFILE_NUMBER_FIELDS.includes(key)) {
+        if (!Number.isSafeInteger(value) || value < 0 || value > 1000000000) throw new Error('Invalid ' + key + ' value.');
+        patch[key] = value;
+      } else if (PROFILE_DATE_FIELDS.includes(key)) {
+        if (typeof value !== 'string' || (value && !/^\d{4}-\d{2}-\d{2}$/.test(value))) throw new Error('Invalid ' + key + ' date.');
+        patch[key] = value;
+      } else if (PROFILE_ARRAY_FIELDS.includes(key)) {
+        if (!Array.isArray(value) || value.length > 20 || JSON.stringify(value).length > 12000 || !isSafeProfileData(value)) throw new Error('Invalid ' + key + ' list.');
+        patch[key] = value;
+      } else {
+        if (!isPlainDataRecord(value) || JSON.stringify(value).length > 12000 || !isSafeProfileData(value)) throw new Error('Invalid ' + key + ' object.');
+        patch[key] = value;
+      }
+    }
+    if (!Object.keys(patch).length) throw new Error('No supported profile fields were found.');
+    return patch;
+  }
+  function exportSupportedPlayerBackup() {
+    if (!S.isOwner) return App.toast('Owner access required.', 'warn');
+    const players = S.players.map(player => {
+      const data = {};
+      PROFILE_SUPPORTED_FIELDS.forEach(key => {
+        if (Object.prototype.hasOwnProperty.call(player, key)) data[key] = player[key];
+      });
+      return { id: player.id, data };
+    });
+    saveOwnerJson('bece-supported-player-backup-' + today() + '.json', {
+      format: 'bece-player-backup', version: 1, exportedAt: new Date().toISOString(),
+      fields: PROFILE_SUPPORTED_FIELDS, players
+    });
+    logAct('supported-backup-export', '', players.length + ' player records');
+    ok('Supported player data backup exported.');
+  }
+  function exportOwnerBagsBackup() {
+    if (!S.isOwner) return App.toast('Owner access required.', 'warn');
+    const players = S.players
+      .filter(player => player.id === S.uid || roleOf(player.id) !== 'owner')
+      .map(player => ({ id: player.id, data: ownerBagPayload(player) }));
+    saveOwnerJson('bece-bags-only-backup-' + today() + '.json', {
+      format: 'bece-bag-backup', version: 1, exportedAt: new Date().toISOString(), players
+    });
+    logAct('bag-backup-export', '', players.length + ' player bags; other Owner records excluded');
+    ok('Bag-only backup exported. It still contains account IDs, so keep it private.');
+  }
+  async function restoreOwnerBackup(bagOnly) {
+    if (!S.isOwner) return App.toast('Owner access required.', 'warn');
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.setAttribute('aria-label', bagOnly ? 'Choose bag-only backup' : 'Choose supported player backup');
+    input.onchange = async () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      if (file.size > 8 * 1024 * 1024) {
+        App.toast('Backup is larger than 8 MB. Split it before restoring.', 'warn');
+        input.value = '';
+        return;
+      }
+      App.toast('Checking backup…');
+      try {
+        const parsed = JSON.parse(await file.text());
+        const isBagBackup = isPlainDataRecord(parsed) && parsed.format === 'bece-bag-backup'
+          && parsed.version === 1 && Array.isArray(parsed.players);
+        let rows = null, restoringBags = false;
+        if (isBagBackup) { rows = parsed.players; restoringBags = true; }
+        else if (!bagOnly && isPlainDataRecord(parsed) && parsed.format === 'bece-player-record'
+          && parsed.version === 1 && isPlainDataRecord(parsed.player) && typeof parsed.player.id === 'string') {
+          rows = [parsed.player];
+        } else if (!bagOnly && isPlainDataRecord(parsed) && parsed.format === 'bece-player-backup'
+          && parsed.version === 1 && Array.isArray(parsed.players)) rows = parsed.players;
+        else if (!bagOnly && Array.isArray(parsed)) rows = parsed;
+        if (!rows || (bagOnly && !isBagBackup)) throw new Error(bagOnly
+          ? 'Choose a BECE bag-only backup file.'
+          : 'Choose a supported player backup exported from the Owner panel.');
+        if (rows.length > 5000) throw new Error('A maximum of 5,000 player records can be restored at once.');
+        const currentPlayers = new Map(S.players.map(player => [player.id, player]));
+        const staged = new Map(), seen = new Set();
+        let missing = 0, protectedOwners = 0, invalid = 0;
+        for (const row of rows) {
+          if (!isPlainDataRecord(row) || typeof row.id !== 'string' || !row.id.trim() || seen.has(row.id)) { invalid++; continue; }
+          const id = row.id.trim();
+          seen.add(id);
+          if (!currentPlayers.has(id)) { missing++; continue; }
+          if (id !== S.uid && roleOf(id) === 'owner') { protectedOwners++; continue; }
+          const data = isPlainDataRecord(row.data) ? row.data : row;
+          try {
+            staged.set(id, restoringBags ? ownerBagRestorePatch(data) : ownerProfileRestorePatch(data));
+          } catch { invalid++; }
+        }
+        const entries = [...staged.entries()];
+        if (!entries.length) throw new Error('No matching, valid player records were found to restore.');
+        const intro = restoringBags
+          ? 'This will update ' + entries.length + ' existing player bag(s). Unknown IDs, other Owner accounts and invalid records will be skipped. Only owned items, equipped titles and the three supported consumable counts change. Profile details, account access and study records are untouched.'
+          : 'This will update ' + entries.length + ' existing player record(s). Unknown IDs, other Owner accounts and invalid records will be skipped. Only supported profile, progress, achievement, inventory and recent-activity fields are restored. Accounts are never created or deleted.';
+        const confirmation = await ask({
+          title: restoringBags ? 'Review bag-only restore' : 'Review supported player restore',
+          intro: intro + ' Skipped: ' + missing + ' unknown, ' + protectedOwners + ' protected Owner, ' + invalid + ' invalid or duplicate.',
+          fields: [{ key: 'confirm', label: 'Type RESTORE to continue', max: 20 }],
+          ok: restoringBags ? 'Restore bags' : 'Restore player data',
+          danger: true,
+          validate: value => value.confirm.trim() === 'RESTORE' ? '' : 'Type RESTORE exactly.'
+        });
+        if (!confirmation) return;
+        const applied = await run(
+          () => chunked(entries.map(([id, patch]) => batch => batch.update(pdoc(id), patch))),
+          'Restored ' + entries.length + (restoringBags ? ' player bag(s).' : ' player record(s).')
+        );
+        if (applied) logAct(restoringBags ? 'bag-backup-restore' : 'supported-backup-restore', '', entries.length + ' records; skipped ' + (missing + protectedOwners + invalid));
+      } catch (error) {
+        App.toast('Backup not restored: ' + ((error && error.message) || 'invalid file'), 'warn');
+      } finally {
+        input.value = '';
+      }
+    };
+    input.click();
+  }
+
   async function editRecord(p) {
-    if (!canAct(p)) return App.toast('You cannot edit this staff record.', 'warn');
+    if (!S.isOwner || !canAct(p)) return App.toast('Owner access is required for the advanced player record editor.', 'warn');
     const current = { ...p };
     delete current.id;
     const v = await ask({
@@ -5553,6 +5832,7 @@ const Adm = (() => {
       part('Global practice economy', () => card('\u{1F4C8} Global practice economy', 'Set the EXP and coin multipliers earned by every player in new practice quizzes.', elx('p', 'adm-info', 'Current rates: ' + (Number(S.settings.expMultiplier) || 1) + '× EXP · ' + (Number(S.settings.coinMultiplier) || 1) + '× coins'), btn('Change reward rates…', 'btn-primary btn-sm', setRewardRates))),
       part('Shop control', () => card('\u{1F6D2} Shop control', S.settings.shopPaused ? 'Purchases are currently paused for every player. Owned items can still be equipped.' : 'Purchases are open for everyone. You can temporarily pause new purchases without removing anyone’s items.', btn(S.settings.shopPaused ? 'Reopen shop purchases' : 'Pause shop purchases', S.settings.shopPaused ? 'btn-primary btn-sm' : 'btn-ghost btn-sm adm-danger', toggleShop))),
       part('Owner exports', () => card('\u{1F4C1} Owner exports', 'Download full player records, owned and equipped items, bug reports, staff roster and audit history for private backup or repair.', btn('Export full player records (JSON)', 'btn-primary btn-sm', exportPlayersJson), btn('Export bug reports (CSV)', 'btn-ghost btn-sm', bugCsv), btn('Export staff roster (CSV)', 'btn-ghost btn-sm', exportRosterCsv), btn('Export audit log (CSV)', 'btn-ghost btn-sm', downloadAuditCsv))),
+      part('Supported player backup and restore', () => card('\u{1F5C3}\uFE0F Safe player backups', 'Export a versioned backup of supported profile, progress, achievement and inventory fields. Restore changes existing records only and skips other Owner accounts. Bag-only files leave profile and progress data untouched.', btn('Export supported player backup', 'btn-primary btn-sm', exportSupportedPlayerBackup), btn('Restore supported player backup…', 'btn-ghost btn-sm', () => restoreOwnerBackup(false)), btn('Export bags only', 'btn-ghost btn-sm', exportOwnerBagsBackup), btn('Restore bags only…', 'btn-ghost btn-sm', () => restoreOwnerBackup(true)))),
       part('Staff control', () => card('\u{1F6E1}\uFE0F Staff control', 'Manage active staff sessions without changing the admin PIN or ending your own owner session.', btn('Sign out all admins…', 'btn-ghost btn-sm adm-danger', signOutAllAdmins), btn('Lock my owner session', 'btn-ghost btn-sm', () => ownerLock(false)))));
   }
   const ACT_ICON = { unlock: '\u{1F513}', give: '\u2795', take: '\u2796', set: '\u{1F4DD}', message: '\u{1F4E9}', rename: '\u270F\uFE0F', 'clear-photo': '\u{1F5BC}\uFE0F', 'clear-bio': '\u{1F4C4}', reset: '\u267B\uFE0F', delete: '\u{1F5D1}\uFE0F', ban: '\u{1F6AB}', unban: '\u2705', note: '\u{1F4DD}', announce: '\u{1F4E3}', 'announce-clear': '\u{1F4E3}', export: '\u{1F4E4}', kick: '\u{1F6AA}', 'pin-change': '\u{1F510}', 'owner-pw-change': '\u{1F451}', 'gift-all': '\u{1F381}', 'weekly-reset': '\u{1F504}', 'clear-expired-bans': '\u{1F9F9}', 'audit-wipe': '\u{1F5D1}\uFE0F', 'bug-open': '\u{1F41E}', 'bug-fixing': '\u{1F6E0}\uFE0F', 'bug-done': '\u2705', 'bug-wontfix': '\u{1F4D5}', 'bug-reply': '\u{1F4AC}', 'bug-delete': '\u{1F5D1}\uFE0F', 'roster-remove': '\u{1F6AA}', 'duels-on': '\u25B6\uFE0F', 'duels-off': '\u23F8\uFE0F', 'reward-rates': '\u{1F4C8}', 'shop-paused': '\u{1F6D2}', 'shop-resumed': '\u{1F6D2}', 'audit-export': '\u{1F4C1}', appoint: '\u{1F6E1}\uFE0F' };
