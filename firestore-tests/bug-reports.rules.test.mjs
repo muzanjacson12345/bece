@@ -842,6 +842,15 @@ test('revocable Screenshot Studio share links require acceptance and enforce own
   }));
   await assertSucceeds(getDoc(doc(viewer, rootPath)));
   await assertSucceeds(getDoc(doc(viewer, rootPath + '/drafts/current')));
+  await assertFails(updateDoc(doc(viewer, rootPath + '/drafts/current'), {
+    ownerUid: 'share-owner',
+    name: 'Shared screenshot project',
+    format: 'BECEHUB_SCREENSHOT_PROJECT',
+    schemaVersion: 1,
+    version: 2,
+    stateJson: '{"layers":[{"x":1}]}',
+    updatedAt: serverTimestamp()
+  }));
   await assertFails(updateDoc(doc(viewer, memberPath), {
     role: 'edit',
     updatedAt: serverTimestamp()
@@ -932,5 +941,82 @@ test('an expired Screenshot Studio share link cannot be redeemed or preserve col
     shareLinkId: token
   }));
   await assertSucceeds(getDoc(doc(owner, sharePath)));
+});
+
+test('an accepted Screenshot Studio edit link grants draft writes without granting Owner access', async () => {
+  const owner = env.authenticatedContext('edit-share-owner').firestore();
+  const editor = env.authenticatedContext('edit-share-editor').firestore();
+  const outsider = env.authenticatedContext('edit-share-outsider').firestore();
+  const projectId = 'shot-edit-share-12345678';
+  const tokenHash = 'e'.repeat(64);
+  const rootPath = 'screenshotProjects/' + projectId;
+  const sharePath = rootPath + '/shareLinks/' + tokenHash;
+  const memberPath = rootPath + '/collaborators/edit-share-editor';
+  const draftPath = rootPath + '/drafts/current';
+
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, rootPath), {
+      ownerUid: 'edit-share-owner',
+      projectId,
+      name: 'Editable screenshot project',
+      format: 'BECEHUB_SCREENSHOT_PROJECT',
+      schemaVersion: 1,
+      visibility: 'private',
+      syncState: 'ready',
+      revision: 1,
+      assetChars: 20,
+      sourceAssetId: '',
+      privacyAssetId: '',
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now()
+    });
+    await setDoc(doc(db, draftPath), {
+      ownerUid: 'edit-share-owner',
+      name: 'Editable screenshot project',
+      format: 'BECEHUB_SCREENSHOT_PROJECT',
+      schemaVersion: 1,
+      version: 1,
+      stateJson: '{"layers":[]}',
+      updatedAt: Timestamp.now()
+    });
+  });
+
+  await assertSucceeds(setDoc(doc(owner, sharePath), {
+    ownerUid: 'edit-share-owner',
+    projectId,
+    projectName: 'Editable screenshot project',
+    role: 'edit',
+    active: true,
+    createdAt: serverTimestamp(),
+    expiresAt: Timestamp.fromMillis(Date.now() + 7 * 86400000)
+  }));
+  await assertSucceeds(getDoc(doc(editor, sharePath)));
+  await assertSucceeds(setDoc(doc(editor, memberPath), {
+    uid: 'edit-share-editor',
+    role: 'edit',
+    status: 'active',
+    invitedBy: 'edit-share-owner',
+    projectName: 'Editable screenshot project',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    acceptedAt: serverTimestamp(),
+    shareLinkId: tokenHash
+  }));
+  await assertSucceeds(getDoc(doc(editor, rootPath)));
+  await assertSucceeds(updateDoc(doc(editor, draftPath), {
+    ownerUid: 'edit-share-owner',
+    name: 'Editable screenshot project',
+    format: 'BECEHUB_SCREENSHOT_PROJECT',
+    schemaVersion: 1,
+    version: 2,
+    stateJson: '{"layers":[{"x":1}]}',
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(getDoc(doc(outsider, rootPath)));
+  await assertFails(updateDoc(doc(editor, memberPath), {
+    role: 'view',
+    updatedAt: serverTimestamp()
+  }));
 });
 
