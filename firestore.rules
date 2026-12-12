@@ -1254,11 +1254,12 @@ service cloud.firestore {
         // invitedBy is immutable and can only be set by the owner during create.
         // This avoids re-reading the root project document while its own
         // active-collaborator check reads this membership document.
+        // Separate recipient and inviter rules so collection-group queries
+        // filtered by uid can be proven safe by Firestore.
         allow read: if signedIn()
-          && (
-            resource.data.get('invitedBy', '') == request.auth.uid
-            || resource.data.get('uid', '') == request.auth.uid
-          );
+          && resource.data.get('uid', '') == request.auth.uid;
+        allow read: if signedIn()
+          && resource.data.get('invitedBy', '') == request.auth.uid;
 
         allow create: if projectOwner()
           && collaboratorUid != request.auth.uid
