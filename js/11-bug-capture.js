@@ -3200,6 +3200,7 @@
               await projectRef.collection('shareLinks').doc(token).set({
                 ownerUid: cloudAccount.uid,
                 projectId: remote.id,
+                projectName: String(remote.name || 'Screenshot project').slice(0, 80),
                 role: shareRole.value === 'edit' ? 'edit' : 'view',
                 active: true,
                 createdAt: cloudServerTimestamp(),
