@@ -1086,8 +1086,8 @@
       const contrastInput = makeFilterControl('Contrast', 50, 150, 100, 'Image contrast');
       const saturationInput = makeFilterControl('Saturation', 0, 200, 100, 'Image saturation');
       [brightnessInput, contrastInput, saturationInput].forEach(input => {
-        input.addEventListener('change', commitPendingInspectorHistory);
-        input.addEventListener('blur', commitPendingInspectorHistory);
+        input.addEventListener('change', () => commitPendingInspectorHistory());
+        input.addEventListener('blur', () => commitPendingInspectorHistory());
       });
 
       const resizeRow = el('div', 'bug-studio-resize-row');
@@ -1961,8 +1961,8 @@
         redraw();
       });
       [propertyColour, propertyWidth, propertyText, propertyFont].forEach(input => {
-        input.addEventListener('change', commitPendingInspectorHistory);
-        input.addEventListener('blur', commitPendingInspectorHistory);
+        input.addEventListener('change', () => commitPendingInspectorHistory());
+        input.addEventListener('blur', () => commitPendingInspectorHistory());
       });
 
       const refreshLayers = () => {
