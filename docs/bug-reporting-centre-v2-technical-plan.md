@@ -231,7 +231,7 @@ The image data is separate from project metadata so each Firestore document stay
 The implemented sharing model supports both:
 
 1. Direct collaborator invitations: `screenshotProjects/{projectId}/collaborators/{uid}` stores accepted membership role/status. Pending invitations do not grant access.
-2. Revocable share links: `screenshotProjects/{projectId}/shareLinks/{tokenHash}` stores the Owner, project, role, active flag and expiry. The URL contains the random secret; only its SHA-256 hash is stored in Firestore. Links require sign-in and explicit acceptance; Owner revocation and expiry are enforced by Firestore. Passcodes and approval queues are outside the first release.
+2. Revocable share links: `screenshotProjects/{projectId}/shareLinks/{tokenHash}` stores the Owner, project, role, active flag and expiry. New links place the random secret in a URL fragment (not a query string), so it is not sent in the initial page request or ordinary referrer headers; only its SHA-256 hash is stored in Firestore. Older query-string links remain accepted for compatibility. Links require sign-in and explicit acceptance; Owner revocation and expiry are enforced by Firestore. Passcodes and approval queues are outside the first release.
 
 Share tokens must never be stored in plaintext in Firestore. Revoke a link by setting its active state to false; rules must re-check active state and expiry for every subsequent project, asset, chunk and draft access. The project owner retains control. Firestore rules remain the authority; hiding UI controls is not security.
 
