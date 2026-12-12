@@ -2973,7 +2973,7 @@
           }
         };
         const openCollaboratorManager = async remote => {
-          if (!cloudAccount.isOwner || remote.ownerUid !== cloudAccount.uid) {
+          if (remote.ownerUid !== cloudAccount.uid) {
             cloudInfo.textContent = 'Only the owner of a cloud project can invite or remove collaborators.';
             return;
           }
