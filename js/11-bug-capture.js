@@ -2860,7 +2860,7 @@
         importInput.accept = '.beceproject,application/json';
         importInput.hidden = true;
         actions.append(saveCurrent, exportCurrent, importProject, importInput);
-        const list = el('div', 'bug-project-library-list');
+        const list = el('div', 'bug-project-library-list bug-project-local-list');
         card.append(head, notice, actions, cloudPanel, list);
         overlayLibrary.append(card);
         document.body.append(overlayLibrary);
