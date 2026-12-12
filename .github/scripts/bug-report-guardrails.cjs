@@ -308,6 +308,15 @@ assert.match(notificationRules, /request\.resource\.data\.type in \[/);
 assert.match(notificationRules, /allow update: if signedIn\(\)[\s\S]*affectedKeys\(\)\.hasOnly\(\['read', 'readAt'\]\)/);
 assert.match(notificationRules, /allow delete: if signedIn\(\) && request\.auth\.uid == uid/);
 
+// Screenshot Studio history stores full editor snapshots and has a bounded 20-step cap.
+assert.match(capture, /const MAX_EDITOR_HISTORY = 20/);
+assert.match(capture, /if \(undoStack\.length > MAX_EDITOR_HISTORY\) undoStack\.shift\(\)/);
+assert.match(capture, /if \(redoStack\.length > MAX_EDITOR_HISTORY\) redoStack\.shift\(\)/);
+assert.match(responsiveAudit, /bounded long-session undo and redo/);
+assert.match(responsiveAudit, /22-action drawing session/);
+assert.match(responsiveAudit, /Undo history did not stop at 20 steps/);
+assert.match(responsiveAudit, /Redo did not restore the complete long-session drawing state/);
+
 // Screenshot Studio opens in Simple mode and retains the full toolset in Advanced.
 assert.match(capture, /bece-screenshot-studio-mode/);
 assert.match(capture, /const simpleTools = new Set\(\['move', 'pen', 'highlight', 'arrow', 'rect', 'ellipse', 'text', 'blur', 'cover'\]\)/);
