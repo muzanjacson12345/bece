@@ -10,6 +10,14 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const ago = t => { const s = Math.max(0, (Date.now() - t) / 1e3); return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`; };
 const S = { board: 'day', db: null, user: null, uid: null, doc: null, players: [], playersReady: false, playersLoading: false, playersUnsub: null, playersError: '', names: {}, ready: false, admins: new Set(), badgeMap: new Map(), adminAt: 0, pinFails: 0, pinLock: 0, bans: new Map(), isAdmin: false, banned: false, ann: null };
 
+// A narrow live bridge for modules that need the current Owner role. This is UI
+// state only; Firestore rules remain the authority for every Owner-only write.
+window.BECE_STAFF_CONTEXT = () => ({
+  db: S.db || null,
+  uid: typeof S.uid === 'string' ? S.uid : '',
+  isOwner: S.isOwner === true
+});
+
 function view() { // the signed-in player's stats as the UI expects them
   const d = S.doc; if (!d) return null;
   return { displayName: nameOf(S.uid), totalExp: d.totalExp || 0, streak: d.lastDay === today() || d.lastDay === yesterday() ? d.streak || 0 : 0, bestStreak: d.bestStreak || 0, activeToday: d.lastDay === today(), };
