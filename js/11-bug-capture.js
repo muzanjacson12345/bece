@@ -18,6 +18,75 @@
     'pen', 'highlight', 'arrow', 'line', 'rect', 'ellipse', 'spotlight',
     'text', 'cover', 'blur', 'pixelate', 'eraser', 'crop'
   ]);
+  const TEMPLATE_TOOLS = new Set([
+    'pen', 'highlight', 'arrow', 'line', 'rect', 'ellipse', 'spotlight', 'text'
+  ]);
+  const BUILTIN_SCREENSHOT_TEMPLATES = Object.freeze([
+    Object.freeze({
+      id: 'builtin-bug-highlight',
+      name: 'Highlight a problem',
+      description: 'Circle the area and point to it with an arrow.',
+      layers: Object.freeze([
+        Object.freeze({ tool: 'ellipse', color: '#f59e0b', width: 9, points: Object.freeze([{ x: 560, y: 300 }, { x: 890, y: 610 }]) }),
+        Object.freeze({ tool: 'arrow', color: '#ef4444', width: 10, points: Object.freeze([{ x: 300, y: 760 }, { x: 610, y: 570 }]) }),
+        Object.freeze({ tool: 'text', color: '#ef4444', width: 2, fontSize: 48, text: 'Problem area', points: Object.freeze([{ x: 90, y: 830 }]) })
+      ])
+    }),
+    Object.freeze({
+      id: 'builtin-step-by-step',
+      name: 'Step by step',
+      description: 'Add three numbered markers to show a sequence.',
+      layers: Object.freeze([
+        Object.freeze({ tool: 'ellipse', color: '#2563eb', width: 10, points: Object.freeze([{ x: 140, y: 160 }, { x: 270, y: 290 }]) }),
+        Object.freeze({ tool: 'text', color: '#2563eb', width: 2, fontSize: 65, text: '1', points: Object.freeze([{ x: 178, y: 176 }]) }),
+        Object.freeze({ tool: 'ellipse', color: '#2563eb', width: 10, points: Object.freeze([{ x: 435, y: 435 }, { x: 565, y: 565 }]) }),
+        Object.freeze({ tool: 'text', color: '#2563eb', width: 2, fontSize: 65, text: '2', points: Object.freeze([{ x: 473, y: 450 }]) }),
+        Object.freeze({ tool: 'ellipse', color: '#2563eb', width: 10, points: Object.freeze([{ x: 730, y: 700 }, { x: 860, y: 830 }]) }),
+        Object.freeze({ tool: 'text', color: '#2563eb', width: 2, fontSize: 65, text: '3', points: Object.freeze([{ x: 768, y: 715 }]) })
+      ])
+    }),
+    Object.freeze({
+      id: 'builtin-focus-area',
+      name: 'Focus area',
+      description: 'Draw attention to one part of the screenshot.',
+      layers: Object.freeze([
+        Object.freeze({ tool: 'spotlight', color: '#ffffff', width: 5, points: Object.freeze([{ x: 280, y: 260 }, { x: 720, y: 720 }]) })
+      ])
+    })
+  ]);
+  let projectDatabasePromise = null;
+
+  function getScreenshotStudioAccount() {
+    try {
+      if (typeof S !== 'undefined' && S) {
+        return {
+          db: S.db || null,
+          uid: typeof S.uid === 'string' ? S.uid : '',
+          isOwner: S.isOwner === true
+        };
+      }
+    } catch {}
+    return { db: null, uid: '', isOwner: false };
+  }
+
+  function validateScreenshotTemplateLayers(layers) {
+    if (!Array.isArray(layers) || layers.length < 1 || layers.length > 30) return false;
+    let totalPoints = 0;
+    for (const layer of layers) {
+      if (!layer || typeof layer !== 'object' || !TEMPLATE_TOOLS.has(layer.tool)
+        || !Array.isArray(layer.points) || layer.points.length < 1 || layer.points.length > 200) return false;
+      totalPoints += layer.points.length;
+      if (totalPoints > 2000) return false;
+      if (layer.points.some(point => !point || !Number.isFinite(point.x) || !Number.isFinite(point.y)
+        || point.x < 0 || point.x > 1000 || point.y < 0 || point.y > 1000)) return false;
+      if (layer.color !== undefined && !/^#[0-9a-f]{6}$/i.test(String(layer.color))) return false;
+      if (layer.width !== undefined && (!Number.isFinite(layer.width) || layer.width < 0.5 || layer.width > 100)) return false;
+      if (layer.fontSize !== undefined && (!Number.isFinite(layer.fontSize) || layer.fontSize < 10 || layer.fontSize > 150)) return false;
+      if (layer.text !== undefined && (typeof layer.text !== 'string' || layer.text.length > 120)) return false;
+    }
+    return true;
+  }
+
   let projectDatabasePromise = null;
 
   function currentScreenshotProjectOwnerUid() {
