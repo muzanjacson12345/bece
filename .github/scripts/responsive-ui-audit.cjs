@@ -2399,7 +2399,7 @@ async function main() {
         await ownerTemplateRow.getByRole('button', { name: 'Publish', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
         await ownerTemplateRow.getByRole('button', { name: 'Publish', exact: true }).click({ timeout: 5000 });
         await ownerTemplateRow.getByRole('button', { name: 'Unpublish', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
-        await ownerTemplatePage.once('dialog', dialog => dialog.accept());
+        // The page-level dialog handler above already accepts the delete confirmation.
         await ownerTemplateRow.getByRole('button', { name: 'Delete', exact: true }).click({ timeout: 5000 });
         await ownerTemplateRow.waitFor({ state: 'detached', timeout: 5000 });
         const ownerLifecycle = await ownerTemplatePage.evaluate(() => ({
