@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:rules": "firebase emulators:exec --config ../firebase.json --project demo-bece-hub-bug-rules --only firestore \"node --test bug-reports.rules.test.mjs\"",
+    "test:rules": "firebase emulators:exec --config ../firebase.json --project demo-bece-hub-bug-rules --only firestore \"node --test bug-reports.rules.test.mjs migration-preview.test.mjs\"",
     "test:migration-preview": "node --test migration-preview.test.mjs",
     "test:all": "node --test bug-reports.rules.test.mjs migration-preview.test.mjs"
   },
