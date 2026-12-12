@@ -1,4 +1,10 @@
 import { classifyMigrationCandidate } from './migration-preview.mjs';
+import {
+  LEGACY_SCREENSHOT_COPY_ID,
+  buildLegacyScreenshotCopyFields,
+  countModernAttachmentDocuments,
+  legacyScreenshotCopyMatches
+} from './legacy-screenshot-migration.mjs';
 const PROJECT_ID = 'bece-hub-d9ad5';
 const APP_ORIGIN = 'https://muzanjacson12345.github.io';
 const ISSUER = 'https://securetoken.google.com/' + PROJECT_ID;
@@ -751,12 +757,193 @@ async function createOrFindGithubBugIssue(reportId, report, githubToken, accessT
   return { issueNumber: Number(issue.number), issueUrl: issue.html_url, alreadyLinked: false };
 }
 
+async function listBugReportAttachments(reportId, accessToken) {
+  const path = 'projects/' + PROJECT_ID + '/databases/(default)/documents/bugReports/'
+    + encodeURIComponent(reportId) + '/attachments?pageSize=100';
+  const result = await firestoreRequest(path, accessToken);
+  return Array.isArray(result.documents) ? result.documents : [];
+}
+
+function legacyAttachmentDocumentId(document) {
+  return String(document && document.name || '').split('/').pop();
+}
+
+async function migrateLegacyScreenshotRecord(reportId, accessToken) {
+  if (!/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) return { status: 'malformed' };
+  const reportPath = 'bugReports/' + encodeURIComponent(reportId);
+  const report = await getDocument(reportPath, accessToken);
+  if (!report) return { status: 'missingReport' };
+
+  const legacy = await getDocument(reportPath + '/attachments/screenshot', accessToken);
+  if (!legacy) {
+    return bugBooleanField(report, 'hasScreenshot')
+      ? { status: 'missingLegacy' }
+      : { status: 'noLegacy' };
+  }
+
+  const fields = buildLegacyScreenshotCopyFields(legacy);
+  if (!fields) return { status: 'malformed' };
+
+  const attachmentPath = reportPath + '/attachments';
+  const targetPath = attachmentPath + '/' + LEGACY_SCREENSHOT_COPY_ID;
+  let target = await getDocument(targetPath, accessToken);
+  if (target && !legacyScreenshotCopyMatches(legacy, target)) {
+    return { status: 'conflict' };
+  }
+
+  let attachments = await listBugReportAttachments(reportId, accessToken);
+  let modernCount = countModernAttachmentDocuments(attachments);
+  if (!target && modernCount >= 15) return { status: 'overLimit' };
+
+  if (!target) {
+    const createPath = 'projects/' + PROJECT_ID + '/databases/(default)/documents/'
+      + attachmentPath + '?documentId=' + encodeURIComponent(LEGACY_SCREENSHOT_COPY_ID);
+    try {
+      await firestoreRequest(createPath, accessToken, {
+        method: 'POST',
+        body: { fields }
+      });
+    } catch (error) {
+      // A previous interrupted attempt may already have created the stable copy.
+      if (error.status !== 409) throw error;
+    }
+    target = await getDocument(targetPath, accessToken);
+    if (!legacyScreenshotCopyMatches(legacy, target)) return { status: 'conflict' };
+  }
+
+  attachments = await listBugReportAttachments(reportId, accessToken);
+  modernCount = countModernAttachmentDocuments(attachments);
+  if (modernCount < 1 || modernCount > 15
+    || !attachments.some(item => legacyAttachmentDocumentId(item) === LEGACY_SCREENSHOT_COPY_ID)) {
+    return { status: modernCount > 15 ? 'overLimit' : 'verificationFailed' };
+  }
+
+  const updateMask = new URLSearchParams();
+  ['attachmentCount', 'hasScreenshot', 'lastAttachmentId'].forEach(key => updateMask.append('updateMask.fieldPaths', key));
+  if (report.updateTime) updateMask.set('currentDocument.updateTime', report.updateTime);
+  const updatePath = 'projects/' + PROJECT_ID + '/databases/(default)/documents/'
+    + reportPath + '?' + updateMask.toString();
+  await firestoreRequest(updatePath, accessToken, {
+    method: 'PATCH',
+    body: {
+      fields: {
+        attachmentCount: { integerValue: String(modernCount) },
+        hasScreenshot: { booleanValue: true },
+        lastAttachmentId: { stringValue: LEGACY_SCREENSHOT_COPY_ID }
+      }
+    }
+  });
+
+  const verifiedReport = await getDocument(reportPath, accessToken);
+  const verifiedCount = parseIntegerField(
+    verifiedReport && verifiedReport.fields && verifiedReport.fields.attachmentCount,
+    0
+  );
+  const verifiedCopy = await getDocument(targetPath, accessToken);
+  if (verifiedCount !== modernCount
+    || !bugBooleanField(verifiedReport, 'hasScreenshot')
+    || !legacyScreenshotCopyMatches(legacy, verifiedCopy)) {
+    return { status: 'verificationFailed' };
+  }
+
+  return { status: 'migrated', attachmentCount: verifiedCount };
+}
+
+async function handleLegacyScreenshotMigration(payload, accessToken) {
+  if (payload.dryRun !== true && payload.confirmMigration !== true) {
+    return { ok: false, code: 'MIGRATION_CONFIRMATION_REQUIRED' };
+  }
+
+  const pageSize = Math.max(1, Math.min(10, Math.floor(Number(payload.pageSize) || 10)));
+  const query = new URLSearchParams({ pageSize: String(pageSize), orderBy: 'at desc' });
+  if (typeof payload.pageToken === 'string' && payload.pageToken.length <= 4096) {
+    query.set('pageToken', payload.pageToken);
+  }
+  const page = await firestoreRequest(
+    'projects/' + PROJECT_ID + '/databases/(default)/documents/bugReports?' + query.toString(),
+    accessToken
+  );
+  const reports = Array.isArray(page.documents) ? page.documents : [];
+  const totals = {
+    scanned: reports.length,
+    wouldMigrate: 0,
+    migrated: 0,
+    alreadyMigrated: 0,
+    noLegacy: 0,
+    missingLegacy: 0,
+    malformed: 0,
+    overLimit: 0,
+    conflict: 0,
+    failed: 0
+  };
+
+  for (const report of reports) {
+    const reportId = String(report.name || '').split('/').pop();
+    if (!/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) {
+      totals.malformed++;
+      continue;
+    }
+
+    if (payload.dryRun === true) {
+      try {
+        const legacy = await getDocument('bugReports/' + encodeURIComponent(reportId) + '/attachments/screenshot', accessToken);
+        if (!legacy) {
+          if (bugBooleanField(report, 'hasScreenshot')) totals.missingLegacy++;
+          else totals.noLegacy++;
+          continue;
+        }
+        if (!buildLegacyScreenshotCopyFields(legacy)) {
+          totals.malformed++;
+          continue;
+        }
+        const target = await getDocument(
+          'bugReports/' + encodeURIComponent(reportId) + '/attachments/' + LEGACY_SCREENSHOT_COPY_ID,
+          accessToken
+        );
+        if (target) {
+          if (legacyScreenshotCopyMatches(legacy, target)) totals.alreadyMigrated++;
+          else totals.conflict++;
+          continue;
+        }
+        const attachments = await listBugReportAttachments(reportId, accessToken);
+        if (countModernAttachmentDocuments(attachments) >= 15) totals.overLimit++;
+        else totals.wouldMigrate++;
+      } catch {
+        totals.failed++;
+      }
+      continue;
+    }
+
+    try {
+      const result = await migrateLegacyScreenshotRecord(reportId, accessToken);
+      if (result.status === 'migrated') totals.migrated++;
+      else if (result.status === 'noLegacy') totals.noLegacy++;
+      else if (result.status === 'missingLegacy') totals.missingLegacy++;
+      else if (result.status === 'malformed') totals.malformed++;
+      else if (result.status === 'overLimit') totals.overLimit++;
+      else if (result.status === 'conflict') totals.conflict++;
+      else if (result.status === 'verificationFailed') totals.failed++;
+      else if (result.status === 'missingReport') totals.failed++;
+      else totals.failed++;
+    } catch {
+      totals.failed++;
+    }
+  }
+
+  return {
+    ok: true,
+    dryRun: payload.dryRun === true,
+    ...totals,
+    nextPageToken: page.nextPageToken || ''
+  };
+}
+
 async function handleBugSync(payload, identity, env, origin, workerOrigin) {
   const action = payload && payload.action;
-  if (!['syncOne', 'syncStatus', 'migrate', 'publishReport', 'shareImage', 'revokeImage'].includes(action)) {
+  if (!['syncOne', 'syncStatus', 'migrate', 'publishReport', 'shareImage', 'revokeImage', 'migrateLegacyScreenshots'].includes(action)) {
     return json({ ok: false, code: 'INVALID_BUG_ACTION', error: 'Unsupported bug-report action.' }, 400, origin);
   }
-  if (!env.GITHUB_TOKEN && action !== 'publishReport' && !(action === 'migrate' && payload.dryRun === true)) {
+  if (!env.GITHUB_TOKEN && action !== 'publishReport' && action !== 'migrateLegacyScreenshots' && !(action === 'migrate' && payload.dryRun === true)) {
     return json({
       ok: false,
       code: 'GITHUB_SYNC_NOT_CONFIGURED',
@@ -768,6 +955,12 @@ async function handleBugSync(payload, identity, env, origin, workerOrigin) {
     return json({ ok: false, code: 'USER_BANNED', error: 'This account cannot sync reports while banned.' }, 403, origin);
   }
   const role = await verifyBugStaffRole(identity.uid, accessToken);
+
+  if (action === 'migrateLegacyScreenshots') {
+    if (role !== 'owner') return json({ ok: false, code: 'OWNER_REQUIRED', error: 'Only the Owner can migrate legacy screenshots.' }, 403, origin);
+    const result = await handleLegacyScreenshotMigration(payload, accessToken);
+    return json(result, result.ok ? 200 : 400, origin);
+  }
 
   if (action === 'publishReport') {
     const reportId = typeof payload.reportId === 'string' ? payload.reportId.trim() : '';
