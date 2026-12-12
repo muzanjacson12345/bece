@@ -2569,9 +2569,11 @@ async function main() {
         if (!textLayerId) throw new Error('The text layer did not expose its selected identity.');
         await activateMoveTool();
         const beforeLayerMove = await propertyPage.locator('.bug-editor-drawing').evaluate(canvas => canvas.toDataURL('image/png'));
-        await propertyPage.mouse.move(textPoint.x + 3, textPoint.y + 3);
+        // Start well inside the text, away from its corner resize and top rotation handles.
+        const textInterior = { x: textPoint.x + 45, y: textPoint.y + 18 };
+        await propertyPage.mouse.move(textInterior.x, textInterior.y);
         await propertyPage.mouse.down();
-        await propertyPage.mouse.move(textPoint.x + 52, textPoint.y + 36, { steps: 6 });
+        await propertyPage.mouse.move(textInterior.x + 49, textInterior.y + 36, { steps: 6 });
         await propertyPage.mouse.up();
         await propertyPage.waitForTimeout(300);
         const afterLayerMove = await propertyPage.locator('.bug-editor-drawing').evaluate(canvas => canvas.toDataURL('image/png'));
@@ -2586,7 +2588,11 @@ async function main() {
           return { layerId: node.dataset.selectedLayerId, locked: node.dataset.locked, hasVisiblePixels };
         });
         if (selectedAfterMove !== textLayerId || beforeLayerMove === afterLayerMove) {
-          throw new Error('A text layer could not be selected and moved directly on the canvas.');
+          const navigationMode = await propertyPage.locator('.bug-editor-viewport').getAttribute('data-navigation-mode');
+          throw new Error('Direct canvas text move failed: ' + JSON.stringify({
+            expectedLayerId: textLayerId, selectedLayerId: selectedAfterMove,
+            canvasChanged: beforeLayerMove !== afterLayerMove, navigationMode, textInterior
+          }));
         }
         if (textSelectionOutline.layerId !== textLayerId || textSelectionOutline.locked !== 'false'
           || !textSelectionOutline.hasVisiblePixels) {
