@@ -1020,3 +1020,80 @@ test('an accepted Screenshot Studio edit link grants draft writes without granti
   }));
 });
 
+test('banned collaborators lose access to both direct and share-link Screenshot Studio projects', async () => {
+  const owner = env.authenticatedContext('banned-share-owner').firestore();
+  const bannedLinkUser = env.authenticatedContext('banned-link-user').firestore();
+  const bannedDirectUser = env.authenticatedContext('banned-direct-user').firestore();
+  const projectId = 'shot-banned-share-12345678';
+  const tokenHash = 'f'.repeat(64);
+  const rootPath = 'screenshotProjects/' + projectId;
+  const sharePath = rootPath + '/shareLinks/' + tokenHash;
+
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, rootPath), {
+      ownerUid: 'banned-share-owner',
+      projectId,
+      name: 'Banned access test project',
+      format: 'BECEHUB_SCREENSHOT_PROJECT',
+      schemaVersion: 1,
+      visibility: 'private',
+      syncState: 'ready',
+      revision: 1,
+      assetChars: 20,
+      sourceAssetId: '',
+      privacyAssetId: '',
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now()
+    });
+    await setDoc(doc(db, rootPath + '/drafts/current'), {
+      ownerUid: 'banned-share-owner',
+      name: 'Banned access test project',
+      format: 'BECEHUB_SCREENSHOT_PROJECT',
+      schemaVersion: 1,
+      version: 1,
+      stateJson: '{"layers":[]}',
+      updatedAt: Timestamp.now()
+    });
+    await setDoc(doc(db, sharePath), {
+      ownerUid: 'banned-share-owner',
+      projectId,
+      projectName: 'Banned access test project',
+      role: 'view',
+      active: true,
+      createdAt: Timestamp.now(),
+      expiresAt: Timestamp.fromMillis(Date.now() + 7 * 86400000)
+    });
+    await setDoc(doc(db, rootPath + '/collaborators/banned-link-user'), {
+      uid: 'banned-link-user',
+      role: 'view',
+      status: 'active',
+      invitedBy: 'banned-share-owner',
+      projectName: 'Banned access test project',
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now(),
+      acceptedAt: Timestamp.now(),
+      shareLinkId: tokenHash
+    });
+    await setDoc(doc(db, rootPath + '/collaborators/banned-direct-user'), {
+      uid: 'banned-direct-user',
+      role: 'view',
+      status: 'active',
+      invitedBy: 'banned-share-owner',
+      projectName: 'Banned access test project',
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now(),
+      acceptedAt: Timestamp.now()
+    });
+    await setDoc(doc(db, 'bans/banned-link-user'), { until: 0 });
+    await setDoc(doc(db, 'bans/banned-direct-user'), { until: 0 });
+  });
+
+  await assertSucceeds(getDoc(doc(owner, sharePath)));
+  await assertFails(getDoc(doc(bannedLinkUser, sharePath)));
+  await assertFails(getDoc(doc(bannedLinkUser, rootPath)));
+  await assertFails(getDoc(doc(bannedLinkUser, rootPath + '/drafts/current')));
+  await assertFails(getDoc(doc(bannedDirectUser, rootPath)));
+  await assertFails(getDoc(doc(bannedDirectUser, rootPath + '/drafts/current')));
+});
+
