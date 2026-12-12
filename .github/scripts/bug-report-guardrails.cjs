@@ -231,7 +231,11 @@ assert.match(responsiveAudit, /Privacy cover was not baked into the unmarked ori
 // Private attachment access, upload restrictions, and cleanup are enforced
 // both in Firestore rules and in the Owner deletion actions.
 assert.match(rules, /match \/attachments\/\{attachmentId\}/);
-assert.match(rules, /get\(parentReportPath\(\)\)\.data\.get\('uid', ''\) == request\.auth\.uid[\\s\\S]*get\(parentReportPath\(\)\)\.data\.get\('assignedToUid', ''\) == request\.auth\.uid[\\s\\S]*isStaff\(\)/);
+const attachmentRules = section(rules, 'match /attachments/{attachmentId}', 'match /comments/{commentId}', 'report attachment rules');
+const attachmentRead = section(attachmentRules, 'allow read: if signedIn()', '// Compatibility path for older clients that still create attachments/screenshot.', 'report attachment read access');
+assert.ok(attachmentRead.includes("get(parentReportPath()).data.get('uid', '') == request.auth.uid"));
+assert.ok(attachmentRead.includes("get(parentReportPath()).data.get('assignedToUid', '') == request.auth.uid"));
+assert.ok(attachmentRead.includes('isStaff()'));
 assert.match(rules, /request\.resource\.data\.originalData\.size\(\) <= 320000/);
 assert.match(rules, /request\.resource\.data\.annotatedData\.size\(\) <= 320000/);
 assert.match(rules, /request\.resource\.data\.redactedOriginal is bool/);
