@@ -3,7 +3,8 @@ import {
   LEGACY_SCREENSHOT_COPY_ID,
   buildLegacyScreenshotCopyFields,
   countModernAttachmentDocuments,
-  legacyScreenshotCopyMatches
+  legacyScreenshotCopyMatches,
+  buildLegacyScreenshotRollbackPlan
 } from './legacy-screenshot-migration.mjs';
 const PROJECT_ID = 'bece-hub-d9ad5';
 const APP_ORIGIN = 'https://muzanjacson12345.github.io';
@@ -964,12 +965,139 @@ async function handleLegacyScreenshotMigration(payload, accessToken) {
   };
 }
 
+async function rollbackLegacyScreenshotRecord(reportId, accessToken) {
+  if (!/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) return { status: 'malformed' };
+  const reportPath = 'bugReports/' + encodeURIComponent(reportId);
+  const report = await getDocument(reportPath, accessToken);
+  if (!report) return { status: 'missingReport' };
+  if (!report.updateTime) return { status: 'conflict' };
+
+  const attachments = await listBugReportAttachments(reportId, accessToken);
+  const plan = buildLegacyScreenshotRollbackPlan(report, attachments);
+  if (plan.status !== 'ready') return plan;
+
+  const target = attachments.find(item => legacyAttachmentDocumentId(item) === plan.attachmentId);
+  if (!target || !target.updateTime) return { status: 'conflict' };
+
+  const fullReportName = 'projects/' + PROJECT_ID + '/databases/(default)/documents/' + reportPath;
+  const fullAttachmentName = fullReportName + '/attachments/' + plan.attachmentId;
+  const commitPath = 'projects/' + PROJECT_ID + '/databases/(default)/documents:commit';
+  await firestoreRequest(commitPath, accessToken, {
+    method: 'POST',
+    body: {
+      writes: [
+        {
+          delete: fullAttachmentName,
+          currentDocument: { updateTime: target.updateTime }
+        },
+        {
+          update: {
+            name: fullReportName,
+            fields: {
+              attachmentCount: { integerValue: String(plan.nextAttachmentCount) },
+              hasScreenshot: { booleanValue: true },
+              lastAttachmentId: { stringValue: plan.nextLastAttachmentId }
+            }
+          },
+          updateMask: {
+            fieldPaths: ['attachmentCount', 'hasScreenshot', 'lastAttachmentId']
+          },
+          currentDocument: { updateTime: report.updateTime }
+        }
+      ]
+    }
+  });
+
+  const [remainingCopy, verifiedReport] = await Promise.all([
+    getDocument(reportPath + '/attachments/' + plan.attachmentId, accessToken),
+    getDocument(reportPath, accessToken)
+  ]);
+  const verifiedCount = parseIntegerField(
+    verifiedReport && verifiedReport.fields && verifiedReport.fields.attachmentCount,
+    -1
+  );
+  if (remainingCopy
+    || verifiedCount !== plan.nextAttachmentCount
+    || !bugBooleanField(verifiedReport, 'hasScreenshot')
+    || bugStringField(verifiedReport, 'lastAttachmentId') !== plan.nextLastAttachmentId) {
+    return { status: 'verificationFailed' };
+  }
+
+  return {
+    status: 'rolledBack',
+    attachmentCount: verifiedCount,
+    lastAttachmentId: plan.nextLastAttachmentId
+  };
+}
+
+async function handleLegacyScreenshotRollback(payload, accessToken) {
+  if (payload.dryRun !== true
+    && !(payload.confirmRollback === true && payload.backupConfirmed === true)) {
+    return { ok: false, code: 'ROLLBACK_BACKUP_CONFIRMATION_REQUIRED' };
+  }
+
+  const pageSize = Math.max(1, Math.min(10, Math.floor(Number(payload.pageSize) || 10)));
+  const query = new URLSearchParams({ pageSize: String(pageSize), orderBy: '__name__' });
+  if (typeof payload.pageToken === 'string' && payload.pageToken.length <= 4096) {
+    query.set('pageToken', payload.pageToken);
+  }
+  const page = await firestoreRequest(
+    'projects/' + PROJECT_ID + '/databases/(default)/documents/bugReports?' + query.toString(),
+    accessToken
+  );
+  const reports = Array.isArray(page.documents) ? page.documents : [];
+  const totals = {
+    scanned: reports.length,
+    wouldRollback: 0,
+    rolledBack: 0,
+    noMigration: 0,
+    malformed: 0,
+    conflict: 0,
+    failed: 0
+  };
+
+  for (const report of reports) {
+    const reportId = String(report.name || '').split('/').pop();
+    if (!/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) {
+      totals.malformed++;
+      continue;
+    }
+    try {
+      const attachments = await listBugReportAttachments(reportId, accessToken);
+      const plan = buildLegacyScreenshotRollbackPlan(report, attachments);
+      if (payload.dryRun === true) {
+        if (plan.status === 'ready') totals.wouldRollback++;
+        else if (plan.status === 'notMigrated') totals.noMigration++;
+        else if (plan.status === 'conflict') totals.conflict++;
+        else totals.failed++;
+        continue;
+      }
+
+      const result = await rollbackLegacyScreenshotRecord(reportId, accessToken);
+      if (result.status === 'rolledBack') totals.rolledBack++;
+      else if (result.status === 'notMigrated') totals.noMigration++;
+      else if (result.status === 'conflict') totals.conflict++;
+      else if (result.status === 'malformed') totals.malformed++;
+      else totals.failed++;
+    } catch {
+      totals.failed++;
+    }
+  }
+
+  return {
+    ok: true,
+    dryRun: payload.dryRun === true,
+    ...totals,
+    nextPageToken: page.nextPageToken || ''
+  };
+}
+
 async function handleBugSync(payload, identity, env, origin, workerOrigin) {
   const action = payload && payload.action;
-  if (!['syncOne', 'syncStatus', 'migrate', 'publishReport', 'shareImage', 'revokeImage', 'migrateLegacyScreenshots'].includes(action)) {
+  if (!['syncOne', 'syncStatus', 'migrate', 'publishReport', 'shareImage', 'revokeImage', 'migrateLegacyScreenshots', 'rollbackLegacyScreenshots'].includes(action)) {
     return json({ ok: false, code: 'INVALID_BUG_ACTION', error: 'Unsupported bug-report action.' }, 400, origin);
   }
-  if (!env.GITHUB_TOKEN && action !== 'publishReport' && action !== 'migrateLegacyScreenshots' && !(action === 'migrate' && payload.dryRun === true)) {
+  if (!env.GITHUB_TOKEN && action !== 'publishReport' && action !== 'migrateLegacyScreenshots' && action !== 'rollbackLegacyScreenshots' && !(action === 'migrate' && payload.dryRun === true)) {
     return json({
       ok: false,
       code: 'GITHUB_SYNC_NOT_CONFIGURED',
@@ -982,7 +1110,7 @@ async function handleBugSync(payload, identity, env, origin, workerOrigin) {
   }
   const role = await verifyBugStaffRole(identity.uid, accessToken);
 
-  if (action === 'migrateLegacyScreenshots') {
+  if (action === 'rollbackLegacyScreenshots') {\n    if (role !== 'owner') return json({ ok: false, code: 'OWNER_REQUIRED', error: 'Only the Owner can roll back legacy screenshot migration.' }, 403, origin);\n    const result = await handleLegacyScreenshotRollback(payload, accessToken);\n    return json(result, result.ok ? 200 : 400, origin);\n  }\n\n  if (action === 'migrateLegacyScreenshots') {
     if (role !== 'owner') return json({ ok: false, code: 'OWNER_REQUIRED', error: 'Only the Owner can migrate legacy screenshots.' }, 403, origin);
     const result = await handleLegacyScreenshotMigration(payload, accessToken);
     return json(result, result.ok ? 200 : 400, origin);
