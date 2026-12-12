@@ -527,6 +527,12 @@ const legacyFallback = worker.slice(
 );
 assert.match(legacyFallback, /requestedVisibility !== 'private'/);
 
+// The dry-run classification is tested independently with explicit privacy cases.
+assert.match(worker, /import \{ classifyMigrationCandidate \} from '\.\/migration-preview\.mjs'/);
+assert.match(worker, /const classification = classifyMigrationCandidate\(/);
+assert.match(worker, /preview\[classification\]\+\+/);
+assert.ok(read('firestore-tests/package.json').includes('migration-preview.test.mjs'));
+
 // Legacy report migration must be previewed read-only and explicitly confirmed.
 assert.match(app, /async function previewMigration\(onProgress\)/);
 assert.match(app, /previewMigration, migrateExisting/);
