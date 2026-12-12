@@ -104,6 +104,10 @@
       || project.format !== PROJECT_FORMAT || project.schemaVersion !== 1
       || typeof project.id !== 'string' || !/^shot-[a-z0-9-]{8,80}$/i.test(project.id)
       || typeof project.name !== 'string' || project.name.length > 80
+      || (project.projectId !== undefined
+        && (typeof project.projectId !== 'string' || !/^shot-[a-z0-9-]{8,80}$/i.test(project.projectId)))
+      || (project.version !== undefined
+        && (!Number.isSafeInteger(project.version) || project.version < 0 || project.version > 10000))
       || typeof project.imageData !== 'string' || project.imageData.length > MAX_PROJECT_DOCUMENT_CHARS
       || !PROJECT_IMAGE_PATTERN.test(project.imageData)
       || !(project.privacyBaseData === null || project.privacyBaseData === undefined
@@ -1041,8 +1045,14 @@
       const projectImageData = normalizeProjectImageData(source, image);
       const projectPrivacyBaseData = privacyBaseImage
         ? normalizeProjectImageData(privacyBaseImage.src, privacyBaseImage) : null;
-      const projectId = editorOptions.project && typeof editorOptions.project.id === 'string'
-        ? editorOptions.project.id : createScreenshotProjectId();
+      const projectId = editorOptions.project && typeof editorOptions.project.projectId === 'string'
+        ? editorOptions.project.projectId
+        : (editorOptions.project && typeof editorOptions.project.id === 'string'
+          ? editorOptions.project.id : createScreenshotProjectId());
+      let projectRecordId = editorOptions.project && typeof editorOptions.project.id === 'string'
+        ? editorOptions.project.id : projectId;
+      let projectVersion = editorOptions.project && Number.isSafeInteger(editorOptions.project.version)
+        ? editorOptions.project.version : 0;
       let projectName = editorOptions.project && typeof editorOptions.project.name === 'string'
         ? editorOptions.project.name.slice(0, 80) : 'Untitled screenshot project';
       let projectManualSaved = !!(editorOptions.project && editorOptions.project.manualSaved);
@@ -1054,7 +1064,9 @@
       const buildProjectSnapshot = () => ({
         format: PROJECT_FORMAT,
         schemaVersion: 1,
-        id: projectId,
+        id: projectRecordId,
+        projectId,
+        version: projectVersion,
         ownerUid: currentScreenshotProjectOwnerUid(),
         name: projectName,
         manualSaved: projectManualSaved,
@@ -1126,6 +1138,13 @@
       const scheduleProjectAutosave = () => {
         if (!projectAutosaveReady) return;
         projectDirty = true;
+        if (projectManualSaved) {
+          // Editing a saved version starts a separate draft; never overwrite the
+          // saved version until the user explicitly saves a new version.
+          projectRecordId = createScreenshotProjectId();
+          projectVersion = 0;
+          projectManualSaved = false;
+        }
         if (projectAutosaveTimer) window.clearTimeout(projectAutosaveTimer);
         projectAutosaveTimer = window.setTimeout(async () => {
           projectAutosaveTimer = null;
@@ -1623,7 +1642,10 @@
               const savedAt = Number.isFinite(project.updatedAt)
                 ? new Date(project.updatedAt).toLocaleString()
                 : 'Saved on this device';
-              details.append(name, el('span', '', (project.manualSaved ? 'Saved project' : 'Automatic draft') + ' · ' + savedAt));
+              const versionLabel = project.manualSaved
+                ? 'Version ' + Math.max(1, Number(project.version) || 1)
+                : 'Automatic draft';
+              details.append(name, el('span', '', versionLabel + ' · ' + savedAt));
               const open = el('button', 'bug-tool-button', 'Open');
               open.type = 'button';
               open.addEventListener('click', async () => {
@@ -1667,8 +1689,14 @@
             return;
           }
           projectName = cleanName;
-          projectManualSaved = true;
           try {
+            const savedProjects = await getScreenshotProjects();
+            const latestVersion = savedProjects
+              .filter(project => project.projectId === projectId && project.manualSaved === true)
+              .reduce((latest, project) => Math.max(latest, Number(project.version) || 0), 0);
+            if (projectManualSaved) projectRecordId = createScreenshotProjectId();
+            projectVersion = latestVersion + 1;
+            projectManualSaved = true;
             await persistProjectRecord(buildProjectSnapshot());
             projectDirty = false;
             notice.textContent = 'Saved locally on this device.';
@@ -1698,12 +1726,15 @@
               throw new Error('This is not a supported BECE Hub Screenshot Studio project.');
             }
             parsed.id = createScreenshotProjectId();
+            parsed.projectId = parsed.id;
+            parsed.version = 1;
             parsed.ownerUid = currentScreenshotProjectOwnerUid();
             parsed.createdAt = Date.now();
             parsed.updatedAt = parsed.createdAt;
             parsed.manualSaved = true;
-            overlayLibrary.remove();
             await flushProjectAutosave();
+            await persistProjectRecord(parsed);
+            overlayLibrary.remove();
             if (!cleanup()) return;
             openEditor(parsed.imageData, onDone, onCancel, parsed.sourceMeta || {}, {
               privacyBaseData: parsed.privacyBaseData || null,
