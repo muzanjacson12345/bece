@@ -64,7 +64,14 @@
           return {
             db: account.db || null,
             uid: typeof account.uid === 'string' ? account.uid : '',
-            isOwner: account.isOwner === true
+            isOwner: account.isOwner === true,
+            players: Array.isArray(account.players)
+              ? account.players.filter(player => player && typeof player.uid === 'string' && player.uid)
+                .map(player => ({
+                  uid: player.uid.slice(0, 128),
+                  displayName: String(player.displayName || 'Player').slice(0, 40)
+                }))
+              : []
           };
         }
       }
@@ -1763,6 +1770,8 @@
         ? editorOptions.project.name.slice(0, 80) : 'Untitled screenshot project';
       let projectManualSaved = !!(editorOptions.project && editorOptions.project.manualSaved);
       let cloudSyncEnabled = !!(editorOptions.project && editorOptions.project.cloudSyncEnabled);
+      let cloudRole = editorOptions.project && ['owner', 'view', 'edit'].includes(editorOptions.project.cloudRole)
+        ? editorOptions.project.cloudRole : 'owner';
       let cloudRevision = editorOptions.project && Number.isSafeInteger(editorOptions.project.cloudRevision)
         ? editorOptions.project.cloudRevision : undefined;
       let cloudSyncTimer = null;
@@ -1782,6 +1791,7 @@
         name: projectName,
         manualSaved: projectManualSaved,
         cloudSyncEnabled,
+        cloudRole,
         ...(Number.isSafeInteger(cloudRevision) ? { cloudRevision } : {}),
         createdAt: projectCreatedAt,
         updatedAt: Date.now(),
@@ -1839,6 +1849,7 @@
         if (project.id === projectRecordId) projectRevisionToken = project.revisionToken;
       };
       const syncProjectCloudNow = async (showMessage = true) => {
+        if (cloudRole === 'view') throw new Error('This shared project is view-only. Your local copy remains available, but it cannot be synced to the shared cloud project.');
         const account = getScreenshotStudioAccount();
         if (!account.db || !account.uid || account.uid !== currentScreenshotProjectOwnerUid()) {
           throw new Error('Sign in to the same BECE Hub account to use private cloud backup.');
@@ -2816,7 +2827,7 @@
         const card = el('div', 'bug-project-library-card');
         const head = el('header', 'bug-project-library-head');
         const title = el('div', 'bug-project-library-title');
-        title.append(el('strong', '', 'Your projects'), el('span', '', 'Local drafts work offline · cloud backup is optional and private'));
+        title.append(el('strong', '', 'Your projects'), el('span', '', 'Local drafts work offline · private cloud backups and direct collaborators'));
         const closeLibrary = el('button', 'bug-editor-close', 'Close');
         closeLibrary.type = 'button';
         closeLibrary.addEventListener('click', () => overlayLibrary.remove());
@@ -2834,11 +2845,15 @@
         if (!cloudAccount.db || !cloudAccount.uid) cloudBackup.title = 'Sign in to back up projects to your private account.';
         [saveCurrent, exportCurrent, importProject].forEach(button => { button.type = 'button'; });
         const cloudInfo = el('p', 'bug-project-library-notice',
-          'Cloud backups are private to your signed-in account. Each project has a 4 MiB combined image limit and a 450,000-character editable-state limit. Local copies remain available offline. Collaborator invitations and share links are not enabled yet.');
+          'Cloud backups are private by default. Owners can invite signed-in players with view or edit access; invitations must be accepted. Each project has a 4 MiB combined image limit and a 450,000-character editable-state limit. Local copies remain available offline. Revocable share links are still being built.');
+        const inviteHeading = el('strong', 'bug-project-library-cloud-heading', 'Project invitations');
+        const inviteList = el('div', 'bug-project-library-list');
+        const invitePanel = el('section', 'bug-project-invitation-panel');
+        invitePanel.append(inviteHeading, inviteList);
         const cloudList = el('div', 'bug-project-library-list');
-        const cloudHeading = el('strong', 'bug-project-library-cloud-heading', 'Private cloud projects');
+        const cloudHeading = el('strong', 'bug-project-library-cloud-heading', 'Private and shared cloud projects');
         const cloudPanel = el('section', 'bug-project-cloud-panel');
-        cloudPanel.append(cloudHeading, cloudInfo, cloudBackup, cloudList);
+        cloudPanel.append(cloudHeading, cloudInfo, invitePanel, cloudBackup, cloudList);
         const importInput = document.createElement('input');
         importInput.type = 'file';
         importInput.accept = '.beceproject,application/json';
@@ -2848,6 +2863,222 @@
         card.append(head, notice, actions, cloudPanel, list);
         overlayLibrary.append(card);
         document.body.append(overlayLibrary);
+        const playerName = uid => {
+          const player = cloudAccount.players.find(item => item.uid === uid);
+          return player ? player.displayName : 'BECE Hub player';
+        };
+        const renderCloudInvitations = async () => {
+          inviteList.replaceChildren();
+          if (!cloudAccount.db || !cloudAccount.uid) {
+            inviteList.append(el('p', 'bug-project-library-empty', 'Sign in to see invitations to shared Screenshot Studio projects.'));
+            return;
+          }
+          try {
+            const invitations = await listScreenshotCloudInvitations(cloudAccount.db, cloudAccount.uid);
+            if (!invitations.length) {
+              inviteList.append(el('p', 'bug-project-library-empty', 'No pending project invitations.'));
+              return;
+            }
+            invitations.forEach(invitation => {
+              const row = el('article', 'bug-project-library-row bug-project-invitation-row');
+              const details = el('div', 'bug-project-library-details');
+              details.append(
+                el('strong', '', invitation.projectName),
+                el('span', '', 'Invited by ' + playerName(invitation.ownerUid) + ' · Permission: ' + (invitation.role === 'edit' ? 'Can edit' : 'View only'))
+              );
+              const accept = el('button', 'bug-tool-button', 'Accept');
+              const decline = el('button', 'bug-tool-button bug-project-delete', 'Decline');
+              accept.type = decline.type = 'button';
+              accept.addEventListener('click', async () => {
+                accept.disabled = decline.disabled = true;
+                try {
+                  await invitation.ref.update({
+                    status: 'active',
+                    acceptedAt: cloudServerTimestamp(),
+                    updatedAt: cloudServerTimestamp()
+                  });
+                  await renderCloudInvitations();
+                  await renderCloudProjects();
+                } catch (error) {
+                  cloudInfo.textContent = error && error.message ? error.message : 'Could not accept this project invitation.';
+                  accept.disabled = decline.disabled = false;
+                }
+              });
+              decline.addEventListener('click', async () => {
+                accept.disabled = decline.disabled = true;
+                try {
+                  await invitation.ref.update({
+                    status: 'declined',
+                    acceptedAt: cloudServerTimestamp(),
+                    updatedAt: cloudServerTimestamp()
+                  });
+                  await renderCloudInvitations();
+                } catch (error) {
+                  cloudInfo.textContent = error && error.message ? error.message : 'Could not decline this project invitation.';
+                  accept.disabled = decline.disabled = false;
+                }
+              });
+              row.append(details, accept, decline);
+              inviteList.append(row);
+            });
+          } catch (error) {
+            inviteList.append(el('p', 'bug-project-library-empty',
+              error && error.message ? error.message : 'Project invitations could not be loaded.'));
+          }
+        };
+        const openCollaboratorManager = async remote => {
+          if (!cloudAccount.isOwner || remote.ownerUid !== cloudAccount.uid) {
+            cloudInfo.textContent = 'Only the owner of a cloud project can invite or remove collaborators.';
+            return;
+          }
+          const projectRef = cloudAccount.db.collection('screenshotProjects').doc(remote.id);
+          const overlay = el('section', 'bug-project-library-overlay bug-project-share-overlay');
+          overlay.setAttribute('role', 'dialog');
+          overlay.setAttribute('aria-modal', 'true');
+          overlay.setAttribute('aria-label', 'Manage project collaborators');
+          overlay.setAttribute('data-bug-capture-ignore', '');
+          const panel = el('div', 'bug-project-library-card bug-project-share-card');
+          const header = el('header', 'bug-project-library-head');
+          const heading = el('div', 'bug-project-library-title');
+          heading.append(
+            el('strong', '', 'Manage collaborators'),
+            el('span', '', String(remote.name || 'Screenshot project').slice(0, 80))
+          );
+          const close = el('button', 'bug-editor-close', 'Close');
+          close.type = 'button';
+          close.addEventListener('click', () => overlay.remove());
+          header.append(heading, close);
+          const intro = el('p', 'bug-project-library-notice',
+            'Choose a signed-in BECE Hub player. They must accept the invitation before they can open this project. View access is read-only; edit access can sync project changes.');
+          const form = el('div', 'bug-project-share-form');
+          const playerSelect = document.createElement('select');
+          playerSelect.className = 'adm-sel';
+          playerSelect.setAttribute('aria-label', 'Player to invite');
+          playerSelect.append(new Option('Choose a player', ''));
+          cloudAccount.players
+            .filter(player => player.uid !== cloudAccount.uid)
+            .slice()
+            .sort((a, b) => a.displayName.localeCompare(b.displayName))
+            .forEach(player => playerSelect.append(new Option(player.displayName + ' · ' + player.uid.slice(0, 7), player.uid)));
+          const permissionSelect = document.createElement('select');
+          permissionSelect.className = 'adm-sel';
+          permissionSelect.setAttribute('aria-label', 'Project permission');
+          permissionSelect.append(new Option('View only', 'view'), new Option('Can edit', 'edit'));
+          const inviteButton = el('button', 'btn btn-primary btn-sm', 'Send invitation');
+          inviteButton.type = 'button';
+          const list = el('div', 'bug-project-library-list bug-project-collaborator-list');
+          const message = el('p', 'bug-project-library-notice');
+          if (!cloudAccount.players.length) {
+            message.textContent = 'The player directory is not loaded yet. Open the Friends tab, then return to Screenshot Studio to choose a player.';
+          }
+          if (cloudAccount.players.length <= 1) inviteButton.disabled = playerSelect.disabled = true;
+          inviteButton.addEventListener('click', async () => {
+            const targetUid = playerSelect.value;
+            if (!targetUid || targetUid === cloudAccount.uid) {
+              message.textContent = 'Choose another signed-in player first.';
+              return;
+            }
+            inviteButton.disabled = true;
+            try {
+              const memberRef = projectRef.collection('collaborators').doc(targetUid);
+              const existing = await memberRef.get();
+              const role = permissionSelect.value === 'edit' ? 'edit' : 'view';
+              if (existing.exists) {
+                const status = String((existing.data() || {}).status || '');
+                if (status === 'active') throw new Error('This player already has access. Change their permission below or revoke it first.');
+                if (status === 'pending') {
+                  await memberRef.update({ role, updatedAt: cloudServerTimestamp() });
+                } else {
+                  await memberRef.update({ role, status: 'pending', updatedAt: cloudServerTimestamp() });
+                }
+              } else {
+                await memberRef.set({
+                  uid: targetUid,
+                  role,
+                  status: 'pending',
+                  invitedBy: cloudAccount.uid,
+                  createdAt: cloudServerTimestamp(),
+                  updatedAt: cloudServerTimestamp()
+                });
+              }
+              message.textContent = 'Invitation sent to ' + playerName(targetUid) + '. They must accept before the project becomes visible to them.';
+              playerSelect.value = '';
+              await renderMembers();
+            } catch (error) {
+              message.textContent = error && error.message ? error.message : 'Could not send this invitation.';
+            } finally {
+              inviteButton.disabled = false;
+            }
+          });
+          const renderMembers = async () => {
+            list.replaceChildren();
+            try {
+              const snapshot = await projectRef.collection('collaborators').orderBy('createdAt', 'desc').limit(100).get();
+              if (snapshot.empty) {
+                list.append(el('p', 'bug-project-library-empty', 'No collaborators yet.'));
+                return;
+              }
+              snapshot.docs.forEach(document => {
+                const member = document.data() || {};
+                const row = el('article', 'bug-project-library-row bug-project-collaborator-row');
+                const detail = el('div', 'bug-project-library-details');
+                detail.append(
+                  el('strong', '', playerName(document.id)),
+                  el('span', '', 'Status: ' + String(member.status || 'unknown'))
+                );
+                const role = document.createElement('select');
+                role.className = 'adm-sel';
+                role.setAttribute('aria-label', 'Permission for ' + playerName(document.id));
+                role.append(new Option('View only', 'view'), new Option('Can edit', 'edit'));
+                role.value = member.role === 'edit' ? 'edit' : 'view';
+                role.disabled = !['pending', 'active'].includes(member.status);
+                const saveRole = el('button', 'bug-tool-button', 'Save permission');
+                saveRole.type = 'button';
+                saveRole.disabled = role.disabled;
+                saveRole.addEventListener('click', async () => {
+                  saveRole.disabled = true;
+                  try {
+                    await document.ref.update({ role: role.value, updatedAt: cloudServerTimestamp() });
+                    message.textContent = 'Permission updated for ' + playerName(document.id) + '.';
+                    await renderMembers();
+                  } catch (error) {
+                    message.textContent = error && error.message ? error.message : 'Could not update this permission.';
+                    saveRole.disabled = false;
+                  }
+                });
+                const actionLabel = member.status === 'pending' || member.status === 'active' ? 'Revoke' : 'Remove';
+                const revoke = el('button', 'bug-tool-button bug-project-delete', actionLabel);
+                revoke.type = 'button';
+                revoke.addEventListener('click', async () => {
+                  revoke.disabled = true;
+                  try {
+                    if (actionLabel === 'Revoke') {
+                      await document.ref.update({ status: 'revoked', updatedAt: cloudServerTimestamp() });
+                    } else {
+                      await document.ref.delete();
+                    }
+                    message.textContent = 'Collaborator access updated.';
+                    await renderMembers();
+                    await renderCloudProjects();
+                  } catch (error) {
+                    message.textContent = error && error.message ? error.message : 'Could not revoke this invitation or access.';
+                    revoke.disabled = false;
+                  }
+                });
+                row.append(detail, role, saveRole, revoke);
+                list.append(row);
+              });
+            } catch (error) {
+              list.append(el('p', 'bug-project-library-empty',
+                error && error.message ? error.message : 'Collaborator access could not be loaded.'));
+            }
+          };
+          form.append(playerSelect, permissionSelect, inviteButton);
+          panel.append(header, intro, form, message, list);
+          overlay.append(panel);
+          document.body.append(overlay);
+          await renderMembers();
+        };
         const renderCloudProjects = async () => {
           cloudList.replaceChildren();
           if (!cloudAccount.db || !cloudAccount.uid) {
@@ -2868,14 +3099,16 @@
                 ? remote.updatedAt.toDate().toLocaleString() : 'Cloud draft';
               details.append(
                 el('strong', '', String(remote.name || 'Untitled cloud project').slice(0, 80)),
-                el('span', '', 'Private cloud backup · revision ' + String(remote.revision || 0) + ' · ' + savedDate)
+                el('span', '', (remote.sharedWithMe
+                  ? 'Shared by ' + playerName(remote.ownerUid) + ' · ' + (remote.collaboratorRole === 'edit' ? 'Can edit' : 'View only')
+                  : 'Private cloud backup · Owner') + ' · revision ' + String(remote.revision || 0) + ' · ' + savedDate)
               );
               const restore = el('button', 'bug-tool-button', 'Restore');
               restore.type = 'button';
               restore.addEventListener('click', async () => {
                 restore.disabled = true;
                 try {
-                  const restored = await restoreScreenshotCloudProject(cloudAccount.db, cloudAccount.uid, remote.id);
+                  const restored = await restoreScreenshotCloudProject(cloudAccount.db, cloudAccount.uid, remote.id, remote.collaboratorRole || 'owner');
                   await persistProjectRecord(restored);
                   overlayLibrary.remove();
                   if (!cleanup()) return;
@@ -2888,8 +3121,13 @@
                   restore.disabled = false;
                 }
               });
+              const manageAccess = el('button', 'bug-tool-button', 'Manage access');
+              manageAccess.type = 'button';
+              manageAccess.hidden = remote.ownerUid !== cloudAccount.uid;
+              manageAccess.addEventListener('click', () => openCollaboratorManager(remote));
               const removeCloud = el('button', 'bug-tool-button bug-project-delete', 'Delete cloud backup');
               removeCloud.type = 'button';
+              removeCloud.hidden = remote.ownerUid !== cloudAccount.uid;
               removeCloud.addEventListener('click', async () => {
                 if (!window.confirm('Permanently delete this private cloud backup? The local project on this device will not be deleted.')) return;
                 removeCloud.disabled = true;
@@ -2908,7 +3146,8 @@
                   removeCloud.disabled = false;
                 }
               });
-              row.append(details, restore, removeCloud);
+              row.append(details, restore);
+              if (remote.ownerUid === cloudAccount.uid) row.append(manageAccess, removeCloud);
               cloudList.append(row);
             });
           } catch (error) {
@@ -3109,6 +3348,7 @@
           }
         });
         await renderProjects();
+        await renderCloudInvitations();
         await renderCloudProjects();
       };
       const openTemplateLibrary = async () => {
