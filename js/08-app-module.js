@@ -15,7 +15,11 @@ const S = { board: 'day', db: null, user: null, uid: null, doc: null, players: [
 window.BECE_STAFF_CONTEXT = () => ({
   db: S.db || null,
   uid: typeof S.uid === 'string' ? S.uid : '',
-  isOwner: S.isOwner === true
+  isOwner: S.isOwner === true,
+  players: (S.players || []).map(player => ({
+    uid: typeof player.id === 'string' ? player.id : '',
+    displayName: String(player.displayName || 'Player').slice(0, 40)
+  })).filter(player => player.uid)
 });
 
 function view() { // the signed-in player's stats as the UI expects them
