@@ -1,3 +1,4 @@
+import { classifyMigrationCandidate } from './migration-preview.mjs';
 const PROJECT_ID = 'bece-hub-d9ad5';
 const APP_ORIGIN = 'https://muzanjacson12345.github.io';
 const ISSUER = 'https://securetoken.google.com/' + PROJECT_ID;
@@ -949,17 +950,14 @@ async function handleBugSync(payload, identity, env, origin, workerOrigin) {
     };
     for (const report of documents) {
       const reportId = String(report.name || '').split('/').pop();
-      if (!reportId || !/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) {
-        preview.malformed++;
-      } else if (bugStringField(report, 'requestedVisibility', '') === 'private' && !isPublicBugReport(report)) {
-        preview.privateSkipped++;
-      } else if (bugIssueNumber(report) && bugStringField(report, 'githubIssueUrl')) {
-        preview.legacyLinkedToPreserve++;
-      } else if (isPublicBugReport(report)) {
-        preview.wouldSync++;
-      } else {
-        preview.privateSkipped++;
-      }
+      const classification = classifyMigrationCandidate({
+        reportId,
+        issueNumber: bugIssueNumber(report),
+        issueUrl: bugStringField(report, 'githubIssueUrl'),
+        requestedVisibility: bugStringField(report, 'requestedVisibility', ''),
+        publicReport: isPublicBugReport(report)
+      });
+      preview[classification]++;
     }
     return json({
       ok: true,
