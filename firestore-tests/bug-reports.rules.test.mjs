@@ -474,6 +474,19 @@ test('private cloud projects, image chunks and drafts are readable only by their
     updatedAt: serverTimestamp()
   }));
 
+  await assertSucceeds(updateDoc(projectRef, {
+    syncState: 'ready',
+    revision: 1,
+    assetChars: 26,
+    sourceAssetId: 'asset-image',
+    privacyAssetId: '',
+    updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(updateDoc(draftRef, {
+    stateJson: '{"strokes":[{"tool":"pen"}]}',
+    updatedAt: serverTimestamp()
+  }));
+
   await assertSucceeds(getDoc(doc(owner, 'screenshotProjects/shot-cloud-private-12345678')));
   await assertSucceeds(getDoc(doc(owner, 'screenshotProjects/shot-cloud-private-12345678/assets/asset-image')));
   await assertSucceeds(getDoc(doc(owner, 'screenshotProjects/shot-cloud-private-12345678/assets/asset-image/chunks/000')));
@@ -483,6 +496,14 @@ test('private cloud projects, image chunks and drafts are readable only by their
   await assertFails(getDoc(doc(other, 'screenshotProjects/shot-cloud-private-12345678/assets/asset-image')));
   await assertFails(getDoc(doc(other, 'screenshotProjects/shot-cloud-private-12345678/assets/asset-image/chunks/000')));
   await assertFails(getDoc(doc(other, 'screenshotProjects/shot-cloud-private-12345678/drafts/current')));
+  await assertFails(updateDoc(doc(other, 'screenshotProjects/shot-cloud-private-12345678'), {
+    syncState: 'ready',
+    revision: 2,
+    assetChars: 26,
+    sourceAssetId: 'asset-image',
+    privacyAssetId: '',
+    updatedAt: serverTimestamp()
+  }));
   await assertFails(updateDoc(doc(other, 'screenshotProjects/shot-cloud-private-12345678/drafts/current'), {
     stateJson: '{"strokes":[{"tool":"cover"}]}',
     updatedAt: serverTimestamp()
