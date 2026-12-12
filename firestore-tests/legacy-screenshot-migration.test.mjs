@@ -72,3 +72,14 @@ test('existing migrated copies are verified against the original screenshot byte
   copy.fields.originalData.stringValue = 'data:image/jpeg;base64,BBBB';
   assert.equal(legacyScreenshotCopyMatches(source, copy), false);
 });
+
+test('copy verification rejects changed dimensions or redaction metadata', () => {
+  const source = oldScreenshot();
+  const changedDimensions = { fields: buildLegacyScreenshotCopyFields(source) };
+  changedDimensions.fields.width.integerValue = '640';
+  assert.equal(legacyScreenshotCopyMatches(source, changedDimensions), false);
+
+  const changedPrivacy = { fields: buildLegacyScreenshotCopyFields(source) };
+  changedPrivacy.fields.redactedOriginal.booleanValue = false;
+  assert.equal(legacyScreenshotCopyMatches(source, changedPrivacy), false);
+});
