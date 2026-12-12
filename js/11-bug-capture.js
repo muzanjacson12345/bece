@@ -1641,7 +1641,7 @@
           const fontSizeValue = Math.max(10, Number(selected.fontSize) || 24);
           selectionCtx.save();
           selectionCtx.font = '700 ' + fontSizeValue + 'px system-ui, sans-serif';
-          const rows = String(selected.text || '').split(/\\r?\\n/).slice(0, 8);
+          const rows = String(selected.text || '').split(/\r?\n/).slice(0, 8);
           right = Math.max(right, left + rows.reduce((maximum, row) =>
             Math.max(maximum, selectionCtx.measureText(row.slice(0, 120)).width), 30));
           bottom = Math.max(bottom, top + Math.max(fontSizeValue, rows.length * fontSizeValue * 1.25));
