@@ -381,7 +381,7 @@ assert.match(responsiveAudit, /threeBuiltInsAvailable/);
 assert.match(responsiveAudit, /ownerPublishingControlHiddenForPlayer/);
 assert.match(responsiveAudit, /isolatedOwnerFixtureCanPublish/);
 assert.match(responsiveAudit, /noOwnerUidOrScreenshotPayloadPublished/);
-assert.match(responsiveAudit, /Owner template publishing passed — isolated mock only/);
+assert.match(responsiveAudit, /Owner template publishing and management passed — isolated mock only/);
 assert.match(responsiveAudit, /ownerCanUnpublishTemplate/);
 assert.match(responsiveAudit, /ownerCanRepublishTemplate/);
 assert.match(responsiveAudit, /ownerCanDeleteTemplate/);
