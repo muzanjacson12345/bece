@@ -429,9 +429,8 @@ test('private cloud projects, image chunks and drafts are readable only by their
   const assetRef = doc(owner, 'screenshotProjects/shot-cloud-private-12345678/assets/asset-image');
   const chunkRef = doc(owner, 'screenshotProjects/shot-cloud-private-12345678/assets/asset-image/chunks/000');
   const draftRef = doc(owner, 'screenshotProjects/shot-cloud-private-12345678/drafts/current');
-  const batch = writeBatch(owner);
 
-  batch.set(projectRef, {
+  await assertSucceeds(setDoc(projectRef, {
     ownerUid: 'cloud-owner',
     projectId: 'shot-cloud-private-12345678',
     name: 'Private screenshot project',
@@ -445,8 +444,10 @@ test('private cloud projects, image chunks and drafts are readable only by their
     privacyAssetId: '',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
-  });
-  batch.set(assetRef, {
+  }));
+
+  const assetBatch = writeBatch(owner);
+  assetBatch.set(assetRef, {
     ownerUid: 'cloud-owner',
     sha256: 'a'.repeat(64),
     mimeType: 'image/jpeg',
@@ -455,13 +456,15 @@ test('private cloud projects, image chunks and drafts are readable only by their
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   });
-  batch.set(chunkRef, {
+  assetBatch.set(chunkRef, {
     ownerUid: 'cloud-owner',
     index: 0,
     total: 1,
     data: 'data:image/jpeg;base64,AAAA'
   });
-  batch.set(draftRef, {
+  await assertSucceeds(assetBatch.commit());
+
+  await assertSucceeds(setDoc(draftRef, {
     ownerUid: 'cloud-owner',
     name: 'Private screenshot project',
     format: 'BECEHUB_SCREENSHOT_PROJECT',
@@ -469,8 +472,7 @@ test('private cloud projects, image chunks and drafts are readable only by their
     version: 1,
     stateJson: '{"strokes":[]}',
     updatedAt: serverTimestamp()
-  });
-  await assertSucceeds(batch.commit());
+  }));
 
   await assertSucceeds(getDoc(doc(owner, 'screenshotProjects/shot-cloud-private-12345678')));
   await assertSucceeds(getDoc(doc(owner, 'screenshotProjects/shot-cloud-private-12345678/assets/asset-image')));

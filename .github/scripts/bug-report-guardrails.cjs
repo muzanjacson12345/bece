@@ -431,6 +431,6 @@ assert.match(rules, /match \\/screenshotProjects\\/\\{projectId\\}/);
 assert.match(rules, /request\\.resource\\.data\\.visibility == 'private'/);
 assert.match(rules, /request\\.resource\\.data\\.data\\.size\\(\\) <= 180000/);
 assert.match(rules, /request\\.resource\\.data\\.stateJson\\.size\\(\\) <= 450000/);
-assert.match(responsiveAudit, /private cloud backup/i);
+assert.ok(capture.includes('Private cloud backup saved'));
 
 console.log('Performance and bug-report guardrails passed: exact-marker fail-closed sync, public/private data boundary, live staff sessions, migration paging, screenshot redaction, attachment access/cleanup, and Owner-only template publishing.');

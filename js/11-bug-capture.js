@@ -118,7 +118,7 @@
   }
 
   function screenshotCloudMimeType(value) {
-    const match = /^data:(image\\/(?:jpeg|png|webp));base64,/i.exec(String(value || ''));
+    const match = /^data:(image\/(?:jpeg|png|webp));base64,/i.exec(String(value || ''));
     return match ? match[1].toLowerCase() : '';
   }
 
@@ -2723,7 +2723,6 @@
       const cleanup = () => {
         if (closed) return false;
         closed = true;
-        if (cloudSyncTimer) { window.clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
         void flushProjectAutosave();
         navigator.destroy();
         overlay.remove();

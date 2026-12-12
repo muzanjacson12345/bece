@@ -1327,8 +1327,8 @@ service cloud.firestore {
             && get(assetPath()).data.get('ownerUid', '') == request.auth.uid;
 
           allow create: if parentOwner()
-            && exists(assetPath())
-            && get(assetPath()).data.get('ownerUid', '') == request.auth.uid
+            && existsAfter(assetPath())
+            && getAfter(assetPath()).data.get('ownerUid', '') == request.auth.uid
             && request.resource.data.keys().hasOnly(['ownerUid', 'index', 'total', 'data'])
             && request.resource.data.keys().hasAll(['ownerUid', 'index', 'total', 'data'])
             && request.resource.data.ownerUid == request.auth.uid
