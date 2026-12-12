@@ -502,6 +502,15 @@ assert.ok(rules.includes('request.resource.data.data.size() <= 180000'));
 assert.ok(rules.includes('request.resource.data.stateJson.size() <= 450000'));
 assert.ok(capture.includes('Private cloud backup saved'));
 
+// A new report's explicit private setting overrides any stale/legacy GitHub link.
+assert.match(worker, /requestedVisibility !== 'private'/);
+assert.match(worker, /if \(bugStringField\(report, 'requestedVisibility', ''\) === 'private' && !isPublicBugReport\(report\)\)/);
+const legacyFallback = worker.slice(
+  worker.indexOf('const requestedVisibility = bugStringField(publishedReport'),
+  worker.indexOf('function safeIssueLine', worker.indexOf('const requestedVisibility = bugStringField(publishedReport'))
+);
+assert.match(legacyFallback, /requestedVisibility !== 'private'/);
+
 // Legacy report migration must be previewed read-only and explicitly confirmed.
 assert.match(app, /async function previewMigration\(onProgress\)/);
 assert.match(app, /dryRun: true/);
