@@ -1995,6 +1995,170 @@ async function main() {
       }
     }
 
+    // Ensure privacy masks, image adjustments and rotation survive a project
+    // save/reopen cycle and are still baked into the privacy-safe report original.
+    {
+      const privacyContext = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 2,
+        isMobile: true,
+        hasTouch: true,
+        reducedMotion: 'reduce',
+        serviceWorkers: 'block',
+      });
+      const privacyPage = await privacyContext.newPage();
+      privacyPage.on('pageerror', error => report.pageErrors.push({
+        viewport: 'project-privacy-phone-390', message: String(error), stack: error.stack || '',
+      }));
+      try {
+        await privacyPage.route('https://www.gstatic.com/firebasejs/**', route =>
+          route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
+        await privacyPage.goto(BASE + '/#/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await privacyPage.waitForFunction(() => window.BeceBugCapture
+          && typeof window.BeceBugCapture.editFile === 'function', null, { timeout: 30000 });
+        await privacyPage.evaluate(() => {
+          window.firebase = null;
+          const canvas = document.createElement('canvas');
+          canvas.width = 640;
+          canvas.height = 400;
+          const context = canvas.getContext('2d');
+          context.fillStyle = '#f7f7f7';
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.fillStyle = '#ef4444';
+          context.fillRect(220, 120, 200, 160);
+          const data = canvas.toDataURL('image/png');
+          const bytes = Uint8Array.from(atob(data.split(',')[1]), character => character.charCodeAt(0));
+          window.__privacyProjectResult = null;
+          const file = new File([bytes], 'privacy-project-qa.png', { type: 'image/png' });
+          window.BeceBugCapture.editFile(file, result => {
+            window.__privacyProjectResult = {
+              originalData: result.originalData,
+              annotatedData: result.annotatedData,
+              redactedOriginal: result.redactedOriginal,
+            };
+          }, () => {});
+        });
+        await privacyPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
+        await privacyPage.locator('.bug-studio-tool-group[data-group="privacy"] .bug-studio-tool-group-toggle')
+          .click({ timeout: 5000 });
+        await privacyPage.locator('.bug-tool-button[data-tool="cover"]').click({ timeout: 5000 });
+        const coverArea = await privacyPage.evaluate(() => {
+          const canvas = document.querySelector('.bug-editor-drawing');
+          const viewport = document.querySelector('.bug-editor-viewport');
+          if (!canvas || !viewport) throw new Error('Privacy project canvas is missing.');
+          const c = canvas.getBoundingClientRect(), v = viewport.getBoundingClientRect();
+          const left = Math.max(c.left, v.left), top = Math.max(c.top, v.top);
+          const width = Math.min(c.right, v.right) - left;
+          const height = Math.min(c.bottom, v.bottom) - top;
+          if (width < 60 || height < 40) throw new Error('Privacy project canvas is not visible.');
+          return {
+            x1: left + width * 0.32, y1: top + height * 0.32,
+            x2: left + width * 0.68, y2: top + height * 0.68,
+          };
+        });
+        await privacyPage.mouse.move(coverArea.x1, coverArea.y1);
+        await privacyPage.mouse.down();
+        await privacyPage.mouse.move(coverArea.x2, coverArea.y2, { steps: 6 });
+        await privacyPage.mouse.up();
+        await privacyPage.waitForFunction(() =>
+          Number(document.querySelector('.bug-studio-layer-count')?.textContent || 0) === 1,
+          null, { timeout: 5000 });
+        const lockedMaskCount = await privacyPage.locator('.bug-studio-layer-action[title="Privacy layers are locked on"]').count();
+        if (lockedMaskCount !== 1) throw new Error('Privacy cover should remain locked on as a protected editable layer.');
+
+        await privacyPage.getByRole('button', { name: 'Adjust image', exact: true }).click({ timeout: 5000 });
+        await privacyPage.locator('button').getByText('Rotate +90°', { exact: true }).click({ timeout: 5000 });
+        await privacyPage.locator('input[aria-label="Image brightness"]').evaluate(input => {
+          input.value = '120';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        await privacyPage.locator('input[aria-label="Image contrast"]').evaluate(input => {
+          input.value = '110';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        await privacyPage.locator('.bug-studio-projects-button').click({ timeout: 5000 });
+        await privacyPage.once('dialog', dialog => dialog.accept('Privacy and adjustments QA'));
+        await privacyPage.getByRole('button', { name: 'Save project', exact: true }).click({ timeout: 5000 });
+        await privacyPage.waitForFunction(() =>
+          Array.from(document.querySelectorAll('.bug-project-library-details span'))
+            .some(node => node.textContent.includes('Version 1')),
+          null, { timeout: 8000 });
+        await privacyPage.locator('.bug-project-library-head button').click();
+        await privacyPage.getByRole('button', { name: 'Close', exact: true }).click({ timeout: 5000 });
+        await privacyPage.locator('.bug-editor-overlay').waitFor({ state: 'detached', timeout: 8000 });
+
+        await privacyPage.evaluate(() => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 640; canvas.height = 400;
+          const context = canvas.getContext('2d');
+          context.fillStyle = '#f7f7f7'; context.fillRect(0, 0, 640, 400);
+          context.fillStyle = '#ef4444'; context.fillRect(220, 120, 200, 160);
+          const data = canvas.toDataURL('image/png');
+          const bytes = Uint8Array.from(atob(data.split(',')[1]), character => character.charCodeAt(0));
+          const file = new File([bytes], 'privacy-project-reopen-qa.png', { type: 'image/png' });
+          window.BeceBugCapture.editFile(file, result => {
+            window.__privacyProjectResult = {
+              originalData: result.originalData,
+              annotatedData: result.annotatedData,
+              redactedOriginal: result.redactedOriginal,
+            };
+          }, () => {});
+        });
+        await privacyPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
+        await privacyPage.locator('.bug-studio-projects-button').click({ timeout: 5000 });
+        const savedPrivacyRow = privacyPage.locator('.bug-project-library-row').filter({ hasText: 'Privacy and adjustments QA' });
+        await savedPrivacyRow.waitFor({ state: 'visible', timeout: 8000 });
+        await savedPrivacyRow.getByRole('button', { name: 'Open', exact: true }).click({ timeout: 5000 });
+        await privacyPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 8000 });
+        const restored = await privacyPage.evaluate(() => {
+          const artboard = document.querySelector('.bug-studio-artboard');
+          const image = document.querySelector('.bug-editor-image');
+          return {
+            rotation: artboard && artboard.dataset.rotation,
+            brightness: image && getComputedStyle(image).filter,
+            contrast: image && getComputedStyle(image).filter,
+            layerCount: Number(document.querySelector('.bug-studio-layer-count')?.textContent || 0),
+            lockedMaskCount: document.querySelectorAll('.bug-studio-layer-action[title="Privacy layers are locked on"]').length,
+          };
+        });
+        if (restored.rotation !== '90' || !/brightness\(120%\)/.test(restored.brightness)
+          || !/contrast\(110%\)/.test(restored.contrast) || restored.layerCount !== 1 || restored.lockedMaskCount !== 1) {
+          throw new Error('Project reopen did not restore the privacy mask and image edits: ' + JSON.stringify(restored));
+        }
+        await privacyPage.getByRole('button', { name: 'Use screenshot', exact: true }).click({ timeout: 5000 });
+        await privacyPage.waitForFunction(() => !!window.__privacyProjectResult?.originalData, null, { timeout: 15000 });
+        const redaction = await privacyPage.evaluate(async () => {
+          const result = window.__privacyProjectResult;
+          const image = new Image();
+          image.src = result.originalData;
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+          const context = canvas.getContext('2d');
+          context.drawImage(image, 0, 0);
+          const pixel = context.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data;
+          return {
+            flag: result.redactedOriginal === true,
+            center: [pixel[0], pixel[1], pixel[2]],
+          };
+        });
+        if (!redaction.flag || redaction.center[0] > 80 || redaction.center[1] > 80 || redaction.center[2] > 80) {
+          throw new Error('Privacy mask was not baked into the privacy-safe original after project reopen: ' + JSON.stringify(redaction));
+        }
+        report.screenshotProjectChecks.push({
+          viewport: 'phone-390',
+          privacyMaskReopenedAsEditableLockedLayer: true,
+          rotationAndFiltersRestored: true,
+          privacyMaskBakedIntoSafeOriginalAfterReopen: true,
+        });
+        console.log('Screenshot project privacy recovery passed — phone-390');
+      } catch (error) {
+        report.failures.push('phone-390/project-privacy-recovery: ' + String(error));
+      } finally {
+        await privacyContext.close();
+      }
+    }
+
     // Exercise actual motion in normal-preference contexts at a phone and a desktop size.
     // Keep each feature on its own page: leaving an active quiz intentionally opens
     // a confirmation dialog, which must not block the independent Notes/Flashcards checks.
