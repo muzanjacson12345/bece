@@ -715,7 +715,10 @@
         const transformHandle = typeof controls.hitTestTransformHandle === 'function'
           ? controls.hitTestTransformHandle(point, displayScale()) : null;
         if (transformHandle) {
-          interaction = { ...transformHandle, id: event.pointerId, startPoint: point };
+          interaction = {
+            ...transformHandle, id: event.pointerId, startPoint: point,
+            historyBefore: typeof controls.captureHistoryState === 'function' ? controls.captureHistoryState() : null
+          };
           viewport.classList.add('is-transforming-layer');
           return;
         }
@@ -736,6 +739,7 @@
             startPoints: Array.isArray(target.points)
               ? target.points.map(item => ({ x: item.x, y: item.y }))
               : [],
+            historyBefore: typeof controls.captureHistoryState === 'function' ? controls.captureHistoryState() : null,
             moved: false
           };
           if (!target.locked) viewport.classList.add('is-moving-layer');
@@ -1068,6 +1072,7 @@
         const readout = el('output', 'bug-studio-adjustment-value', value + '%');
         label.append(input, readout);
         input.addEventListener('input', () => {
+          if (!suppressInspectorHistory) beginInspectorHistory();
           readout.textContent = input.value + '%';
           if (ariaLabel === 'Image brightness') imageEdits.brightness = Number(input.value);
           if (ariaLabel === 'Image contrast') imageEdits.contrast = Number(input.value);
@@ -1080,6 +1085,10 @@
       const brightnessInput = makeFilterControl('Brightness', 50, 150, 100, 'Image brightness');
       const contrastInput = makeFilterControl('Contrast', 50, 150, 100, 'Image contrast');
       const saturationInput = makeFilterControl('Saturation', 0, 200, 100, 'Image saturation');
+      [brightnessInput, contrastInput, saturationInput].forEach(input => {
+        input.addEventListener('change', commitPendingInspectorHistory);
+        input.addEventListener('blur', commitPendingInspectorHistory);
+      });
 
       const resizeRow = el('div', 'bug-studio-resize-row');
       const resizeHeading = el('strong', '', 'Export size');
@@ -1302,10 +1311,79 @@
         return;
       }
       let strokes = [];
+      const MAX_EDITOR_HISTORY = 20;
+      let undoStack = [];
       let redoStack = [];
       let activeStroke = null;
       let navigator = null;
+      let pendingInspectorHistory = null;
+      let suppressInspectorHistory = false;
       const imageEdits = { rotation: 0, flipX: false, flipY: false, brightness: 100, contrast: 100, saturation: 100 };
+      const cloneEditorStrokes = items => (Array.isArray(items) ? items : []).map(stroke => ({
+        ...stroke,
+        points: Array.isArray(stroke.points) ? stroke.points.map(point => ({ x: point.x, y: point.y })) : []
+      }));
+      const captureEditorHistoryState = () => ({
+        strokes: cloneEditorStrokes(strokes),
+        selectedLayerId,
+        imageEdits: { ...imageEdits },
+        exportSettings: { width: resizeWidth.value, height: resizeHeight.value,
+          aspectLock: aspectLock.checked, mimeType: exportFormat.value },
+        toolSettings: { color: colour.value, brushSize: width.value, fontSize: fontSize.value, text: textInput.value }
+      });
+      const refreshHistoryButtons = () => {
+        undo.disabled = undoStack.length === 0;
+        redo.disabled = redoStack.length === 0;
+        clear.disabled = strokes.length === 0;
+      };
+      const recordEditorHistorySnapshot = before => {
+        if (!before || suppressInspectorHistory) return;
+        undoStack.push(before);
+        if (undoStack.length > MAX_EDITOR_HISTORY) undoStack.shift();
+        redoStack.length = 0;
+        refreshHistoryButtons();
+      };
+      const beginInspectorHistory = () => {
+        if (!suppressInspectorHistory && !pendingInspectorHistory) pendingInspectorHistory = captureEditorHistoryState();
+      };
+      const commitPendingInspectorHistory = () => {
+        if (!pendingInspectorHistory) return;
+        const before = pendingInspectorHistory;
+        pendingInspectorHistory = null;
+        recordEditorHistorySnapshot(before);
+      };
+      const applyEditorHistoryState = state => {
+        if (!state || typeof state !== 'object') return;
+        suppressInspectorHistory = true;
+        try {
+          strokes = cloneEditorStrokes(state.strokes);
+          selectedLayerId = state.selectedLayerId !== undefined && strokes.some(stroke => stroke.id === state.selectedLayerId)
+            ? state.selectedLayerId : null;
+          Object.assign(imageEdits, state.imageEdits || {});
+          const savedExport = state.exportSettings || {};
+          resizeWidth.value = typeof savedExport.width === 'string' ? savedExport.width : '';
+          resizeHeight.value = typeof savedExport.height === 'string' ? savedExport.height : '';
+          aspectLock.checked = savedExport.aspectLock !== false;
+          if (savedExport.mimeType === 'image/jpeg' || savedExport.mimeType === 'image/png') exportFormat.value = savedExport.mimeType;
+          const settings = state.toolSettings || {};
+          if (typeof settings.color === 'string') colour.value = settings.color;
+          if (settings.brushSize !== undefined) width.value = String(settings.brushSize);
+          if (settings.fontSize !== undefined) fontSize.value = String(settings.fontSize);
+          if (typeof settings.text === 'string') textInput.value = settings.text;
+          brightnessInput.value = String(imageEdits.brightness);
+          contrastInput.value = String(imageEdits.contrast);
+          saturationInput.value = String(imageEdits.saturation);
+          [brightnessInput, contrastInput, saturationInput].forEach(input => {
+            const output = input.parentElement && input.parentElement.querySelector('output');
+            if (output) output.textContent = input.value + '%';
+          });
+        } finally {
+          suppressInspectorHistory = false;
+        }
+        updateArtboardTransform();
+        updateImagePreview();
+        redraw();
+      };
       const projectImageData = normalizeProjectImageData(source, image);
       const projectPrivacyBaseData = privacyBaseImage
         ? normalizeProjectImageData(privacyBaseImage.src, privacyBaseImage) : null;
@@ -1578,6 +1656,8 @@
         updateResizeHint();
       };
       const updateImageTransformState = (kind, value) => {
+        commitPendingInspectorHistory();
+        const historyBefore = captureEditorHistoryState();
         if (kind === 'rotate') imageEdits.rotation = normalizeRotation() + value;
         if (kind === 'flipX') imageEdits.flipX = !imageEdits.flipX;
         if (kind === 'flipY') imageEdits.flipY = !imageEdits.flipY;
@@ -1591,14 +1671,20 @@
           brightnessInput.value = '100';
           contrastInput.value = '100';
           saturationInput.value = '100';
-          brightnessInput.dispatchEvent(new Event('input'));
-          contrastInput.dispatchEvent(new Event('input'));
-          saturationInput.dispatchEvent(new Event('input'));
+          suppressInspectorHistory = true;
+          try {
+            brightnessInput.dispatchEvent(new Event('input'));
+            contrastInput.dispatchEvent(new Event('input'));
+            saturationInput.dispatchEvent(new Event('input'));
+          } finally {
+            suppressInspectorHistory = false;
+          }
           resizeWidth.value = '';
           resizeHeight.value = '';
         }
         updateArtboardTransform();
         updateImagePreview();
+        recordEditorHistorySnapshot(historyBefore);
       };
       rotateLeft.addEventListener('click', () => updateImageTransformState('rotate', -90));
       rotateRight.addEventListener('click', () => updateImageTransformState('rotate', 90));
@@ -1644,12 +1730,19 @@
         brightnessInput.value = String(imageEdits.brightness);
         contrastInput.value = String(imageEdits.contrast);
         saturationInput.value = String(imageEdits.saturation);
-        [brightnessInput, contrastInput, saturationInput].forEach(input => {
-          input.dispatchEvent(new Event('input'));
-        });
+        suppressInspectorHistory = true;
+        try {
+          [brightnessInput, contrastInput, saturationInput].forEach(input => input.dispatchEvent(new Event('input')));
+        } finally {
+          suppressInspectorHistory = false;
+        }
+        undoStack.length = 0;
+        redoStack.length = 0;
+        pendingInspectorHistory = null;
         updateArtboardTransform();
         updateImagePreview();
         selectedLayerId = strokes.length ? strokes[strokes.length - 1].id : null;
+        refreshHistoryButtons();
       };
       if (editorOptions.project) restoreProjectState(editorOptions.project);
       const strokeLabel = stroke => ({
@@ -1840,28 +1933,36 @@
       editLayerButton.addEventListener('click', () => setLayerPropertiesOpen(layerProperties.hidden));
       closeLayerProperties.addEventListener('click', () => setLayerPropertiesOpen(false));
       propertyColour.addEventListener('input', () => {
+        beginInspectorHistory();
         const selected = findSelectedLayer();
         if (!selected || isPrivacyLayer(selected) || selected.tool === 'crop' || selected.tool === 'eraser') return;
         selected.color = propertyColour.value;
         redraw();
       });
       propertyWidth.addEventListener('input', () => {
+        beginInspectorHistory();
         const selected = findSelectedLayer();
         if (!selected || isPrivacyLayer(selected) || selected.tool === 'crop' || selected.tool === 'text') return;
         selected.width = Math.max(1, Math.min(80, Number(propertyWidth.value) || 1));
         redraw();
       });
       propertyText.addEventListener('input', () => {
+        beginInspectorHistory();
         const selected = findSelectedLayer();
         if (!selected || selected.tool !== 'text' || isPrivacyLayer(selected)) return;
         selected.text = propertyText.value.slice(0, 120);
         redraw();
       });
       propertyFont.addEventListener('input', () => {
+        beginInspectorHistory();
         const selected = findSelectedLayer();
         if (!selected || selected.tool !== 'text' || isPrivacyLayer(selected)) return;
         selected.fontSize = Math.max(10, Math.min(200, Number(propertyFont.value) || 10));
         redraw();
+      });
+      [propertyColour, propertyWidth, propertyText, propertyFont].forEach(input => {
+        input.addEventListener('change', commitPendingInspectorHistory);
+        input.addEventListener('blur', commitPendingInspectorHistory);
       });
 
       const refreshLayers = () => {
@@ -1892,14 +1993,23 @@
           visibility.type = 'button';
           visibility.title = privacy ? 'Privacy layers are locked on' : (stroke.visible === false ? 'Show layer' : 'Hide layer');
           visibility.disabled = privacy;
-          visibility.onclick = () => { stroke.visible = stroke.visible === false; redraw(); };
+          visibility.onclick = () => {
+            commitPendingInspectorHistory();
+            const before = captureEditorHistoryState();
+            stroke.visible = stroke.visible === false;
+            recordEditorHistorySnapshot(before);
+            redraw();
+          };
           const up = el('button', 'bug-studio-layer-action', '↑');
           up.type = 'button';
           up.title = 'Move layer up';
           up.disabled = index === strokes.length - 1;
           up.onclick = () => {
+            commitPendingInspectorHistory();
+            const before = captureEditorHistoryState();
             const item = strokes.splice(index, 1)[0];
             strokes.splice(index + 1, 0, item);
+            recordEditorHistorySnapshot(before);
             redraw();
           };
           const down = el('button', 'bug-studio-layer-action', '↓');
@@ -1907,8 +2017,11 @@
           down.title = 'Move layer down';
           down.disabled = index === 0;
           down.onclick = () => {
+            commitPendingInspectorHistory();
+            const before = captureEditorHistoryState();
             const item = strokes.splice(index, 1)[0];
             strokes.splice(index - 1, 0, item);
+            recordEditorHistorySnapshot(before);
             redraw();
           };
           const remove = el('button', 'bug-studio-layer-action bug-studio-layer-remove', '×');
@@ -1916,9 +2029,12 @@
           remove.title = privacy ? 'Remove this privacy effect' : 'Delete layer';
           remove.onclick = () => {
             const position = strokes.findIndex(item => item.id === stroke.id);
-            if (position >= 0) strokes.splice(position, 1);
-            redoStack = [];
+            if (position < 0) return;
+            commitPendingInspectorHistory();
+            const before = captureEditorHistoryState();
+            strokes.splice(position, 1);
             if (selectedLayerId === stroke.id) selectedLayerId = null;
+            recordEditorHistorySnapshot(before);
             redraw();
           };
           row.append(name, visibility, up, down, remove);
@@ -1957,9 +2073,7 @@
       const redraw = () => {
         redrawDrawingOnly();
         updateResizeHint();
-        undo.disabled = strokes.length === 0;
-        redo.disabled = redoStack.length === 0;
-        clear.disabled = strokes.length === 0;
+        refreshHistoryButtons();
         resetCrop.disabled = !latestCrop();
         refreshLayers();
         scheduleProjectAutosave();
@@ -2070,7 +2184,8 @@
       const finishSelectedLayerMove = interaction => {
         const selected = strokes.find(stroke => stroke.id === interaction.layerId);
         if (interaction.moved && selected && !isPrivacyLayer(selected)) {
-          redoStack = [];
+          commitPendingInspectorHistory();
+          recordEditorHistorySnapshot(interaction.historyBefore);
           redraw();
           note.textContent = strokeLabel(selected) + ' moved. The position is saved in your editable draft.';
         }
@@ -2108,7 +2223,8 @@
       const finishSelectedLayerTransform = interaction => {
         const selected = strokes.find(stroke => stroke.id === interaction.layerId);
         if (interaction.moved && selected && !isPrivacyLayer(selected)) {
-          redoStack = [];
+          commitPendingInspectorHistory();
+          recordEditorHistorySnapshot(interaction.historyBefore);
           redraw();
           note.textContent = strokeLabel(selected) + (interaction.type === 'rotate-layer'
             ? ' rotated. The change is saved in your editable draft.'
@@ -2118,6 +2234,8 @@
 
       const finishStroke = () => {
         if (!activeStroke) return;
+        commitPendingInspectorHistory();
+        const historyBefore = captureEditorHistoryState();
         const stroke = activeStroke;
         activeStroke = null;
         if (stroke.tool === 'crop') {
@@ -2139,7 +2257,7 @@
         stroke.name = strokeLabel(stroke);
         strokes.push(stroke);
         selectedLayerId = stroke.id;
-        redoStack = [];
+        recordEditorHistorySnapshot(historyBefore);
         redraw();
       };
 
@@ -2154,6 +2272,8 @@
               textInput.focus();
               return false;
             }
+            commitPendingInspectorHistory();
+            const historyBefore = captureEditorHistoryState();
             const textStroke = {
               id: nextLayerId++,
               tool: 'text',
@@ -2166,7 +2286,7 @@
             };
             strokes.push(textStroke);
             selectedLayerId = textStroke.id;
-            redoStack = [];
+            recordEditorHistorySnapshot(historyBefore);
             redraw();
             return false;
           }
@@ -2200,38 +2320,53 @@
           clearLayerSelection,
           moveSelectedLayer,
           transformSelectedLayer,
+          captureHistoryState: captureEditorHistoryState,
           finishLayerMove: finishSelectedLayerMove,
           finishLayerTransform: finishSelectedLayerTransform
         }
       );
 
       const undoAction = () => {
-        if (activeStroke) activeStroke = null;
-        if (!strokes.length) return;
-        redoStack.push(strokes.pop());
-        selectedLayerId = strokes.length ? strokes[strokes.length - 1].id : null;
-        redraw();
+        if (activeStroke) {
+          activeStroke = null;
+          redraw();
+          return;
+        }
+        commitPendingInspectorHistory();
+        if (!undoStack.length) return;
+        const current = captureEditorHistoryState();
+        const previous = undoStack.pop();
+        redoStack.push(current);
+        if (redoStack.length > MAX_EDITOR_HISTORY) redoStack.shift();
+        applyEditorHistoryState(previous);
       };
       const redoAction = () => {
+        commitPendingInspectorHistory();
         if (!redoStack.length) return;
-        const item = redoStack.pop();
-        strokes.push(item);
-        selectedLayerId = item.id;
-        redraw();
+        const current = captureEditorHistoryState();
+        const next = redoStack.pop();
+        undoStack.push(current);
+        if (undoStack.length > MAX_EDITOR_HISTORY) undoStack.shift();
+        applyEditorHistoryState(next);
       };
       const clearAction = () => {
         if (!strokes.length) return;
-        redoStack = strokes.slice();
+        commitPendingInspectorHistory();
+        const before = captureEditorHistoryState();
         strokes = [];
         selectedLayerId = null;
+        recordEditorHistorySnapshot(before);
         redraw();
       };
       undo.addEventListener('click', undoAction);
       redo.addEventListener('click', redoAction);
       clear.addEventListener('click', clearAction);
       resetCrop.addEventListener('click', () => {
+        if (!latestCrop()) return;
+        commitPendingInspectorHistory();
+        const before = captureEditorHistoryState();
         strokes = strokes.filter(stroke => stroke.tool !== 'crop');
-        redoStack = [];
+        recordEditorHistorySnapshot(before);
         redraw();
         note.textContent = 'Crop removed. The full screenshot will be saved.';
       });
@@ -2500,9 +2635,11 @@
               stroke.name = strokeLabel(stroke);
               return stroke;
             });
+            commitPendingInspectorHistory();
+            const historyBefore = captureEditorHistoryState();
             strokes.push(...added);
             selectedLayerId = added.length ? added[added.length - 1].id : selectedLayerId;
-            redoStack = [];
+            recordEditorHistorySnapshot(historyBefore);
             redraw();
             overlayTemplates.remove();
             note.textContent = 'Added "' + String(template.name || 'template').slice(0, 50) + '" as editable layers.';
@@ -2690,12 +2827,19 @@
         } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
           event.preventDefault();
           redoAction();
-        } else if ((event.key === 'Delete' || event.key === 'Backspace') && selectedLayerId && document.activeElement !== textInput) {
+        } else if ((event.key === 'Delete' || event.key === 'Backspace') && selectedLayerId
+          && document.activeElement !== textInput
+          && !document.activeElement.matches('input, textarea, select, [contenteditable="true"]')) {
           event.preventDefault();
           const index = strokes.findIndex(stroke => stroke.id === selectedLayerId);
-          if (index >= 0) strokes.splice(index, 1);
-          selectedLayerId = null;
-          redraw();
+          if (index >= 0) {
+            commitPendingInspectorHistory();
+            const before = captureEditorHistoryState();
+            strokes.splice(index, 1);
+            selectedLayerId = null;
+            recordEditorHistorySnapshot(before);
+            redraw();
+          }
         }
       });
 
