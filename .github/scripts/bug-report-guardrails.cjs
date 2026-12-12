@@ -366,7 +366,7 @@ assert.match(screenshotTemplateRules, /allow read: if isOwner\(\)[\s\S]*resource
 assert.match(screenshotTemplateRules, /allow create: if isOwner\(\)/);
 assert.match(screenshotTemplateRules, /allow update: if isOwner\(\)/);
 assert.match(screenshotTemplateRules, /allow delete: if isOwner\(\)/);
-assert.match(screenshotTemplateRules, /request\.resource\.data\.ownerUid == request\.auth\.uid/);
+assert.doesNotMatch(screenshotTemplateRules, /ownerUid/);
 assert.match(screenshotTemplateRules, /layersJson\.size\(\) <= 220000/);
 assert.match(capture, /const TEMPLATE_TOOLS = new Set\(\[/);
 assert.match(capture, /function validateScreenshotTemplateLayers\(layers\)/);
