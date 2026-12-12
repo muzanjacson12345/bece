@@ -790,6 +790,7 @@ async function migrateLegacyScreenshotRecord(reportId, accessToken) {
   if (target && !legacyScreenshotCopyMatches(legacy, target)) {
     return { status: 'conflict' };
   }
+  const alreadyCopied = !!target;
 
   let attachments = await listBugReportAttachments(reportId, accessToken);
   let modernCount = countModernAttachmentDocuments(attachments);
@@ -846,7 +847,7 @@ async function migrateLegacyScreenshotRecord(reportId, accessToken) {
     return { status: 'verificationFailed' };
   }
 
-  return { status: 'migrated', attachmentCount: verifiedCount };
+  return { status: alreadyCopied ? 'alreadyMigrated' : 'migrated', attachmentCount: verifiedCount };
 }
 
 async function handleLegacyScreenshotMigration(payload, accessToken) {
@@ -867,6 +868,7 @@ async function handleLegacyScreenshotMigration(payload, accessToken) {
   const totals = {
     scanned: reports.length,
     wouldMigrate: 0,
+    wouldRepair: 0,
     migrated: 0,
     alreadyMigrated: 0,
     noLegacy: 0,
@@ -900,13 +902,22 @@ async function handleLegacyScreenshotMigration(payload, accessToken) {
           'bugReports/' + encodeURIComponent(reportId) + '/attachments/' + LEGACY_SCREENSHOT_COPY_ID,
           accessToken
         );
+        const attachments = await listBugReportAttachments(reportId, accessToken);
+        const modernCount = countModernAttachmentDocuments(attachments);
         if (target) {
-          if (legacyScreenshotCopyMatches(legacy, target)) totals.alreadyMigrated++;
-          else totals.conflict++;
+          if (!legacyScreenshotCopyMatches(legacy, target)) {
+            totals.conflict++;
+          } else {
+            const storedCount = parseIntegerField(report.fields && report.fields.attachmentCount, -1);
+            const correctParent = storedCount === modernCount
+              && bugBooleanField(report, 'hasScreenshot')
+              && bugStringField(report, 'lastAttachmentId') === LEGACY_SCREENSHOT_COPY_ID;
+            if (correctParent) totals.alreadyMigrated++;
+            else totals.wouldRepair++;
+          }
           continue;
         }
-        const attachments = await listBugReportAttachments(reportId, accessToken);
-        if (countModernAttachmentDocuments(attachments) >= 15) totals.overLimit++;
+        if (modernCount >= 15) totals.overLimit++;
         else totals.wouldMigrate++;
       } catch {
         totals.failed++;
@@ -917,6 +928,7 @@ async function handleLegacyScreenshotMigration(payload, accessToken) {
     try {
       const result = await migrateLegacyScreenshotRecord(reportId, accessToken);
       if (result.status === 'migrated') totals.migrated++;
+      else if (result.status === 'alreadyMigrated') totals.alreadyMigrated++;
       else if (result.status === 'noLegacy') totals.noLegacy++;
       else if (result.status === 'missingLegacy') totals.missingLegacy++;
       else if (result.status === 'malformed') totals.malformed++;
