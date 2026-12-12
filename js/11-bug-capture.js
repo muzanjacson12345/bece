@@ -1198,8 +1198,9 @@
               ? 'Project saved locally on this device.'
               : 'Draft saved locally on this device.';
           } catch (error) {
-            note.textContent = error && error.message
-              ? error.message : 'Local draft saving is unavailable in this browser.';
+            note.textContent = error && error.code === 'PROJECT_VERSION_CONFLICT'
+              ? 'This project changed in another tab. Your edits are still open; save them as a separate version or export a copy.'
+              : (error && error.message ? error.message : 'Local draft saving is unavailable in this browser.');
           }
         }, 750);
       };
