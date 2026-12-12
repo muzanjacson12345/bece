@@ -1881,6 +1881,98 @@ async function main() {
         if (!(await projectRows.allTextContents()).some(text => text.includes('Version 1'))) {
           throw new Error('The imported editable project did not appear in the current device library.');
         }
+
+        // A different player UID on this browser must see a separate private library.
+        await projectPage.evaluate(() => {
+          window.firebase = { auth: () => ({ currentUser: { uid: 'qa-isolated-other-player' } }) };
+        });
+        await projectPage.locator('.bug-project-library-head button').click();
+        await projectsButton.click({ timeout: 5000 });
+        await projectPage.locator('.bug-project-library-empty').waitFor({ state: 'visible', timeout: 5000 });
+        const otherPlayerLibrary = await projectPage.locator('.bug-project-library-empty').textContent();
+        if (!otherPlayerLibrary || !otherPlayerLibrary.includes('No saved projects yet')) {
+          throw new Error('A different player UID could see another player’s local screenshot projects.');
+        }
+        await projectPage.locator('.bug-project-library-head button').click();
+        await projectPage.evaluate(() => { window.firebase = null; });
+        await projectsButton.click({ timeout: 5000 });
+        await projectPage.waitForFunction(() => document.querySelectorAll('.bug-project-library-row').length === 3,
+          null, { timeout: 8000 });
+        projectRows = projectPage.locator('.bug-project-library-row');
+
+        // Simulate a second tab committing a newer revision of the autosaved draft.
+        const draftRow = projectRows.filter({ hasText: 'Automatic draft' }).first();
+        if (await draftRow.count() !== 1) throw new Error('The local draft required for conflict testing is missing.');
+        const staleDraftId = await draftRow.getAttribute('data-project-id');
+        if (!staleDraftId) throw new Error('The saved draft does not expose its project-record ID to the test.');
+        await draftRow.getByRole('button', { name: 'Open', exact: true }).click();
+        await projectPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 8000 });
+        await projectPage.evaluate(async id => {
+          const database = await new Promise((resolve, reject) => {
+            const request = indexedDB.open('bece-hub-screenshot-projects', 1);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error || new Error('Could not open the QA project database.'));
+          });
+          try {
+            await new Promise((resolve, reject) => {
+              const transaction = database.transaction('projects', 'readwrite');
+              const store = transaction.objectStore('projects');
+              const request = store.get(id);
+              request.onsuccess = () => {
+                const record = request.result;
+                if (!record) {
+                  transaction.abort();
+                  reject(new Error('The project record disappeared during the conflict test.'));
+                  return;
+                }
+                record.revisionToken = 'rev-simulated-second-tab-token';
+                record.updatedAt = Date.now() + 50000;
+                store.put(record);
+              };
+              transaction.oncomplete = resolve;
+              transaction.onerror = () => reject(transaction.error || new Error('The simulated second-tab update failed.'));
+              transaction.onabort = () => reject(transaction.error || new Error('The simulated second-tab update was aborted.'));
+            });
+          } finally {
+            database.close();
+          }
+        }, staleDraftId);
+        await drawGroup.click({ timeout: 5000 });
+        await pen.click({ timeout: 5000 });
+        await drawOnCanvas(52);
+        await projectPage.waitForFunction(() =>
+          (document.querySelector('.bug-studio-note')?.textContent || '').includes('changed in another tab'),
+          null, { timeout: 8000 });
+        await projectsButton.click({ timeout: 5000 });
+        projectPage.on('dialog', dialog => {
+          if (dialog.type() === 'prompt') dialog.accept('QA conflict recovery');
+          else dialog.accept();
+        });
+        await projectPage.getByRole('button', { name: 'Save project', exact: true }).click({ timeout: 5000 });
+        await projectPage.waitForFunction(() =>
+          Array.from(document.querySelectorAll('.bug-project-library-details span'))
+            .some(node => node.textContent.includes('Version 2')),
+          null, { timeout: 8000 });
+        const secondTabStillWon = await projectPage.evaluate(async id => {
+          const database = await new Promise((resolve, reject) => {
+            const request = indexedDB.open('bece-hub-screenshot-projects', 1);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+          try {
+            return await new Promise((resolve, reject) => {
+              const transaction = database.transaction('projects', 'readonly');
+              const request = transaction.objectStore('projects').get(id);
+              request.onsuccess = () => resolve(request.result?.revisionToken === 'rev-simulated-second-tab-token');
+              request.onerror = () => reject(request.error);
+            });
+          } finally {
+            database.close();
+          }
+        }, staleDraftId);
+        if (!secondTabStillWon) {
+          throw new Error('The stale editor overwrote the newer revision written by the simulated second tab.');
+        }
         report.screenshotProjectChecks.push({
           viewport: 'phone-390',
           emptyLibrary: true,
@@ -1890,7 +1982,10 @@ async function main() {
           editPreservesPreviousVersion: true,
           editableProjectExport: true,
           projectImport: true,
-          isolatedFromFirebasePlayerAccount: true,
+          playerLibraryIsolation: true,
+          concurrentRevisionConflictDetected: true,
+          conflictingEditsSavedAsSeparateVersion: true,
+          newerTabRevisionPreserved: true,
         });
         console.log('Screenshot project library passed — phone-390');
       } catch (error) {
