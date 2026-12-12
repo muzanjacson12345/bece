@@ -123,10 +123,10 @@ assert.doesNotMatch(worker.slice(worker.indexOf('async function migrateLegacyScr
 assert.match(app, /async function downloadFullBugBackup/);
 assert.match(app, /BECE_HUB_BUG_REPORT_BACKUP/);
 assert.match(app, /Download full report backup/);
-assert.match(app, /collection\\('internalNotes'\\)/);
-assert.match(app, /collection\\('attachments'\\)/);
-assert.match(app, /orderBy\\(firebase\\.firestore\\.FieldPath\\.documentId\\(\\)\\)/);
-assert.match(app, /if \\(!S\\.isOwner \\|\\| !S\\.db\\) throw new Error\\('OWNER_REQUIRED'\\)/);
+assert.ok(app.includes("collection('internalNotes')"));
+assert.ok(app.includes("collection('attachments')"));
+assert.ok(app.includes('orderBy(firebase.firestore.FieldPath.documentId())'));
+assert.ok(app.includes("if (!S.isOwner || !S.db) throw new Error('OWNER_REQUIRED')"));
 
 assert.match(app, /Preview & migrate old screenshots/);
 assert.match(app, /Type BACKUP VERIFIED after checking your backup/);
