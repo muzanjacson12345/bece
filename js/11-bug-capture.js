@@ -7,6 +7,681 @@
   const HTML2CANVAS_URL = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
   const MAX_FILE_BYTES = 8 * 1024 * 1024;
   const MAX_IMAGE_CHARS = 320000;
+  const PROJECT_DB_NAME = 'bece-hub-screenshot-projects';
+  const PROJECT_DB_VERSION = 1;
+  const PROJECT_STORE_NAME = 'projects';
+  const PROJECT_FORMAT = 'BECEHUB_SCREENSHOT_PROJECT';
+  const MAX_PROJECT_FILE_BYTES = 32 * 1024 * 1024;
+  const MAX_PROJECT_DOCUMENT_CHARS = 30000000;
+  const PROJECT_IMAGE_PATTERN = /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=]+$/i;
+  const PROJECT_TOOLS = new Set([
+    'pen', 'highlight', 'arrow', 'line', 'rect', 'ellipse', 'spotlight',
+    'text', 'cover', 'blur', 'pixelate', 'eraser', 'crop'
+  ]);
+  const TEMPLATE_TOOLS = new Set([
+    'pen', 'highlight', 'arrow', 'line', 'rect', 'ellipse', 'spotlight', 'text'
+  ]);
+  const BUILTIN_SCREENSHOT_TEMPLATES = Object.freeze([
+    Object.freeze({
+      id: 'builtin-bug-highlight',
+      name: 'Highlight a problem',
+      description: 'Circle the area and point to it with an arrow.',
+      layers: Object.freeze([
+        Object.freeze({ tool: 'ellipse', color: '#f59e0b', width: 9, points: Object.freeze([{ x: 560, y: 300 }, { x: 890, y: 610 }]) }),
+        Object.freeze({ tool: 'arrow', color: '#ef4444', width: 10, points: Object.freeze([{ x: 300, y: 760 }, { x: 610, y: 570 }]) }),
+        Object.freeze({ tool: 'text', color: '#ef4444', width: 2, fontSize: 48, text: 'Problem area', points: Object.freeze([{ x: 90, y: 830 }]) })
+      ])
+    }),
+    Object.freeze({
+      id: 'builtin-step-by-step',
+      name: 'Step by step',
+      description: 'Add three numbered markers to show a sequence.',
+      layers: Object.freeze([
+        Object.freeze({ tool: 'ellipse', color: '#2563eb', width: 10, points: Object.freeze([{ x: 140, y: 160 }, { x: 270, y: 290 }]) }),
+        Object.freeze({ tool: 'text', color: '#2563eb', width: 2, fontSize: 65, text: '1', points: Object.freeze([{ x: 178, y: 176 }]) }),
+        Object.freeze({ tool: 'ellipse', color: '#2563eb', width: 10, points: Object.freeze([{ x: 435, y: 435 }, { x: 565, y: 565 }]) }),
+        Object.freeze({ tool: 'text', color: '#2563eb', width: 2, fontSize: 65, text: '2', points: Object.freeze([{ x: 473, y: 450 }]) }),
+        Object.freeze({ tool: 'ellipse', color: '#2563eb', width: 10, points: Object.freeze([{ x: 730, y: 700 }, { x: 860, y: 830 }]) }),
+        Object.freeze({ tool: 'text', color: '#2563eb', width: 2, fontSize: 65, text: '3', points: Object.freeze([{ x: 768, y: 715 }]) })
+      ])
+    }),
+    Object.freeze({
+      id: 'builtin-focus-area',
+      name: 'Focus area',
+      description: 'Draw attention to one part of the screenshot.',
+      layers: Object.freeze([
+        Object.freeze({ tool: 'spotlight', color: '#ffffff', width: 5, points: Object.freeze([{ x: 280, y: 260 }, { x: 720, y: 720 }]) })
+      ])
+    })
+  ]);
+
+  function getScreenshotStudioAccount() {
+    try {
+      const readContext = window.BECE_STAFF_CONTEXT;
+      if (typeof readContext === 'function') {
+        const account = readContext();
+        if (account && typeof account === 'object') {
+          return {
+            db: account.db || null,
+            uid: typeof account.uid === 'string' ? account.uid : '',
+            isOwner: account.isOwner === true,
+            players: Array.isArray(account.players)
+              ? account.players.filter(player => player && typeof player.uid === 'string' && player.uid)
+                .map(player => ({
+                  uid: player.uid.slice(0, 128),
+                  displayName: String(player.displayName || 'Player').slice(0, 40)
+                }))
+              : []
+          };
+        }
+      }
+    } catch {}
+    return { db: null, uid: '', isOwner: false };
+  }
+
+  function validateScreenshotTemplateLayers(layers) {
+    if (!Array.isArray(layers) || layers.length < 1 || layers.length > 30) return false;
+    let totalPoints = 0;
+    for (const layer of layers) {
+      const allowedLayerKeys = new Set(['tool', 'color', 'width', 'fontSize', 'text', 'rotation', 'points']);
+      if (!layer || typeof layer !== 'object' || Array.isArray(layer)
+        || Object.keys(layer).some(key => !allowedLayerKeys.has(key))
+        || !TEMPLATE_TOOLS.has(layer.tool)
+        || !Array.isArray(layer.points) || layer.points.length < 1 || layer.points.length > 200) return false;
+      totalPoints += layer.points.length;
+      if (totalPoints > 2000) return false;
+      if (layer.points.some(point => !point || typeof point !== 'object' || Array.isArray(point)
+        || Object.keys(point).some(key => key !== 'x' && key !== 'y')
+        || !Number.isFinite(point.x) || !Number.isFinite(point.y)
+        || point.x < 0 || point.x > 1000 || point.y < 0 || point.y > 1000)) return false;
+      if (layer.color !== undefined && !/^#[0-9a-f]{6}$/i.test(String(layer.color))) return false;
+      if (layer.width !== undefined && (!Number.isFinite(layer.width) || layer.width < 0.5 || layer.width > 100)) return false;
+      if (layer.fontSize !== undefined && (!Number.isFinite(layer.fontSize) || layer.fontSize < 10 || layer.fontSize > 150)) return false;
+      if (layer.text !== undefined && (typeof layer.text !== 'string' || layer.text.length > 120)) return false;
+      if (layer.rotation !== undefined && (!Number.isFinite(layer.rotation) || Math.abs(layer.rotation) > Math.PI)) return false;
+    }
+    return true;
+  }
+
+  const CLOUD_PROJECT_CHUNK_CHARS = 180000;
+  const CLOUD_PROJECT_MAX_ASSET_CHARS = 4 * 1024 * 1024;
+  const CLOUD_PROJECT_MAX_CHUNKS = 24;
+  const CLOUD_PROJECT_MAX_STATE_CHARS = 450000;
+
+  function cloudServerTimestamp() {
+    const sdk = window.firebase;
+    if (!sdk || !sdk.firestore || !sdk.firestore.FieldValue) {
+      throw new Error('Cloud backup is unavailable because Firebase is not ready.');
+    }
+    return sdk.firestore.FieldValue.serverTimestamp();
+  }
+
+  async function screenshotCloudHash(value) {
+    if (!window.crypto || !window.crypto.subtle || typeof TextEncoder !== 'function') {
+      throw new Error('Secure cloud backup needs a supported secure browser context. Your local draft is still available.');
+    }
+    const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  function screenshotCloudMimeType(value) {
+    const match = new RegExp('^data:image/(jpeg|png|webp);base64,', 'i').exec(String(value || ''));
+    return match ? match[1].toLowerCase() : '';
+  }
+
+  async function uploadScreenshotCloudAsset(db, projectRef, ownerUid, asset) {
+    const assetRef = projectRef.collection('assets').doc(asset.id);
+    const existing = await assetRef.get();
+    if (existing.exists) {
+      const saved = existing.data() || {};
+      if (saved.ownerUid !== ownerUid || saved.sha256 !== asset.sha256
+        || saved.charCount !== asset.data.length || saved.mimeType !== asset.mimeType) {
+        throw new Error('A cloud image asset did not match its saved integrity record. The local project was not changed.');
+      }
+      return asset.id;
+    }
+    const chunks = [];
+    for (let offset = 0; offset < asset.data.length; offset += CLOUD_PROJECT_CHUNK_CHARS) {
+      chunks.push(asset.data.slice(offset, offset + CLOUD_PROJECT_CHUNK_CHARS));
+    }
+    if (!chunks.length || chunks.length > CLOUD_PROJECT_MAX_CHUNKS) {
+      throw new Error('This image is too large for the private cloud backup limit. Keep the full project locally or export an editable project file.');
+    }
+    const batch = db.batch();
+    const stamp = cloudServerTimestamp();
+    batch.set(assetRef, {
+      ownerUid,
+      sha256: asset.sha256,
+      mimeType: asset.mimeType,
+      charCount: asset.data.length,
+      chunkCount: chunks.length,
+      createdAt: stamp,
+      updatedAt: stamp
+    });
+    chunks.forEach((part, index) => {
+      batch.set(assetRef.collection('chunks').doc(String(index).padStart(3, '0')), {
+        ownerUid,
+        index,
+        total: chunks.length,
+        data: part
+      });
+    });
+    await batch.commit();
+    return asset.id;
+  }
+
+  async function readScreenshotCloudAsset(db, projectRef, ownerUid, assetId) {
+    if (!assetId) return null;
+    const assetRef = projectRef.collection('assets').doc(assetId);
+    const metadataSnapshot = await assetRef.get();
+    if (!metadataSnapshot.exists) throw new Error('A cloud project image is missing. Your local files have not been changed.');
+    const metadata = metadataSnapshot.data() || {};
+    if (metadata.ownerUid !== ownerUid || !Number.isSafeInteger(metadata.chunkCount)
+      || metadata.chunkCount < 1 || metadata.chunkCount > CLOUD_PROJECT_MAX_CHUNKS
+      || !Number.isSafeInteger(metadata.charCount) || metadata.charCount < 1
+      || metadata.charCount > CLOUD_PROJECT_MAX_ASSET_CHARS
+      || !/^[a-f0-9]{64}$/i.test(String(metadata.sha256 || ''))
+      || !['image/jpeg', 'image/png', 'image/webp'].includes(String(metadata.mimeType || ''))) {
+      throw new Error('A cloud project image record failed its integrity checks.');
+    }
+    const snapshot = await assetRef.collection('chunks').orderBy('index', 'asc').get();
+    if (snapshot.size !== metadata.chunkCount) throw new Error('A cloud project image is incomplete. Try again after it has synced.');
+    let data = '';
+    snapshot.docs.forEach((document, index) => {
+      const part = document.data() || {};
+      if (part.ownerUid !== ownerUid || part.index !== index || part.total !== metadata.chunkCount
+        || typeof part.data !== 'string' || part.data.length > CLOUD_PROJECT_CHUNK_CHARS) {
+        throw new Error('A cloud project image chunk failed its integrity checks.');
+      }
+      data += part.data;
+    });
+    if (data.length !== metadata.charCount || await screenshotCloudHash(data) !== metadata.sha256
+      || screenshotCloudMimeType(data) !== metadata.mimeType) {
+      throw new Error('A cloud project image failed its integrity check. The incomplete copy was not restored.');
+    }
+    return data;
+  }
+
+  async function saveScreenshotProjectToCloud(db, ownerUid, project) {
+    if (!db || typeof ownerUid !== 'string' || !ownerUid || project.ownerUid !== ownerUid) {
+      throw new Error('Sign in to the same BECE Hub account before backing up this project.');
+    }
+    if (!validateScreenshotProject(project)) throw new Error('This editable project is not valid for cloud backup.');
+    const imageData = String(project.imageData || '');
+    const privacyData = typeof project.privacyBaseData === 'string' ? project.privacyBaseData : '';
+    const assetChars = imageData.length + privacyData.length;
+    if (assetChars < 1 || assetChars > CLOUD_PROJECT_MAX_ASSET_CHARS) {
+      throw new Error('Private cloud backup supports up to 4 MiB of combined image data per project. This project remains available in your local library and can still be exported.');
+    }
+    const state = {
+      version: Number.isSafeInteger(project.version) ? project.version : 0,
+      manualSaved: project.manualSaved === true,
+      imageWidth: project.imageWidth,
+      imageHeight: project.imageHeight,
+      sourceMeta: project.sourceMeta || {},
+      imageEdits: project.imageEdits || {},
+      strokes: Array.isArray(project.strokes) ? project.strokes : [],
+      toolSettings: project.toolSettings || {},
+      exportSettings: project.exportSettings || {}
+    };
+    const stateJson = JSON.stringify(state);
+    if (stateJson.length > CLOUD_PROJECT_MAX_STATE_CHARS) {
+      throw new Error('This project has too many editable layers for the cloud draft limit. Keep editing locally or export the full project file.');
+    }
+    const projectId = String(project.projectId || '');
+    if (!/^shot-[a-z0-9-]{8,80}$/i.test(projectId)) throw new Error('The screenshot project ID is not valid for cloud backup.');
+    const sourceHash = await screenshotCloudHash(imageData);
+    const privacyHash = privacyData ? await screenshotCloudHash(privacyData) : '';
+    const sourceMimeType = screenshotCloudMimeType(imageData);
+    const privacyMimeType = privacyData ? screenshotCloudMimeType(privacyData) : '';
+    if (!sourceMimeType || (privacyData && !privacyMimeType)) throw new Error('The original or privacy-safe image format is not supported for cloud backup.');
+    const sourceAsset = { id: 'asset-' + sourceHash, sha256: sourceHash, mimeType: sourceMimeType, data: imageData };
+    const privacyAsset = privacyData
+      ? { id: 'asset-' + privacyHash, sha256: privacyHash, mimeType: privacyMimeType, data: privacyData }
+      : null;
+    const projectRef = db.collection('screenshotProjects').doc(projectId);
+    const draftRef = projectRef.collection('drafts').doc('current');
+    let baseRevision = 0;
+    let cloudOwnerUid = ownerUid;
+    await db.runTransaction(async transaction => {
+      const existing = await transaction.get(projectRef);
+      if (existing.exists) {
+        const record = existing.data() || {};
+        if (typeof record.ownerUid !== 'string' || !record.ownerUid) {
+          throw new Error('This cloud project has no valid owner record.');
+        }
+        // Firestore rules verify the caller's accepted edit membership. Stored
+        // ownership remains the original owner's namespace for all assets.
+        cloudOwnerUid = record.ownerUid;
+        if (record.syncState === 'uploading' && project.cloudRevision === undefined) {
+          baseRevision = Number(record.revision) || 0;
+          return;
+        }
+        if (!Number.isSafeInteger(project.cloudRevision)
+          || Number(record.revision) !== project.cloudRevision) {
+          const error = new Error('This project has a newer cloud version. Restore the cloud copy before uploading again.');
+          error.code = 'PROJECT_CLOUD_CONFLICT';
+          throw error;
+        }
+        baseRevision = Number(record.revision) || 0;
+      } else {
+        if (Number.isSafeInteger(project.cloudRevision)) {
+          const error = new Error('The cloud project was removed. Create a new backup to continue.');
+          error.code = 'PROJECT_CLOUD_REMOVED';
+          throw error;
+        }
+        transaction.set(projectRef, {
+          ownerUid,
+          projectId,
+          name: String(project.name || 'Untitled screenshot project').slice(0, 80),
+          format: PROJECT_FORMAT,
+          schemaVersion: 1,
+          visibility: 'private',
+          syncState: 'uploading',
+          revision: 0,
+          assetChars,
+          sourceAssetId: '',
+          privacyAssetId: '',
+          createdAt: cloudServerTimestamp(),
+          updatedAt: cloudServerTimestamp()
+        });
+        baseRevision = 0;
+        cloudOwnerUid = ownerUid;
+      }
+    });
+    const uniqueAssets = new Map([[sourceAsset.id, sourceAsset]]);
+    if (privacyAsset) uniqueAssets.set(privacyAsset.id, privacyAsset);
+    for (const asset of uniqueAssets.values()) {
+      await uploadScreenshotCloudAsset(db, projectRef, cloudOwnerUid, asset);
+    }
+    const stamp = cloudServerTimestamp();
+    await db.runTransaction(async transaction => {
+      const existing = await transaction.get(projectRef);
+      if (!existing.exists) throw new Error('The cloud project record disappeared during upload.');
+      const record = existing.data() || {};
+      if (record.ownerUid !== cloudOwnerUid) throw new Error('The project owner changed during upload.');
+      if (Number(record.revision) !== baseRevision) {
+        const error = new Error('This project changed in another tab or device during cloud sync. Restore the latest cloud copy before retrying.');
+        error.code = 'PROJECT_CLOUD_CONFLICT';
+        throw error;
+      }
+      transaction.set(draftRef, {
+        ownerUid: cloudOwnerUid,
+        name: String(project.name || 'Untitled screenshot project').slice(0, 80),
+        format: PROJECT_FORMAT,
+        schemaVersion: 1,
+        version: state.version,
+        stateJson,
+        updatedAt: stamp
+      });
+      transaction.update(projectRef, {
+        name: String(project.name || 'Untitled screenshot project').slice(0, 80),
+        sourceAssetId: sourceAsset.id,
+        privacyAssetId: privacyAsset ? privacyAsset.id : '',
+        assetChars,
+        syncState: 'ready',
+        revision: baseRevision + 1,
+        updatedAt: stamp
+      });
+    });
+    return baseRevision + 1;
+  }
+  async function listScreenshotCloudProjects(db, ownerUid) {
+    if (!db || !ownerUid) return [];
+    const ownSnapshot = await db.collection('screenshotProjects')
+      .where('ownerUid', '==', ownerUid)
+      .where('syncState', '==', 'ready')
+      .orderBy('updatedAt', 'desc')
+      .limit(30)
+      .get();
+    const projects = new Map(ownSnapshot.docs.map(document => [document.id, {
+      id: document.id,
+      ...document.data(),
+      collaboratorRole: 'owner',
+      sharedWithMe: false
+    }]));
+    const memberships = await db.collectionGroup('collaborators')
+      .where('uid', '==', ownerUid)
+      .where('status', '==', 'active')
+      .limit(40)
+      .get();
+    for (const membership of memberships.docs) {
+      const member = membership.data() || {};
+      if (!['view', 'edit'].includes(member.role) || !membership.ref.parent.parent) continue;
+      const projectRef = membership.ref.parent.parent;
+      if (projects.has(projectRef.id)) continue;
+      const snapshot = await projectRef.get();
+      if (!snapshot.exists) continue;
+      const project = snapshot.data() || {};
+      if (project.syncState !== 'ready') continue;
+      projects.set(projectRef.id, {
+        id: projectRef.id,
+        ...project,
+        collaboratorRole: member.role,
+        sharedWithMe: true
+      });
+    }
+    return [...projects.values()].sort((a, b) => {
+      const aTime = a.updatedAt && typeof a.updatedAt.toMillis === 'function' ? a.updatedAt.toMillis() : 0;
+      const bTime = b.updatedAt && typeof b.updatedAt.toMillis === 'function' ? b.updatedAt.toMillis() : 0;
+      return bTime - aTime;
+    }).slice(0, 40);
+  }
+
+  async function listScreenshotCloudInvitations(db, uid) {
+    if (!db || !uid) return [];
+    const snapshot = await db.collectionGroup('collaborators')
+      .where('uid', '==', uid)
+      .where('status', '==', 'pending')
+      .limit(30)
+      .get();
+    const invitations = [];
+    for (const invitation of snapshot.docs) {
+      const projectRef = invitation.ref.parent.parent;
+      if (!projectRef) continue;
+      const inviteData = invitation.data() || {};
+      invitations.push({
+        id: invitation.id,
+        projectId: projectRef.id,
+        role: inviteData.role,
+        ownerUid: inviteData.invitedBy,
+        projectName: String(inviteData.projectName || 'Shared screenshot project').slice(0, 80),
+        ref: invitation.ref
+      });
+    }
+    return invitations;
+  }
+  async function restoreScreenshotCloudProject(db, ownerUid, projectId, collaboratorRole = 'owner') {
+    const projectRef = db.collection('screenshotProjects').doc(projectId);
+    const [projectSnapshot, draftSnapshot] = await Promise.all([
+      projectRef.get(),
+      projectRef.collection('drafts').doc('current').get()
+    ]);
+    if (!projectSnapshot.exists || !draftSnapshot.exists) throw new Error('This cloud project does not have a complete saved draft.');
+    const record = projectSnapshot.data() || {};
+    const draft = draftSnapshot.data() || {};
+    // Firestore rules decide whether the signed-in owner or collaborator may read.
+    if (typeof record.ownerUid !== 'string' || !record.ownerUid || draft.ownerUid !== record.ownerUid
+      || record.syncState !== 'ready' || record.visibility !== 'private'
+      || record.format !== PROJECT_FORMAT || draft.format !== PROJECT_FORMAT) {
+      throw new Error('This cloud project is not available to the signed-in account.');
+    }
+    const role = ['view', 'edit'].includes(collaboratorRole) ? collaboratorRole : 'owner';
+    const [imageData, privacyBaseData] = await Promise.all([
+      readScreenshotCloudAsset(db, projectRef, record.ownerUid, record.sourceAssetId),
+      record.privacyAssetId ? readScreenshotCloudAsset(db, projectRef, record.ownerUid, record.privacyAssetId) : Promise.resolve(null)
+    ]);
+    let state;
+    try { state = JSON.parse(draft.stateJson); }
+    catch { throw new Error('The cloud project draft could not be decoded.'); }
+    const project = {
+      ...state,
+      format: PROJECT_FORMAT,
+      schemaVersion: 1,
+      id: createScreenshotProjectId(),
+      projectId: record.projectId || projectId,
+      version: Number(draft.version) || 0,
+      revisionToken: null,
+      cloudRevision: Number(record.revision) || 0,
+      cloudSyncEnabled: role !== 'view',
+      cloudRole: role,
+      cloudOwnerUid: record.ownerUid,
+      ownerUid,
+      name: String(record.name || draft.name || 'Cloud screenshot project').slice(0, 80),
+      manualSaved: true,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      imageData,
+      privacyBaseData
+    };
+    if (!validateScreenshotProject(project)) throw new Error('The restored cloud project did not pass its editable-project validation.');
+    return project;
+  }
+  async function deleteScreenshotCloudProject(db, ownerUid, projectId) {
+    const projectRef = db.collection('screenshotProjects').doc(projectId);
+    const projectSnapshot = await projectRef.get();
+    if (!projectSnapshot.exists || (projectSnapshot.data() || {}).ownerUid !== ownerUid) {
+      throw new Error('This cloud project is not available to the signed-in account.');
+    }
+    const assets = await projectRef.collection('assets').get();
+    const deletes = [];
+    for (const assetDoc of assets.docs) {
+      const chunks = await assetDoc.ref.collection('chunks').get();
+      chunks.docs.forEach(chunk => deletes.push(chunk.ref));
+      deletes.push(assetDoc.ref);
+    }
+    const drafts = await projectRef.collection('drafts').get();
+    drafts.docs.forEach(draft => deletes.push(draft.ref));
+    const collaborators = await projectRef.collection('collaborators').get();
+    collaborators.docs.forEach(collaborator => deletes.push(collaborator.ref));
+    deletes.push(projectRef);
+    for (let start = 0; start < deletes.length; start += 400) {
+      const batch = db.batch();
+      deletes.slice(start, start + 400).forEach(ref => batch.delete(ref));
+      await batch.commit();
+    }
+  }
+
+  let projectDatabasePromise = null;
+
+  function currentScreenshotProjectOwnerUid() {
+    try {
+      const sdk = window.firebase;
+      const auth = sdk && typeof sdk.auth === 'function' ? sdk.auth() : null;
+      const user = auth && auth.currentUser;
+      if (user && typeof user.uid === 'string' && user.uid.length > 0) return user.uid.slice(0, 128);
+    } catch {}
+    return 'local-device-guest';
+  }
+
+  function createScreenshotProjectId() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return 'shot-' + window.crypto.randomUUID();
+    }
+    return 'shot-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+  }
+
+  function createScreenshotRevisionToken() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return 'rev-' + window.crypto.randomUUID();
+    }
+    return 'rev-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+  }
+
+  function openScreenshotProjectDatabase() {
+    if (!window.indexedDB) return Promise.reject(new Error('Offline project storage is not available in this browser.'));
+    if (projectDatabasePromise) return projectDatabasePromise;
+    projectDatabasePromise = new Promise((resolve, reject) => {
+      const request = window.indexedDB.open(PROJECT_DB_NAME, PROJECT_DB_VERSION);
+      request.onupgradeneeded = () => {
+        const database = request.result;
+        if (!database.objectStoreNames.contains(PROJECT_STORE_NAME)) {
+          const store = database.createObjectStore(PROJECT_STORE_NAME, { keyPath: 'id' });
+          store.createIndex('updatedAt', 'updatedAt', { unique: false });
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error('Could not open local project storage.'));
+      request.onblocked = () => reject(new Error('Local project storage is busy in another BECE Hub tab. Close the other tab and try again.'));
+    }).catch(error => {
+      projectDatabasePromise = null;
+      throw error;
+    });
+    return projectDatabasePromise;
+  }
+
+  async function putScreenshotProject(project, expectedRevisionToken = null) {
+    const database = await openScreenshotProjectDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction(PROJECT_STORE_NAME, 'readwrite');
+      const store = transaction.objectStore(PROJECT_STORE_NAME);
+      const request = store.get(project.id);
+      let revisionConflict = false;
+      request.onsuccess = () => {
+        const existing = request.result;
+        const conflict = expectedRevisionToken
+          ? (!existing || existing.revisionToken !== expectedRevisionToken)
+          : !!existing;
+        if (conflict) {
+          revisionConflict = true;
+          try { transaction.abort(); } catch {}
+          return;
+        }
+        store.put(project);
+      };
+      request.onerror = () => {
+        try { transaction.abort(); } catch {}
+      };
+      transaction.oncomplete = () => resolve(true);
+      transaction.onerror = () => {
+        if (!revisionConflict) reject(transaction.error || new Error('Could not save the local project.'));
+      };
+      transaction.onabort = () => {
+        const error = revisionConflict
+          ? Object.assign(new Error('PROJECT_VERSION_CONFLICT'), { code: 'PROJECT_VERSION_CONFLICT' })
+          : (transaction.error || new Error('The local project save was cancelled.'));
+        reject(error);
+      };
+    });
+  }
+
+  async function getScreenshotProjects() {
+    const database = await openScreenshotProjectDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction(PROJECT_STORE_NAME, 'readonly');
+      const request = transaction.objectStore(PROJECT_STORE_NAME).getAll();
+      let result = [];
+      request.onsuccess = () => { result = Array.isArray(request.result) ? request.result : []; };
+      request.onerror = () => reject(request.error || new Error('Could not read local projects.'));
+      transaction.oncomplete = () => {
+        const ownerUid = currentScreenshotProjectOwnerUid();
+        resolve(result.filter(project => project && project.ownerUid === ownerUid));
+      };
+      transaction.onerror = () => reject(transaction.error || new Error('Could not read local projects.'));
+    });
+  }
+
+  async function deleteScreenshotProject(id) {
+    if (typeof id !== 'string' || !/^shot-[a-z0-9-]{8,80}$/i.test(id)) {
+      throw new Error('That project ID is not valid.');
+    }
+    const database = await openScreenshotProjectDatabase();
+    const ownerUid = currentScreenshotProjectOwnerUid();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction(PROJECT_STORE_NAME, 'readwrite');
+      const store = transaction.objectStore(PROJECT_STORE_NAME);
+      const lookup = store.get(id);
+      let ownershipConflict = false;
+      lookup.onsuccess = () => {
+        const project = lookup.result;
+        if (!project || project.ownerUid !== ownerUid) {
+          ownershipConflict = true;
+          try { transaction.abort(); } catch {}
+          return;
+        }
+        store.delete(id);
+      };
+      lookup.onerror = () => {
+        try { transaction.abort(); } catch {}
+      };
+      transaction.oncomplete = () => resolve(true);
+      transaction.onerror = () => {
+        if (!ownershipConflict) reject(transaction.error || new Error('Could not delete the local project.'));
+      };
+      transaction.onabort = () => reject(ownershipConflict
+        ? new Error('This project is not available in the current player library.')
+        : (transaction.error || new Error('The local project delete was cancelled.')));
+    });
+  }
+
+  function validateScreenshotProject(project) {
+    if (!project || typeof project !== 'object' || Array.isArray(project)
+      || project.format !== PROJECT_FORMAT || project.schemaVersion !== 1
+      || typeof project.id !== 'string' || !/^shot-[a-z0-9-]{8,80}$/i.test(project.id)
+      || typeof project.name !== 'string' || project.name.length > 80
+      || (project.projectId !== undefined
+        && (typeof project.projectId !== 'string' || !/^shot-[a-z0-9-]{8,80}$/i.test(project.projectId)))
+      || (project.version !== undefined
+        && (!Number.isSafeInteger(project.version) || project.version < 0 || project.version > 10000))
+      || (project.revisionToken !== undefined
+        && (typeof project.revisionToken !== 'string' || !/^rev-[a-z0-9-]{8,80}$/i.test(project.revisionToken)))
+      || typeof project.imageData !== 'string' || project.imageData.length > MAX_PROJECT_DOCUMENT_CHARS
+      || !PROJECT_IMAGE_PATTERN.test(project.imageData)
+      || !(project.privacyBaseData === null || project.privacyBaseData === undefined
+        || (typeof project.privacyBaseData === 'string'
+          && project.privacyBaseData.length <= MAX_PROJECT_DOCUMENT_CHARS
+          && PROJECT_IMAGE_PATTERN.test(project.privacyBaseData)))) return false;
+    if (!Number.isSafeInteger(project.imageWidth) || !Number.isSafeInteger(project.imageHeight)
+      || project.imageWidth < 1 || project.imageHeight < 1
+      || project.imageWidth > 20000 || project.imageHeight > 20000
+      || project.imageWidth * project.imageHeight > 100000000) return false;
+    if (!Array.isArray(project.strokes) || project.strokes.length > 3000) return false;
+    let totalPoints = 0;
+    for (const stroke of project.strokes) {
+      if (!stroke || typeof stroke !== 'object' || !PROJECT_TOOLS.has(stroke.tool)
+        || !Array.isArray(stroke.points) || stroke.points.length < 1
+        || stroke.points.length > 10000) return false;
+      totalPoints += stroke.points.length;
+      if (totalPoints > 50000) return false;
+      if (stroke.points.some(point => !point || !Number.isFinite(point.x) || !Number.isFinite(point.y)
+        || Math.abs(point.x) > 20000 || Math.abs(point.y) > 20000)) return false;
+      if (stroke.color !== undefined && !/^#[0-9a-f]{6}$/i.test(String(stroke.color))) return false;
+      if (stroke.width !== undefined && (!Number.isFinite(stroke.width) || stroke.width < 0.1 || stroke.width > 500)) return false;
+      if (stroke.pixelSize !== undefined && (!Number.isFinite(stroke.pixelSize) || stroke.pixelSize < 1 || stroke.pixelSize > 256)) return false;
+      if (stroke.text !== undefined && (typeof stroke.text !== 'string' || stroke.text.length > 120)) return false;
+      if (stroke.name !== undefined && (typeof stroke.name !== 'string' || stroke.name.length > 80)) return false;
+      if (stroke.visible !== undefined && typeof stroke.visible !== 'boolean') return false;
+      if (stroke.fontSize !== undefined && (!Number.isFinite(stroke.fontSize) || stroke.fontSize < 10 || stroke.fontSize > 1600)) return false;
+      if (stroke.rotation !== undefined && (!Number.isFinite(stroke.rotation)
+        || Math.abs(stroke.rotation) > Math.PI
+        || ['cover', 'blur', 'pixelate'].includes(stroke.tool))) return false;
+    }
+    const edits = project.imageEdits;
+    if (!edits || typeof edits !== 'object'
+      || ![-360,-270,-180,-90,0,90,180,270,360].includes(edits.rotation)
+      || typeof edits.flipX !== 'boolean' || typeof edits.flipY !== 'boolean'
+      || !Number.isFinite(edits.brightness) || edits.brightness < 50 || edits.brightness > 150
+      || !Number.isFinite(edits.contrast) || edits.contrast < 50 || edits.contrast > 150
+      || !Number.isFinite(edits.saturation) || edits.saturation < 0 || edits.saturation > 200) return false;
+    if (project.sourceMeta && (typeof project.sourceMeta !== 'object'
+      || String(project.sourceMeta.screen || '').length > 30
+      || String(project.sourceMeta.route || '').length > 120)) return false;
+    return true;
+  }
+
+  function normalizeProjectImageData(source, image) {
+    if (typeof source === 'string' && PROJECT_IMAGE_PATTERN.test(source)) return source;
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d', { alpha: false });
+    if (!context) throw new Error('Project image data could not be prepared.');
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.92);
+  }
+
+  function downloadScreenshotProject(project) {
+    if (!validateScreenshotProject(project)) throw new Error('This project is not valid and cannot be exported.');
+    const exportProject = { ...project };
+    delete exportProject.ownerUid;
+    const blob = new Blob([JSON.stringify(exportProject, null, 2)], {
+      type: 'application/vnd.becehub.screenshot-project+json'
+    });
+    if (blob.size > MAX_PROJECT_FILE_BYTES) throw new Error('This project file is too large to export.');
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const safeName = String(project.name || 'screenshot-project')
+      .toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'screenshot-project';
+    link.download = safeName + '.beceproject';
+    link.href = url;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
   let session = null;
   let libraryPromise = null;
 
@@ -102,36 +777,99 @@
     throw new Error('This image is too detailed to attach safely. Use a smaller crop or a lower-resolution screenshot.');
   }
 
-  function drawStroke(ctx, stroke) {
-    if (!stroke || !stroke.points || !stroke.points.length) return;
+  function drawStroke(ctx, stroke, sourceImage) {
+    if (!stroke || !stroke.points || !stroke.points.length || stroke.visible === false) return;
     const points = stroke.points;
     const first = points[0];
     const last = points[points.length - 1];
+    const left = Math.min(first.x, last.x);
+    const top = Math.min(first.y, last.y);
+    const w = Math.max(1, Math.abs(last.x - first.x));
+    const h = Math.max(1, Math.abs(last.y - first.y));
     ctx.save();
-    ctx.globalAlpha = stroke.tool === 'highlight' ? 0.28 : 1;
-    ctx.lineWidth = stroke.width * (stroke.tool === 'highlight' ? 3.2 : 1);
-    ctx.strokeStyle = stroke.color;
-    ctx.fillStyle = stroke.color;
+    const rotation = Number.isFinite(stroke.rotation) ? stroke.rotation : 0;
+    if (rotation) {
+      let boundLeft = Infinity, boundTop = Infinity, boundRight = -Infinity, boundBottom = -Infinity;
+      points.forEach(point => {
+        boundLeft = Math.min(boundLeft, point.x); boundTop = Math.min(boundTop, point.y);
+        boundRight = Math.max(boundRight, point.x); boundBottom = Math.max(boundBottom, point.y);
+      });
+      if (stroke.tool === 'text') {
+        const fontSize = Math.max(10, Number(stroke.fontSize) || 24);
+        ctx.font = '700 ' + fontSize + 'px system-ui, sans-serif';
+        const rows = String(stroke.text || '').split(String.fromCharCode(10)).slice(0, 8);
+        boundRight = Math.max(boundRight, boundLeft + rows.reduce((maximum, row) =>
+          Math.max(maximum, ctx.measureText(row.slice(0, 120)).width), 30));
+        boundBottom = Math.max(boundBottom, boundTop + Math.max(fontSize, rows.length * fontSize * 1.25));
+      }
+      const centerX = (boundLeft + boundRight) / 2, centerY = (boundTop + boundBottom) / 2;
+      ctx.translate(centerX, centerY); ctx.rotate(rotation); ctx.translate(-centerX, -centerY);
+    }
+    ctx.globalAlpha = stroke.tool === 'highlight' ? 0.3 : 1;
+    ctx.lineWidth = stroke.width * (stroke.tool === 'highlight' ? 3.4 : 1);
+    ctx.strokeStyle = stroke.color || '#e53935';
+    ctx.fillStyle = stroke.color || '#e53935';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    if (stroke.tool === 'rect' || stroke.tool === 'cover') {
-      const x = Math.min(first.x, last.x), y = Math.min(first.y, last.y);
-      const w = Math.abs(last.x - first.x), h = Math.abs(last.y - first.y);
-      if (stroke.tool === 'cover') {
-        ctx.globalAlpha = 1;
-        ctx.fillRect(x, y, Math.max(2, w), Math.max(2, h));
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = Math.max(2, stroke.width * 0.55);
-        ctx.strokeRect(x, y, Math.max(2, w), Math.max(2, h));
-      } else {
-        ctx.strokeRect(x, y, w, h);
+    if (stroke.tool === 'pixelate' || stroke.tool === 'blur') {
+      if (!sourceImage || w < 2 || h < 2) {
+        ctx.restore();
+        return;
       }
-    } else if (stroke.tool === 'circle') {
-      const cx = (first.x + last.x) / 2, cy = (first.y + last.y) / 2;
       ctx.beginPath();
-      ctx.ellipse(cx, cy, Math.abs(last.x - first.x) / 2, Math.abs(last.y - first.y) / 2, 0, 0, Math.PI * 2);
+      ctx.rect(left, top, w, h);
+      ctx.clip();
+      if (stroke.tool === 'blur') {
+        ctx.filter = 'blur(' + Math.max(5, Number(stroke.width) * 1.5) + 'px)';
+        ctx.drawImage(sourceImage, left, top, w, h, left, top, w, h);
+        ctx.filter = 'none';
+      } else {
+        const block = Math.max(5, Math.min(32, Number(stroke.pixelSize) || 14));
+        const small = document.createElement('canvas');
+        small.width = Math.max(2, Math.ceil(w / block));
+        small.height = Math.max(2, Math.ceil(h / block));
+        const smallContext = small.getContext('2d');
+        if (smallContext) {
+          smallContext.imageSmoothingEnabled = true;
+          smallContext.drawImage(sourceImage, left, top, w, h, 0, 0, small.width, small.height);
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(small, 0, 0, small.width, small.height, left, top, w, h);
+          ctx.imageSmoothingEnabled = true;
+        }
+      }
+    } else if (stroke.tool === 'spotlight') {
+      // Dim the full screenshot while leaving an elliptical aperture clear.
+      // even-odd fill keeps the focus area transparent without erasing layers.
+      const centerX = (first.x + last.x) / 2;
+      const centerY = (first.y + last.y) / 2;
+      const radiusX = Math.max(12, w / 2);
+      const radiusY = Math.max(12, h / 2);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(0,0,0,0.62)';
+      ctx.beginPath();
+      ctx.rect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      ctx.ellipse(centerX, centerY, radiusX, radiusY, 0, 0, Math.PI * 2);
+      ctx.fill('evenodd');
+      ctx.beginPath();
+      ctx.ellipse(centerX, centerY, radiusX, radiusY, 0, 0, Math.PI * 2);
+      ctx.lineWidth = Math.max(2, Number(stroke.width) * 1.4);
+      ctx.strokeStyle = stroke.color || '#ffffff';
+      ctx.stroke();
+    } else if (stroke.tool === 'cover') {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = stroke.color || '#111111';
+      ctx.fillRect(left, top, w, h);
+    } else if (stroke.tool === 'rect') {
+      ctx.strokeRect(left, top, w, h);
+    } else if (stroke.tool === 'ellipse' || stroke.tool === 'circle') {
+      ctx.beginPath();
+      ctx.ellipse((first.x + last.x) / 2, (first.y + last.y) / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (stroke.tool === 'line') {
+      ctx.beginPath();
+      ctx.moveTo(first.x, first.y);
+      ctx.lineTo(last.x, last.y);
       ctx.stroke();
     } else if (stroke.tool === 'arrow') {
       const angle = Math.atan2(last.y - first.y, last.x - first.x);
@@ -144,7 +882,18 @@
       ctx.moveTo(last.x, last.y);
       ctx.lineTo(last.x - head * Math.cos(angle + Math.PI / 6), last.y - head * Math.sin(angle + Math.PI / 6));
       ctx.stroke();
+    } else if (stroke.tool === 'text') {
+      const fontSize = Math.max(10, Number(stroke.fontSize) || 24);
+      ctx.globalAlpha = 1;
+      ctx.font = '700 ' + fontSize + 'px system-ui, sans-serif';
+      ctx.textBaseline = 'top';
+      const rows = String(stroke.text || '').split(/\r?\n/).slice(0, 8);
+      rows.forEach((row, index) => ctx.fillText(row.slice(0, 120), first.x, first.y + index * fontSize * 1.25, Math.max(40, Number(stroke.maxWidth) || 900)));
     } else {
+      if (stroke.tool === 'eraser') {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.globalAlpha = 1;
+      }
       ctx.beginPath();
       ctx.moveTo(first.x, first.y);
       for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
@@ -245,12 +994,27 @@
       };
     }
     function imagePoint(event) {
-      const point = pointInViewport(event);
-      const scale = displayScale();
-      return {
-        x: (point.x - state.panX) / scale,
-        y: (point.y - state.panY) / scale
-      };
+      // Use the rendered stage bounds as the source of truth for pointer mapping.
+      // This keeps drawing aligned with the actual CSS transform at fractional
+      // responsive viewport sizes, even if a ResizeObserver update occurs.
+      const rect = stage.getBoundingClientRect();
+      const scaleX = rect.width / Math.max(1, state.width);
+      const scaleY = rect.height / Math.max(1, state.height);
+      let point;
+      if (!(scaleX > 0) || !(scaleY > 0)) {
+        const position = pointInViewport(event);
+        const scale = Math.max(0.0001, displayScale());
+        point = {
+          x: (position.x - state.panX) / scale,
+          y: (position.y - state.panY) / scale
+        };
+      } else {
+        point = {
+          x: (event.clientX - rect.left) / scaleX,
+          y: (event.clientY - rect.top) / scaleY
+        };
+      }
+      return typeof controls.mapPoint === 'function' ? controls.mapPoint(event, point) : point;
     }
     function zoomTo(nextZoom, anchor) {
       const size = viewSize();
@@ -305,10 +1069,49 @@
       try { viewport.setPointerCapture(event.pointerId); } catch {}
       if (pointers.size >= 2) {
         if (interaction && interaction.type === 'draw' && onDrawEnd) onDrawEnd(event);
+        if (interaction && interaction.type === 'move-layer' && controls.finishLayerMove) controls.finishLayerMove(interaction);
+        if (interaction && (interaction.type === 'resize-layer' || interaction.type === 'rotate-layer')
+          && controls.finishLayerTransform) controls.finishLayerTransform(interaction);
+        viewport.classList.remove('is-moving-layer', 'is-transforming-layer');
         beginGesture();
         return;
       }
       if (getMode() === 'move') {
+        const point = imagePoint(event);
+        const transformHandle = typeof controls.hitTestTransformHandle === 'function'
+          ? controls.hitTestTransformHandle(point, displayScale()) : null;
+        if (transformHandle) {
+          interaction = {
+            ...transformHandle, id: event.pointerId, startPoint: point,
+            historyBefore: typeof controls.captureHistoryState === 'function' ? controls.captureHistoryState() : null
+          };
+          viewport.classList.add('is-transforming-layer');
+          return;
+        }
+        const pointBounds = typeof controls.pointBounds === 'function'
+          ? controls.pointBounds()
+          : { width: state.width, height: state.height };
+        const insideImage = point.x >= 0 && point.y >= 0
+          && point.x <= pointBounds.width && point.y <= pointBounds.height;
+        const target = insideImage && typeof controls.selectLayerAtPoint === 'function'
+          ? controls.selectLayerAtPoint(event, point, displayScale())
+          : null;
+        if (target && target.id !== undefined && target.id !== null) {
+          interaction = {
+            type: target.locked ? 'select-layer' : 'move-layer',
+            id: event.pointerId,
+            layerId: target.id,
+            startPoint: point,
+            startPoints: Array.isArray(target.points)
+              ? target.points.map(item => ({ x: item.x, y: item.y }))
+              : [],
+            historyBefore: typeof controls.captureHistoryState === 'function' ? controls.captureHistoryState() : null,
+            moved: false
+          };
+          if (!target.locked) viewport.classList.add('is-moving-layer');
+          return;
+        }
+        if (typeof controls.clearLayerSelection === 'function') controls.clearLayerSelection();
         interaction = {
           type: 'pan',
           id: event.pointerId,
@@ -320,7 +1123,13 @@
         viewport.classList.add('is-dragging');
       } else {
         const point = imagePoint(event);
-        if (point.x < 0 || point.y < 0 || point.x > state.width || point.y > state.height) return;
+        // mapPoint may convert from the rotated artboard back into the source
+        // screenshot's intrinsic pixel space. Pan/zoom uses oriented dimensions,
+        // but the drawing canvas still uses the source image dimensions.
+        const pointBounds = typeof controls.pointBounds === 'function'
+          ? controls.pointBounds()
+          : { width: state.width, height: state.height };
+        if (point.x < 0 || point.y < 0 || point.x > pointBounds.width || point.y > pointBounds.height) return;
         interaction = { type: 'draw', id: event.pointerId };
         if (onDrawStart && onDrawStart(event, point, displayScale()) === false) interaction = null;
       }
@@ -339,6 +1148,18 @@
         state.panX = interaction.panX + event.clientX - interaction.startX;
         state.panY = interaction.panY + event.clientY - interaction.startY;
         render();
+      } else if (interaction.type === 'move-layer' && typeof controls.moveSelectedLayer === 'function') {
+        const point = imagePoint(event);
+        if (Math.hypot(point.x - interaction.startPoint.x, point.y - interaction.startPoint.y) > 0.5) {
+          interaction.moved = true;
+          controls.moveSelectedLayer(interaction, point);
+        }
+      } else if ((interaction.type === 'resize-layer' || interaction.type === 'rotate-layer')
+        && typeof controls.transformSelectedLayer === 'function') {
+        const point = imagePoint(event);
+        if (Math.hypot(point.x - interaction.startPoint.x, point.y - interaction.startPoint.y) > 0.5) {
+          controls.transformSelectedLayer(interaction, point);
+        }
       } else if (interaction.type === 'draw' && onDrawMove) {
         onDrawMove(event, imagePoint(event), displayScale());
       }
@@ -365,11 +1186,14 @@
       } else if (finished && finished.id === event.pointerId) {
         interaction = null;
         if (finished.type === 'draw' && onDrawEnd) onDrawEnd(event);
+        else if (finished.type === 'move-layer' && controls.finishLayerMove) controls.finishLayerMove(finished);
+        else if ((finished.type === 'resize-layer' || finished.type === 'rotate-layer')
+          && controls.finishLayerTransform) controls.finishLayerTransform(finished);
       }
       if (!pointers.size) {
         gesture = null;
         interaction = null;
-        viewport.classList.remove('is-dragging');
+        viewport.classList.remove('is-dragging', 'is-moving-layer', 'is-transforming-layer');
       }
     }
 
@@ -420,71 +1244,266 @@
     };
   }
 
-  function openEditor(source, onDone, onCancel, sourceMeta = {}) {
-    loadImage(source).then(image => {
-      const overlay = el('section', 'bug-editor-overlay');
+  function openEditor(source, onDone, onCancel, sourceMeta = {}, editorOptions = {}) {
+    Promise.all([
+      loadImage(source),
+      editorOptions.privacyBaseData ? loadImage(editorOptions.privacyBaseData) : Promise.resolve(null)
+    ]).then(([image, privacyBaseImage]) => {
+      const overlay = el('section', 'bug-editor-overlay bug-studio-overlay');
       overlay.setAttribute('role', 'dialog');
       overlay.setAttribute('aria-modal', 'true');
-      overlay.setAttribute('aria-label', 'Mark the problem on your screenshot');
+      overlay.setAttribute('aria-label', 'BECE screenshot studio');
       overlay.setAttribute('data-bug-capture-ignore', '');
 
-      const shell = el('div', 'bug-editor-shell');
-      const header = el('header', 'bug-editor-header');
+      const shell = el('div', 'bug-editor-shell bug-studio-shell');
+      const header = el('header', 'bug-editor-header bug-studio-header');
+      const brand = el('div', 'bug-studio-brand');
+      const brandIcon = el('span', 'bug-studio-brand-icon', '✦');
       const heading = el('div', 'bug-editor-heading');
       heading.append(
-        el('strong', '', 'Mark the problem'),
-        el('span', '', 'Move around first, then choose a drawing tool to point things out.')
+        el('strong', '', 'Screenshot Studio'),
+        el('span', '', 'Edit, mark, crop and protect your screenshot before attaching it.')
       );
+      brand.append(brandIcon, heading);
+      const headerActions = el('div', 'bug-studio-header-actions');
+      const resolution = el('span', 'bug-studio-resolution', image.naturalWidth + ' × ' + image.naturalHeight);
+      const projectLibraryButton = el('button', 'bug-studio-projects-button', 'Projects');
+      projectLibraryButton.type = 'button';
+      projectLibraryButton.setAttribute('aria-label', 'Open local screenshot project library');
+      const templatesButton = el('button', 'bug-studio-templates-button', 'Templates');
+      templatesButton.type = 'button';
+      templatesButton.setAttribute('aria-label', 'Open screenshot templates');
+      let editorMode = 'simple';
+      try {
+        editorMode = window.localStorage.getItem('bece-screenshot-studio-mode') === 'advanced'
+          ? 'advanced' : 'simple';
+      } catch {}
+      const modeButton = el('button', 'bug-studio-mode-toggle',
+        editorMode === 'simple' ? 'Advanced mode' : 'Simple mode');
+      modeButton.type = 'button';
+      modeButton.setAttribute('aria-label', editorMode === 'simple' ? 'Switch to Advanced mode' : 'Switch to Simple mode');
       const close = el('button', 'bug-editor-close', 'Close');
       close.type = 'button';
-      header.append(heading, close);
+      headerActions.append(resolution, projectLibraryButton, templatesButton, modeButton, close);
+      header.append(brand, headerActions);
 
-      const toolbar = el('div', 'bug-editor-toolbar');
       const tools = [
-        ['move', 'Move'], ['pen', 'Pen'], ['highlight', 'Highlight'], ['arrow', 'Arrow'],
-        ['rect', 'Rectangle'], ['circle', 'Circle'], ['cover', 'Cover']
+        ['move', 'Move', 'Navigate the image'],
+        ['pen', 'Pen', 'Freehand pen'],
+        ['highlight', 'Highlight', 'Transparent highlighter'],
+        ['arrow', 'Arrow', 'Point to a detail'],
+        ['line', 'Line', 'Straight line'],
+        ['rect', 'Rectangle', 'Rectangle outline'],
+        ['ellipse', 'Circle', 'Circle or ellipse outline'],
+        ['spotlight', 'Spotlight', 'Dim the screenshot outside a focused area'],
+        ['text', 'Text', 'Add a text label'],
+        ['blur', 'Blur', 'Blur private details'],
+        ['pixelate', 'Pixelate', 'Pixelate private details'],
+        ['cover', 'Cover', 'Opaque privacy cover'],
+        ['eraser', 'Eraser', 'Erase annotation marks'],
+        ['crop', 'Crop', 'Choose an export crop']
       ];
       let currentTool = 'move';
+      let selectedLayerId = null;
+      let nextLayerId = 1;
       const toolButtons = new Map();
-      const help = el('div', 'bug-editor-help', 'Move mode: drag with one finger or mouse. Pinch with two fingers to zoom and move.');
-      tools.forEach(([key, label]) => {
-        const button = el('button', 'bug-tool-button', label);
-        button.type = 'button';
-        button.dataset.tool = key;
-        button.setAttribute('aria-pressed', String(key === currentTool));
-        button.addEventListener('click', () => {
-          currentTool = key;
-          toolButtons.forEach((node, name) => node.setAttribute('aria-pressed', String(name === key)));
-          help.textContent = key === 'move'
-            ? 'Move mode: drag with one finger or mouse. Pinch with two fingers to zoom and move.'
-            : 'Drawing mode: drag to mark the screenshot. You can still use two fingers to pan and zoom.';
-          viewport.dataset.navigationMode = key;
+      // Simple mode keeps the common annotation and privacy controls visible.
+      // Less frequently used editing tools remain available in Advanced mode.
+      const simpleTools = new Set(['move', 'pen', 'highlight', 'arrow', 'rect', 'ellipse', 'text', 'blur', 'cover']);
+      const toolbar = el('div', 'bug-editor-toolbar bug-studio-tools');
+      const toolGroups = [
+        ['Navigate', ['move']],
+        ['Draw', ['pen', 'highlight', 'arrow', 'line', 'rect', 'ellipse', 'text']],
+        ['Focus', ['spotlight']],
+        ['Privacy', ['blur', 'pixelate', 'cover', 'eraser']],
+        ['Frame', ['crop']]
+      ];
+      toolGroups.forEach(([groupName, keys]) => {
+        const group = el('div', 'bug-studio-tool-group');
+        const groupKey = groupName.toLowerCase();
+        group.dataset.group = groupKey;
+        group.dataset.expanded = groupName === 'Navigate' ? 'true' : 'false';
+        group.append(el('span', 'bug-studio-tool-group-title', groupName));
+        const groupToggle = el('button', 'bug-studio-tool-group-toggle', groupName);
+        groupToggle.type = 'button';
+        groupToggle.setAttribute('aria-expanded', String(group.dataset.expanded === 'true'));
+        groupToggle.setAttribute('aria-label', 'Expand ' + groupName + ' tools');
+        groupToggle.addEventListener('click', () => {
+          if (!window.matchMedia || !window.matchMedia('(max-width:700px)').matches) return;
+          const open = group.dataset.expanded !== 'true';
+          toolbar.querySelectorAll('.bug-studio-tool-group').forEach(other => {
+            other.dataset.expanded = String(other === group && open);
+            const toggle = other.querySelector('.bug-studio-tool-group-toggle');
+            if (toggle) {
+              toggle.setAttribute('aria-expanded', String(other.dataset.expanded === 'true'));
+              toggle.setAttribute('aria-label', (other.dataset.expanded === 'true' ? 'Collapse ' : 'Expand ')
+                + (other.dataset.group || 'tool') + ' tools');
+            }
+          });
         });
-        toolButtons.set(key, button);
-        toolbar.append(button);
+        const buttons = el('div', 'bug-studio-tool-buttons');
+        group.hidden = editorMode === 'simple' && !keys.some(key => simpleTools.has(key));
+        tools.filter(item => keys.includes(item[0])).forEach(([key, label, description]) => {
+          const button = el('button', 'bug-tool-button bug-studio-tool-button', label);
+          button.type = 'button';
+          button.hidden = editorMode === 'simple' && !simpleTools.has(key);
+          button.dataset.tool = key;
+          button.title = description;
+          button.setAttribute('aria-label', label + ': ' + description);
+          button.setAttribute('aria-pressed', String(key === currentTool));
+          button.addEventListener('click', () => {
+            currentTool = key;
+            groupToggle.textContent = groupName + ' · ' + label;
+            toolButtons.forEach((node, name) => node.setAttribute('aria-pressed', String(name === key)));
+            viewport.dataset.navigationMode = key;
+            help.textContent = description + (key === 'move'
+              ? '. Tap a mark to select it; drag a selected mark to move it. Drag empty space to pan; pinch to zoom.'
+              : '. Draw on the image. Two fingers still pan and zoom.');
+            textInput.disabled = key !== 'text';
+            fontSize.disabled = key !== 'text';
+            if (key === 'cover') {
+              colour.value = '#111827';
+              help.textContent = 'Privacy cover: drag over names, emails, account details or private messages. Covers are permanently applied to both saved copies.';
+            }
+            if (key === 'blur' || key === 'pixelate') {
+              help.textContent = description + '. These privacy effects are baked into both the private-safe copy and the marked-up copy.';
+            }
+            if (key === 'crop') help.textContent = 'Crop: drag a rectangle around the area to keep. The crop is applied when you use the screenshot.';
+            options.hidden = key === 'move';
+          });
+          toolButtons.set(key, button);
+          buttons.append(button);
+        });
+        group.append(groupToggle, buttons);
+        toolbar.append(group);
       });
 
-      const colourLabel = el('label', 'bug-editor-control', 'Colour');
+      const options = el('div', 'bug-editor-options bug-studio-options');
+      const colourLabel = el('label', 'bug-editor-control bug-studio-option', 'Colour');
       const colour = document.createElement('input');
       colour.type = 'color';
       colour.value = '#e53935';
-      colour.setAttribute('aria-label', 'Drawing colour');
+      colour.setAttribute('aria-label', 'Annotation colour');
       colourLabel.append(colour);
-      const widthLabel = el('label', 'bug-editor-control', 'Thickness');
+      const widthLabel = el('label', 'bug-editor-control bug-studio-option', 'Brush size');
       const width = document.createElement('input');
       width.type = 'range';
       width.min = '2';
-      width.max = '14';
-      width.value = '6';
-      width.setAttribute('aria-label', 'Drawing thickness');
+      width.max = '30';
+      width.value = '7';
+      width.setAttribute('aria-label', 'Brush size');
       widthLabel.append(width);
+      const textLabel = el('label', 'bug-editor-control bug-studio-text-option', 'Text to insert');
+      const textInput = document.createElement('input');
+      textInput.type = 'text';
+      textInput.maxLength = 120;
+      textInput.placeholder = 'Type a label, then tap the image';
+      textInput.setAttribute('aria-label', 'Text to insert');
+      textInput.disabled = true;
+      textLabel.append(textInput);
+      const fontLabel = el('label', 'bug-editor-control bug-studio-font-option', 'Text size');
+      const fontSize = document.createElement('input');
+      fontSize.type = 'range';
+      fontSize.min = '14';
+      fontSize.max = '64';
+      fontSize.value = '28';
+      fontSize.setAttribute('aria-label', 'Text size');
+      fontSize.disabled = true;
+      fontLabel.append(fontSize);
+      options.append(colourLabel, widthLabel, textLabel, fontLabel);
+
+      const imageControls = el('section', 'bug-studio-adjustments');
+      imageControls.hidden = true;
+      imageControls.setAttribute('aria-label', 'Image adjustment controls');
+      const orientationRow = el('div', 'bug-studio-adjustment-row');
+      const rotateLeft = el('button', 'bug-tool-button', 'Rotate −90°');
+      const rotateRight = el('button', 'bug-tool-button', 'Rotate +90°');
+      const flipHorizontal = el('button', 'bug-tool-button', 'Flip horizontal');
+      const flipVertical = el('button', 'bug-tool-button', 'Flip vertical');
+      const resetImageEdits = el('button', 'bug-tool-button', 'Reset image');
+      [rotateLeft, rotateRight, flipHorizontal, flipVertical, resetImageEdits]
+        .forEach(button => { button.type = 'button'; });
+      orientationRow.append(rotateLeft, rotateRight, flipHorizontal, flipVertical, resetImageEdits);
+
+      const filterRow = el('div', 'bug-studio-filter-row');
+      const makeFilterControl = (labelText, min, max, value, ariaLabel) => {
+        const label = el('label', 'bug-editor-control bug-studio-adjustment-control', labelText);
+        const input = document.createElement('input');
+        input.type = 'range';
+        input.min = String(min);
+        input.max = String(max);
+        input.step = '5';
+        input.value = String(value);
+        input.setAttribute('aria-label', ariaLabel);
+        const readout = el('output', 'bug-studio-adjustment-value', value + '%');
+        label.append(input, readout);
+        input.addEventListener('input', () => {
+          if (!suppressInspectorHistory) beginInspectorHistory();
+          readout.textContent = input.value + '%';
+          if (ariaLabel === 'Image brightness') imageEdits.brightness = Number(input.value);
+          if (ariaLabel === 'Image contrast') imageEdits.contrast = Number(input.value);
+          if (ariaLabel === 'Image saturation') imageEdits.saturation = Number(input.value);
+          updateImagePreview();
+        });
+        filterRow.append(label);
+        return input;
+      };
+      const brightnessInput = makeFilterControl('Brightness', 50, 150, 100, 'Image brightness');
+      const contrastInput = makeFilterControl('Contrast', 50, 150, 100, 'Image contrast');
+      const saturationInput = makeFilterControl('Saturation', 0, 200, 100, 'Image saturation');
+      [brightnessInput, contrastInput, saturationInput].forEach(input => {
+        input.addEventListener('change', () => commitPendingInspectorHistory());
+        input.addEventListener('blur', () => commitPendingInspectorHistory());
+      });
+
+      const resizeRow = el('div', 'bug-studio-resize-row');
+      const resizeHeading = el('strong', '', 'Export size');
+      const resizeWidthLabel = el('label', 'bug-editor-control bug-studio-resize-control', 'Width');
+      const resizeWidth = document.createElement('input');
+      resizeWidth.type = 'number';
+      resizeWidth.min = '1';
+      resizeWidth.max = '4096';
+      resizeWidth.step = '1';
+      resizeWidth.placeholder = 'Auto';
+      resizeWidth.inputMode = 'numeric';
+      resizeWidth.setAttribute('aria-label', 'Export image width');
+      resizeWidthLabel.append(resizeWidth);
+      const resizeHeightLabel = el('label', 'bug-editor-control bug-studio-resize-control', 'Height');
+      const resizeHeight = document.createElement('input');
+      resizeHeight.type = 'number';
+      resizeHeight.min = '1';
+      resizeHeight.max = '4096';
+      resizeHeight.step = '1';
+      resizeHeight.placeholder = 'Auto';
+      resizeHeight.inputMode = 'numeric';
+      resizeHeight.setAttribute('aria-label', 'Export image height');
+      resizeHeightLabel.append(resizeHeight);
+      const aspectLockLabel = el('label', 'bug-studio-aspect-lock');
+      const aspectLock = document.createElement('input');
+      aspectLock.type = 'checkbox';
+      aspectLock.checked = true;
+      aspectLock.setAttribute('aria-label', 'Lock export aspect ratio');
+      aspectLockLabel.append(aspectLock, document.createTextNode('Lock aspect ratio'));
+      const resizeHint = el('span', 'bug-studio-resize-hint', 'Blank width and height keeps the cropped image size.');
+      resizeRow.append(resizeHeading, resizeWidthLabel, resizeHeightLabel, aspectLockLabel, resizeHint);
+      imageControls.append(orientationRow, filterRow, resizeRow);
+
+      const history = el('div', 'bug-studio-history');
       const undo = el('button', 'bug-tool-button', 'Undo');
       const redo = el('button', 'bug-tool-button', 'Redo');
       const clear = el('button', 'bug-tool-button', 'Clear');
-      [undo, redo, clear].forEach(button => { button.type = 'button'; toolbar.append(button); });
-      toolbar.append(colourLabel, widthLabel);
+      const resetCrop = el('button', 'bug-tool-button', 'Reset crop');
+      const adjustImage = el('button', 'bug-tool-button bug-studio-adjust-toggle', 'Adjust image');
+      [undo, redo, clear, resetCrop, adjustImage].forEach(button => { button.type = 'button'; });
+      adjustImage.setAttribute('aria-expanded', 'false');
+      adjustImage.addEventListener('click', () => {
+        imageControls.hidden = !imageControls.hidden;
+        adjustImage.setAttribute('aria-expanded', String(!imageControls.hidden));
+        adjustImage.textContent = imageControls.hidden ? 'Adjust image' : 'Hide image tools';
+      });
+      history.append(undo, redo, clear, resetCrop, adjustImage);
 
-      const zoomBar = el('div', 'bug-editor-zoombar');
+      const zoomBar = el('div', 'bug-editor-zoombar bug-studio-zoom');
       const zoomLabel = el('label', 'bug-editor-zoom', 'Zoom');
       const zoomOut = el('button', 'bug-zoom-button', '−');
       const zoom = document.createElement('input');
@@ -497,78 +1516,1211 @@
       zoomLabel.append(zoom);
       zoomBar.append(zoomLabel, zoomOut, zoomReadout, zoomIn, fitButton);
 
-      const viewport = el('div', 'bug-editor-viewport');
+      const workspace = el('div', 'bug-editor-workspace bug-studio-workspace');
+      const viewport = el('div', 'bug-editor-viewport bug-studio-viewport');
       viewport.dataset.navigationMode = currentTool;
-      const stage = el('div', 'bug-editor-stage');
+      const stage = el('div', 'bug-editor-stage bug-studio-stage');
+      const artboard = el('div', 'bug-studio-artboard');
       const baseImage = el('img', 'bug-editor-image');
-      baseImage.alt = 'Screenshot being annotated';
+      baseImage.alt = 'Screenshot being edited';
       baseImage.src = source;
       baseImage.draggable = false;
+      baseImage.style.width = image.naturalWidth + 'px';
+      baseImage.style.height = image.naturalHeight + 'px';
       const canvas = document.createElement('canvas');
       canvas.className = 'bug-editor-drawing';
       canvas.width = image.naturalWidth;
       canvas.height = image.naturalHeight;
-      canvas.setAttribute('aria-label', 'Drawing surface');
+      canvas.setAttribute('aria-label', 'Screenshot annotation surface');
       canvas.style.width = image.naturalWidth + 'px';
       canvas.style.height = image.naturalHeight + 'px';
-      baseImage.style.width = image.naturalWidth + 'px';
-      baseImage.style.height = image.naturalHeight + 'px';
-      baseImage.style.maxWidth = 'none';
-      stage.append(baseImage, canvas);
+      const cropCanvas = document.createElement('canvas');
+      cropCanvas.className = 'bug-studio-crop-overlay';
+      cropCanvas.width = image.naturalWidth;
+      cropCanvas.height = image.naturalHeight;
+      cropCanvas.style.width = image.naturalWidth + 'px';
+      cropCanvas.style.height = image.naturalHeight + 'px';
+      const selectionCanvas = document.createElement('canvas');
+      selectionCanvas.className = 'bug-studio-selection-overlay';
+      selectionCanvas.width = image.naturalWidth;
+      selectionCanvas.height = image.naturalHeight;
+      selectionCanvas.style.width = image.naturalWidth + 'px';
+      selectionCanvas.style.height = image.naturalHeight + 'px';
+      selectionCanvas.setAttribute('aria-hidden', 'true');
+      artboard.style.width = image.naturalWidth + 'px';
+      artboard.style.height = image.naturalHeight + 'px';
+      artboard.append(baseImage, canvas, cropCanvas, selectionCanvas);
+      stage.append(artboard);
       viewport.append(stage);
 
-      const footer = el('footer', 'bug-editor-footer');
-      const note = el('p', 'bug-editor-note', 'Your original image is kept separately. Cover private information before sending.');
+      const layerPanel = el('aside', 'bug-editor-layers bug-studio-layers');
+      const layerHead = el('div', 'bug-studio-layers-head');
+      const layerCount = el('span', 'bug-studio-layer-count', '0');
+      const editLayerButton = el('button', 'bug-tool-button bug-studio-layer-edit-toggle', 'Edit');
+      editLayerButton.type = 'button';
+      editLayerButton.disabled = true;
+      editLayerButton.setAttribute('aria-label', 'Edit selected layer properties');
+      editLayerButton.setAttribute('aria-expanded', 'false');
+      layerHead.append(el('strong', '', 'Layers'), layerCount, editLayerButton);
+      const layerHint = el('p', 'bug-studio-layer-hint', 'Select a layer to edit its properties. Privacy effects remain locked on.');
+      const layerList = el('div', 'bug-studio-layer-list');
+      const layerProperties = el('section', 'bug-studio-layer-properties');
+      layerProperties.hidden = true;
+      layerProperties.setAttribute('aria-label', 'Selected layer properties');
+      const layerPropertiesHead = el('div', 'bug-studio-layer-properties-head');
+      layerPropertiesHead.append(el('strong', '', 'Selected layer'));
+      const closeLayerProperties = el('button', 'bug-tool-button', 'Close');
+      closeLayerProperties.type = 'button';
+      closeLayerProperties.setAttribute('aria-label', 'Close layer properties');
+      layerPropertiesHead.append(closeLayerProperties);
+      const layerPropertiesHint = el('p', 'bug-studio-layer-properties-hint', 'Select a layer to edit its properties.');
+      const layerPropertiesGrid = el('div', 'bug-studio-layer-properties-grid');
+      const propertyColourLabel = el('label', 'bug-studio-layer-property', 'Colour');
+      const propertyColour = document.createElement('input');
+      propertyColour.type = 'color';
+      propertyColour.value = '#e53935';
+      propertyColour.setAttribute('aria-label', 'Selected layer colour');
+      propertyColourLabel.append(propertyColour);
+      const propertyWidthLabel = el('label', 'bug-studio-layer-property', 'Stroke width');
+      const propertyWidth = document.createElement('input');
+      propertyWidth.type = 'range';
+      propertyWidth.min = '1';
+      propertyWidth.max = '80';
+      propertyWidth.step = '1';
+      propertyWidth.value = '7';
+      propertyWidth.setAttribute('aria-label', 'Selected layer stroke width');
+      propertyWidthLabel.append(propertyWidth);
+      const propertyTextLabel = el('label', 'bug-studio-layer-property', 'Text');
+      const propertyText = document.createElement('input');
+      propertyText.type = 'text';
+      propertyText.maxLength = 120;
+      propertyText.setAttribute('aria-label', 'Selected layer text');
+      propertyTextLabel.append(propertyText);
+      const propertyFontLabel = el('label', 'bug-studio-layer-property', 'Text size');
+      const propertyFont = document.createElement('input');
+      propertyFont.type = 'range';
+      propertyFont.min = '10';
+      propertyFont.max = '200';
+      propertyFont.step = '1';
+      propertyFont.value = '28';
+      propertyFont.setAttribute('aria-label', 'Selected layer font size');
+      propertyFontLabel.append(propertyFont);
+      layerPropertiesGrid.append(propertyColourLabel, propertyWidthLabel, propertyTextLabel, propertyFontLabel);
+      layerProperties.append(layerPropertiesHead, layerPropertiesHint, layerPropertiesGrid);
+      layerPanel.append(layerHead, layerHint, layerList, layerProperties);
+      workspace.append(viewport, layerPanel);
+
+      const help = el('div', 'bug-editor-help bug-studio-help',
+        'Move mode: tap a mark to select it, drag a mark to move it, or drag empty space to pan. Pinch to zoom.');
+
+      const applyEditorMode = () => {
+        const simple = editorMode === 'simple';
+        toolbar.dataset.mode = editorMode;
+        modeButton.textContent = simple ? 'Advanced mode' : 'Simple mode';
+        modeButton.setAttribute('aria-label', simple ? 'Switch to Advanced mode' : 'Switch to Simple mode');
+        toolButtons.forEach((button, key) => { button.hidden = simple && !simpleTools.has(key); });
+        toolbar.querySelectorAll('.bug-studio-tool-group').forEach(group => {
+          group.hidden = !Array.from(group.querySelectorAll('.bug-studio-tool-button')).some(button => !button.hidden);
+        });
+        if (simple && !simpleTools.has(currentTool)) {
+          currentTool = 'move';
+          viewport.dataset.navigationMode = 'move';
+          toolButtons.forEach((button, key) => button.setAttribute('aria-pressed', String(key === 'move')));
+          options.hidden = true;
+          textInput.disabled = true;
+          fontSize.disabled = true;
+          help.textContent = 'Move mode: tap a mark to select it; drag a selected mark to move it. Drag empty space to pan; pinch to zoom.';
+        }
+        shell.dataset.editorMode = editorMode;
+      };
+      modeButton.addEventListener('click', () => {
+        editorMode = editorMode === 'simple' ? 'advanced' : 'simple';
+        try { window.localStorage.setItem('bece-screenshot-studio-mode', editorMode); } catch {}
+        applyEditorMode();
+      });
+      applyEditorMode();
+
+      const footer = el('footer', 'bug-editor-footer bug-studio-footer');
+      const note = el('p', 'bug-editor-note bug-studio-note',
+        'Your private-safe copy and marked-up copy stay separate. Blur, pixelate and cover are baked into both copies.');
       note.setAttribute('aria-live', 'polite');
       const cancel = el('button', 'btn btn-ghost', 'Cancel');
+      const exportFormatLabel = el('label', 'bug-studio-export-format');
+      const exportFormatCaption = el('span', '', 'Export format');
+      const exportFormat = document.createElement('select');
+      exportFormat.className = 'adm-sel';
+      exportFormat.setAttribute('aria-label', 'Download image format');
+      exportFormat.append(new Option('PNG', 'image/png'), new Option('JPEG', 'image/jpeg'));
+      exportFormatLabel.append(exportFormatCaption, exportFormat);
+      const download = el('button', 'btn btn-ghost bug-studio-download', 'Download image');
+      const copyImageButton = el('button', 'btn btn-ghost bug-studio-copy', 'Copy image');
       const save = el('button', 'btn btn-primary', 'Use screenshot');
-      cancel.type = save.type = 'button';
-      const actions = el('div', 'bug-editor-actions');
-      actions.append(cancel, save);
+      [cancel, download, copyImageButton, save].forEach(button => { button.type = 'button'; });
+      const actions = el('div', 'bug-editor-actions bug-studio-actions');
+      actions.append(cancel, exportFormatLabel, download, copyImageButton, save);
       footer.append(note, actions);
-      shell.append(header, toolbar, help, zoomBar, viewport, footer);
+
+      const topRow = el('div', 'bug-studio-top-row');
+      topRow.append(toolbar, history);
+      shell.append(header, topRow, options, imageControls, zoomBar, workspace, help, footer);
       overlay.append(shell);
       document.body.append(overlay);
       overlay.tabIndex = -1;
       overlay.focus();
 
       const ctx = canvas.getContext('2d');
-      if (!ctx) {
+      const cropCtx = cropCanvas.getContext('2d');
+      const selectionCtx = selectionCanvas.getContext('2d');
+      if (!ctx || !cropCtx || !selectionCtx) {
         overlay.remove();
         onCancel && onCancel();
         return;
       }
       let strokes = [];
+      const MAX_EDITOR_HISTORY = 20;
+      let undoStack = [];
       let redoStack = [];
       let activeStroke = null;
-      const redraw = () => {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        strokes.forEach(stroke => drawStroke(ctx, stroke));
-        if (activeStroke) drawStroke(ctx, activeStroke);
-        undo.disabled = strokes.length === 0;
+      let navigator = null;
+      let pendingInspectorHistory = null;
+      let suppressInspectorHistory = false;
+      const imageEdits = { rotation: 0, flipX: false, flipY: false, brightness: 100, contrast: 100, saturation: 100 };
+      const cloneEditorStrokes = items => (Array.isArray(items) ? items : []).map(stroke => ({
+        ...stroke,
+        points: Array.isArray(stroke.points) ? stroke.points.map(point => ({ x: point.x, y: point.y })) : []
+      }));
+      const captureEditorHistoryState = () => ({
+        strokes: cloneEditorStrokes(strokes),
+        selectedLayerId,
+        imageEdits: { ...imageEdits },
+        exportSettings: { width: resizeWidth.value, height: resizeHeight.value,
+          aspectLock: aspectLock.checked, mimeType: exportFormat.value },
+        toolSettings: { color: colour.value, brushSize: width.value, fontSize: fontSize.value, text: textInput.value }
+      });
+      const refreshHistoryButtons = () => {
+        undo.disabled = undoStack.length === 0;
         redo.disabled = redoStack.length === 0;
+        clear.disabled = strokes.length === 0;
       };
+      const recordEditorHistorySnapshot = before => {
+        if (!before || suppressInspectorHistory) return;
+        undoStack.push(before);
+        if (undoStack.length > MAX_EDITOR_HISTORY) undoStack.shift();
+        redoStack.length = 0;
+        refreshHistoryButtons();
+      };
+      const beginInspectorHistory = () => {
+        if (!suppressInspectorHistory && !pendingInspectorHistory) pendingInspectorHistory = captureEditorHistoryState();
+      };
+      const commitPendingInspectorHistory = () => {
+        if (!pendingInspectorHistory) return;
+        const before = pendingInspectorHistory;
+        pendingInspectorHistory = null;
+        recordEditorHistorySnapshot(before);
+      };
+      const applyEditorHistoryState = state => {
+        if (!state || typeof state !== 'object') return;
+        suppressInspectorHistory = true;
+        try {
+          strokes = cloneEditorStrokes(state.strokes);
+          selectedLayerId = state.selectedLayerId !== undefined && strokes.some(stroke => stroke.id === state.selectedLayerId)
+            ? state.selectedLayerId : null;
+          Object.assign(imageEdits, state.imageEdits || {});
+          const savedExport = state.exportSettings || {};
+          resizeWidth.value = typeof savedExport.width === 'string' ? savedExport.width : '';
+          resizeHeight.value = typeof savedExport.height === 'string' ? savedExport.height : '';
+          aspectLock.checked = savedExport.aspectLock !== false;
+          if (savedExport.mimeType === 'image/jpeg' || savedExport.mimeType === 'image/png') exportFormat.value = savedExport.mimeType;
+          const settings = state.toolSettings || {};
+          if (typeof settings.color === 'string') colour.value = settings.color;
+          if (settings.brushSize !== undefined) width.value = String(settings.brushSize);
+          if (settings.fontSize !== undefined) fontSize.value = String(settings.fontSize);
+          if (typeof settings.text === 'string') textInput.value = settings.text;
+          brightnessInput.value = String(imageEdits.brightness);
+          contrastInput.value = String(imageEdits.contrast);
+          saturationInput.value = String(imageEdits.saturation);
+          [brightnessInput, contrastInput, saturationInput].forEach(input => {
+            const output = input.parentElement && input.parentElement.querySelector('output');
+            if (output) output.textContent = input.value + '%';
+          });
+        } finally {
+          suppressInspectorHistory = false;
+        }
+        updateArtboardTransform();
+        updateImagePreview();
+        redraw();
+      };
+      const projectImageData = normalizeProjectImageData(source, image);
+      const projectPrivacyBaseData = privacyBaseImage
+        ? normalizeProjectImageData(privacyBaseImage.src, privacyBaseImage) : null;
+      const projectId = editorOptions.project && typeof editorOptions.project.projectId === 'string'
+        ? editorOptions.project.projectId
+        : (editorOptions.project && typeof editorOptions.project.id === 'string'
+          ? editorOptions.project.id : createScreenshotProjectId());
+      let projectRecordId = editorOptions.project && typeof editorOptions.project.id === 'string'
+        ? editorOptions.project.id : projectId;
+      let projectVersion = editorOptions.project && Number.isSafeInteger(editorOptions.project.version)
+        ? editorOptions.project.version : 0;
+      let projectRevisionToken = editorOptions.project
+        && typeof editorOptions.project.revisionToken === 'string'
+        ? editorOptions.project.revisionToken : null;
+      let projectName = editorOptions.project && typeof editorOptions.project.name === 'string'
+        ? editorOptions.project.name.slice(0, 80) : 'Untitled screenshot project';
+      let projectManualSaved = !!(editorOptions.project && editorOptions.project.manualSaved);
+      let cloudSyncEnabled = !!(editorOptions.project && editorOptions.project.cloudSyncEnabled);
+      let cloudRole = editorOptions.project && ['owner', 'view', 'edit'].includes(editorOptions.project.cloudRole)
+        ? editorOptions.project.cloudRole : 'owner';
+      let cloudRevision = editorOptions.project && Number.isSafeInteger(editorOptions.project.cloudRevision)
+        ? editorOptions.project.cloudRevision : undefined;
+      let cloudSyncTimer = null;
+      let cloudSyncBusy = false;
+      const projectCreatedAt = editorOptions.project && Number.isFinite(editorOptions.project.createdAt)
+        ? editorOptions.project.createdAt : Date.now();
+      let projectAutosaveReady = false;
+      let projectDirty = false;
+      let projectAutosaveTimer = null;
+      const buildProjectSnapshot = () => ({
+        format: PROJECT_FORMAT,
+        schemaVersion: 1,
+        id: projectRecordId,
+        projectId,
+        version: projectVersion,
+        ownerUid: currentScreenshotProjectOwnerUid(),
+        name: projectName,
+        manualSaved: projectManualSaved,
+        cloudSyncEnabled,
+        cloudRole,
+        ...(Number.isSafeInteger(cloudRevision) ? { cloudRevision } : {}),
+        createdAt: projectCreatedAt,
+        updatedAt: Date.now(),
+        imageData: projectImageData,
+        privacyBaseData: projectPrivacyBaseData,
+        imageWidth: image.naturalWidth,
+        imageHeight: image.naturalHeight,
+        sourceMeta: {
+          screen: String(sourceMeta.screen || '').slice(0, 30),
+          route: String(sourceMeta.route || '').slice(0, 120)
+        },
+        imageEdits: { ...imageEdits },
+        strokes: strokes.map(stroke => ({
+          id: stroke.id,
+          tool: stroke.tool,
+          color: stroke.color,
+          width: stroke.width,
+          pixelSize: stroke.pixelSize,
+          text: stroke.text,
+          fontSize: stroke.fontSize,
+          rotation: stroke.rotation,
+          visible: stroke.visible !== false,
+          name: stroke.name,
+          points: Array.isArray(stroke.points)
+            ? stroke.points.map(point => ({ x: point.x, y: point.y }))
+            : []
+        })),
+        toolSettings: {
+          color: colour.value,
+          brushSize: Number(width.value) || 7,
+          fontSize: Number(fontSize.value) || 28,
+          text: String(textInput.value || '').slice(0, 120)
+        },
+        exportSettings: {
+          width: resizeWidth.value || '',
+          height: resizeHeight.value || '',
+          aspectLock: !!aspectLock.checked,
+          mimeType: exportFormat.value || 'image/png'
+        }
+      });
+      const persistProjectRecord = async project => {
+        if (project.ownerUid !== currentScreenshotProjectOwnerUid()) {
+          throw new Error('This project belongs to a different player profile on this device.');
+        }
+        if (!validateScreenshotProject(project)) {
+          throw new Error('This screenshot cannot be saved as a supported editable project.');
+        }
+        const serialized = JSON.stringify(project);
+        if (serialized.length > MAX_PROJECT_DOCUMENT_CHARS) {
+          throw new Error('This project is too large to save locally. Try a smaller screenshot.');
+        }
+        const expectedRevision = project.id === projectRecordId ? projectRevisionToken : null;
+        project.revisionToken = createScreenshotRevisionToken();
+        await putScreenshotProject(project, expectedRevision);
+        if (project.id === projectRecordId) projectRevisionToken = project.revisionToken;
+      };
+      const syncProjectCloudNow = async (showMessage = true) => {
+        if (cloudRole === 'view') throw new Error('This shared project is view-only. Your local copy remains available, but it cannot be synced to the shared cloud project.');
+        const account = getScreenshotStudioAccount();
+        if (!account.db || !account.uid || account.uid !== currentScreenshotProjectOwnerUid()) {
+          throw new Error('Sign in to the same BECE Hub account to use private cloud backup.');
+        }
+        if (cloudSyncBusy) return false;
+        cloudSyncBusy = true;
+        try {
+          const snapshot = buildProjectSnapshot();
+          snapshot.cloudRevision = cloudRevision;
+          const nextRevision = await saveScreenshotProjectToCloud(account.db, account.uid, snapshot);
+          cloudRevision = nextRevision;
+          cloudSyncEnabled = true;
+          await persistProjectRecord(buildProjectSnapshot());
+          if (showMessage) note.textContent = 'Private cloud backup saved. Future edits will sync automatically when you are online.';
+          return true;
+        } finally {
+          cloudSyncBusy = false;
+        }
+      };
+      const scheduleCloudProjectAutosave = () => {
+        if (!cloudSyncEnabled) return;
+        if (cloudSyncTimer) window.clearTimeout(cloudSyncTimer);
+        cloudSyncTimer = window.setTimeout(async () => {
+          cloudSyncTimer = null;
+          try {
+            await syncProjectCloudNow(false);
+            note.textContent = 'Local draft saved. Private cloud backup is up to date.';
+          } catch (error) {
+            note.textContent = error && error.message ? error.message : 'Cloud backup could not sync. Your local draft is still saved.';
+          }
+        }, 12000);
+      };
+      const flushCloudProjectAutosave = async (force = false) => {
+        const scheduled = !!cloudSyncTimer;
+        if (cloudSyncTimer) {
+          window.clearTimeout(cloudSyncTimer);
+          cloudSyncTimer = null;
+        }
+        if (cloudSyncEnabled && (force || scheduled)) {
+          try {
+            return await syncProjectCloudNow(false);
+          } catch (error) {
+            note.textContent = error && error.message ? error.message : 'Cloud backup could not sync. Your local draft is still saved.';
+            return false;
+          }
+        }
+        return true;
+      };
+      const flushProjectAutosave = async () => {
+        if (projectAutosaveTimer) {
+          window.clearTimeout(projectAutosaveTimer);
+          projectAutosaveTimer = null;
+        }
+        if (!projectAutosaveReady || !projectDirty) return flushCloudProjectAutosave();
+        try {
+          await persistProjectRecord(buildProjectSnapshot());
+          projectDirty = false;
+          if (cloudSyncEnabled && !(await flushCloudProjectAutosave(true))) return false;
+          return true;
+        } catch (error) {
+          note.textContent = error && error.message ? error.message : 'The local draft could not be saved on this device.';
+          return false;
+        }
+      };
+      const scheduleProjectAutosave = () => {
+        if (!projectAutosaveReady) return;
+        projectDirty = true;
+        if (projectManualSaved) {
+          // Editing a saved version starts a separate draft; never overwrite the
+          // saved version until the user explicitly saves a new version.
+          projectRecordId = createScreenshotProjectId();
+          projectVersion = 0;
+          projectRevisionToken = null;
+          projectManualSaved = false;
+        }
+        if (projectAutosaveTimer) window.clearTimeout(projectAutosaveTimer);
+        projectAutosaveTimer = window.setTimeout(async () => {
+          projectAutosaveTimer = null;
+          try {
+            await persistProjectRecord(buildProjectSnapshot());
+            projectDirty = false;
+            note.textContent = projectManualSaved
+              ? 'Project saved locally on this device.'
+              : 'Draft saved locally on this device.';
+            if (cloudSyncEnabled) scheduleCloudProjectAutosave();
+          } catch (error) {
+            note.textContent = error && error.code === 'PROJECT_VERSION_CONFLICT'
+              ? 'This project changed in another tab. Your edits are still open; save them as a separate version or export a copy.'
+              : (error && error.message ? error.message : 'Local draft saving is unavailable in this browser.');
+          }
+        }, 750);
+      };
+      const isPrivacyLayer = stroke => ['cover', 'blur', 'pixelate'].includes(stroke.tool);
+      const latestCrop = () => {
+        for (let i = strokes.length - 1; i >= 0; i--) {
+          if (strokes[i].tool === 'crop' && strokes[i].visible !== false) return strokes[i];
+        }
+        return null;
+      };
+      const normalizeRotation = () => ((imageEdits.rotation % 360) + 360) % 360;
+      const orientedDimensions = (width = image.naturalWidth, height = image.naturalHeight) => {
+        const rotation = normalizeRotation();
+        return rotation === 90 || rotation === 270
+          ? { width: height, height: width }
+          : { width, height };
+      };
+      const cropDimensions = () => {
+        const crop = latestCrop();
+        if (!crop) return { width: image.naturalWidth, height: image.naturalHeight };
+        const first = crop.points[0];
+        const last = crop.points[crop.points.length - 1] || first;
+        return {
+          width: Math.max(1, Math.ceil(Math.max(first.x, last.x)) - Math.floor(Math.min(first.x, last.x))),
+          height: Math.max(1, Math.ceil(Math.max(first.y, last.y)) - Math.floor(Math.min(first.y, last.y)))
+        };
+      };
+      const exportBaseDimensions = () => {
+        const cropped = cropDimensions();
+        return orientedDimensions(cropped.width, cropped.height);
+      };
+      const imageFilter = () => 'brightness(' + imageEdits.brightness + '%) contrast('
+        + imageEdits.contrast + '%) saturate(' + imageEdits.saturation + '%)';
+      const updateResizeHint = () => {
+        const base = exportBaseDimensions();
+        let widthValue = Number(resizeWidth.value) || 0;
+        let heightValue = Number(resizeHeight.value) || 0;
+        if (aspectLock.checked) {
+          if (widthValue) heightValue = Math.max(1, Math.round(widthValue * base.height / base.width));
+          else if (heightValue) widthValue = Math.max(1, Math.round(heightValue * base.width / base.height));
+        }
+        resizeHint.textContent = widthValue || heightValue
+          ? 'Exporting at ' + (widthValue || base.width) + ' × ' + (heightValue || base.height) + ' px.'
+          : 'Automatic size: ' + base.width + ' × ' + base.height + ' px after crop and rotation.';
+      };
+      const updateImagePreview = () => {
+        baseImage.style.filter = imageFilter();
+        updateResizeHint();
+        scheduleProjectAutosave();
+      };
+      const updateArtboardTransform = () => {
+        const display = orientedDimensions();
+        artboard.style.left = ((display.width - image.naturalWidth) / 2) + 'px';
+        artboard.style.top = ((display.height - image.naturalHeight) / 2) + 'px';
+        artboard.style.transform = 'rotate(' + normalizeRotation() + 'deg) scale('
+          + (imageEdits.flipX ? -1 : 1) + ',' + (imageEdits.flipY ? -1 : 1) + ')';
+        artboard.dataset.rotation = String(normalizeRotation());
+        artboard.dataset.flipX = String(imageEdits.flipX);
+        artboard.dataset.flipY = String(imageEdits.flipY);
+        if (navigator) navigator.setImage(display.width, display.height);
+        updateResizeHint();
+        scheduleProjectAutosave();
+      };
+      const mapEditorPoint = event => {
+        const display = orientedDimensions();
+        const stageRect = stage.getBoundingClientRect();
+        const artboardRect = artboard.getBoundingClientRect();
+        const scale = stageRect.width / Math.max(1, display.width);
+        if (!(scale > 0)) return { x: 0, y: 0 };
+        const visualX = (event.clientX - artboardRect.left - artboardRect.width / 2) / scale;
+        const visualY = (event.clientY - artboardRect.top - artboardRect.height / 2) / scale;
+        const radians = normalizeRotation() * Math.PI / 180;
+        const cosine = Math.cos(radians);
+        const sine = Math.sin(radians);
+        let localX = visualX * cosine + visualY * sine;
+        let localY = -visualX * sine + visualY * cosine;
+        if (imageEdits.flipX) localX = -localX;
+        if (imageEdits.flipY) localY = -localY;
+        return {
+          x: localX + image.naturalWidth / 2,
+          y: localY + image.naturalHeight / 2
+        };
+      };
+      updateImagePreview();
+
+      const applyImageOrientation = sourceCanvas => {
+        const rotation = normalizeRotation();
+        if (!rotation && !imageEdits.flipX && !imageEdits.flipY) return sourceCanvas;
+        const dimensions = orientedDimensions(sourceCanvas.width, sourceCanvas.height);
+        const output = document.createElement('canvas');
+        output.width = dimensions.width;
+        output.height = dimensions.height;
+        const outputContext = output.getContext('2d', { alpha: false });
+        if (!outputContext) throw new Error('Image transformation is unavailable in this browser.');
+        outputContext.fillStyle = '#ffffff';
+        outputContext.fillRect(0, 0, output.width, output.height);
+        outputContext.translate(output.width / 2, output.height / 2);
+        outputContext.rotate(rotation * Math.PI / 180);
+        outputContext.scale(imageEdits.flipX ? -1 : 1, imageEdits.flipY ? -1 : 1);
+        outputContext.drawImage(sourceCanvas, -sourceCanvas.width / 2, -sourceCanvas.height / 2);
+        return output;
+      };
+      const applyExportResize = sourceCanvas => {
+        const baseWidth = sourceCanvas.width;
+        const baseHeight = sourceCanvas.height;
+        let targetWidth = Number(resizeWidth.value) || 0;
+        let targetHeight = Number(resizeHeight.value) || 0;
+        if (aspectLock.checked) {
+          if (targetWidth) targetHeight = Math.max(1, Math.round(targetWidth * baseHeight / baseWidth));
+          else if (targetHeight) targetWidth = Math.max(1, Math.round(targetHeight * baseWidth / baseHeight));
+        }
+        targetWidth = targetWidth || baseWidth;
+        targetHeight = targetHeight || baseHeight;
+        if (!Number.isSafeInteger(targetWidth) || !Number.isSafeInteger(targetHeight)
+          || targetWidth < 1 || targetHeight < 1 || targetWidth > 4096 || targetHeight > 4096
+          || targetWidth * targetHeight > 16000000) {
+          throw new Error('Choose an export size up to 4096 px per side and 16 megapixels total.');
+        }
+        if (targetWidth === baseWidth && targetHeight === baseHeight) return sourceCanvas;
+        const output = document.createElement('canvas');
+        output.width = targetWidth;
+        output.height = targetHeight;
+        const outputContext = output.getContext('2d', { alpha: false });
+        if (!outputContext) throw new Error('Image resizing is unavailable in this browser.');
+        outputContext.drawImage(sourceCanvas, 0, 0, targetWidth, targetHeight);
+        return output;
+      };
+      const prepareExportCanvas = sourceCanvas => applyExportResize(
+        applyImageOrientation(cropCanvasIfNeeded(sourceCanvas))
+      );
+      const syncResizeFromWidth = () => {
+        const base = exportBaseDimensions();
+        if (aspectLock.checked && resizeWidth.value) {
+          resizeHeight.value = String(Math.max(1, Math.round(Number(resizeWidth.value) * base.height / base.width)));
+        }
+        updateResizeHint();
+      };
+      const syncResizeFromHeight = () => {
+        const base = exportBaseDimensions();
+        if (aspectLock.checked && resizeHeight.value) {
+          resizeWidth.value = String(Math.max(1, Math.round(Number(resizeHeight.value) * base.width / base.height)));
+        }
+        updateResizeHint();
+      };
+      const updateImageTransformState = (kind, value) => {
+        commitPendingInspectorHistory();
+        const historyBefore = captureEditorHistoryState();
+        if (kind === 'rotate') imageEdits.rotation = normalizeRotation() + value;
+        if (kind === 'flipX') imageEdits.flipX = !imageEdits.flipX;
+        if (kind === 'flipY') imageEdits.flipY = !imageEdits.flipY;
+        if (kind === 'reset') {
+          imageEdits.rotation = 0;
+          imageEdits.flipX = false;
+          imageEdits.flipY = false;
+          imageEdits.brightness = 100;
+          imageEdits.contrast = 100;
+          imageEdits.saturation = 100;
+          brightnessInput.value = '100';
+          contrastInput.value = '100';
+          saturationInput.value = '100';
+          suppressInspectorHistory = true;
+          try {
+            brightnessInput.dispatchEvent(new Event('input'));
+            contrastInput.dispatchEvent(new Event('input'));
+            saturationInput.dispatchEvent(new Event('input'));
+          } finally {
+            suppressInspectorHistory = false;
+          }
+          resizeWidth.value = '';
+          resizeHeight.value = '';
+        }
+        updateArtboardTransform();
+        updateImagePreview();
+        recordEditorHistorySnapshot(historyBefore);
+      };
+      rotateLeft.addEventListener('click', () => updateImageTransformState('rotate', -90));
+      rotateRight.addEventListener('click', () => updateImageTransformState('rotate', 90));
+      flipHorizontal.addEventListener('click', () => updateImageTransformState('flipX'));
+      flipVertical.addEventListener('click', () => updateImageTransformState('flipY'));
+      resetImageEdits.addEventListener('click', () => updateImageTransformState('reset'));
+      resizeWidth.addEventListener('input', syncResizeFromWidth);
+      resizeHeight.addEventListener('input', syncResizeFromHeight);
+      [colour, width, fontSize, textInput, exportFormat].forEach(input => {
+        input.addEventListener('input', scheduleProjectAutosave);
+        input.addEventListener('change', scheduleProjectAutosave);
+      });
+      aspectLock.addEventListener('change', () => {
+        if (resizeWidth.value) syncResizeFromWidth();
+        else if (resizeHeight.value) syncResizeFromHeight();
+        else updateResizeHint();
+        scheduleProjectAutosave();
+      });
+      const restoreProjectState = project => {
+        if (!validateScreenshotProject(project)) return;
+        const savedEdits = project.imageEdits || {};
+        imageEdits.rotation = savedEdits.rotation;
+        imageEdits.flipX = savedEdits.flipX;
+        imageEdits.flipY = savedEdits.flipY;
+        imageEdits.brightness = savedEdits.brightness;
+        imageEdits.contrast = savedEdits.contrast;
+        imageEdits.saturation = savedEdits.saturation;
+        strokes = project.strokes.map(stroke => ({
+          ...stroke,
+          points: stroke.points.map(point => ({ x: point.x, y: point.y }))
+        }));
+        nextLayerId = Math.max(1, ...strokes.map(stroke => Number(stroke.id) || 0)) + 1;
+        const settings = project.toolSettings || {};
+        if (typeof settings.color === 'string') colour.value = settings.color;
+        if (Number.isFinite(settings.brushSize)) width.value = String(settings.brushSize);
+        if (Number.isFinite(settings.fontSize)) fontSize.value = String(settings.fontSize);
+        if (typeof settings.text === 'string') textInput.value = settings.text.slice(0, 120);
+        const savedExport = project.exportSettings || {};
+        resizeWidth.value = savedExport.width || '';
+        resizeHeight.value = savedExport.height || '';
+        aspectLock.checked = savedExport.aspectLock !== false;
+        if (savedExport.mimeType === 'image/jpeg') exportFormat.value = 'image/jpeg';
+        brightnessInput.value = String(imageEdits.brightness);
+        contrastInput.value = String(imageEdits.contrast);
+        saturationInput.value = String(imageEdits.saturation);
+        suppressInspectorHistory = true;
+        try {
+          [brightnessInput, contrastInput, saturationInput].forEach(input => input.dispatchEvent(new Event('input')));
+        } finally {
+          suppressInspectorHistory = false;
+        }
+        undoStack.length = 0;
+        redoStack.length = 0;
+        pendingInspectorHistory = null;
+        updateArtboardTransform();
+        updateImagePreview();
+        selectedLayerId = strokes.length ? strokes[strokes.length - 1].id : null;
+        refreshHistoryButtons();
+      };
+      if (editorOptions.project) restoreProjectState(editorOptions.project);
+      const strokeLabel = stroke => ({
+        pen: 'Pen', highlight: 'Highlighter', arrow: 'Arrow', line: 'Line',
+        rect: 'Rectangle', ellipse: 'Ellipse', spotlight: 'Spotlight', text: 'Text',
+        cover: 'Privacy cover', blur: 'Blur mask', pixelate: 'Pixelation',
+        eraser: 'Eraser', crop: 'Crop frame'
+      })[stroke.tool] || 'Annotation';
+
+      const rotateLayerPoint = (point, center, angle) => {
+        const dx = point.x - center.x, dy = point.y - center.y;
+        const cosine = Math.cos(angle), sine = Math.sin(angle);
+        return { x: center.x + dx * cosine - dy * sine, y: center.y + dx * sine + dy * cosine };
+      };
+      const getLayerGeometry = (stroke, scale = 1) => {
+        if (!stroke || !Array.isArray(stroke.points) || !stroke.points.length) return null;
+        const points = stroke.points.filter(point => point && Number.isFinite(point.x) && Number.isFinite(point.y));
+        if (!points.length) return null;
+        let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+        points.forEach(point => {
+          left = Math.min(left, point.x); top = Math.min(top, point.y);
+          right = Math.max(right, point.x); bottom = Math.max(bottom, point.y);
+        });
+        if (stroke.tool === 'text') {
+          const fontSize = Math.max(10, Number(stroke.fontSize) || 24);
+          ctx.save();
+          ctx.font = '700 ' + fontSize + 'px system-ui, sans-serif';
+          const rows = String(stroke.text || '').split(/\r?\n/).slice(0, 8);
+          right = Math.max(right, left + rows.reduce((maximum, row) =>
+            Math.max(maximum, ctx.measureText(row.slice(0, 120)).width), 30));
+          bottom = Math.max(bottom, top + Math.max(fontSize, rows.length * fontSize * 1.25));
+          ctx.restore();
+        }
+        if (right - left < 16) { const mid = (left + right) / 2; left = mid - 8; right = mid + 8; }
+        if (bottom - top < 16) { const mid = (top + bottom) / 2; top = mid - 8; bottom = mid + 8; }
+        const padding = Math.max(5, (Number(stroke.width) || 1) * (stroke.tool === 'highlight' ? 1.8 : 1.1));
+        left -= padding; top -= padding; right += padding; bottom += padding;
+        const center = { x: (left + right) / 2, y: (top + bottom) / 2 };
+        const rotation = Number.isFinite(stroke.rotation) ? stroke.rotation : 0;
+        const rawCorners = [
+          { x: left, y: top }, { x: right, y: top },
+          { x: right, y: bottom }, { x: left, y: bottom }
+        ];
+        const corners = rawCorners.map(point => rotateLayerPoint(point, center, rotation));
+        const topMiddle = rotateLayerPoint({ x: center.x, y: top }, center, rotation);
+        let outwardX = topMiddle.x - center.x, outwardY = topMiddle.y - center.y;
+        const length = Math.hypot(outwardX, outwardY) || 1;
+        outwardX /= length; outwardY /= length;
+        const distance = 28 / Math.max(0.05, scale);
+        return {
+          bounds: { left, top, right, bottom }, center, rotation, corners,
+          rotateHandle: { x: topMiddle.x + outwardX * distance, y: topMiddle.y + outwardY * distance },
+          handleRadius: 8 / Math.max(0.05, scale)
+        };
+      };
+      const findSelectedLayer = () => strokes.find(stroke => stroke.id === selectedLayerId) || null;
+      const hitTestTransformHandle = (point, scale) => {
+        const selected = findSelectedLayer();
+        if (!selected || isPrivacyLayer(selected) || selected.tool === 'crop') return null;
+        const geometry = getLayerGeometry(selected, scale);
+        if (!geometry) return null;
+        const radius = Math.max(11 / Math.max(0.05, scale), 7);
+        const common = {
+          id: selected.id, layerId: selected.id, center: geometry.center,
+          startPoints: selected.points.map(item => ({ x: item.x, y: item.y })),
+          startFontSize: Number(selected.fontSize) || 24,
+          startWidth: Number(selected.width) || 1, moved: false
+        };
+        if (Math.hypot(point.x - geometry.rotateHandle.x, point.y - geometry.rotateHandle.y) <= radius) {
+          return {
+            ...common, type: 'rotate-layer', startRotation: geometry.rotation,
+            startAngle: Math.atan2(point.y - geometry.center.y, point.x - geometry.center.x)
+          };
+        }
+        const names = ['nw', 'ne', 'se', 'sw'];
+        const rawCorners = [
+          { x: geometry.bounds.left, y: geometry.bounds.top },
+          { x: geometry.bounds.right, y: geometry.bounds.top },
+          { x: geometry.bounds.right, y: geometry.bounds.bottom },
+          { x: geometry.bounds.left, y: geometry.bounds.bottom }
+        ];
+        for (let index = 0; index < geometry.corners.length; index++) {
+          const handle = geometry.corners[index];
+          if (Math.hypot(point.x - handle.x, point.y - handle.y) <= radius) {
+            return {
+              ...common, type: 'resize-layer', handle: names[index],
+              rotation: geometry.rotation, cornerStart: rawCorners[index],
+              anchor: rawCorners[(index + 2) % 4]
+            };
+          }
+        }
+        return null;
+      };
+      const redrawSelectionOverlay = () => {
+        if (!selectionCtx) return;
+        selectionCtx.clearRect(0, 0, selectionCanvas.width, selectionCanvas.height);
+        const selected = findSelectedLayer();
+        selectionCanvas.dataset.selectedLayerId = selected ? String(selected.id) : '';
+        selectionCanvas.dataset.locked = selected && isPrivacyLayer(selected) ? 'true' : 'false';
+        const canTransform = !!selected && !isPrivacyLayer(selected) && selected.tool !== 'crop'
+          && selected.visible !== false;
+        const scale = navigator && navigator.getScale ? navigator.getScale() : 1;
+        const geometry = selected && selected.visible !== false && selected.tool !== 'crop'
+          ? getLayerGeometry(selected, scale) : null;
+        selectionCanvas.dataset.selectedLayerCenter = geometry ? JSON.stringify(geometry.center) : '';
+        const handles = {};
+        if (geometry && canTransform) {
+          ['nw', 'ne', 'se', 'sw'].forEach((name, index) => { handles[name] = geometry.corners[index]; });
+          handles.rotate = geometry.rotateHandle;
+          handles.center = geometry.center;
+        }
+        selectionCanvas.dataset.transformHandles = JSON.stringify(handles);
+        if (!geometry) return;
+        selectionCtx.save();
+        selectionCtx.lineWidth = Math.max(2, image.naturalWidth / 900);
+        selectionCtx.setLineDash([Math.max(5, image.naturalWidth / 120), Math.max(3, image.naturalWidth / 220)]);
+        selectionCtx.strokeStyle = isPrivacyLayer(selected) ? '#ffbf5c' : '#62d7ff';
+        selectionCtx.shadowColor = 'rgba(0,0,0,.85)';
+        selectionCtx.shadowBlur = Math.max(2, image.naturalWidth / 500);
+        selectionCtx.beginPath();
+        selectionCtx.moveTo(geometry.corners[0].x, geometry.corners[0].y);
+        for (let index = 1; index < geometry.corners.length; index++) selectionCtx.lineTo(geometry.corners[index].x, geometry.corners[index].y);
+        selectionCtx.closePath(); selectionCtx.stroke();
+        selectionCtx.restore();
+        if (!canTransform) return;
+        const radius = geometry.handleRadius;
+        selectionCtx.save();
+        selectionCtx.lineWidth = Math.max(1.5, image.naturalWidth / 1100);
+        selectionCtx.setLineDash([]);
+        selectionCtx.strokeStyle = '#08212b';
+        selectionCtx.fillStyle = '#e7f8ff';
+        geometry.corners.forEach(point => {
+          selectionCtx.beginPath(); selectionCtx.rect(point.x - radius, point.y - radius, radius * 2, radius * 2);
+          selectionCtx.fill(); selectionCtx.stroke();
+        });
+        selectionCtx.beginPath();
+        selectionCtx.moveTo((geometry.corners[0].x + geometry.corners[1].x) / 2,
+          (geometry.corners[0].y + geometry.corners[1].y) / 2);
+        selectionCtx.lineTo(geometry.rotateHandle.x, geometry.rotateHandle.y);
+        selectionCtx.strokeStyle = '#d2a8ff'; selectionCtx.stroke();
+        selectionCtx.beginPath(); selectionCtx.arc(geometry.rotateHandle.x, geometry.rotateHandle.y, radius * 0.85, 0, Math.PI * 2);
+        selectionCtx.fillStyle = '#d2a8ff'; selectionCtx.fill(); selectionCtx.stroke();
+        selectionCtx.restore();
+      };
+      const setLayerPropertiesOpen = open => {
+        const shouldOpen = Boolean(open && findSelectedLayer());
+        layerProperties.hidden = !shouldOpen;
+        layerProperties.classList.toggle('is-open', shouldOpen);
+        editLayerButton.setAttribute('aria-expanded', String(shouldOpen));
+        editLayerButton.textContent = shouldOpen ? 'Done' : 'Edit';
+      };
+      const refreshLayerProperties = () => {
+        const selected = findSelectedLayer();
+        editLayerButton.disabled = !selected;
+        if (!selected) {
+          setLayerPropertiesOpen(false);
+          layerPropertiesHint.textContent = 'Select a layer to edit its properties.';
+          propertyColour.disabled = true;
+          propertyWidth.disabled = true;
+          propertyText.disabled = true;
+          propertyFont.disabled = true;
+          return;
+        }
+        const privacy = isPrivacyLayer(selected);
+        const isText = selected.tool === 'text';
+        const isCrop = selected.tool === 'crop';
+        const isEraser = selected.tool === 'eraser';
+        layerPropertiesHint.textContent = privacy
+          ? 'Privacy layers are protected: their style and visibility cannot be changed here.'
+          : isCrop
+            ? 'Crop frames are adjusted with the Crop tool on the canvas.'
+            : 'Changes apply only to the selected layer and are saved in your editable draft.';
+        propertyColourLabel.hidden = privacy || isCrop || isEraser;
+        propertyWidthLabel.hidden = privacy || isCrop || isText;
+        propertyTextLabel.hidden = !isText;
+        propertyFontLabel.hidden = !isText;
+        propertyColour.disabled = privacy || isCrop || isEraser;
+        propertyWidth.disabled = privacy || isCrop || isText;
+        propertyText.disabled = privacy || !isText;
+        propertyFont.disabled = privacy || !isText;
+        if (/^#[0-9a-f]{6}$/i.test(String(selected.color || ''))) propertyColour.value = selected.color;
+        propertyWidth.value = String(Math.max(1, Math.min(80, Math.round(Number(selected.width) || 7))));
+        if (document.activeElement !== propertyText) propertyText.value = isText ? String(selected.text || '').slice(0, 120) : '';
+        propertyFont.value = String(Math.max(10, Math.min(200, Math.round(Number(selected.fontSize) || 28))));
+        editLayerButton.textContent = layerProperties.hidden ? 'Edit' : 'Done';
+        editLayerButton.setAttribute('aria-expanded', String(!layerProperties.hidden));
+      };
+      editLayerButton.addEventListener('click', () => setLayerPropertiesOpen(layerProperties.hidden));
+      closeLayerProperties.addEventListener('click', () => setLayerPropertiesOpen(false));
+      propertyColour.addEventListener('input', () => {
+        beginInspectorHistory();
+        const selected = findSelectedLayer();
+        if (!selected || isPrivacyLayer(selected) || selected.tool === 'crop' || selected.tool === 'eraser') return;
+        selected.color = propertyColour.value;
+        redraw();
+      });
+      propertyWidth.addEventListener('input', () => {
+        beginInspectorHistory();
+        const selected = findSelectedLayer();
+        if (!selected || isPrivacyLayer(selected) || selected.tool === 'crop' || selected.tool === 'text') return;
+        selected.width = Math.max(1, Math.min(80, Number(propertyWidth.value) || 1));
+        redraw();
+      });
+      propertyText.addEventListener('input', () => {
+        beginInspectorHistory();
+        const selected = findSelectedLayer();
+        if (!selected || selected.tool !== 'text' || isPrivacyLayer(selected)) return;
+        selected.text = propertyText.value.slice(0, 120);
+        redraw();
+      });
+      propertyFont.addEventListener('input', () => {
+        beginInspectorHistory();
+        const selected = findSelectedLayer();
+        if (!selected || selected.tool !== 'text' || isPrivacyLayer(selected)) return;
+        selected.fontSize = Math.max(10, Math.min(200, Number(propertyFont.value) || 10));
+        redraw();
+      });
+      [propertyColour, propertyWidth, propertyText, propertyFont].forEach(input => {
+        input.addEventListener('change', () => commitPendingInspectorHistory());
+        input.addEventListener('blur', () => commitPendingInspectorHistory());
+      });
+
+      const refreshLayers = () => {
+        layerList.replaceChildren();
+        layerHead.querySelector('.bug-studio-layer-count').textContent = String(strokes.length);
+        canvas.dataset.selectedLayerId = selectedLayerId === null ? '' : String(selectedLayerId);
+        const selectedForData = findSelectedLayer();
+        canvas.dataset.selectedLayerRotation = selectedForData ? String(Number(selectedForData.rotation) || 0) : '';
+        canvas.dataset.selectedLayerFontSize = selectedForData && selectedForData.tool === 'text'
+          ? String(Number(selectedForData.fontSize) || 24) : '';
+        redrawSelectionOverlay();
+        refreshLayerProperties();
+        if (!strokes.length) {
+          layerList.append(el('p', 'bug-studio-empty-layers', 'Your edits will appear here.'));
+          return;
+        }
+        for (let index = strokes.length - 1; index >= 0; index--) {
+          const stroke = strokes[index];
+          const row = el('div', 'bug-studio-layer-row' + (selectedLayerId === stroke.id ? ' is-selected' : ''));
+          row.dataset.layerId = String(stroke.id);
+          const name = el('button', 'bug-studio-layer-name', strokeLabel(stroke));
+          name.type = 'button';
+          name.title = 'Select layer';
+          name.setAttribute('aria-pressed', String(selectedLayerId === stroke.id));
+          name.onclick = () => { selectedLayerId = stroke.id; refreshLayers(); };
+          const privacy = isPrivacyLayer(stroke);
+          const visibility = el('button', 'bug-studio-layer-action', privacy ? '🔒' : (stroke.visible === false ? '○' : '◉'));
+          visibility.type = 'button';
+          visibility.title = privacy ? 'Privacy layers are locked on' : (stroke.visible === false ? 'Show layer' : 'Hide layer');
+          visibility.disabled = privacy;
+          visibility.onclick = () => {
+            commitPendingInspectorHistory();
+            const before = captureEditorHistoryState();
+            stroke.visible = stroke.visible === false;
+            recordEditorHistorySnapshot(before);
+            redraw();
+          };
+          const up = el('button', 'bug-studio-layer-action', '↑');
+          up.type = 'button';
+          up.title = 'Move layer up';
+          up.disabled = index === strokes.length - 1;
+          up.onclick = () => {
+            commitPendingInspectorHistory();
+            const before = captureEditorHistoryState();
+            const item = strokes.splice(index, 1)[0];
+            strokes.splice(index + 1, 0, item);
+            recordEditorHistorySnapshot(before);
+            redraw();
+          };
+          const down = el('button', 'bug-studio-layer-action', '↓');
+          down.type = 'button';
+          down.title = 'Move layer down';
+          down.disabled = index === 0;
+          down.onclick = () => {
+            commitPendingInspectorHistory();
+            const before = captureEditorHistoryState();
+            const item = strokes.splice(index, 1)[0];
+            strokes.splice(index - 1, 0, item);
+            recordEditorHistorySnapshot(before);
+            redraw();
+          };
+          const remove = el('button', 'bug-studio-layer-action bug-studio-layer-remove', '×');
+          remove.type = 'button';
+          remove.title = privacy ? 'Remove this privacy effect' : 'Delete layer';
+          remove.onclick = () => {
+            const position = strokes.findIndex(item => item.id === stroke.id);
+            if (position < 0) return;
+            commitPendingInspectorHistory();
+            const before = captureEditorHistoryState();
+            strokes.splice(position, 1);
+            if (selectedLayerId === stroke.id) selectedLayerId = null;
+            recordEditorHistorySnapshot(before);
+            redraw();
+          };
+          row.append(name, visibility, up, down, remove);
+          layerList.append(row);
+        }
+      };
+
+      const redrawCrop = () => {
+        cropCtx.clearRect(0, 0, cropCanvas.width, cropCanvas.height);
+        const selectedCrop = latestCrop() || (activeStroke && activeStroke.tool === 'crop' ? activeStroke : null);
+        if (!selectedCrop || !selectedCrop.points || selectedCrop.points.length < 1) return;
+        const a = selectedCrop.points[0];
+        const b = selectedCrop.points[selectedCrop.points.length - 1] || a;
+        const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+        const w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
+        if (w < 2 || h < 2) return;
+        cropCtx.save();
+        cropCtx.fillStyle = 'rgba(5, 10, 20, .34)';
+        cropCtx.fillRect(0, 0, cropCanvas.width, cropCanvas.height);
+        cropCtx.clearRect(x, y, w, h);
+        cropCtx.strokeStyle = '#ffffff';
+        cropCtx.lineWidth = Math.max(2, image.naturalWidth / 700);
+        cropCtx.setLineDash([12, 8]);
+        cropCtx.strokeRect(x, y, w, h);
+        cropCtx.restore();
+      };
+
+      const redrawDrawingOnly = () => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        strokes.filter(stroke => stroke.tool !== 'crop' && stroke.visible !== false)
+          .forEach(stroke => drawStroke(ctx, stroke, image));
+        if (activeStroke && activeStroke.tool !== 'crop') drawStroke(ctx, activeStroke, image);
+        redrawCrop();
+        redrawSelectionOverlay();
+      };
+      const redraw = () => {
+        redrawDrawingOnly();
+        updateResizeHint();
+        refreshHistoryButtons();
+        resetCrop.disabled = !latestCrop();
+        refreshLayers();
+        scheduleProjectAutosave();
+      };
+
+      const distanceToSegment = (point, start, end) => {
+        const dx = end.x - start.x;
+        const dy = end.y - start.y;
+        const lengthSquared = dx * dx + dy * dy;
+        const t = lengthSquared
+          ? Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared))
+          : 0;
+        return Math.hypot(point.x - (start.x + t * dx), point.y - (start.y + t * dy));
+      };
+      const hitTestLayer = (point, scale) => {
+        const tolerance = Math.max(8 / Math.max(0.05, scale), 3);
+        for (let index = strokes.length - 1; index >= 0; index--) {
+          const stroke = strokes[index];
+          if (!stroke || stroke.visible === false || stroke.tool === 'crop'
+            || !Array.isArray(stroke.points) || !stroke.points.length) continue;
+          const points = stroke.points;
+          const first = points[0];
+          const last = points[points.length - 1] || first;
+          const left = Math.min(first.x, last.x);
+          const top = Math.min(first.y, last.y);
+          const widthValue = Math.max(1, Math.abs(last.x - first.x));
+          const heightValue = Math.max(1, Math.abs(last.y - first.y));
+          const locked = isPrivacyLayer(stroke);
+          const pad = tolerance + Math.max(0, Number(stroke.width) || 1) * (stroke.tool === 'highlight' ? 1.8 : 1.1);
+          let hit = false;
+
+          if (locked || stroke.tool === 'spotlight') {
+            hit = point.x >= left - pad && point.x <= left + widthValue + pad
+              && point.y >= top - pad && point.y <= top + heightValue + pad;
+          } else if (stroke.tool === 'text') {
+            ctx.save();
+            const fontSizeValue = Math.max(10, Number(stroke.fontSize) || 24);
+            ctx.font = '700 ' + fontSizeValue + 'px system-ui, sans-serif';
+            const rows = String(stroke.text || '').split(/\r?\n/).slice(0, 8);
+            const textWidth = rows.reduce((maximum, row) => Math.max(maximum, ctx.measureText(row.slice(0, 120)).width), 30);
+            ctx.restore();
+            const textHeight = Math.max(fontSizeValue, rows.length * fontSizeValue * 1.25);
+            hit = point.x >= first.x - pad && point.x <= first.x + textWidth + pad
+              && point.y >= first.y - pad && point.y <= first.y + textHeight + pad;
+          } else if (stroke.tool === 'rect') {
+            const inside = point.x >= left - pad && point.x <= left + widthValue + pad
+              && point.y >= top - pad && point.y <= top + heightValue + pad;
+            const nearEdge = Math.min(
+              Math.abs(point.x - left), Math.abs(point.x - (left + widthValue)),
+              Math.abs(point.y - top), Math.abs(point.y - (top + heightValue))
+            ) <= pad;
+            hit = inside && nearEdge;
+          } else if (stroke.tool === 'ellipse') {
+            const rx = Math.max(1, widthValue / 2), ry = Math.max(1, heightValue / 2);
+            const nx = (point.x - (first.x + last.x) / 2) / rx;
+            const ny = (point.y - (first.y + last.y) / 2) / ry;
+            hit = Math.abs(Math.hypot(nx, ny) - 1) * Math.min(rx, ry) <= pad;
+          } else if (stroke.tool === 'line' || stroke.tool === 'arrow') {
+            hit = distanceToSegment(point, first, last) <= pad + (stroke.tool === 'arrow' ? Number(stroke.width || 1) * 3 : 0);
+          } else {
+            for (let segment = 1; segment < points.length; segment++) {
+              if (distanceToSegment(point, points[segment - 1], points[segment]) <= pad) {
+                hit = true;
+                break;
+              }
+            }
+            if (!hit && points.length === 1) hit = Math.hypot(point.x - first.x, point.y - first.y) <= pad;
+          }
+
+          if (hit) {
+            return {
+              id: stroke.id,
+              locked: locked || stroke.tool === 'crop',
+              points: points.map(item => ({ x: item.x, y: item.y }))
+            };
+          }
+        }
+        return null;
+      };
+      const selectLayerAtPoint = (event, point, scale) => {
+        const target = hitTestLayer(point, scale);
+        if (!target) return null;
+        selectedLayerId = target.id;
+        refreshLayers();
+        const selected = findSelectedLayer();
+        if (target.locked) {
+          note.textContent = 'This privacy layer is protected and cannot be moved on the canvas.';
+        } else {
+          note.textContent = 'Selected ' + strokeLabel(selected) + '. Drag to reposition it; use Edit to change its properties.';
+        }
+        return target;
+      };
+      const clearLayerSelection = () => {
+        if (selectedLayerId === null) return;
+        selectedLayerId = null;
+        setLayerPropertiesOpen(false);
+        refreshLayers();
+      };
+      const moveSelectedLayer = (interaction, point) => {
+        const selected = strokes.find(stroke => stroke.id === interaction.layerId);
+        if (!selected || isPrivacyLayer(selected) || selected.tool === 'crop'
+          || !Array.isArray(interaction.startPoints) || interaction.startPoints.length !== selected.points.length) return;
+        const dx = point.x - interaction.startPoint.x;
+        const dy = point.y - interaction.startPoint.y;
+        selected.points = interaction.startPoints.map(item => ({ x: item.x + dx, y: item.y + dy }));
+        redrawDrawingOnly();
+      };
+      const finishSelectedLayerMove = interaction => {
+        const selected = strokes.find(stroke => stroke.id === interaction.layerId);
+        if (interaction.moved && selected && !isPrivacyLayer(selected)) {
+          commitPendingInspectorHistory();
+          recordEditorHistorySnapshot(interaction.historyBefore);
+          redraw();
+          note.textContent = strokeLabel(selected) + ' moved. The position is saved in your editable draft.';
+        }
+      };
+
+      const transformSelectedLayer = (interaction, point) => {
+        const selected = strokes.find(stroke => stroke.id === interaction.layerId);
+        if (!selected || isPrivacyLayer(selected) || selected.tool === 'crop') return;
+        if (interaction.type === 'rotate-layer') {
+          const angle = Math.atan2(point.y - interaction.center.y, point.x - interaction.center.x);
+          let rotation = interaction.startRotation + angle - interaction.startAngle;
+          rotation = ((rotation + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+          selected.rotation = rotation;
+        } else if (interaction.type === 'resize-layer') {
+          const localPointer = rotateLayerPoint(point, interaction.center, -(interaction.rotation || 0));
+          const dx = interaction.cornerStart.x - interaction.anchor.x;
+          const dy = interaction.cornerStart.y - interaction.anchor.y;
+          const scaleX = Math.max(0.08, Math.min(20, dx ? (localPointer.x - interaction.anchor.x) / dx : 1));
+          const scaleY = Math.max(0.08, Math.min(20, dy ? (localPointer.y - interaction.anchor.y) / dy : 1));
+          selected.points = interaction.startPoints.map(original => {
+            const local = rotateLayerPoint(original, interaction.center, -(interaction.rotation || 0));
+            const scaled = {
+              x: interaction.anchor.x + (local.x - interaction.anchor.x) * scaleX,
+              y: interaction.anchor.y + (local.y - interaction.anchor.y) * scaleY
+            };
+            return rotateLayerPoint(scaled, interaction.center, interaction.rotation || 0);
+          });
+          const averageScale = Math.sqrt(scaleX * scaleY);
+          if (selected.tool === 'text') selected.fontSize = Math.max(10, Math.min(1600, interaction.startFontSize * averageScale));
+          else selected.width = Math.max(0.5, Math.min(500, interaction.startWidth * averageScale));
+        } else return;
+        if (Math.hypot(point.x - interaction.startPoint.x, point.y - interaction.startPoint.y) > 0.5) interaction.moved = true;
+        redrawDrawingOnly();
+      };
+      const finishSelectedLayerTransform = interaction => {
+        const selected = strokes.find(stroke => stroke.id === interaction.layerId);
+        if (interaction.moved && selected && !isPrivacyLayer(selected)) {
+          commitPendingInspectorHistory();
+          recordEditorHistorySnapshot(interaction.historyBefore);
+          redraw();
+          note.textContent = strokeLabel(selected) + (interaction.type === 'rotate-layer'
+            ? ' rotated. The change is saved in your editable draft.'
+            : ' resized. The change is saved in your editable draft.');
+        }
+      };
+
       const finishStroke = () => {
         if (!activeStroke) return;
+        commitPendingInspectorHistory();
+        const historyBefore = captureEditorHistoryState();
         const stroke = activeStroke;
         activeStroke = null;
-        if (stroke.points.length === 1) {
+        if (stroke.tool === 'crop') {
+          const first = stroke.points[0];
+          const last = stroke.points[stroke.points.length - 1] || first;
+          if (Math.abs(last.x - first.x) < 12 || Math.abs(last.y - first.y) < 12) {
+            note.textContent = 'That crop is too small. Drag a larger rectangle or reset the crop.';
+            redraw();
+            return;
+          }
+          // Keep one active crop at a time so export dimensions are predictable.
+          strokes = strokes.filter(item => item.tool !== 'crop');
+        } else if (stroke.points.length === 1 && stroke.tool !== 'text') {
           const point = stroke.points[0];
           stroke.points.push({ x: point.x + 0.1, y: point.y + 0.1 });
         }
+        stroke.id = nextLayerId++;
+        stroke.visible = true;
+        stroke.name = strokeLabel(stroke);
         strokes.push(stroke);
-        if (strokes.length > 60) strokes.shift();
-        redoStack = [];
+        selectedLayerId = stroke.id;
+        recordEditorHistorySnapshot(historyBefore);
         redraw();
       };
-      const navigator = createImageNavigator(
+
+      navigator = createImageNavigator(
         viewport, stage, image.naturalWidth, image.naturalHeight,
         () => currentTool,
         (event, point, scale) => {
+          if (currentTool === 'text') {
+            const value = textInput.value.trim();
+            if (!value) {
+              note.textContent = 'Type your label in the Text to insert field first.';
+              textInput.focus();
+              return false;
+            }
+            commitPendingInspectorHistory();
+            const historyBefore = captureEditorHistoryState();
+            const textStroke = {
+              id: nextLayerId++,
+              tool: 'text',
+              text: value.slice(0, 120),
+              fontSize: Math.max(12, Number(fontSize.value) / Math.max(0.05, scale)),
+              color: colour.value,
+              width: 1,
+              points: [point],
+              visible: true
+            };
+            strokes.push(textStroke);
+            selectedLayerId = textStroke.id;
+            recordEditorHistorySnapshot(historyBefore);
+            redraw();
+            return false;
+          }
           activeStroke = {
             tool: currentTool,
-            color: colour.value,
+            color: currentTool === 'cover' ? '#111827' : currentTool === 'spotlight' ? '#ffffff' : colour.value,
             width: Math.max(1, Number(width.value) / Math.max(0.05, scale)),
+            pixelSize: Math.max(5, Number(width.value) * 2),
             points: [point]
           };
           redraw();
@@ -576,80 +2728,1023 @@
         },
         (event, point) => {
           if (!activeStroke) return;
-          const previous = activeStroke.points[activeStroke.points.length - 1];
-          const distance = Math.hypot(point.x - previous.x, point.y - previous.y);
-          if (distance > 0.7) activeStroke.points.push(point);
+          if (['line', 'arrow', 'rect', 'ellipse', 'spotlight', 'crop'].includes(activeStroke.tool)) {
+            activeStroke.points[activeStroke.points.length - 1] = point;
+          } else {
+            const previous = activeStroke.points[activeStroke.points.length - 1];
+            if (Math.hypot(point.x - previous.x, point.y - previous.y) > 0.65) activeStroke.points.push(point);
+          }
           redraw();
         },
         finishStroke,
-        { slider: zoom, readout: zoomReadout, zoomIn, zoomOut, fit: fitButton }
+        {
+          slider: zoom, readout: zoomReadout, zoomIn, zoomOut, fit: fitButton,
+          mapPoint: mapEditorPoint,
+          pointBounds: () => ({ width: image.naturalWidth, height: image.naturalHeight }),
+          selectLayerAtPoint,
+          hitTestTransformHandle,
+          clearLayerSelection,
+          moveSelectedLayer,
+          transformSelectedLayer,
+          captureHistoryState: captureEditorHistoryState,
+          finishLayerMove: finishSelectedLayerMove,
+          finishLayerTransform: finishSelectedLayerTransform
+        }
       );
+
+      const undoAction = () => {
+        if (activeStroke) {
+          activeStroke = null;
+          redraw();
+          return;
+        }
+        commitPendingInspectorHistory();
+        if (!undoStack.length) return;
+        const current = captureEditorHistoryState();
+        const previous = undoStack.pop();
+        redoStack.push(current);
+        if (redoStack.length > MAX_EDITOR_HISTORY) redoStack.shift();
+        applyEditorHistoryState(previous);
+      };
+      const redoAction = () => {
+        commitPendingInspectorHistory();
+        if (!redoStack.length) return;
+        const current = captureEditorHistoryState();
+        const next = redoStack.pop();
+        undoStack.push(current);
+        if (undoStack.length > MAX_EDITOR_HISTORY) undoStack.shift();
+        applyEditorHistoryState(next);
+      };
+      const clearAction = () => {
+        if (!strokes.length) return;
+        commitPendingInspectorHistory();
+        const before = captureEditorHistoryState();
+        strokes = [];
+        selectedLayerId = null;
+        recordEditorHistorySnapshot(before);
+        redraw();
+      };
+      undo.addEventListener('click', undoAction);
+      redo.addEventListener('click', redoAction);
+      clear.addEventListener('click', clearAction);
+      resetCrop.addEventListener('click', () => {
+        if (!latestCrop()) return;
+        commitPendingInspectorHistory();
+        const before = captureEditorHistoryState();
+        strokes = strokes.filter(stroke => stroke.tool !== 'crop');
+        recordEditorHistorySnapshot(before);
+        redraw();
+        note.textContent = 'Crop removed. The full screenshot will be saved.';
+      });
 
       let closed = false;
       const cleanup = () => {
         if (closed) return false;
         closed = true;
+        void flushProjectAutosave();
         navigator.destroy();
         overlay.remove();
         return true;
       };
-      const cancelEditor = () => {
+      const cancelEditor = async () => {
+        const saved = await flushProjectAutosave();
+        if (!saved) {
+          note.textContent = 'Your editable draft is not saved yet. Open Projects to save a separate version or export a project file before closing.';
+          return;
+        }
         if (cleanup() && onCancel) onCancel();
       };
+      const openProjectLibrary = async () => {
+        await flushProjectAutosave();
+        const cloudAccount = getScreenshotStudioAccount();
+        const overlayLibrary = el('section', 'bug-project-library-overlay');
+        overlayLibrary.setAttribute('role', 'dialog');
+        overlayLibrary.setAttribute('aria-modal', 'true');
+        overlayLibrary.setAttribute('aria-label', 'Screenshot project library');
+        overlayLibrary.setAttribute('data-bug-capture-ignore', '');
+        const card = el('div', 'bug-project-library-card');
+        const head = el('header', 'bug-project-library-head');
+        const title = el('div', 'bug-project-library-title');
+        title.append(el('strong', '', 'Your projects'), el('span', '', 'Local drafts work offline · private cloud backups and direct collaborators'));
+        const closeLibrary = el('button', 'bug-editor-close', 'Close');
+        closeLibrary.type = 'button';
+        closeLibrary.addEventListener('click', () => overlayLibrary.remove());
+        head.append(title, closeLibrary);
+        const notice = el('p', 'bug-project-library-notice',
+          'Project files contain the original screenshot and editable layers. Keep exports private.');
+        notice.setAttribute('role', 'note');
+        const actions = el('div', 'bug-project-library-actions');
+        const saveCurrent = el('button', 'bug-tool-button', 'Save project');
+        const exportCurrent = el('button', 'bug-tool-button', 'Export editable file');
+        const importProject = el('button', 'bug-tool-button', 'Import project');
+        const cloudBackup = el('button', 'bug-tool-button', cloudSyncEnabled ? 'Sync private cloud backup' : 'Enable private cloud backup');
+        cloudBackup.type = 'button';
+        cloudBackup.disabled = !cloudAccount.db || !cloudAccount.uid || cloudRole === 'view';
+        if (cloudRole === 'view') cloudBackup.title = 'This shared project is view-only. Local edits cannot be synced to the shared cloud project.';
+        else if (!cloudAccount.db || !cloudAccount.uid) cloudBackup.title = 'Sign in to back up projects to your private account.';
+        [saveCurrent, exportCurrent, importProject].forEach(button => { button.type = 'button'; });
+        const cloudInfo = el('p', 'bug-project-library-notice',
+          !cloudAccount.db || !cloudAccount.uid
+            ? 'Sign in to your BECE Hub account to use private cloud backups and project invitations. Your local projects stay on this device and are not uploaded or shared. Revocable share links are still being built.'
+            : 'Cloud backups are private by default. Project owners can invite signed-in players with view or edit access; invitations must be accepted. Each project has a 4 MiB combined image limit and a 450,000-character editable-state limit. Local copies remain available offline. Revocable share links are still being built.');
+        const inviteHeading = el('strong', 'bug-project-library-cloud-heading', 'Project invitations');
+        const inviteList = el('div', 'bug-project-library-list');
+        const invitePanel = el('section', 'bug-project-invitation-panel');
+        invitePanel.append(inviteHeading, inviteList);
+        const cloudList = el('div', 'bug-project-library-list');
+        const cloudHeading = el('strong', 'bug-project-library-cloud-heading', 'Private and shared cloud projects');
+        const cloudPanel = el('section', 'bug-project-cloud-panel');
+        cloudPanel.append(cloudHeading, cloudInfo, invitePanel, cloudBackup, cloudList);
+        const importInput = document.createElement('input');
+        importInput.type = 'file';
+        importInput.accept = '.beceproject,application/json';
+        importInput.hidden = true;
+        actions.append(saveCurrent, exportCurrent, importProject, importInput);
+        const list = el('div', 'bug-project-library-list bug-project-local-list');
+        card.append(head, notice, actions, cloudPanel, list);
+        overlayLibrary.append(card);
+        document.body.append(overlayLibrary);
+        const playerName = uid => {
+          const player = cloudAccount.players.find(item => item.uid === uid);
+          return player ? player.displayName : 'BECE Hub player';
+        };
+        const renderCloudInvitations = async () => {
+          inviteList.replaceChildren();
+          if (!cloudAccount.db || !cloudAccount.uid) {
+            inviteList.append(el('p', 'bug-project-library-empty', 'Sign in to see invitations to shared Screenshot Studio projects.'));
+            return;
+          }
+          try {
+            const invitations = await listScreenshotCloudInvitations(cloudAccount.db, cloudAccount.uid);
+            if (!invitations.length) {
+              inviteList.append(el('p', 'bug-project-library-empty', 'No pending project invitations.'));
+              return;
+            }
+            invitations.forEach(invitation => {
+              const row = el('article', 'bug-project-library-row bug-project-invitation-row');
+              const details = el('div', 'bug-project-library-details');
+              details.append(
+                el('strong', '', invitation.projectName),
+                el('span', '', 'Invited by ' + playerName(invitation.ownerUid) + ' · Permission: ' + (invitation.role === 'edit' ? 'Can edit' : 'View only'))
+              );
+              const accept = el('button', 'bug-tool-button', 'Accept');
+              const decline = el('button', 'bug-tool-button bug-project-delete', 'Decline');
+              accept.type = decline.type = 'button';
+              accept.addEventListener('click', async () => {
+                accept.disabled = decline.disabled = true;
+                try {
+                  await invitation.ref.update({
+                    status: 'active',
+                    acceptedAt: cloudServerTimestamp(),
+                    updatedAt: cloudServerTimestamp()
+                  });
+                  await renderCloudInvitations();
+                  await renderCloudProjects();
+                } catch (error) {
+                  cloudInfo.textContent = error && error.message ? error.message : 'Could not accept this project invitation.';
+                  accept.disabled = decline.disabled = false;
+                }
+              });
+              decline.addEventListener('click', async () => {
+                accept.disabled = decline.disabled = true;
+                try {
+                  await invitation.ref.update({
+                    status: 'declined',
+                    acceptedAt: cloudServerTimestamp(),
+                    updatedAt: cloudServerTimestamp()
+                  });
+                  await renderCloudInvitations();
+                } catch (error) {
+                  cloudInfo.textContent = error && error.message ? error.message : 'Could not decline this project invitation.';
+                  accept.disabled = decline.disabled = false;
+                }
+              });
+              row.append(details, accept, decline);
+              inviteList.append(row);
+            });
+          } catch (error) {
+            inviteList.append(el('p', 'bug-project-library-empty',
+              error && error.message ? error.message : 'Project invitations could not be loaded.'));
+          }
+        };
+        const openCollaboratorManager = async remote => {
+          if (!cloudAccount.isOwner || remote.ownerUid !== cloudAccount.uid) {
+            cloudInfo.textContent = 'Only the owner of a cloud project can invite or remove collaborators.';
+            return;
+          }
+          const projectRef = cloudAccount.db.collection('screenshotProjects').doc(remote.id);
+          const overlay = el('section', 'bug-project-library-overlay bug-project-share-overlay');
+          overlay.setAttribute('role', 'dialog');
+          overlay.setAttribute('aria-modal', 'true');
+          overlay.setAttribute('aria-label', 'Manage project collaborators');
+          overlay.setAttribute('data-bug-capture-ignore', '');
+          const panel = el('div', 'bug-project-library-card bug-project-share-card');
+          const header = el('header', 'bug-project-library-head');
+          const heading = el('div', 'bug-project-library-title');
+          heading.append(
+            el('strong', '', 'Manage collaborators'),
+            el('span', '', String(remote.name || 'Screenshot project').slice(0, 80))
+          );
+          const close = el('button', 'bug-editor-close', 'Close');
+          close.type = 'button';
+          close.addEventListener('click', () => overlay.remove());
+          header.append(heading, close);
+          const intro = el('p', 'bug-project-library-notice',
+            'Choose a signed-in BECE Hub player. They must accept the invitation before they can open this project. View access is read-only; edit access can sync project changes.');
+          const form = el('div', 'bug-project-share-form');
+          const playerSelect = document.createElement('select');
+          playerSelect.className = 'adm-sel';
+          playerSelect.setAttribute('aria-label', 'Player to invite');
+          playerSelect.append(new Option('Choose a player', ''));
+          cloudAccount.players
+            .filter(player => player.uid !== cloudAccount.uid)
+            .slice()
+            .sort((a, b) => a.displayName.localeCompare(b.displayName))
+            .forEach(player => playerSelect.append(new Option(player.displayName + ' · ' + player.uid.slice(0, 7), player.uid)));
+          const permissionSelect = document.createElement('select');
+          permissionSelect.className = 'adm-sel';
+          permissionSelect.setAttribute('aria-label', 'Project permission');
+          permissionSelect.append(new Option('View only', 'view'), new Option('Can edit', 'edit'));
+          const inviteButton = el('button', 'btn btn-primary btn-sm', 'Send invitation');
+          inviteButton.type = 'button';
+          const list = el('div', 'bug-project-library-list bug-project-collaborator-list');
+          const message = el('p', 'bug-project-library-notice');
+          if (!cloudAccount.players.length) {
+            message.textContent = 'The player directory is not loaded yet. Open the Friends tab, then return to Screenshot Studio to choose a player.';
+          }
+          if (cloudAccount.players.length <= 1) inviteButton.disabled = playerSelect.disabled = true;
+          inviteButton.addEventListener('click', async () => {
+            const targetUid = playerSelect.value;
+            if (!targetUid || targetUid === cloudAccount.uid) {
+              message.textContent = 'Choose another signed-in player first.';
+              return;
+            }
+            inviteButton.disabled = true;
+            try {
+              const memberRef = projectRef.collection('collaborators').doc(targetUid);
+              const existing = await memberRef.get();
+              const role = permissionSelect.value === 'edit' ? 'edit' : 'view';
+              if (existing.exists) {
+                const status = String((existing.data() || {}).status || '');
+                if (status === 'active') throw new Error('This player already has access. Change their permission below or revoke it first.');
+                if (status === 'pending') {
+                  await memberRef.update({ role, updatedAt: cloudServerTimestamp() });
+                } else {
+                  await memberRef.update({ role, status: 'pending', updatedAt: cloudServerTimestamp() });
+                }
+              } else {
+                await memberRef.set({
+                  uid: targetUid,
+                  role,
+                  status: 'pending',
+                  invitedBy: cloudAccount.uid,
+                  projectName: String(remote.name || 'Screenshot project').slice(0, 80),
+                  createdAt: cloudServerTimestamp(),
+                  updatedAt: cloudServerTimestamp()
+                });
+              }
+              message.textContent = 'Invitation sent to ' + playerName(targetUid) + '. They must accept before the project becomes visible to them.';
+              playerSelect.value = '';
+              await renderMembers();
+            } catch (error) {
+              message.textContent = error && error.message ? error.message : 'Could not send this invitation.';
+            } finally {
+              inviteButton.disabled = false;
+            }
+          });
+          const renderMembers = async () => {
+            list.replaceChildren();
+            try {
+              const snapshot = await projectRef.collection('collaborators').orderBy('createdAt', 'desc').limit(100).get();
+              if (snapshot.empty) {
+                list.append(el('p', 'bug-project-library-empty', 'No collaborators yet.'));
+                return;
+              }
+              snapshot.docs.forEach(document => {
+                const member = document.data() || {};
+                const row = el('article', 'bug-project-library-row bug-project-collaborator-row');
+                const detail = el('div', 'bug-project-library-details');
+                detail.append(
+                  el('strong', '', playerName(document.id)),
+                  el('span', '', 'Status: ' + String(member.status || 'unknown'))
+                );
+                const role = document.createElement('select');
+                role.className = 'adm-sel';
+                role.setAttribute('aria-label', 'Permission for ' + playerName(document.id));
+                role.append(new Option('View only', 'view'), new Option('Can edit', 'edit'));
+                role.value = member.role === 'edit' ? 'edit' : 'view';
+                role.disabled = !['pending', 'active'].includes(member.status);
+                const saveRole = el('button', 'bug-tool-button', 'Save permission');
+                saveRole.type = 'button';
+                saveRole.disabled = role.disabled;
+                saveRole.addEventListener('click', async () => {
+                  saveRole.disabled = true;
+                  try {
+                    await document.ref.update({ role: role.value, updatedAt: cloudServerTimestamp() });
+                    message.textContent = 'Permission updated for ' + playerName(document.id) + '.';
+                    await renderMembers();
+                  } catch (error) {
+                    message.textContent = error && error.message ? error.message : 'Could not update this permission.';
+                    saveRole.disabled = false;
+                  }
+                });
+                const actionLabel = member.status === 'pending' || member.status === 'active' ? 'Revoke' : 'Remove';
+                const revoke = el('button', 'bug-tool-button bug-project-delete', actionLabel);
+                revoke.type = 'button';
+                revoke.addEventListener('click', async () => {
+                  revoke.disabled = true;
+                  try {
+                    if (actionLabel === 'Revoke') {
+                      await document.ref.update({ status: 'revoked', updatedAt: cloudServerTimestamp() });
+                    } else {
+                      await document.ref.delete();
+                    }
+                    message.textContent = 'Collaborator access updated.';
+                    await renderMembers();
+                    await renderCloudProjects();
+                  } catch (error) {
+                    message.textContent = error && error.message ? error.message : 'Could not revoke this invitation or access.';
+                    revoke.disabled = false;
+                  }
+                });
+                row.append(detail, role, saveRole, revoke);
+                list.append(row);
+              });
+            } catch (error) {
+              list.append(el('p', 'bug-project-library-empty',
+                error && error.message ? error.message : 'Collaborator access could not be loaded.'));
+            }
+          };
+          form.append(playerSelect, permissionSelect, inviteButton);
+          panel.append(header, intro, form, message, list);
+          overlay.append(panel);
+          document.body.append(overlay);
+          await renderMembers();
+        };
+        const renderCloudProjects = async () => {
+          cloudList.replaceChildren();
+          if (!cloudAccount.db || !cloudAccount.uid) {
+            cloudList.append(el('p', 'bug-project-library-empty', 'Sign in to use private cloud backups. Local projects remain available on this device.'));
+            return;
+          }
+          try {
+            const cloudProjects = await listScreenshotCloudProjects(cloudAccount.db, cloudAccount.uid);
+            if (!cloudProjects.length) {
+              cloudList.append(el('p', 'bug-project-library-empty', 'No private cloud projects yet. Choose “Enable private cloud backup” to back up this project.'));
+              return;
+            }
+            cloudProjects.forEach(remote => {
+              const row = el('article', 'bug-project-library-row');
+              row.dataset.cloudProjectId = remote.id;
+              const details = el('div', 'bug-project-library-details');
+              const savedDate = remote.updatedAt && typeof remote.updatedAt.toDate === 'function'
+                ? remote.updatedAt.toDate().toLocaleString() : 'Cloud draft';
+              details.append(
+                el('strong', '', String(remote.name || 'Untitled cloud project').slice(0, 80)),
+                el('span', '', (remote.sharedWithMe
+                  ? 'Shared by ' + playerName(remote.ownerUid) + ' · ' + (remote.collaboratorRole === 'edit' ? 'Can edit' : 'View only')
+                  : 'Private cloud backup · Owner') + ' · revision ' + String(remote.revision || 0) + ' · ' + savedDate)
+              );
+              const restore = el('button', 'bug-tool-button', 'Restore');
+              restore.type = 'button';
+              restore.addEventListener('click', async () => {
+                restore.disabled = true;
+                try {
+                  const restored = await restoreScreenshotCloudProject(cloudAccount.db, cloudAccount.uid, remote.id, remote.collaboratorRole || 'owner');
+                  await persistProjectRecord(restored);
+                  overlayLibrary.remove();
+                  if (!cleanup()) return;
+                  openEditor(restored.imageData, onDone, onCancel, restored.sourceMeta || {}, {
+                    privacyBaseData: restored.privacyBaseData || null,
+                    project: restored
+                  });
+                } catch (error) {
+                  cloudInfo.textContent = error && error.message ? error.message : 'Could not restore this cloud project.';
+                  restore.disabled = false;
+                }
+              });
+              const manageAccess = el('button', 'bug-tool-button', 'Manage access');
+              manageAccess.type = 'button';
+              manageAccess.hidden = remote.ownerUid !== cloudAccount.uid;
+              manageAccess.addEventListener('click', () => openCollaboratorManager(remote));
+              const removeCloud = el('button', 'bug-tool-button bug-project-delete', 'Delete cloud backup');
+              removeCloud.type = 'button';
+              removeCloud.hidden = remote.ownerUid !== cloudAccount.uid;
+              removeCloud.addEventListener('click', async () => {
+                if (!window.confirm('Permanently delete this private cloud backup? The local project on this device will not be deleted.')) return;
+                removeCloud.disabled = true;
+                try {
+                  await deleteScreenshotCloudProject(cloudAccount.db, cloudAccount.uid, remote.id);
+                  await renderCloudProjects();
+                  if (remote.id === projectId) {
+                    if (cloudSyncTimer) { window.clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
+                    cloudSyncEnabled = false;
+                    cloudRevision = undefined;
+                    cloudBackup.textContent = 'Enable private cloud backup';
+                    await persistProjectRecord(buildProjectSnapshot()).catch(() => {});
+                  }
+                } catch (error) {
+                  cloudInfo.textContent = error && error.message ? error.message : 'Could not delete the cloud backup.';
+                  removeCloud.disabled = false;
+                }
+              });
+              row.append(details, restore);
+              if (remote.ownerUid === cloudAccount.uid) row.append(manageAccess, removeCloud);
+              cloudList.append(row);
+            });
+          } catch (error) {
+            cloudList.append(el('p', 'bug-project-library-empty',
+              error && error.message ? error.message : 'Private cloud projects could not be loaded.'));
+          }
+        };
+        const renderProjects = async () => {
+          list.replaceChildren();
+          try {
+            const projects = await getScreenshotProjects();
+            if (!projects.length) {
+              list.append(el('p', 'bug-project-library-empty', 'No saved projects yet. Make an edit to create an automatic draft, or save this project manually.'));
+              return;
+            }
+            projects.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+            projects.forEach(project => {
+              const row = el('article', 'bug-project-library-row');
+              row.dataset.projectId = project.id;
+              row.dataset.projectGroupId = project.projectId || project.id;
+              const details = el('div', 'bug-project-library-details');
+              const name = el('strong', '', String(project.name || 'Untitled project').slice(0, 80));
+              const savedAt = Number.isFinite(project.updatedAt)
+                ? new Date(project.updatedAt).toLocaleString()
+                : 'Saved on this device';
+              const versionLabel = project.manualSaved
+                ? 'Version ' + Math.max(1, Number(project.version) || 1)
+                : 'Automatic draft';
+              details.append(name, el('span', '', versionLabel + ' · ' + savedAt));
+              const open = el('button', 'bug-tool-button', 'Open');
+              open.type = 'button';
+              open.addEventListener('click', async () => {
+                if (!validateScreenshotProject(project)) {
+                  notice.textContent = 'This saved project is damaged or uses an unsupported format.';
+                  return;
+                }
+                const saved = await flushProjectAutosave();
+                if (!saved) {
+                  notice.textContent = 'Your current edits could not be saved because this project changed elsewhere. Save or export them before opening another project.';
+                  return;
+                }
+                overlayLibrary.remove();
+                if (!cleanup()) return;
+                openEditor(project.imageData, onDone, onCancel, project.sourceMeta || {}, {
+                  privacyBaseData: project.privacyBaseData || null,
+                  project
+                });
+              });
+              const remove = el('button', 'bug-tool-button bug-project-delete', 'Delete');
+              remove.type = 'button';
+              remove.addEventListener('click', async () => {
+                if (!window.confirm('Delete this project from this device? This cannot be undone.')) return;
+                try {
+                  await deleteScreenshotProject(project.id);
+                  await renderProjects();
+                } catch {
+                  notice.textContent = 'Could not delete this project from this device.';
+                }
+              });
+              row.append(details, open, remove);
+              list.append(row);
+            });
+          } catch (error) {
+            list.append(el('p', 'bug-project-library-empty',
+              error && error.message ? error.message : 'Local project storage is not available in this browser.'));
+          }
+        };
+        saveCurrent.addEventListener('click', async () => {
+          const entered = window.prompt('Name this screenshot project', projectName);
+          if (entered === null) return;
+          const cleanName = entered.trim().slice(0, 80);
+          if (!cleanName) {
+            notice.textContent = 'Enter a project name before saving.';
+            return;
+          }
+          projectName = cleanName;
+          let latestVersion = 0;
+          try {
+            const savedProjects = await getScreenshotProjects();
+            latestVersion = savedProjects
+              .filter(project => project.projectId === projectId && project.manualSaved === true)
+              .reduce((latest, project) => Math.max(latest, Number(project.version) || 0), 0);
+            if (projectManualSaved) {
+              projectRecordId = createScreenshotProjectId();
+              projectRevisionToken = null;
+            }
+            projectVersion = latestVersion + 1;
+            projectManualSaved = true;
+            await persistProjectRecord(buildProjectSnapshot());
+            projectDirty = false;
+            notice.textContent = 'Saved locally on this device.';
+            await renderProjects();
+            if (cloudSyncEnabled) await syncProjectCloudNow(false).then(() => {
+              cloudInfo.textContent = 'Local project version saved. Private cloud backup is up to date.';
+              return renderCloudProjects();
+            }).catch(error => {
+              cloudInfo.textContent = error && error.message ? error.message : 'Local save succeeded, but cloud sync needs attention.';
+            });
+          } catch (error) {
+            if (error && error.code === 'PROJECT_VERSION_CONFLICT') {
+              notice.textContent = 'Another tab saved a newer copy. Your edits are still here.';
+              if (window.confirm('This project changed in another tab. Save your current edits as a separate new version so neither copy is lost?')) {
+                try {
+                  projectRecordId = createScreenshotProjectId();
+                  projectRevisionToken = null;
+                  projectVersion = latestVersion + 1;
+                  projectManualSaved = true;
+                  await persistProjectRecord(buildProjectSnapshot());
+                  projectDirty = false;
+                  notice.textContent = 'Saved your edits as a separate version. The other tab’s copy was left unchanged.';
+                  await renderProjects();
+                } catch (forkError) {
+                  projectManualSaved = false;
+                  notice.textContent = forkError && forkError.message
+                    ? forkError.message : 'Could not save a separate project version.';
+                }
+              } else {
+                projectManualSaved = false;
+                projectVersion = 0;
+                notice.textContent = 'Your edits remain open. Export a project file or save them as a separate version before switching away.';
+              }
+            } else {
+              notice.textContent = error && error.message ? error.message : 'Could not save this project locally.';
+            }
+          }
+        });
+        cloudBackup.addEventListener('click', async () => {
+          if (!cloudAccount.db || !cloudAccount.uid) {
+            cloudInfo.textContent = 'Sign in to the same BECE Hub account to enable private cloud backup.';
+            return;
+          }
+          cloudBackup.disabled = true;
+          try {
+            const savedLocally = await flushProjectAutosave();
+            if (!savedLocally) throw new Error('Your latest local draft could not be saved. Fix the local save before starting cloud backup.');
+            if (!projectName || projectName === 'Untitled screenshot project') {
+              const entered = window.prompt('Name this private cloud project', 'My screenshot project');
+              if (entered === null) return;
+              const clean = entered.trim().slice(0, 80);
+              if (!clean) throw new Error('Enter a project name before backing up.');
+              projectName = clean;
+            }
+            const synced = await syncProjectCloudNow(false);
+            if (!synced) throw new Error('Cloud sync is already running. Try again after it finishes.');
+            cloudBackup.textContent = 'Sync private cloud backup';
+            cloudInfo.textContent = 'Private cloud backup saved. Future edits will sync automatically when you are online. The local offline copy is preserved.';
+            await renderCloudProjects();
+          } catch (error) {
+            cloudInfo.textContent = error && error.message ? error.message : 'Cloud backup could not be saved. Your local copy remains available.';
+          } finally {
+            cloudBackup.disabled = false;
+          }
+        });
+        const priorRenderCloudProjects = renderCloudProjects;
+        void priorRenderCloudProjects();
+        exportCurrent.addEventListener('click', () => {
+          try {
+            downloadScreenshotProject(buildProjectSnapshot());
+            notice.textContent = 'Editable project file exported. It includes the original screenshot and your edits.';
+          } catch (error) {
+            notice.textContent = error && error.message ? error.message : 'Could not export this project.';
+          }
+        });
+        importProject.addEventListener('click', () => importInput.click());
+        importInput.addEventListener('change', async () => {
+          const selectedFile = importInput.files && importInput.files[0];
+          if (!selectedFile) return;
+          try {
+            if (selectedFile.size > MAX_PROJECT_FILE_BYTES) {
+              throw new Error('That project file is too large to import.');
+            }
+            const parsed = JSON.parse(await selectedFile.text());
+            if (!validateScreenshotProject(parsed)) {
+              throw new Error('This is not a supported BECE Hub Screenshot Studio project.');
+            }
+            parsed.id = createScreenshotProjectId();
+            parsed.projectId = parsed.id;
+            parsed.version = 1;
+            parsed.ownerUid = currentScreenshotProjectOwnerUid();
+            parsed.createdAt = Date.now();
+            parsed.updatedAt = parsed.createdAt;
+            parsed.manualSaved = true;
+            const currentDraftSaved = await flushProjectAutosave();
+            if (!currentDraftSaved) {
+              notice.textContent = 'Your current edits could not be saved because this project changed elsewhere. Save or export them before importing another project.';
+              return;
+            }
+            await persistProjectRecord(parsed);
+            overlayLibrary.remove();
+            if (!cleanup()) return;
+            openEditor(parsed.imageData, onDone, onCancel, parsed.sourceMeta || {}, {
+              privacyBaseData: parsed.privacyBaseData || null,
+              project: parsed
+            });
+          } catch (error) {
+            notice.textContent = error && error.message ? error.message : 'Could not import this project file.';
+            importInput.value = '';
+          }
+        });
+        await renderProjects();
+        await renderCloudInvitations();
+        await renderCloudProjects();
+      };
+      const openTemplateLibrary = async () => {
+        const account = getScreenshotStudioAccount();
+        const overlayTemplates = el('section', 'bug-project-library-overlay bug-template-library-overlay');
+        overlayTemplates.setAttribute('role', 'dialog');
+        overlayTemplates.setAttribute('aria-modal', 'true');
+        overlayTemplates.setAttribute('aria-label', 'Screenshot templates');
+        overlayTemplates.setAttribute('data-bug-capture-ignore', '');
+        const card = el('div', 'bug-project-library-card bug-template-library-card');
+        const head = el('header', 'bug-project-library-head');
+        const title = el('div', 'bug-project-library-title');
+        title.append(el('strong', '', 'Screenshot templates'), el('span', '', 'Built-ins work offline · published Owner templates are shared'));
+        const closeTemplates = el('button', 'bug-editor-close', 'Close');
+        closeTemplates.type = 'button';
+        closeTemplates.addEventListener('click', () => overlayTemplates.remove());
+        head.append(title, closeTemplates);
+        const notice = el('p', 'bug-project-library-notice',
+          'Choose a template to add editable annotations. Published Owner templates are visible to signed-in players; screenshots and privacy masks are never shared.');
+        notice.setAttribute('role', 'status');
+        const actions = el('div', 'bug-project-library-actions bug-template-library-actions');
+        const saveTemplateButton = el('button', 'bug-tool-button bug-template-save-button', 'Publish as Owner template');
+        saveTemplateButton.type = 'button';
+        saveTemplateButton.hidden = !account.isOwner;
+        saveTemplateButton.disabled = !account.db || !account.uid;
+        if (account.isOwner) actions.append(saveTemplateButton);
+        const list = el('div', 'bug-project-library-list bug-template-library-list');
+        card.append(head, notice, actions, list);
+        overlayTemplates.append(card);
+        document.body.append(overlayTemplates);
+
+        const applyTemplate = template => {
+          try {
+            const layers = Array.isArray(template.layers)
+              ? template.layers : JSON.parse(String(template.layersJson || ''));
+            if (!validateScreenshotTemplateLayers(layers)) {
+              throw new Error('This template is damaged or contains unsupported annotation layers.');
+            }
+            const minDimension = Math.min(image.naturalWidth, image.naturalHeight);
+            const added = layers.map(layer => {
+              const stroke = {
+                id: nextLayerId++,
+                tool: layer.tool,
+                color: layer.color || '#e53935',
+                width: Math.max(1, Number(layer.width || 8) * minDimension / 1000),
+                pixelSize: 14,
+                points: layer.points.map(point => ({
+                  x: Math.max(0, Math.min(image.naturalWidth, point.x * image.naturalWidth / 1000)),
+                  y: Math.max(0, Math.min(image.naturalHeight, point.y * image.naturalHeight / 1000))
+                })),
+                visible: true
+              };
+              if (typeof layer.text === 'string') stroke.text = layer.text.slice(0, 120);
+              if (Number.isFinite(layer.fontSize)) stroke.fontSize = Math.max(10, layer.fontSize * minDimension / 1000);
+              if (Number.isFinite(layer.rotation)) stroke.rotation = layer.rotation;
+              stroke.name = strokeLabel(stroke);
+              return stroke;
+            });
+            commitPendingInspectorHistory();
+            const historyBefore = captureEditorHistoryState();
+            strokes.push(...added);
+            selectedLayerId = added.length ? added[added.length - 1].id : selectedLayerId;
+            recordEditorHistorySnapshot(historyBefore);
+            redraw();
+            overlayTemplates.remove();
+            note.textContent = 'Added "' + String(template.name || 'template').slice(0, 50) + '" as editable layers.';
+          } catch (error) {
+            notice.textContent = error && error.message
+              ? error.message : 'Could not apply this template.';
+          }
+        };
+
+        const renderTemplates = async () => {
+          list.replaceChildren();
+          const templates = BUILTIN_SCREENSHOT_TEMPLATES.map(template => ({
+            id: template.id,
+            name: template.name,
+            description: template.description,
+            layers: template.layers,
+            source: 'builtin'
+          }));
+          if (account.db && account.uid) {
+            try {
+              let query = account.db.collection('screenshotTemplates');
+              if (!account.isOwner) query = query.where('active', '==', true);
+              const snapshot = await query.limit(account.isOwner ? 60 : 40).get();
+              snapshot.forEach(document => {
+                const data = document.data() || {};
+                if (typeof data.name !== 'string' || typeof data.layersJson !== 'string') return;
+                templates.push({
+                  id: document.id,
+                  name: data.name,
+                  description: String(data.description || ''),
+                  layersJson: data.layersJson,
+                  source: 'shared',
+                  active: data.active === true,
+                });
+              });
+            } catch {
+              notice.textContent = 'Built-in templates are available. Shared Owner templates could not load right now.';
+            }
+          }
+          templates.sort((a, b) => {
+            if (a.source !== b.source) return a.source === 'builtin' ? -1 : 1;
+            return a.name.localeCompare(b.name);
+          });
+          if (!templates.length) {
+            list.append(el('p', 'bug-project-library-empty', 'No templates are available yet.'));
+            return;
+          }
+          templates.forEach(template => {
+            const row = el('article', 'bug-template-library-row');
+            const details = el('div', 'bug-project-library-details');
+            const name = el('strong', '', String(template.name).slice(0, 50));
+            const description = el('span', '', String(template.description || 'Reusable annotation layout').slice(0, 240));
+            const metadata = el('span', '', template.source === 'builtin'
+              ? 'Built-in template' : (template.active ? 'Owner template' : 'Unpublished Owner template'));
+            details.append(name, description, metadata);
+            const apply = el('button', 'bug-tool-button bug-template-apply-button', 'Apply');
+            apply.type = 'button';
+            apply.addEventListener('click', () => applyTemplate(template));
+            row.append(details, apply);
+            if (account.isOwner && template.source === 'shared') {
+              const archive = el('button', 'bug-tool-button bug-template-archive-button',
+                template.active ? 'Unpublish' : 'Publish');
+              archive.type = 'button';
+              archive.addEventListener('click', async () => {
+                try {
+                  const stamp = firebase.firestore.FieldValue.serverTimestamp();
+                  await account.db.collection('screenshotTemplates').doc(template.id).update({
+                    active: !template.active,
+                    updatedAt: stamp
+                  });
+                  await renderTemplates();
+                  notice.textContent = template.active
+                    ? 'Template unpublished. Players can no longer see it.'
+                    : 'Template published to all players.';
+                } catch (error) {
+                  notice.textContent = error && error.message
+                    ? error.message : 'Could not update this Owner template.';
+                }
+              });
+              const remove = el('button', 'bug-tool-button bug-template-delete-button', 'Delete');
+              remove.type = 'button';
+              remove.addEventListener('click', async () => {
+                if (!window.confirm('Delete this Owner template permanently? Players will no longer be able to use it.')) return;
+                try {
+                  await account.db.collection('screenshotTemplates').doc(template.id).delete();
+                  await renderTemplates();
+                  notice.textContent = 'Owner template deleted.';
+                } catch (error) {
+                  notice.textContent = error && error.message
+                    ? error.message : 'Could not delete this Owner template.';
+                }
+              });
+              row.append(archive, remove);
+            }
+            list.append(row);
+          });
+        };
+
+        saveTemplateButton.addEventListener('click', async () => {
+          const currentAccount = getScreenshotStudioAccount();
+          if (!currentAccount.isOwner || !currentAccount.db || !currentAccount.uid) {
+            notice.textContent = 'Only the active Owner session can publish shared templates.';
+            return;
+          }
+          const eligible = strokes.filter(stroke =>
+            TEMPLATE_TOOLS.has(stroke.tool) && stroke.visible !== false
+          );
+          if (!eligible.length) {
+            notice.textContent = 'Add at least one visible annotation first. Privacy masks, crop frames and eraser strokes are not saved in templates.';
+            return;
+          }
+          if (eligible.length > 30 || eligible.reduce((sum, stroke) => sum + stroke.points.length, 0) > 2000) {
+            notice.textContent = 'This template has too many annotation points. Keep it to 30 layers and 2,000 points.';
+            return;
+          }
+          const nameValue = window.prompt('Name this shared template', 'New screenshot template');
+          if (nameValue === null) return;
+          const templateName = nameValue.trim().slice(0, 50);
+          if (templateName.length < 2) {
+            notice.textContent = 'Template names must contain at least 2 characters.';
+            return;
+          }
+          const descriptionValue = window.prompt('Describe what this template is for', 'A reusable annotation layout.');
+          if (descriptionValue === null) return;
+          if (!window.confirm('Publish this template to all signed-in BECE Hub players? Only visible annotation layers are shared; the screenshot image and privacy masks are excluded.')) return;
+          const minDimension = Math.min(image.naturalWidth, image.naturalHeight);
+          const layers = eligible.map(stroke => ({
+            tool: stroke.tool,
+            color: /^#[0-9a-f]{6}$/i.test(String(stroke.color || '')) ? stroke.color : '#e53935',
+            width: Math.max(0.5, Math.min(100, Number(stroke.width || 8) * 1000 / minDimension)),
+            fontSize: stroke.fontSize
+              ? Math.max(10, Math.min(150, Number(stroke.fontSize) * 1000 / minDimension))
+              : undefined,
+            rotation: Number.isFinite(stroke.rotation) ? stroke.rotation : undefined,
+            text: typeof stroke.text === 'string' ? stroke.text.slice(0, 120) : undefined,
+            points: stroke.points.map(point => ({
+              x: Math.max(0, Math.min(1000, point.x * 1000 / image.naturalWidth)),
+              y: Math.max(0, Math.min(1000, point.y * 1000 / image.naturalHeight))
+            }))
+          }));
+          if (!validateScreenshotTemplateLayers(layers)) {
+            notice.textContent = 'These annotations cannot be saved as a reusable template. Check the layer sizes and try again.';
+            return;
+          }
+          const layersJson = JSON.stringify(layers);
+          if (layersJson.length > 200000) {
+            notice.textContent = 'This template is too large to publish. Remove some layers and try again.';
+            return;
+          }
+          saveTemplateButton.disabled = true;
+          try {
+            const stamp = firebase.firestore.FieldValue.serverTimestamp();
+            await currentAccount.db.collection('screenshotTemplates').add({
+              name: templateName,
+              description: String(descriptionValue).trim().slice(0, 240),
+              layersJson,
+              active: true,
+              createdAt: stamp,
+              updatedAt: stamp
+            });
+            notice.textContent = 'Owner template published and shared with all signed-in players.';
+            await renderTemplates();
+          } catch (error) {
+            notice.textContent = error && error.message
+              ? error.message : 'Could not publish this Owner template. Check that the Firestore rules are updated.';
+          } finally {
+            saveTemplateButton.disabled = false;
+          }
+        });
+
+        await renderTemplates();
+      };
+
+      projectLibraryButton.addEventListener('click', openProjectLibrary);
+      templatesButton.addEventListener('click', openTemplateLibrary);
       close.addEventListener('click', cancelEditor);
       cancel.addEventListener('click', cancelEditor);
       overlay.addEventListener('keydown', event => {
         if (event.key === 'Escape') {
           event.preventDefault();
           cancelEditor();
+        } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+          event.preventDefault();
+          if (event.shiftKey) redoAction(); else undoAction();
+        } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
+          event.preventDefault();
+          redoAction();
+        } else if ((event.key === 'Delete' || event.key === 'Backspace') && selectedLayerId
+          && document.activeElement !== textInput
+          && !document.activeElement.matches('input, textarea, select, [contenteditable="true"]')) {
+          event.preventDefault();
+          const index = strokes.findIndex(stroke => stroke.id === selectedLayerId);
+          if (index >= 0) {
+            commitPendingInspectorHistory();
+            const before = captureEditorHistoryState();
+            strokes.splice(index, 1);
+            selectedLayerId = null;
+            recordEditorHistorySnapshot(before);
+            redraw();
+          }
         }
       });
-      undo.addEventListener('click', () => {
-        if (!strokes.length) return;
-        redoStack.push(strokes.pop());
-        redraw();
+
+      const composeCanvas = (includePrivacyOnly) => {
+        const result = document.createElement('canvas');
+        result.width = image.naturalWidth;
+        result.height = image.naturalHeight;
+        const out = result.getContext('2d', { alpha: false });
+        if (!out) throw new Error('Image editing is unavailable in this browser.');
+        out.fillStyle = '#ffffff';
+        out.fillRect(0, 0, result.width, result.height);
+        out.save();
+        out.filter = imageFilter();
+        out.drawImage(image, 0, 0);
+        out.restore();
+        const selectedStrokes = includePrivacyOnly
+          ? strokes.filter(stroke => isPrivacyLayer(stroke))
+          : strokes.filter(stroke => stroke.tool !== 'crop' && stroke.visible !== false);
+        selectedStrokes.forEach(stroke => drawStroke(out, { ...stroke, visible: true }, image));
+        return result;
+      };
+
+      const cropCanvasIfNeeded = canvasToCrop => {
+        const crop = latestCrop();
+        if (!crop) return canvasToCrop;
+        const first = crop.points[0], last = crop.points[crop.points.length - 1];
+        const x = Math.max(0, Math.floor(Math.min(first.x, last.x)));
+        const y = Math.max(0, Math.floor(Math.min(first.y, last.y)));
+        const right = Math.min(canvasToCrop.width, Math.ceil(Math.max(first.x, last.x)));
+        const bottom = Math.min(canvasToCrop.height, Math.ceil(Math.max(first.y, last.y)));
+        const w = Math.max(1, right - x), h = Math.max(1, bottom - y);
+        const cropped = document.createElement('canvas');
+        cropped.width = w;
+        cropped.height = h;
+        const context = cropped.getContext('2d', { alpha: false });
+        if (!context) throw new Error('Image cropping is unavailable in this browser.');
+        context.drawImage(canvasToCrop, x, y, w, h, 0, 0, w, h);
+        return cropped;
+      };
+
+      const downloadImage = () => {
+        try {
+          const output = prepareExportCanvas(composeCanvas(false));
+          const mimeType = exportFormat.value === 'image/jpeg' ? 'image/jpeg' : 'image/png';
+          const extension = mimeType === 'image/jpeg' ? 'jpg' : 'png';
+          const link = document.createElement('a');
+          link.download = 'bece-screenshot-marked-up.' + extension;
+          link.href = output.toDataURL(mimeType, mimeType === 'image/jpeg' ? 0.92 : undefined);
+          document.body.append(link);
+          link.click();
+          link.remove();
+          note.textContent = extension.toUpperCase() + ' exported. Your private original and privacy-safe copy have not been changed.';
+        } catch (error) {
+          note.textContent = error && error.message ? error.message : 'Could not export this image.';
+        }
+      };
+      const copyImage = async () => {
+        try {
+          const clipboard = window.navigator.clipboard;
+          const ClipboardItemClass = window.ClipboardItem;
+          if (!clipboard || typeof clipboard.write !== 'function'
+            || typeof ClipboardItemClass !== 'function') {
+            throw new Error('Image copying is not supported in this browser. Use Download image instead.');
+          }
+          const output = prepareExportCanvas(composeCanvas(false));
+
+          // Start the clipboard write during this button click's user activation.
+          // ClipboardItem accepts a Promise<Blob>, so canvas encoding can finish
+          // after write() has been called without losing Safari/Firefox activation.
+          const blobPromise = new Promise((resolve, reject) => {
+            output.toBlob(blob => {
+              if (blob) resolve(blob);
+              else reject(new Error('Could not prepare the image for copying.'));
+            }, 'image/png');
+          });
+          const item = new ClipboardItemClass({ 'image/png': blobPromise });
+          const writePromise = clipboard.write([item]);
+          await writePromise;
+          note.textContent = 'PNG image copied. Your private original and privacy-safe copy have not been changed.';
+        } catch (error) {
+          note.textContent = error && error.message ? error.message : 'Could not copy this image.';
+        }
+      };
+      download.addEventListener('click', downloadImage);
+      copyImageButton.addEventListener('click', copyImage);
+
+      overlay.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          cancelEditor();
+        }
       });
-      redo.addEventListener('click', () => {
-        if (!redoStack.length) return;
-        strokes.push(redoStack.pop());
-        redraw();
-      });
-      clear.addEventListener('click', () => {
-        if (!strokes.length) return;
-        redoStack = strokes.slice();
-        strokes = [];
-        redraw();
+      textInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          note.textContent = 'Select Text, then tap where you want the label to appear.';
+        }
       });
       redraw();
+      projectAutosaveReady = true;
 
       save.addEventListener('click', async () => {
         if (activeStroke) finishStroke();
         save.disabled = true;
         save.textContent = 'Preparing…';
         try {
-          const result = document.createElement('canvas');
-          result.width = image.naturalWidth;
-          result.height = image.naturalHeight;
-          const out = result.getContext('2d', { alpha: false });
-          if (!out) throw new Error('Image editing is unavailable in this browser.');
-          out.fillStyle = '#ffffff';
-          out.fillRect(0, 0, result.width, result.height);
-          out.drawImage(image, 0, 0);
-          out.drawImage(canvas, 0, 0);
-
-          // Privacy covers are baked into both copies; other marks stay on the annotated copy.
-          const privacyCovers = strokes.filter(stroke => stroke.tool === 'cover');
-          const originalCanvas = document.createElement('canvas');
-          originalCanvas.width = image.naturalWidth;
-          originalCanvas.height = image.naturalHeight;
-          const originalContext = originalCanvas.getContext('2d', { alpha: false });
+          const privacyStrokes = strokes.filter(stroke => isPrivacyLayer(stroke));
+          const privacyBase = privacyBaseImage || image;
+          const originalFull = document.createElement('canvas');
+          originalFull.width = image.naturalWidth;
+          originalFull.height = image.naturalHeight;
+          const originalContext = originalFull.getContext('2d', { alpha: false });
           if (!originalContext) throw new Error('Image editing is unavailable in this browser.');
           originalContext.fillStyle = '#ffffff';
-          originalContext.fillRect(0, 0, originalCanvas.width, originalCanvas.height);
-          originalContext.drawImage(image, 0, 0);
-          privacyCovers.forEach(stroke => drawStroke(originalContext, stroke));
-          const original = await jpegData(originalCanvas.toDataURL('image/png'));
-          const annotated = await jpegData(result.toDataURL('image/png'));
+          originalContext.fillRect(0, 0, originalFull.width, originalFull.height);
+          originalContext.save();
+          originalContext.filter = imageFilter();
+          originalContext.drawImage(privacyBase, 0, 0, originalFull.width, originalFull.height);
+          originalContext.restore();
+          privacyStrokes.forEach(stroke => drawStroke(originalContext, { ...stroke, visible: true }, privacyBase));
+          const originalOutput = prepareExportCanvas(originalFull);
+          const annotatedOutput = prepareExportCanvas(composeCanvas(false));
+          const original = await jpegData(originalOutput.toDataURL('image/png'));
+          const annotated = await jpegData(annotatedOutput.toDataURL('image/png'));
+          const redacted = !!editorOptions.priorRedacted || privacyStrokes.length > 0;
+          const draftSaved = await flushProjectAutosave();
+          if (!draftSaved && !window.confirm('Your editable project draft could not be saved. Use this screenshot anyway and close without keeping the editable project changes?')) {
+            save.disabled = false;
+            save.textContent = 'Use screenshot';
+            return;
+          }
           if (cleanup() && onDone) {
             onDone({
               originalData: original.data,
@@ -657,7 +3752,7 @@
               width: annotated.width,
               height: annotated.height,
               mimeType: 'image/jpeg',
-              redactedOriginal: privacyCovers.length > 0,
+              redactedOriginal: redacted,
               screen: String(sourceMeta.screen || '').slice(0, 30),
               route: String(sourceMeta.route || '').slice(0, 120)
             });
@@ -850,100 +3945,248 @@
     });
   }
 
-  function viewAttachment(attachment) {
-    if (!attachment || !attachment.originalData || !attachment.annotatedData) return;
-    Promise.all([loadImage(attachment.originalData), loadImage(attachment.annotatedData)]).then(images => {
-      const original = images[0];
-      const marked = images[1];
-      const overlay = el('section', 'bug-image-viewer');
-      overlay.setAttribute('role', 'dialog');
-      overlay.setAttribute('aria-modal', 'true');
-      overlay.setAttribute('aria-label', 'Bug report screenshots');
-      overlay.setAttribute('data-bug-capture-ignore', '');
-      const card = el('div', 'bug-image-viewer-card');
-      const head = el('header', 'bug-image-viewer-head');
-      const title = el('strong', '', 'Bug report screenshots');
-      const close = el('button', 'btn btn-ghost', 'Close');
-      close.type = 'button';
-      head.append(title, close);
+  function viewAttachment(input) {
+    const attachments = (Array.isArray(input) ? input : [input]).filter(item =>
+      item && item.originalData && item.annotatedData
+    );
+    if (!attachments.length) return;
+    const overlay = el('section', 'bug-image-viewer');
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'Bug report screenshots');
+    overlay.setAttribute('data-bug-capture-ignore', '');
+    const card = el('div', 'bug-image-viewer-card');
+    const head = el('header', 'bug-image-viewer-head');
+    const title = el('strong', '', 'Bug report screenshots');
+    const close = el('button', 'btn btn-ghost', 'Close');
+    close.type = 'button';
+    head.append(title, close);
 
-      const toolbar = el('div', 'bug-viewer-toolbar');
-      const originalButton = el('button', 'bug-tool-button', attachment.redactedOriginal ? 'Original · covered' : 'Original');
-      const markedButton = el('button', 'bug-tool-button', 'Marked-up');
-      originalButton.type = markedButton.type = 'button';
-      const hint = el('span', 'bug-viewer-hint', 'Drag to move · pinch or scroll to zoom');
-      toolbar.append(originalButton, markedButton, hint);
+    const toolbar = el('div', 'bug-viewer-toolbar');
+    const previous = el('button', 'bug-tool-button', '‹ Previous');
+    const counter = el('span', 'bug-viewer-counter', '1 / ' + attachments.length);
+    const next = el('button', 'bug-tool-button', 'Next ›');
+    const originalButton = el('button', 'bug-tool-button', 'Original');
+    const markedButton = el('button', 'bug-tool-button', 'Marked-up');
+    const compareButton = el('button', 'bug-tool-button', 'Compare slider');
+    const sideBySideButton = el('button', 'bug-tool-button', 'Side by side');
+    [previous, next, originalButton, markedButton, compareButton, sideBySideButton].forEach(button => { button.type = 'button'; });
+    const hint = el('span', 'bug-viewer-hint', 'Drag to move · pinch or scroll to zoom');
+    toolbar.append(previous, counter, next, originalButton, markedButton, compareButton, sideBySideButton, hint);
 
-      const zoomBar = el('div', 'bug-editor-zoombar bug-viewer-zoombar');
-      const zoomLabel = el('label', 'bug-editor-zoom', 'Zoom');
-      const zoomOut = el('button', 'bug-zoom-button', '−');
-      const slider = document.createElement('input');
-      slider.type = 'range';
-      slider.setAttribute('aria-label', 'Screenshot zoom');
-      const readout = el('output', 'bug-zoom-readout', '100%');
-      const zoomIn = el('button', 'bug-zoom-button', '+');
-      const fitButton = el('button', 'bug-zoom-button bug-zoom-fit', 'Fit');
-      [zoomOut, zoomIn, fitButton].forEach(button => { button.type = 'button'; });
-      zoomLabel.append(slider);
-      zoomBar.append(zoomLabel, zoomOut, readout, zoomIn, fitButton);
+    const compareControls = el('div', 'bug-viewer-compare-controls');
+    const compareLabel = el('label', 'bug-viewer-compare-label', 'Before / after');
+    const compareSlider = document.createElement('input');
+    compareSlider.type = 'range';
+    compareSlider.min = '0';
+    compareSlider.max = '100';
+    compareSlider.step = '1';
+    compareSlider.value = '50';
+    compareSlider.className = 'bug-viewer-compare-slider';
+    compareSlider.setAttribute('aria-label', 'Before and after divider');
+    const compareReadout = el('output', 'bug-viewer-compare-readout', '50% annotated');
+    compareLabel.append(compareSlider);
+    compareControls.append(compareLabel, compareReadout);
+    compareControls.hidden = true;
 
-      const viewport = el('div', 'bug-image-viewer-viewport');
-      const stage = el('div', 'bug-image-viewer-stage');
-      const image = el('img', 'bug-image-viewer-active-image');
-      image.alt = 'Marked-up bug screenshot';
-      image.draggable = false;
-      image.style.maxWidth = 'none';
-      stage.append(image);
-      viewport.append(stage);
-      const footer = el('p', 'bug-viewer-footer', 'Use one finger or your mouse to move. Use two fingers or the mouse wheel to zoom in and out.');
-      card.append(head, toolbar, zoomBar, viewport, footer);
-      overlay.append(card);
-      document.body.append(overlay);
+    const zoomBar = el('div', 'bug-editor-zoombar bug-viewer-zoombar');
+    const zoomLabel = el('label', 'bug-editor-zoom', 'Zoom');
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.setAttribute('aria-label', 'Screenshot zoom');
+    const readout = el('output', 'bug-zoom-readout', '100%');
+    const zoomOut = el('button', 'bug-zoom-button', '−');
+    const zoomIn = el('button', 'bug-zoom-button', '+');
+    const fitButton = el('button', 'bug-zoom-button bug-zoom-fit', 'Fit');
+    [zoomOut, zoomIn, fitButton].forEach(button => { button.type = 'button'; });
+    zoomLabel.append(slider);
+    zoomBar.append(zoomLabel, zoomOut, readout, zoomIn, fitButton);
 
-      let active = 'marked';
-      let navigator = null;
-      function selectImage(which) {
-        active = which;
-        const selected = which === 'original' ? original : marked;
-        image.src = which === 'original' ? attachment.originalData : attachment.annotatedData;
-        image.alt = which === 'original' ? 'Original bug screenshot' : 'Marked-up bug screenshot';
+    const viewport = el('div', 'bug-image-viewer-viewport');
+    const stage = el('div', 'bug-image-viewer-stage');
+    const image = el('img', 'bug-image-viewer-active-image');
+    image.alt = 'Marked-up bug screenshot';
+    image.draggable = false;
+    image.style.maxWidth = 'none';
+    const compareWrap = el('div', 'bug-image-viewer-compare');
+    compareWrap.hidden = true;
+    const compareOriginal = el('img', 'bug-image-viewer-compare-image bug-image-viewer-compare-original');
+    const compareMarked = el('img', 'bug-image-viewer-compare-image bug-image-viewer-compare-marked');
+    const compareDivider = el('span', 'bug-image-viewer-compare-divider');
+    compareOriginal.alt = 'Privacy-safe original screenshot';
+    compareMarked.alt = 'Annotated screenshot';
+    [compareOriginal, compareMarked].forEach(node => { node.draggable = false; });
+    compareWrap.append(compareMarked, compareOriginal, compareDivider);
+    const sideBySideWrap = el('div', 'bug-image-viewer-side-by-side');
+    sideBySideWrap.hidden = true;
+    const sideBySideOriginalPane = el('figure', 'bug-image-viewer-side-pane');
+    const sideBySideMarkedPane = el('figure', 'bug-image-viewer-side-pane');
+    const sideBySideOriginal = el('img', 'bug-image-viewer-side-image');
+    const sideBySideMarked = el('img', 'bug-image-viewer-side-image');
+    const sideBySideOriginalCaption = el('figcaption', '', 'Privacy-safe original');
+    const sideBySideMarkedCaption = el('figcaption', '', 'Annotated');
+    sideBySideOriginal.alt = 'Privacy-safe original screenshot';
+    sideBySideMarked.alt = 'Annotated screenshot';
+    [sideBySideOriginal, sideBySideMarked].forEach(node => { node.draggable = false; });
+    sideBySideOriginalPane.append(sideBySideOriginal, sideBySideOriginalCaption);
+    sideBySideMarkedPane.append(sideBySideMarked, sideBySideMarkedCaption);
+    sideBySideWrap.append(sideBySideOriginalPane, sideBySideMarkedPane);
+    stage.append(image, compareWrap, sideBySideWrap);
+    viewport.append(stage);
+    const footer = el('p', 'bug-viewer-footer', 'Use Previous and Next to switch screenshots. Use one finger or your mouse to move, and two fingers or the mouse wheel to zoom.');
+    card.append(head, toolbar, compareControls, zoomBar, viewport, footer);
+    overlay.append(card);
+    document.body.append(overlay);
+
+    let active = 'marked';
+    let currentIndex = 0;
+    let currentPair = null;
+    let navigator = null;
+    let loadToken = 0;
+    let closed = false;
+
+    const updateCompare = () => {
+      const value = Math.max(0, Math.min(100, Number(compareSlider.value) || 0));
+      compareOriginal.style.clipPath = 'inset(0 ' + (100 - value) + '% 0 0)';
+      compareDivider.style.left = value + '%';
+      compareReadout.textContent = value + '% original';
+    };
+
+    function selectImage(which) {
+      if (!currentPair) return;
+      active = which;
+      const comparing = which === 'compare';
+      const sideBySide = which === 'side_by_side';
+      const selected = which === 'original' ? currentPair.original : currentPair.marked;
+      let navigationWidth = selected.naturalWidth;
+      let navigationHeight = selected.naturalHeight;
+      image.hidden = comparing || sideBySide;
+      compareWrap.hidden = !comparing;
+      compareControls.hidden = !comparing;
+      sideBySideWrap.hidden = !sideBySide;
+      originalButton.setAttribute('aria-pressed', String(which === 'original'));
+      markedButton.setAttribute('aria-pressed', String(which === 'marked'));
+      compareButton.setAttribute('aria-pressed', String(comparing));
+      sideBySideButton.setAttribute('aria-pressed', String(sideBySide));
+      originalButton.textContent = currentPair.attachment.redactedOriginal ? 'Original · covered' : 'Original';
+      if (comparing) {
+        const width = currentPair.original.naturalWidth;
+        const height = currentPair.original.naturalHeight;
+        compareOriginal.src = currentPair.attachment.originalData;
+        compareMarked.src = currentPair.attachment.annotatedData;
+        [compareOriginal, compareMarked].forEach(node => {
+          node.style.width = width + 'px';
+          node.style.height = height + 'px';
+        });
+        compareSlider.value = '50';
+        updateCompare();
+        title.textContent = 'Before / after comparison · ' + (currentIndex + 1) + ' of ' + attachments.length;
+        hint.textContent = 'Drag the divider · pinch or scroll to zoom';
+        footer.textContent = 'The privacy-safe original is on the left and the annotated screenshot is on the right. Drag the divider to reveal either version.';
+      } else if (sideBySide) {
+        const width = currentPair.original.naturalWidth;
+        const height = currentPair.original.naturalHeight;
+        const gap = 24;
+        sideBySideOriginal.src = currentPair.attachment.originalData;
+        sideBySideMarked.src = currentPair.attachment.annotatedData;
+        [sideBySideOriginal, sideBySideMarked].forEach(node => {
+          node.style.width = width + 'px';
+          node.style.height = height + 'px';
+        });
+        sideBySideWrap.style.width = (width * 2 + gap) + 'px';
+        sideBySideWrap.style.height = height + 'px';
+        navigationWidth = width * 2 + gap;
+        navigationHeight = height;
+        title.textContent = 'Side-by-side comparison · ' + (currentIndex + 1) + ' of ' + attachments.length;
+        hint.textContent = 'Drag to move · pinch or scroll to zoom';
+        footer.textContent = 'Compare the privacy-safe original on the left with the annotated screenshot on the right. Pan and zoom both together.';
+      } else {
+        image.src = which === 'original' ? currentPair.attachment.originalData : currentPair.attachment.annotatedData;
+        image.alt = which === 'original' ? 'Privacy-safe original screenshot' : 'Annotated screenshot';
         image.style.width = selected.naturalWidth + 'px';
         image.style.height = selected.naturalHeight + 'px';
-        originalButton.setAttribute('aria-pressed', String(which === 'original'));
-        markedButton.setAttribute('aria-pressed', String(which === 'marked'));
-        title.textContent = which === 'original' ? 'Original screenshot' : 'Marked-up screenshot';
-        if (navigator) navigator.setImage(selected.naturalWidth, selected.naturalHeight);
-        else {
-          navigator = createImageNavigator(
-            viewport, stage, selected.naturalWidth, selected.naturalHeight,
-            () => 'move', null, null, null,
-            { slider, readout, zoomIn, zoomOut, fit: fitButton }
-          );
-        }
+        title.textContent = (which === 'original' ? 'Original screenshot' : 'Marked-up screenshot')
+          + ' · ' + (currentIndex + 1) + ' of ' + attachments.length;
+        hint.textContent = 'Drag to move · pinch or scroll to zoom';
+        footer.textContent = 'Use Previous and Next to switch screenshots. Use one finger or your mouse to move, and two fingers or the mouse wheel to zoom.';
       }
-      selectImage(active);
-      originalButton.addEventListener('click', () => selectImage('original'));
-      markedButton.addEventListener('click', () => selectImage('marked'));
-      let closed = false;
-      const closeViewer = () => {
-        if (closed) return;
-        closed = true;
-        if (navigator) navigator.destroy();
-        overlay.remove();
-      };
-      close.addEventListener('click', closeViewer);
-      overlay.addEventListener('click', event => { if (event.target === overlay) closeViewer(); });
-      overlay.addEventListener('keydown', event => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          closeViewer();
-        }
-      });
-      overlay.tabIndex = -1;
-      overlay.focus();
-    }).catch(() => {
-      window.alert('The screenshot could not be opened in this browser.');
+      if (navigator) navigator.setImage(navigationWidth, navigationHeight);
+      else {
+        navigator = createImageNavigator(
+          viewport, stage, navigationWidth, navigationHeight,
+          () => 'move', null, null, null,
+          { slider, readout, zoomIn, zoomOut, fit: fitButton }
+        );
+      }
+    }
+
+    async function loadAttachment(index) {
+      if (index < 0 || index >= attachments.length || closed) return;
+      currentIndex = index;
+      const token = ++loadToken;
+      const attachment = attachments[index];
+      counter.textContent = (index + 1) + ' / ' + attachments.length;
+      previous.disabled = index === 0;
+      next.disabled = index === attachments.length - 1;
+      originalButton.disabled = markedButton.disabled = compareButton.disabled = sideBySideButton.disabled = true;
+      compareWrap.hidden = true;
+      compareControls.hidden = true;
+      sideBySideWrap.hidden = true;
+      image.hidden = false;
+      active = 'marked';
+      title.textContent = 'Loading screenshot ' + (index + 1) + '…';
+      try {
+        const images = await Promise.all([
+          loadImage(attachment.originalData),
+          loadImage(attachment.annotatedData)
+        ]);
+        if (closed || token !== loadToken) return;
+        currentPair = { attachment, original: images[0], marked: images[1] };
+        originalButton.disabled = markedButton.disabled = compareButton.disabled = sideBySideButton.disabled = false;
+        selectImage('marked');
+      } catch {
+        if (closed || token !== loadToken) return;
+        currentPair = null;
+        compareWrap.hidden = true;
+        compareControls.hidden = true;
+        sideBySideWrap.hidden = true;
+        image.hidden = false;
+        title.textContent = 'Screenshot ' + (index + 1) + ' could not be opened';
+        image.removeAttribute('src');
+      }
+    }
+
+    previous.addEventListener('click', () => loadAttachment(currentIndex - 1));
+    next.addEventListener('click', () => loadAttachment(currentIndex + 1));
+    originalButton.addEventListener('click', () => selectImage('original'));
+    markedButton.addEventListener('click', () => selectImage('marked'));
+    compareButton.addEventListener('click', () => selectImage(active === 'compare' ? 'marked' : 'compare'));
+    sideBySideButton.addEventListener('click', () => selectImage(active === 'side_by_side' ? 'marked' : 'side_by_side'));
+    compareSlider.addEventListener('input', updateCompare);
+    const closeViewer = () => {
+      if (closed) return;
+      closed = true;
+      loadToken++;
+      if (navigator) navigator.destroy();
+      overlay.remove();
+    };
+    close.addEventListener('click', closeViewer);
+    overlay.addEventListener('click', event => { if (event.target === overlay) closeViewer(); });
+    overlay.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeViewer();
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        loadAttachment(currentIndex - 1);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        loadAttachment(currentIndex + 1);
+      }
     });
+    overlay.tabIndex = -1;
+    overlay.focus();
+    loadAttachment(0);
   }
 
   window.BeceBugCapture = Object.freeze({

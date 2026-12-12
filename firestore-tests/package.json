@@ -1,0 +1,14 @@
+{
+  "name": "bece-bug-report-firestore-tests",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:rules": "firebase emulators:exec --config ../firebase.json --project demo-bece-hub-bug-rules --only firestore \"node --test bug-reports.rules.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.5.0",
+    "firebase-tools": "15.39.0"
+  }
+}

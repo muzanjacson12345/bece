@@ -397,22 +397,145 @@ service cloud.firestore {
     }
 
     // ---------- Bug reports ----------
-    match /bugReports/{id} {
+    match /bugSettings/team {
+      allow read: if isStaff();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['userIds', 'updatedBy', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['userIds', 'updatedBy', 'updatedAt'])
+        && request.resource.data.userIds is list
+        && request.resource.data.userIds.size() <= 20
+        && request.resource.data.userIds.toSet().size() == request.resource.data.userIds.size()
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwner();
+    }
+
+    match /bugSettings/{settingId} {
+      allow read: if (settingId == 'taxonomy' && signedIn())
+        || (settingId == 'team' && isStaff());
+
+      allow create, update: if isOwner()
+        && settingId == 'taxonomy'
+        && request.resource.data.keys().hasOnly(['categories', 'categoryIds', 'tags', 'updatedBy', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['categories', 'categoryIds', 'tags', 'updatedBy', 'updatedAt'])
+        && request.resource.data.categories is list
+        && request.resource.data.categories.size() >= 1
+        && request.resource.data.categories.size() <= 15
+        && request.resource.data.categoryIds is list
+        && request.resource.data.categoryIds.size() == request.resource.data.categories.size()
+        && request.resource.data.categoryIds.size() <= 15
+        && request.resource.data.tags is list
+        && request.resource.data.tags.size() <= 20
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if isOwner() && settingId == 'taxonomy';
+    }
+
+    // ---------- Sanitised public bug report projection ----------
+    // Worker-written projection only: reporter UID/name, device details,
+    // assignments, private notes and screenshot references never live here.
+    match /publicBugReports/{id} {
       allow read: if signedIn()
-        && (resource.data.get('uid', '') == request.auth.uid || isStaff());
+        && resource.data.get('visibility', 'private') == 'public';
+      allow create, update, delete: if false;
+
+      match /comments/{commentId} {
+        function publicProjectionPath() {
+          return /databases/$(database)/documents/publicBugReports/$(id);
+        }
+        function privateReportPath() {
+          return /databases/$(database)/documents/bugReports/$(id);
+        }
+        function commentPath(parentId) {
+          return /databases/$(database)/documents/publicBugReports/$(id)/comments/$(parentId);
+        }
+
+        // Public viewers can see anonymous community comments. Staff may also
+        // open the thread for private reports, where posting remains disabled.
+        allow read: if signedIn()
+          && (
+            (exists(publicProjectionPath())
+              && get(publicProjectionPath()).data.get('visibility', 'private') == 'public')
+            || (isStaff() && exists(privateReportPath()))
+          );
+
+        // Deliberately omit uid and name: public comments do not expose account
+        // identifiers or profile names to other users.
+        allow create: if signedIn()
+          && !isBanned()
+          && exists(publicProjectionPath())
+          && get(publicProjectionPath()).data.get('visibility', 'private') == 'public'
+          && request.resource.data.keys().hasOnly(['text', 'parentId', 'at'])
+          && request.resource.data.keys().hasAll(['text', 'parentId', 'at'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 2
+          && request.resource.data.text.size() <= 1000
+          && request.resource.data.parentId is string
+          && request.resource.data.parentId.size() <= 150
+          && (request.resource.data.parentId == ''
+            || exists(commentPath(request.resource.data.parentId)))
+          && request.resource.data.at is timestamp
+          && request.resource.data.at == request.time;
+
+        allow update, delete: if false;
+      }
+    }
+
+    match /bugReports/{id} {
+      function isActiveBugAssignee() {
+        let teamPath = /databases/$(database)/documents/bugSettings/team;
+        return signedIn()
+          && resource.data.get('assignedToUid', '') == request.auth.uid
+          && (
+            targetIsStaff(request.auth.uid)
+            || (exists(teamPath) && get(teamPath).data.get('userIds', []).hasAny([request.auth.uid]))
+          );
+      }
+
+      // Full report records contain reporter identity and device metadata.
+      // They are readable only by the reporter and authorised staff/assignees.
+      allow read: if signedIn()
+        && (
+          resource.data.get('uid', '') == request.auth.uid
+          || isStaff()
+          || isActiveBugAssignee()
+        );
 
       allow create: if signedIn()
         && !isBanned()
         && request.resource.data.keys().hasOnly([
-          'uid', 'name', 'cat', 'text', 'screen', 'device', 'at', 'status', 'hasScreenshot'
+          'uid', 'name', 'cat', 'title', 'text', 'priority', 'tags', 'screen', 'device', 'at', 'status', 'hasScreenshot',
+          'requestedVisibility', 'visibility', 'visibilityLocked', 'publicationState', 'attachmentCount'
         ])
         && request.resource.data.keys().hasAll([
-          'uid', 'name', 'cat', 'text', 'screen', 'device', 'at', 'status'
+          'uid', 'name', 'cat', 'title', 'text', 'priority', 'tags', 'screen', 'device', 'at', 'status',
+          'requestedVisibility', 'visibility', 'visibilityLocked', 'publicationState', 'attachmentCount'
         ])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.name is string
         && request.resource.data.name.size() <= 40
-        && request.resource.data.cat in ['bug', 'display', 'content', 'idea', 'other']
+        && request.resource.data.cat is string
+        && request.resource.data.cat.size() >= 1
+        && request.resource.data.cat.size() <= 24
+        && request.resource.data.tags is list
+        && request.resource.data.tags.size() <= 10
+        && (
+          (!exists(/databases/$(database)/documents/bugSettings/taxonomy)
+            && request.resource.data.cat in ['bug', 'display', 'content', 'idea', 'other']
+            && request.resource.data.tags.size() == 0)
+          || (
+            exists(/databases/$(database)/documents/bugSettings/taxonomy)
+            && request.resource.data.cat in get(/databases/$(database)/documents/bugSettings/taxonomy).data.get('categoryIds', [])
+            && request.resource.data.tags.toSet().hasOnly(get(/databases/$(database)/documents/bugSettings/taxonomy).data.get('tags', []).toSet())
+          )
+        )
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 3
+        && request.resource.data.title.size() <= 120
+        && request.resource.data.priority in ['low', 'medium', 'high', 'critical']
         && request.resource.data.text is string
         && request.resource.data.text.size() >= 10
         && request.resource.data.text.size() <= 600
@@ -422,22 +545,96 @@ service cloud.firestore {
         && request.resource.data.device.size() <= 160
         && request.resource.data.at is timestamp
         && request.resource.data.at == request.time
-        && request.resource.data.status == 'open'
+        && request.resource.data.status in ['received', 'open']
+        && request.resource.data.requestedVisibility in ['private', 'public']
+        && request.resource.data.visibility == 'private'
+        && request.resource.data.visibilityLocked == false
+        && request.resource.data.publicationState == 'unpublished'
+        && request.resource.data.attachmentCount is int
+        && request.resource.data.attachmentCount == 0
         && request.resource.data.get('hasScreenshot', false) is bool
         && request.resource.data.get('hasScreenshot', false) == false;
 
       allow update: if isStaff()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'status', 'reply', 'replyBy', 'doneAt'
+          'status', 'reply', 'replyBy', 'doneAt', 'updatedAt', 'resolvedAt',
+          'closedAt', 'duplicateOf', 'statusReason'
         ])
-        && request.resource.data.status in ['open', 'fixing', 'done', 'wontfix']
+        && request.resource.data.status in [
+          'received', 'reviewing', 'confirmed', 'planned', 'in_progress',
+          'blocked', 'waiting_for_reporter', 'ready_for_testing',
+          'resolved', 'closed', 'duplicate', 'wont_fix', 'reopened',
+          // Compatibility for reports and older clients that still use legacy values.
+          'accepted', 'testing', 'open', 'fixing', 'done', 'wontfix'
+        ]
         && request.resource.data.get('reply', '') is string
         && request.resource.data.get('reply', '').size() <= 300
         && request.resource.data.get('replyBy', '') is string
         && request.resource.data.get('replyBy', '').size() <= 40
-        && request.resource.data.get('doneAt', 0) is int;
+        && request.resource.data.get('doneAt', 0) is int
+        && request.resource.data.get('updatedAt', request.time) is timestamp
+        && request.resource.data.get('resolvedAt', request.time) is timestamp
+        && request.resource.data.get('closedAt', request.time) is timestamp
+        && (
+          !request.resource.data.keys().hasAny(['duplicateOf'])
+          || (
+            request.resource.data.duplicateOf is string
+            && request.resource.data.duplicateOf.size() <= 150
+            && request.resource.data.duplicateOf != id
+          )
+        )
+        && (
+          request.resource.data.status != 'duplicate'
+          || (
+            request.resource.data.get('duplicateOf', '') is string
+            && request.resource.data.get('duplicateOf', '').size() >= 1
+            && exists(/databases/$(database)/documents/bugReports/$(request.resource.data.duplicateOf))
+          )
+        )
+        && (
+          !request.resource.data.keys().hasAny(['statusReason'])
+          || (
+            request.resource.data.statusReason is string
+            && request.resource.data.statusReason.size() <= 300
+          )
+        )
+        && (
+          request.resource.data.status != 'wont_fix'
+          || request.resource.data.get('statusReason', '').size() >= 5
+        )
+        // Reopened is only valid when this same atomic update approves the
+        // reporter's pending request. It cannot be selected as a normal status.
+        && (
+          request.resource.data.status != 'reopened'
+          || (
+            resource.data.get('status', '') != 'reopened'
+            && exists(/databases/$(database)/documents/bugReports/$(id)/reopenRequests/$(resource.data.uid))
+            && getAfter(/databases/$(database)/documents/bugReports/$(id)/reopenRequests/$(resource.data.uid)).data.get('state', '') == 'approved'
+            && getAfter(/databases/$(database)/documents/bugReports/$(id)/reopenRequests/$(resource.data.uid)).data.get('reviewedAt', request.time) == request.time
+          )
+        );
 
-      // A reporter may set this one flag only after the private attachment exists.
+      // Only the Owner may assign to an active staff-roster member.
+      allow update: if isOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'assignedToUid', 'assignedByUid', 'assignedAt', 'updatedAt'
+        ])
+        && request.resource.data.assignedToUid is string
+        && (
+          request.resource.data.assignedToUid == ''
+          || targetIsStaff(request.resource.data.assignedToUid)
+          || (
+            exists(/databases/$(database)/documents/bugSettings/team)
+            && get(/databases/$(database)/documents/bugSettings/team).data.get('userIds', []).hasAny([request.resource.data.assignedToUid])
+          )
+        )
+        && request.resource.data.assignedByUid == request.auth.uid
+        && request.resource.data.assignedAt is timestamp
+        && request.resource.data.assignedAt == request.time
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.updatedAt == request.time;
+
+      // Legacy single-screenshot clients may still set the original screenshot flag.
       allow update: if signedIn()
         && !isBanned()
         && resource.data.get('uid', '') == request.auth.uid
@@ -446,42 +643,95 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hasScreenshot'])
         && exists(/databases/$(database)/documents/bugReports/$(id)/attachments/screenshot);
 
+      // Each new attachment increments the parent count in the same atomic transaction.
+      // The new count is linked to exactly one new attachment ID that must exist after commit.
+      allow update: if signedIn()
+        && !isBanned()
+        && resource.data.get('uid', '') == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'attachmentCount', 'hasScreenshot', 'lastAttachmentId'
+        ])
+        && resource.data.get('attachmentCount', 0) is int
+        && (resource.data.keys().hasAny(['attachmentCount']) || resource.data.get('hasScreenshot', false) == false)
+        && request.resource.data.attachmentCount is int
+        && request.resource.data.attachmentCount == resource.data.get('attachmentCount', 0) + 1
+        && request.resource.data.attachmentCount <= 15
+        && request.resource.data.hasScreenshot == true
+        && request.resource.data.lastAttachmentId is string
+        && request.resource.data.lastAttachmentId.size() >= 1
+        && request.resource.data.lastAttachmentId.size() <= 64
+        && !exists(/databases/$(database)/documents/bugReports/$(id)/attachments/$(request.resource.data.lastAttachmentId))
+        && existsAfter(/databases/$(database)/documents/bugReports/$(id)/attachments/$(request.resource.data.lastAttachmentId));
+
       match /attachments/{attachmentId} {
         function parentReportPath() {
           return /databases/$(database)/documents/bugReports/$(id);
         }
 
+        function isActiveBugAssignee() {
+          let parent = get(parentReportPath()).data;
+          let teamPath = /databases/$(database)/documents/bugSettings/team;
+          return parent.get('assignedToUid', '') == request.auth.uid
+            && (
+              targetIsStaff(request.auth.uid)
+              || (exists(teamPath) && get(teamPath).data.get('userIds', []).hasAny([request.auth.uid]))
+            );
+        }
+
+        function validAttachmentData() {
+          return request.resource.data.keys().hasOnly([
+              'originalData', 'annotatedData', 'mimeType', 'redactedOriginal', 'width', 'height', 'createdAt'
+            ])
+            && request.resource.data.keys().hasAll([
+              'originalData', 'annotatedData', 'mimeType', 'redactedOriginal', 'width', 'height', 'createdAt'
+            ])
+            && request.resource.data.originalData is string
+            && request.resource.data.originalData.size() <= 320000
+            && request.resource.data.originalData.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')
+            && request.resource.data.annotatedData is string
+            && request.resource.data.annotatedData.size() <= 320000
+            && request.resource.data.annotatedData.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')
+            && request.resource.data.mimeType == 'image/jpeg'
+            && request.resource.data.redactedOriginal is bool
+            && request.resource.data.width is int
+            && request.resource.data.width >= 1
+            && request.resource.data.width <= 2000
+            && request.resource.data.height is int
+            && request.resource.data.height >= 1
+            && request.resource.data.height <= 2000
+            && request.resource.data.createdAt is timestamp
+            && request.resource.data.createdAt == request.time;
+        }
+
         allow read: if signedIn()
           && exists(parentReportPath())
-          && (get(parentReportPath()).data.get('uid', '') == request.auth.uid || isStaff());
+          && (
+            get(parentReportPath()).data.get('uid', '') == request.auth.uid
+            || get(parentReportPath()).data.get('assignedToUid', '') == request.auth.uid
+            || isStaff()
+          );
 
+        // Compatibility path for older clients that still create attachments/screenshot.
         allow create: if signedIn()
           && !isBanned()
           && attachmentId == 'screenshot'
           && exists(parentReportPath())
           && get(parentReportPath()).data.get('uid', '') == request.auth.uid
-          && request.resource.data.keys().hasOnly([
-            'originalData', 'annotatedData', 'mimeType', 'redactedOriginal', 'width', 'height', 'createdAt'
-          ])
-          && request.resource.data.keys().hasAll([
-            'originalData', 'annotatedData', 'mimeType', 'redactedOriginal', 'width', 'height', 'createdAt'
-          ])
-          && request.resource.data.originalData is string
-          && request.resource.data.originalData.size() <= 320000
-          && request.resource.data.originalData.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')
-          && request.resource.data.annotatedData is string
-          && request.resource.data.annotatedData.size() <= 320000
-          && request.resource.data.annotatedData.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')
-          && request.resource.data.mimeType == 'image/jpeg'
-          && request.resource.data.redactedOriginal is bool
-          && request.resource.data.width is int
-          && request.resource.data.width >= 1
-          && request.resource.data.width <= 2000
-          && request.resource.data.height is int
-          && request.resource.data.height >= 1
-          && request.resource.data.height <= 2000
-          && request.resource.data.createdAt is timestamp
-          && request.resource.data.createdAt == request.time;
+          && !get(parentReportPath()).data.keys().hasAny(['attachmentCount'])
+          && validAttachmentData();
+
+        // New attachment IDs must be committed with the matching +1 parent counter update.
+        allow create: if signedIn()
+          && !isBanned()
+          && attachmentId != 'screenshot'
+          && attachmentId.size() <= 64
+          && exists(parentReportPath())
+          && get(parentReportPath()).data.get('uid', '') == request.auth.uid
+          && validAttachmentData()
+          && getAfter(parentReportPath()).data.get('uid', '') == request.auth.uid
+          && getAfter(parentReportPath()).data.get('attachmentCount', 0) == get(parentReportPath()).data.get('attachmentCount', 0) + 1
+          && getAfter(parentReportPath()).data.get('attachmentCount', 0) <= 15
+          && getAfter(parentReportPath()).data.get('lastAttachmentId', '') == attachmentId;
 
         allow update: if false;
         allow delete: if isOwner()
@@ -492,7 +742,243 @@ service cloud.firestore {
             && get(parentReportPath()).data.get('hasScreenshot', false) == false);
       }
 
+      match /comments/{commentId} {
+        function parentReportPath() {
+          return /databases/$(database)/documents/bugReports/$(id);
+        }
+
+        function canReadParentReport() {
+          let parent = get(parentReportPath()).data;
+          let teamPath = /databases/$(database)/documents/bugSettings/team;
+          return exists(parentReportPath())
+            && (
+              parent.get('uid', '') == request.auth.uid
+              || isStaff()
+              || (
+                parent.get('assignedToUid', '') == request.auth.uid
+                && (
+                  targetIsStaff(request.auth.uid)
+                  || (exists(teamPath) && get(teamPath).data.get('userIds', []).hasAny([request.auth.uid]))
+                )
+              )
+            );
+        }
+
+        allow read: if signedIn() && canReadParentReport();
+
+        allow create: if signedIn()
+          && !isBanned()
+          && canReadParentReport()
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'at', 'parentId'])
+          && request.resource.data.keys().hasAll(['uid', 'name', 'text', 'at', 'parentId'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 40
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 2
+          && request.resource.data.text.size() <= 1000
+          && request.resource.data.parentId is string
+          && request.resource.data.parentId.size() <= 150
+          && request.resource.data.at is timestamp
+          && request.resource.data.at == request.time;
+
+        allow update, delete: if false;
+      }
+
+      match /internalNotes/{noteId} {
+        allow read: if isStaff();
+
+        allow create: if isStaff()
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'at'])
+          && request.resource.data.keys().hasAll(['uid', 'name', 'text', 'at'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 40
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 2
+          && request.resource.data.text.size() <= 1000
+          && request.resource.data.at is timestamp
+          && request.resource.data.at == request.time;
+
+        allow update: if false;
+        allow delete: if isOwner();
+      }
+
+      match /activity/{eventId} {
+        function parentReportPath() {
+          return /databases/$(database)/documents/bugReports/$(id);
+        }
+
+        function isActiveBugAssignee() {
+          let parent = get(parentReportPath()).data;
+          let teamPath = /databases/$(database)/documents/bugSettings/team;
+          return parent.get('assignedToUid', '') == request.auth.uid
+            && (
+              targetIsStaff(request.auth.uid)
+              || (exists(teamPath) && get(teamPath).data.get('userIds', []).hasAny([request.auth.uid]))
+            );
+        }
+
+        allow read: if signedIn()
+          && exists(parentReportPath())
+          && (
+            get(parentReportPath()).data.get('uid', '') == request.auth.uid
+            || isStaff()
+            || (
+              isActiveBugAssignee()
+              && resource.data.get('type', '') in ['status_changed', 'public_reply', 'assigned', 'reopen_approved', 'reopen_declined']
+            )
+          );
+
+        allow create: if isStaff()
+          && request.resource.data.keys().hasOnly([
+            'type', 'fromStatus', 'toStatus', 'byUid', 'byName',
+            'targetUid', 'targetName', 'detail', 'at'
+          ])
+          && request.resource.data.keys().hasAll(['type', 'byUid', 'byName', 'detail', 'at'])
+          && request.resource.data.type in [
+            'status_changed', 'assigned', 'public_reply', 'internal_note_added',
+            'reopen_approved', 'reopen_declined'
+          ]
+          && request.resource.data.byUid == request.auth.uid
+          && request.resource.data.byName is string
+          && request.resource.data.byName.size() <= 40
+          && request.resource.data.detail is string
+          && request.resource.data.detail.size() <= 200
+          && request.resource.data.at is timestamp
+          && request.resource.data.at == request.time;
+
+        allow update, delete: if false;
+      }
+
+      match /reopenRequests/{requestId} {
+        function parentReportPath() {
+          return /databases/$(database)/documents/bugReports/$(id);
+        }
+
+        allow read: if signedIn()
+          && exists(parentReportPath())
+          && (
+            get(parentReportPath()).data.get('uid', '') == request.auth.uid
+            || isStaff()
+          );
+
+        allow create: if signedIn()
+          && !isBanned()
+          && exists(parentReportPath())
+          && get(parentReportPath()).data.get('uid', '') == request.auth.uid
+          && get(parentReportPath()).data.get('status', '') in [
+            'resolved', 'closed', 'duplicate', 'wont_fix', 'done', 'wontfix'
+          ]
+          && requestId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'reason', 'at', 'state'])
+          && request.resource.data.keys().hasAll(['uid', 'reason', 'at', 'state'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.reason is string
+          && request.resource.data.reason.size() >= 5
+          && request.resource.data.reason.size() <= 500
+          && request.resource.data.at is timestamp
+          && request.resource.data.at == request.time
+          && request.resource.data.state == 'pending';
+
+        allow update: if isStaff()
+          && resource.data.get('state', '') == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'state', 'reviewedBy', 'reviewedAt', 'reviewerNote'
+          ])
+          && request.resource.data.state in ['approved', 'declined']
+          && request.resource.data.reviewedBy == request.auth.uid
+          && request.resource.data.reviewedAt is timestamp
+          && request.resource.data.reviewedAt == request.time
+          && request.resource.data.get('reviewerNote', '') is string
+          && request.resource.data.get('reviewerNote', '').size() <= 300;
+
+        // The reporter may submit a new request after a previous request was declined.
+        allow update: if signedIn()
+          && !isBanned()
+          && resource.data.get('uid', '') == request.auth.uid
+          && resource.data.get('state', '') == 'declined'
+          && exists(parentReportPath())
+          && get(parentReportPath()).data.get('status', '') in [
+            'resolved', 'closed', 'duplicate', 'wont_fix', 'done', 'wontfix'
+          ]
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reason', 'at', 'state'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.reason is string
+          && request.resource.data.reason.size() >= 5
+          && request.resource.data.reason.size() <= 500
+          && request.resource.data.at is timestamp
+          && request.resource.data.at == request.time
+          && request.resource.data.state == 'pending';
+
+        allow delete: if isOwner();
+      }
+
       allow delete: if isOwner();
+    }
+
+    // ---------- Private report update notifications ----------
+    // Each user has a private, append-only inbox for bug-report events.
+    match /bugNotifications/{uid} {
+      allow read, write: if false;
+
+      match /items/{notificationId} {
+        function sourceReportPath() {
+          return /databases/$(database)/documents/bugReports/$(request.resource.data.reportId);
+        }
+
+        allow read: if signedIn() && request.auth.uid == uid;
+
+        allow create: if isStaff()
+          && (isOwner() || !targetIsOwner(uid))
+          && request.resource.data.keys().hasOnly([
+            'type', 'reportId', 'reportTitle', 'text', 'status',
+            'byUid', 'byName', 'at', 'read'
+          ])
+          && request.resource.data.keys().hasAll([
+            'type', 'reportId', 'reportTitle', 'text', 'status',
+            'byUid', 'byName', 'at', 'read'
+          ])
+          && request.resource.data.type in [
+            'status_changed', 'staff_reply', 'assigned', 'reopen_approved', 'reopen_declined'
+          ]
+          && request.resource.data.reportId is string
+          && request.resource.data.reportId.size() >= 1
+          && request.resource.data.reportId.size() <= 150
+          && exists(sourceReportPath())
+          && (
+            get(sourceReportPath()).data.get('uid', '') == uid
+            || get(sourceReportPath()).data.get('assignedToUid', '') == uid
+          )
+          && request.resource.data.reportTitle is string
+          && request.resource.data.reportTitle.size() <= 120
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 3
+          && request.resource.data.text.size() <= 200
+          && request.resource.data.status in [
+            'received', 'reviewing', 'confirmed', 'planned', 'in_progress',
+            'blocked', 'waiting_for_reporter', 'ready_for_testing',
+            'resolved', 'closed', 'duplicate', 'wont_fix', 'reopened'
+          ]
+          && request.resource.data.byUid == request.auth.uid
+          && request.resource.data.byName is string
+          && request.resource.data.byName.size() <= 40
+          && request.resource.data.at is timestamp
+          && request.resource.data.at == request.time
+          && request.resource.data.read == false;
+
+        // A recipient may mark their own notification as read, but cannot
+        // rewrite its content, author, report reference or event type.
+        allow update: if signedIn()
+          && request.auth.uid == uid
+          && resource.data.get('read', false) == false
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt'])
+          && request.resource.data.read == true
+          && request.resource.data.readAt is timestamp
+          && request.resource.data.readAt == request.time;
+
+        allow delete: if signedIn() && request.auth.uid == uid;
+      }
     }
 
     // ---------- Private staff-to-player notices ----------
@@ -665,6 +1151,387 @@ service cloud.firestore {
       allow delete: if isOwner()
         || (signedIn() && resource.data.host == request.auth.uid
             && resource.data.state == 'waiting');
+    }
+
+    // Collection-group queries are limited to membership records that identify
+    // the signed-in recipient. Project-specific rules below control all writes.
+    match /{path=**}/collaborators/{collaboratorUid} {
+      allow read: if signedIn()
+        && resource.data.get('uid', '') == request.auth.uid;
+    }
+
+    // ---------- Private Screenshot Studio cloud projects ----------
+    // Cloud backups are private by default. The owner may invite direct
+    // collaborators with view/edit access; invitees must accept before access.
+    match /screenshotProjects/{projectId} {
+      function projectDocPath() {
+        return /databases/$(database)/documents/screenshotProjects/$(projectId);
+      }
+      function collaboratorPath(uid) {
+        return /databases/$(database)/documents/screenshotProjects/$(projectId)/collaborators/$(uid);
+      }
+      function projectOwner() {
+        return signedIn()
+          && exists(projectDocPath())
+          && get(projectDocPath()).data.get('ownerUid', '') == request.auth.uid;
+      }
+      function isActiveCollaborator() {
+        return signedIn()
+          && exists(collaboratorPath(request.auth.uid))
+          && get(collaboratorPath(request.auth.uid)).data.get('uid', '') == request.auth.uid
+          && get(collaboratorPath(request.auth.uid)).data.get('status', '') == 'active'
+          && get(collaboratorPath(request.auth.uid)).data.get('role', '') in ['view', 'edit'];
+      }
+      function canReadProjectData() {
+        return projectOwner() || isActiveCollaborator();
+      }
+      function canEditProjectData() {
+        return projectOwner()
+          || (isActiveCollaborator()
+            && get(collaboratorPath(request.auth.uid)).data.get('role', '') == 'edit');
+      }
+
+      // Pending invitees can read their invitation record, not the project itself.
+      // Project metadata and image assets become readable only after acceptance.
+      allow read: if signedIn()
+        && (
+          resource.data.get('ownerUid', '') == request.auth.uid
+          || isActiveCollaborator()
+        );
+
+      allow create: if signedIn()
+        && !isBanned()
+        && request.resource.data.keys().hasOnly([
+          'ownerUid', 'projectId', 'name', 'format', 'schemaVersion',
+          'visibility', 'syncState', 'revision', 'assetChars',
+          'sourceAssetId', 'privacyAssetId', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'ownerUid', 'projectId', 'name', 'format', 'schemaVersion',
+          'visibility', 'syncState', 'revision', 'assetChars',
+          'sourceAssetId', 'privacyAssetId', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.projectId == projectId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 80
+        && request.resource.data.format == 'BECEHUB_SCREENSHOT_PROJECT'
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.visibility == 'private'
+        && request.resource.data.syncState == 'uploading'
+        && request.resource.data.revision == 0
+        && request.resource.data.assetChars == 0
+        && request.resource.data.sourceAssetId == ''
+        && request.resource.data.privacyAssetId == ''
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if canEditProjectData()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'syncState', 'revision', 'assetChars',
+          'sourceAssetId', 'privacyAssetId', 'updatedAt'
+        ])
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.projectId == resource.data.projectId
+        && request.resource.data.format == resource.data.format
+        && request.resource.data.schemaVersion == resource.data.schemaVersion
+        && request.resource.data.visibility == 'private'
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 80
+        && request.resource.data.syncState in ['uploading', 'ready']
+        && request.resource.data.revision is int
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.assetChars is int
+        && request.resource.data.assetChars >= 1
+        && request.resource.data.assetChars <= 4194304
+        && request.resource.data.sourceAssetId is string
+        && request.resource.data.sourceAssetId.size() <= 80
+        && request.resource.data.privacyAssetId is string
+        && request.resource.data.privacyAssetId.size() <= 80
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if projectOwner();
+
+      match /collaborators/{collaboratorUid} {
+        // invitedBy is immutable and can only be set by the owner during create.
+        // This avoids re-reading the root project document while its own
+        // active-collaborator check reads this membership document.
+        // Separate recipient and inviter rules so collection-group queries
+        // filtered by uid can be proven safe by Firestore.
+        allow read: if signedIn()
+          && resource.data.get('uid', '') == request.auth.uid;
+        allow read: if signedIn()
+          && resource.data.get('invitedBy', '') == request.auth.uid;
+
+        allow create: if projectOwner()
+          && collaboratorUid != request.auth.uid
+          && request.resource.data.keys().hasOnly([
+            'uid', 'role', 'status', 'invitedBy', 'projectName', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'uid', 'role', 'status', 'invitedBy', 'projectName', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.uid == collaboratorUid
+          && request.resource.data.role in ['view', 'edit']
+          && request.resource.data.status == 'pending'
+          && request.resource.data.invitedBy == request.auth.uid
+          && request.resource.data.projectName is string
+          && request.resource.data.projectName.size() >= 1
+          && request.resource.data.projectName.size() <= 80
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt is timestamp
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if signedIn()
+          && request.auth.uid == resource.data.get('invitedBy', '')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'role', 'status', 'updatedAt'
+          ])
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.invitedBy == resource.data.invitedBy
+          && request.resource.data.projectName == resource.data.projectName
+          && request.resource.data.role in ['view', 'edit']
+          && (
+            request.resource.data.status == resource.data.get('status', '')
+            || (resource.data.get('status', '') in ['declined', 'revoked', 'left']
+              && request.resource.data.status == 'pending')
+            || (resource.data.get('status', '') in ['pending', 'active']
+              && request.resource.data.status == 'revoked')
+          )
+          && request.resource.data.updatedAt is timestamp
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if signedIn()
+          && request.auth.uid == collaboratorUid
+          && resource.data.get('uid', '') == request.auth.uid
+          && resource.data.get('status', '') == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'acceptedAt', 'updatedAt'
+          ])
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.invitedBy == resource.data.invitedBy
+          && request.resource.data.projectName == resource.data.projectName
+          && request.resource.data.status in ['active', 'declined']
+          && request.resource.data.acceptedAt is timestamp
+          && request.resource.data.updatedAt is timestamp
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if signedIn()
+          && request.auth.uid == collaboratorUid
+          && resource.data.get('uid', '') == request.auth.uid
+          && resource.data.get('status', '') == 'active'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.projectName == resource.data.projectName
+          && request.resource.data.status == 'left'
+          && request.resource.data.updatedAt is timestamp
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if signedIn()
+          && request.auth.uid == resource.data.get('invitedBy', '');
+      }
+
+      match /assets/{assetId} {
+        function projectPath() {
+          return /databases/$(database)/documents/screenshotProjects/$(projectId);
+        }
+        function parentCanRead() {
+          return signedIn()
+            && exists(projectPath())
+            && (
+              get(projectPath()).data.get('ownerUid', '') == request.auth.uid
+              || isActiveCollaborator()
+            );
+        }
+        function parentCanEdit() {
+          return signedIn()
+            && exists(projectPath())
+            && (
+              get(projectPath()).data.get('ownerUid', '') == request.auth.uid
+              || (isActiveCollaborator()
+                && get(collaboratorPath(request.auth.uid)).data.get('role', '') == 'edit')
+            );
+        }
+
+        allow read: if parentCanRead();
+
+        allow create: if parentCanEdit()
+          && request.resource.data.keys().hasOnly([
+            'ownerUid', 'sha256', 'mimeType', 'charCount', 'chunkCount', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'ownerUid', 'sha256', 'mimeType', 'charCount', 'chunkCount', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.ownerUid == get(projectPath()).data.get('ownerUid', '')
+          && request.resource.data.sha256 is string
+          && request.resource.data.sha256.size() == 64
+          && request.resource.data.mimeType in ['image/jpeg', 'image/png', 'image/webp']
+          && request.resource.data.charCount is int
+          && request.resource.data.charCount >= 1
+          && request.resource.data.charCount <= 4194304
+          && request.resource.data.chunkCount is int
+          && request.resource.data.chunkCount >= 1
+          && request.resource.data.chunkCount <= 24
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt is timestamp
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if false;
+        allow delete: if parentCanEdit();
+
+        match /chunks/{chunkId} {
+          function projectPath() {
+            return /databases/$(database)/documents/screenshotProjects/$(projectId);
+          }
+          function assetPath() {
+            return /databases/$(database)/documents/screenshotProjects/$(projectId)/assets/$(assetId);
+          }
+          function parentCanRead() {
+            return signedIn()
+              && exists(projectPath())
+              && (
+                get(projectPath()).data.get('ownerUid', '') == request.auth.uid
+                || isActiveCollaborator()
+              );
+          }
+          function parentCanEdit() {
+            return signedIn()
+              && exists(projectPath())
+              && (
+                get(projectPath()).data.get('ownerUid', '') == request.auth.uid
+                || (isActiveCollaborator()
+                  && get(collaboratorPath(request.auth.uid)).data.get('role', '') == 'edit')
+              );
+          }
+
+          allow read: if parentCanRead()
+            && exists(assetPath())
+            && get(assetPath()).data.get('ownerUid', '') == get(projectPath()).data.get('ownerUid', '');
+
+          allow create: if parentCanEdit()
+            && existsAfter(assetPath())
+            && getAfter(assetPath()).data.get('ownerUid', '') == get(projectPath()).data.get('ownerUid', '')
+            && request.resource.data.keys().hasOnly(['ownerUid', 'index', 'total', 'data'])
+            && request.resource.data.keys().hasAll(['ownerUid', 'index', 'total', 'data'])
+            && request.resource.data.ownerUid == get(projectPath()).data.get('ownerUid', '')
+            && request.resource.data.index is int
+            && request.resource.data.index >= 0
+            && request.resource.data.index <= 23
+            && request.resource.data.total is int
+            && request.resource.data.total >= 1
+            && request.resource.data.total <= 24
+            && request.resource.data.index < request.resource.data.total
+            && request.resource.data.data is string
+            && request.resource.data.data.size() >= 1
+            && request.resource.data.data.size() <= 180000;
+
+          allow update: if false;
+          allow delete: if parentCanEdit();
+        }
+      }
+
+      match /drafts/{draftId} {
+        function projectPath() {
+          return /databases/$(database)/documents/screenshotProjects/$(projectId);
+        }
+        function parentCanRead() {
+          return signedIn()
+            && exists(projectPath())
+            && (
+              get(projectPath()).data.get('ownerUid', '') == request.auth.uid
+              || isActiveCollaborator()
+            );
+        }
+        function parentCanEdit() {
+          return signedIn()
+            && exists(projectPath())
+            && (
+              get(projectPath()).data.get('ownerUid', '') == request.auth.uid
+              || (isActiveCollaborator()
+                && get(collaboratorPath(request.auth.uid)).data.get('role', '') == 'edit')
+            );
+        }
+
+        allow read: if parentCanRead();
+
+        allow create, update: if parentCanEdit()
+          && draftId == 'current'
+          && request.resource.data.keys().hasOnly([
+            'ownerUid', 'name', 'format', 'schemaVersion', 'version', 'stateJson', 'updatedAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'ownerUid', 'name', 'format', 'schemaVersion', 'version', 'stateJson', 'updatedAt'
+          ])
+          && request.resource.data.ownerUid == get(projectPath()).data.get('ownerUid', '')
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 1
+          && request.resource.data.name.size() <= 80
+          && request.resource.data.format == 'BECEHUB_SCREENSHOT_PROJECT'
+          && request.resource.data.schemaVersion == 1
+          && request.resource.data.version is int
+          && request.resource.data.version >= 0
+          && request.resource.data.version <= 10000
+          && request.resource.data.stateJson is string
+          && request.resource.data.stateJson.size() >= 2
+          && request.resource.data.stateJson.size() <= 450000
+          && request.resource.data.updatedAt is timestamp
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if parentCanEdit();
+      }
+    }
+
+    // ---------- Screenshot Studio shared templates ----------
+    // Templates contain small normalized annotation instructions only. They do
+    // not contain screenshots, project files, or private report attachments.
+    match /screenshotTemplates/{templateId} {
+      function validTemplateFields(data) {
+        return data.keys().hasOnly([
+            'name', 'description', 'layersJson',
+            'active', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasAll([
+            'name', 'description', 'layersJson',
+            'active', 'createdAt', 'updatedAt'
+          ])
+          && data.name is string
+          && data.name.size() >= 2
+          && data.name.size() <= 50
+          && data.description is string
+          && data.description.size() <= 240
+          && data.layersJson is string
+          && data.layersJson.size() >= 2
+          && data.layersJson.size() <= 220000
+          && data.active is bool
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      // Signed-in non-banned players can read only published templates.
+      // The Owner can also inspect inactive drafts and manage all templates.
+      allow read: if isOwner()
+        || (signedIn() && !isBanned() && resource.data.get('active', false) == true);
+
+      allow create: if isOwner()
+        && validTemplateFields(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isOwner()
+        && validTemplateFields(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if isOwner();
     }
 
     // All other documents are denied by default because no broader wildcard
