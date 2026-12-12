@@ -1740,9 +1740,10 @@
             return;
           }
           projectName = cleanName;
+          let latestVersion = 0;
           try {
             const savedProjects = await getScreenshotProjects();
-            const latestVersion = savedProjects
+            latestVersion = savedProjects
               .filter(project => project.projectId === projectId && project.manualSaved === true)
               .reduce((latest, project) => Math.max(latest, Number(project.version) || 0), 0);
             if (projectManualSaved) {
