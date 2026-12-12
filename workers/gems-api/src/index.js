@@ -932,6 +932,36 @@ async function handleBugSync(payload, identity, env, origin, workerOrigin) {
     accessToken
   );
   const documents = Array.isArray(page.documents) ? page.documents : [];
+  // A dry run is deliberately read-only: it reports aggregate counts only and
+  // never creates GitHub issues, changes report visibility, or writes projections.
+  if (payload.dryRun === true) {
+    const preview = {
+      scanned: documents.length,
+      wouldSync: 0,
+      legacyLinkedToPreserve: 0,
+      privateSkipped: 0,
+      malformed: 0
+    };
+    for (const report of documents) {
+      const reportId = String(report.name || '').split('/').pop();
+      if (!reportId || !/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) {
+        preview.malformed++;
+      } else if (bugIssueNumber(report) && bugStringField(report, 'githubIssueUrl')) {
+        preview.legacyLinkedToPreserve++;
+      } else if (isPublicBugReport(report)) {
+        preview.wouldSync++;
+      } else {
+        preview.privateSkipped++;
+      }
+    }
+    return json({
+      ok: true,
+      dryRun: true,
+      ...preview,
+      nextPageToken: page.nextPageToken || ''
+    }, 200, origin);
+  }
+
   const totals = { scanned: 0, synced: 0, skipped: 0, failed: 0 };
   for (const report of documents) {
     totals.scanned++;
