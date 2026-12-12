@@ -849,6 +849,19 @@ async function main() {
             if (await meButton.count()) {
               await meButton.click();
               await page.waitForTimeout(200);
+              const studioEntryButton = page.getByRole('button', { name: /Screenshot Studio/ }).first();
+              if (!(await studioEntryButton.count())) {
+                report.failures.push(`${viewport.name}/friends-me: separate Screenshot Studio entry is missing`);
+              } else {
+                await studioEntryButton.click();
+                const studioLauncher = page.locator('[aria-label="Open Screenshot Studio"]');
+                await studioLauncher.waitFor({ state: 'visible', timeout: 5000 });
+                if (!(await studioLauncher.getByRole('button', { name: 'Capture this app screen' }).count())
+                    || !(await studioLauncher.getByRole('button', { name: 'Upload an image' }).count())) {
+                  report.failures.push(`${viewport.name}/friends-me: Screenshot Studio launcher is missing capture or upload options`);
+                }
+                await studioLauncher.getByRole('button', { name: 'Close' }).click();
+              }
               const profileTabs = page.locator('#cz-panel > .cz-tabs > button');
               const profileCount = await profileTabs.count();
               const profileLayout = await page.evaluate(() => {
