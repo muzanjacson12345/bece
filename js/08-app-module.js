@@ -3000,7 +3000,7 @@ const Bugs = (() => {
   async function migrateLegacyScreenshots(onProgress) {
     let pageToken = '', pages = 0;
     const totals = {
-      scanned: 0, migrated: 0, alreadyMigrated: 0, noLegacy: 0,
+      scanned: 0, migrated: 0, repaired: 0, alreadyMigrated: 0, noLegacy: 0,
       missingLegacy: 0, malformed: 0, overLimit: 0, conflict: 0, failed: 0
     };
     do {
@@ -5717,6 +5717,7 @@ const Adm = (() => {
           });
           App.toast(
             result.migrated + ' old screenshot(s) copied and verified; '
+            + result.repaired + ' existing copies repaired; '
             + result.alreadyMigrated + ' already copied; '
             + result.failed + ' failed; ' + result.malformed + ' need review; '
             + result.overLimit + ' over the image limit. Originals were preserved.',
