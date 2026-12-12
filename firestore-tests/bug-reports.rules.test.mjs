@@ -826,7 +826,7 @@ test('revocable Screenshot Studio share links require acceptance and enforce own
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
     acceptedAt: serverTimestamp(),
-    shareLinkId: token
+    shareLinkId: 'D'.repeat(43)
   }));
 
   await assertSucceeds(setDoc(doc(viewer, memberPath), {
