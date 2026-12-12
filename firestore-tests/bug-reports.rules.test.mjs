@@ -1137,3 +1137,42 @@ test('Admins can edit ordinary player profiles but cannot edit staff or protecte
   }));
 });
 
+
+test('player can submit a private report, attach a screenshot and track it safely', async () => {
+  const player = env.authenticatedContext('submission-player').firestore();
+  const reportRef = doc(player, 'bugReports/end-to-end-private');
+  const reportData = report({
+    uid: 'submission-player',
+    title: 'The report form saved my issue',
+    text: 'This test checks the complete private report and screenshot submission path.',
+    requestedVisibility: 'private',
+    visibility: 'private',
+    visibilityLocked: false,
+    publicationState: 'unpublished',
+    at: serverTimestamp()
+  });
+
+  await assertSucceeds(setDoc(reportRef, reportData));
+  const savedReport = await getDoc(reportRef);
+  assert.equal(savedReport.data().visibility, 'private');
+  assert.equal(savedReport.data().publicationState, 'unpublished');
+
+  const upload = writeBatch(player);
+  upload.set(doc(player, 'bugReports/end-to-end-private/attachments/first-shot'), attachment());
+  upload.update(reportRef, {
+    attachmentCount: 1,
+    hasScreenshot: true,
+    lastAttachmentId: 'first-shot'
+  });
+  await assertSucceeds(upload.commit());
+
+  const verifiedReport = await getDoc(reportRef);
+  const verifiedImage = await getDoc(doc(player, 'bugReports/end-to-end-private/attachments/first-shot'));
+  assert.equal(verifiedReport.data().attachmentCount, 1);
+  assert.equal(verifiedReport.data().hasScreenshot, true);
+  assert.equal(verifiedImage.data().originalData, 'data:image/jpeg;base64,AAAA');
+
+  const otherPlayer = env.authenticatedContext('submission-outsider').firestore();
+  await assertFails(getDoc(doc(otherPlayer, 'bugReports/end-to-end-private')));
+  await assertFails(getDoc(doc(otherPlayer, 'bugReports/end-to-end-private/attachments/first-shot')));
+});
