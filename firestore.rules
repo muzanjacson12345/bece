@@ -1153,50 +1153,6 @@ service cloud.firestore {
             && resource.data.state == 'waiting');
     }
 
-    // ---------- Screenshot Studio shared templates ----------
-    // Templates contain small normalized annotation instructions only. They do
-    // not contain screenshots, project files, or private report attachments.
-    match /screenshotTemplates/{templateId} {
-      function validTemplateFields(data) {
-        return data.keys().hasOnly([
-            'name', 'description', 'layersJson',
-            'active', 'createdAt', 'updatedAt'
-          ])
-          && data.keys().hasAll([
-            'name', 'description', 'layersJson',
-            'active', 'createdAt', 'updatedAt'
-          ])
-          && data.name is string
-          && data.name.size() >= 2
-          && data.name.size() <= 50
-          && data.description is string
-          && data.description.size() <= 240
-          && data.layersJson is string
-          && data.layersJson.size() >= 2
-          && data.layersJson.size() <= 220000
-          && data.active is bool
-          && data.createdAt is timestamp
-          && data.updatedAt is timestamp;
-      }
-
-      // Signed-in non-banned players can read only published templates.
-      // The Owner can also inspect inactive drafts and manage all templates.
-      allow read: if isOwner()
-        || (signedIn() && !isBanned() && resource.data.get('active', false) == true);
-
-      allow create: if isOwner()
-        && validTemplateFields(request.resource.data)
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time;
-
-      allow update: if isOwner()
-        && validTemplateFields(request.resource.data)
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.updatedAt == request.time;
-
-      allow delete: if isOwner();
-    }
-
     // ---------- Private Screenshot Studio cloud projects ----------
     // Cloud backups are private to the owner. Assets are chunked so no image
     // or project document approaches Firestore's per-document size limit.
@@ -1380,6 +1336,50 @@ service cloud.firestore {
 
         allow delete: if parentOwner();
       }
+    }
+
+    // ---------- Screenshot Studio shared templates ----------
+    // Templates contain small normalized annotation instructions only. They do
+    // not contain screenshots, project files, or private report attachments.
+    match /screenshotTemplates/{templateId} {
+      function validTemplateFields(data) {
+        return data.keys().hasOnly([
+            'name', 'description', 'layersJson',
+            'active', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasAll([
+            'name', 'description', 'layersJson',
+            'active', 'createdAt', 'updatedAt'
+          ])
+          && data.name is string
+          && data.name.size() >= 2
+          && data.name.size() <= 50
+          && data.description is string
+          && data.description.size() <= 240
+          && data.layersJson is string
+          && data.layersJson.size() >= 2
+          && data.layersJson.size() <= 220000
+          && data.active is bool
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      // Signed-in non-banned players can read only published templates.
+      // The Owner can also inspect inactive drafts and manage all templates.
+      allow read: if isOwner()
+        || (signedIn() && !isBanned() && resource.data.get('active', false) == true);
+
+      allow create: if isOwner()
+        && validTemplateFields(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isOwner()
+        && validTemplateFields(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if isOwner();
     }
 
     // All other documents are denied by default because no broader wildcard
