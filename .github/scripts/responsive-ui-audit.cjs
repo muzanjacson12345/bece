@@ -2564,13 +2564,23 @@ async function main() {
           await propertyPage.locator('.bug-tool-button[data-tool="move"]').click({ timeout: 5000 });
         };
         await propertyPage.getByRole('button', { name: 'Close layer properties' }).click();
-        const textPoint = await drawPoint(false);
+        await drawPoint(false);
         const textLayerId = await propertyPage.locator('.bug-studio-layer-row.is-selected').getAttribute('data-layer-id');
         if (!textLayerId) throw new Error('The text layer did not expose its selected identity.');
         await activateMoveTool();
+        // The mobile toolbar can change workspace geometry when switching groups.
+        // Read the selected layer's current centre only after that responsive reflow.
+        const textInterior = await propertyPage.locator('.bug-studio-selection-overlay').evaluate(node => {
+          const handles = JSON.parse(node.dataset.transformHandles || '{}');
+          const center = handles.center;
+          if (!center) throw new Error('The selected text layer has no current canvas bounds after switching to Move mode.');
+          const rect = node.getBoundingClientRect();
+          return {
+            x: rect.left + center.x * rect.width / node.width,
+            y: rect.top + center.y * rect.height / node.height
+          };
+        });
         const beforeLayerMove = await propertyPage.locator('.bug-editor-drawing').evaluate(canvas => canvas.toDataURL('image/png'));
-        // Start well inside the text, away from its corner resize and top rotation handles.
-        const textInterior = { x: textPoint.x + 45, y: textPoint.y + 18 };
         await propertyPage.mouse.move(textInterior.x, textInterior.y);
         await propertyPage.mouse.down();
         await propertyPage.mouse.move(textInterior.x + 49, textInterior.y + 36, { steps: 6 });
