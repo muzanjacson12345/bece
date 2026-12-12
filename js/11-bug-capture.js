@@ -4133,6 +4133,125 @@
     });
   }
 
+  async function handleShareLink() {
+    let currentUrl;
+    try { currentUrl = new URL(window.location.href); }
+    catch { return false; }
+    const token = currentUrl.searchParams.get('beceProjectShare') || '';
+    const projectId = currentUrl.searchParams.get('beceProjectId') || '';
+    if (!token && !projectId) return false;
+
+    // Remove the bearer token from the address bar as soon as it has been captured.
+    try {
+      currentUrl.searchParams.delete('beceProjectShare');
+      currentUrl.searchParams.delete('beceProjectId');
+      window.history.replaceState(window.history.state, '', currentUrl.pathname + currentUrl.search + currentUrl.hash);
+    } catch {}
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token) || !/^[A-Za-z0-9_-]{8,80}$/.test(projectId)) {
+      window.alert('This Screenshot Studio share link is not valid.');
+      return false;
+    }
+
+    const account = getScreenshotStudioAccount();
+    if (!account.db || !account.uid) {
+      window.alert('Sign in to your BECE Hub account before accepting a Screenshot Studio share link.');
+      return false;
+    }
+    const overlay = el('section', 'bug-project-library-overlay bug-project-share-accept-overlay');
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'Accept Screenshot Studio share link');
+    overlay.setAttribute('data-bug-capture-ignore', '');
+    const card = el('div', 'bug-project-library-card bug-project-share-accept-card');
+    const header = el('header', 'bug-project-library-head');
+    const heading = el('div', 'bug-project-library-title');
+    heading.append(el('strong', '', 'Shared Screenshot Studio project'));
+    const close = el('button', 'bug-editor-close', 'Close');
+    close.type = 'button';
+    close.addEventListener('click', () => overlay.remove());
+    header.append(heading, close);
+    const details = el('p', 'bug-project-library-notice', 'Checking this private share link…');
+    details.setAttribute('role', 'status');
+    const actions = el('div', 'bug-project-library-actions');
+    const accept = el('button', 'btn btn-primary', 'Accept and open project');
+    const cancel = el('button', 'btn btn-ghost', 'Cancel');
+    accept.type = cancel.type = 'button';
+    accept.disabled = true;
+    cancel.addEventListener('click', () => overlay.remove());
+    actions.append(accept, cancel);
+    card.append(header, details, actions);
+    overlay.append(card);
+    document.body.append(overlay);
+
+    const projectRef = account.db.collection('screenshotProjects').doc(projectId);
+    const shareRef = projectRef.collection('shareLinks').doc(token);
+    let share = null;
+    try {
+      const snapshot = await shareRef.get();
+      share = snapshot.exists ? snapshot.data() || {} : null;
+      const expiry = share && share.expiresAt && typeof share.expiresAt.toMillis === 'function'
+        ? share.expiresAt.toMillis() : 0;
+      if (!share || share.active !== true || share.projectId !== projectId
+        || !['view', 'edit'].includes(share.role)
+        || typeof share.ownerUid !== 'string' || !share.ownerUid
+        || typeof share.projectName !== 'string' || !share.projectName
+        || !expiry || expiry <= Date.now()) {
+        throw new Error('This share link has expired, been revoked or is no longer available.');
+      }
+      if (share.ownerUid === account.uid) {
+        details.textContent = 'This is your own project. Open Screenshot Studio and use Projects to manage your cloud backup.';
+        accept.disabled = true;
+        return true;
+      }
+      details.textContent = '“' + share.projectName.slice(0, 80) + '” · '
+        + (share.role === 'edit' ? 'Can edit' : 'View only')
+        + ' · Access expires ' + new Date(expiry).toLocaleString()
+        + '. You must accept before this private project becomes available to your account.';
+      accept.disabled = false;
+    } catch (error) {
+      details.textContent = error && error.message
+        ? error.message
+        : 'This share link is expired, revoked or unavailable.';
+      accept.disabled = true;
+      return false;
+    }
+
+    accept.addEventListener('click', async () => {
+      accept.disabled = cancel.disabled = true;
+      details.textContent = 'Accepting the invitation and opening the private project…';
+      try {
+        const memberRef = projectRef.collection('collaborators').doc(account.uid);
+        await memberRef.set({
+          uid: account.uid,
+          role: share.role,
+          status: 'active',
+          invitedBy: share.ownerUid,
+          projectName: share.projectName.slice(0, 80),
+          createdAt: cloudServerTimestamp(),
+          updatedAt: cloudServerTimestamp(),
+          acceptedAt: cloudServerTimestamp(),
+          shareLinkId: token
+        });
+        const restored = await restoreScreenshotCloudProject(account.db, account.uid, projectId, share.role);
+        overlay.remove();
+        openEditor(
+          restored.imageData,
+          () => window.dispatchEvent(new CustomEvent('bece:screenshot-studio-finished')),
+          () => {},
+          restored.sourceMeta || {},
+          { privacyBaseData: restored.privacyBaseData || null, project: restored }
+        );
+      } catch (error) {
+        details.textContent = error && error.message
+          ? error.message
+          : 'Could not accept or open this shared project.';
+        accept.disabled = false;
+        cancel.disabled = false;
+      }
+    });
+    return true;
+  }
+
   function editFile(file, onDone, onCancel) {
     readFile(file).then(source => openEditor(source, onDone, onCancel)).catch(error => {
       window.alert(error && error.message ? error.message : 'Could not load the selected image.');
@@ -4388,6 +4507,7 @@
     start,
     editFile,
     openStudio,
+    handleShareLink,
     viewAttachment
   });
 })();
