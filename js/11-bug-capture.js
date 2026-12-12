@@ -55,6 +55,26 @@
     })
   ]);
 
+  function createScreenshotShareToken() {
+    if (!window.crypto || typeof window.crypto.getRandomValues !== 'function') {
+      throw new Error('Secure random link generation is not available in this browser.');
+    }
+    const bytes = new Uint8Array(32);
+    window.crypto.getRandomValues(bytes);
+    let binary = '';
+    bytes.forEach(value => { binary += String.fromCharCode(value); });
+    return window.btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  }
+
+  function buildScreenshotShareUrl(projectId, token) {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('beceProjectShare');
+    url.searchParams.delete('beceProjectId');
+    url.searchParams.set('beceProjectShare', token);
+    url.searchParams.set('beceProjectId', projectId);
+    return url.href;
+  }
+
   function getScreenshotStudioAccount() {
     try {
       const readContext = window.BECE_STAFF_CONTEXT;
@@ -350,7 +370,24 @@
       if (!['view', 'edit'].includes(member.role) || !membership.ref.parent.parent) continue;
       const projectRef = membership.ref.parent.parent;
       if (projects.has(projectRef.id)) continue;
-      const snapshot = await projectRef.get();
+      if (member.shareLinkId) {
+        try {
+          const linkSnapshot = await projectRef.collection('shareLinks').doc(String(member.shareLinkId)).get();
+          const link = linkSnapshot.exists ? linkSnapshot.data() || {} : {};
+          const expiresAt = link.expiresAt && typeof link.expiresAt.toMillis === 'function'
+            ? link.expiresAt.toMillis() : Date.parse(link.expiresAt || '');
+          if (!linkSnapshot.exists || link.active !== true || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) continue;
+        } catch {
+          // Revoked or expired links are deliberately unreadable to recipients.
+          continue;
+        }
+      }
+      let snapshot;
+      try { snapshot = await projectRef.get(); }
+      catch (error) {
+        if (error && (error.code === 'permission-denied' || error.code === 'firestore/permission-denied')) continue;
+        throw error;
+      }
       if (!snapshot.exists) continue;
       const project = snapshot.data() || {};
       if (project.syncState !== 'ready') continue;
@@ -2825,7 +2862,7 @@
         const card = el('div', 'bug-project-library-card');
         const head = el('header', 'bug-project-library-head');
         const title = el('div', 'bug-project-library-title');
-        title.append(el('strong', '', 'Your projects'), el('span', '', 'Local drafts work offline · private cloud backups and direct collaborators'));
+        title.append(el('strong', '', 'Your projects'), el('span', '', 'Local drafts work offline · private cloud backups, direct invites and revocable share links'));
         const closeLibrary = el('button', 'bug-editor-close', 'Close');
         closeLibrary.type = 'button';
         closeLibrary.addEventListener('click', () => overlayLibrary.remove());
@@ -2845,8 +2882,8 @@
         [saveCurrent, exportCurrent, importProject].forEach(button => { button.type = 'button'; });
         const cloudInfo = el('p', 'bug-project-library-notice',
           !cloudAccount.db || !cloudAccount.uid
-            ? 'Sign in to your BECE Hub account to use private cloud backups and project invitations. Your local projects stay on this device and are not uploaded or shared. Revocable share links are still being built.'
-            : 'Cloud backups are private by default. Project owners can invite signed-in players with view or edit access; invitations must be accepted. Each project has a 4 MiB combined image limit and a 450,000-character editable-state limit. Local copies remain available offline. Revocable share links are still being built.');
+            ? 'Sign in to your BECE Hub account to use private cloud backups, project invitations and revocable share links. Your local projects stay on this device and are not uploaded or shared.'
+            : 'Cloud backups are private by default. Owners can invite players directly or create revocable share links with view or edit access for up to 30 days. Link recipients must sign in and accept before they can open a project. Each project has a 4 MiB combined image limit and a 450,000-character editable-state limit. Local copies remain available offline.');
         const inviteHeading = el('strong', 'bug-project-library-cloud-heading', 'Project invitations');
         const inviteList = el('div', 'bug-project-library-list');
         const invitePanel = el('section', 'bug-project-invitation-panel');
@@ -2950,7 +2987,7 @@
           close.addEventListener('click', () => overlay.remove());
           header.append(heading, close);
           const intro = el('p', 'bug-project-library-notice',
-            'Choose a signed-in BECE Hub player. They must accept the invitation before they can open this project. View access is read-only; edit access can sync project changes.');
+            'Invite a signed-in BECE Hub player directly, or create a revocable link. Direct invitations and share links require acceptance. View access is read-only; edit access can sync project changes.');
           const form = el('div', 'bug-project-share-form');
           const playerSelect = document.createElement('select');
           playerSelect.className = 'adm-sel';
@@ -2968,6 +3005,24 @@
           const inviteButton = el('button', 'btn btn-primary btn-sm', 'Send invitation');
           inviteButton.type = 'button';
           const list = el('div', 'bug-project-library-list bug-project-collaborator-list');
+          const sharePanel = el('section', 'bug-project-share-links');
+          const shareHeading = el('strong', 'bug-project-library-cloud-heading', 'Revocable share links');
+          const shareDescription = el('p', 'bug-project-library-notice', 'Create a private link, choose view or edit access, and set an expiry. Anyone with the link must sign in and accept. You can revoke a link at any time.');
+          const shareControls = el('div', 'bug-project-share-form');
+          const shareRole = document.createElement('select');
+          shareRole.className = 'adm-sel';
+          shareRole.setAttribute('aria-label', 'Share link permission');
+          shareRole.append(new Option('View only', 'view'), new Option('Can edit', 'edit'));
+          const shareExpiry = document.createElement('select');
+          shareExpiry.className = 'adm-sel';
+          shareExpiry.setAttribute('aria-label', 'Share link expiry');
+          shareExpiry.append(new Option('Expires in 1 day', '1'), new Option('Expires in 7 days', '7'), new Option('Expires in 30 days', '30'));
+          const createShareLink = el('button', 'btn btn-primary btn-sm', 'Create share link');
+          createShareLink.type = 'button';
+          const shareMessage = el('p', 'bug-project-library-notice');
+          const shareList = el('div', 'bug-project-library-list bug-project-share-link-list');
+          shareControls.append(shareRole, shareExpiry, createShareLink);
+          sharePanel.append(shareHeading, shareDescription, shareControls, shareMessage, shareList);
           const message = el('p', 'bug-project-library-notice');
           if (!cloudAccount.players.length) {
             message.textContent = 'The player directory is not loaded yet. Open the Friends tab, then return to Screenshot Studio to choose a player.';
@@ -3076,10 +3131,98 @@
             }
           };
           form.append(playerSelect, permissionSelect, inviteButton);
-          panel.append(header, intro, form, message, list);
+          panel.append(header, intro, form, message, list, sharePanel);
           overlay.append(panel);
           document.body.append(overlay);
+          const renderShareLinks = async () => {
+            shareList.replaceChildren();
+            try {
+              const snapshot = await projectRef.collection('shareLinks').orderBy('createdAt', 'desc').limit(50).get();
+              if (snapshot.empty) {
+                shareList.append(el('p', 'bug-project-library-empty', 'No share links yet.'));
+                return;
+              }
+              snapshot.docs.forEach(document => {
+                const link = document.data() || {};
+                const expiresAt = link.expiresAt && typeof link.expiresAt.toDate === 'function'
+                  ? link.expiresAt.toDate() : new Date(link.expiresAt || 0);
+                const expired = !Number.isFinite(expiresAt.getTime()) || expiresAt.getTime() <= Date.now();
+                const active = link.active === true && !expired;
+                const row = el('article', 'bug-project-library-row bug-project-share-link-row');
+                const details = el('div', 'bug-project-library-details');
+                details.append(
+                  el('strong', '', (link.role === 'edit' ? 'Can edit' : 'View only') + ' · ' + (active ? 'Active' : expired ? 'Expired' : 'Revoked')),
+                  el('span', '', 'Expires ' + (Number.isFinite(expiresAt.getTime()) ? expiresAt.toLocaleString() : 'unknown'))
+                );
+                const copy = el('button', 'bug-tool-button', 'Copy link');
+                copy.type = 'button';
+                copy.disabled = !active;
+                copy.addEventListener('click', async () => {
+                  const url = buildScreenshotShareUrl(remote.id, document.id);
+                  try {
+                    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') throw new Error('Clipboard unavailable');
+                    await navigator.clipboard.writeText(url);
+                    shareMessage.textContent = 'Share link copied. Only share it with people you trust.';
+                  } catch {
+                    window.prompt('Copy this private Screenshot Studio link:', url);
+                  }
+                });
+                const revoke = el('button', 'bug-tool-button bug-project-delete', 'Revoke');
+                revoke.type = 'button';
+                revoke.disabled = !active;
+                revoke.addEventListener('click', async () => {
+                  if (!window.confirm('Revoke this link? Anyone using it will lose access to this project.')) return;
+                  revoke.disabled = true;
+                  try {
+                    await document.ref.update({ active: false, revokedAt: cloudServerTimestamp() });
+                    shareMessage.textContent = 'Share link revoked. Its recipients can no longer read this project through that link.';
+                    await renderShareLinks();
+                    await renderCloudProjects();
+                  } catch (error) {
+                    shareMessage.textContent = error && error.message ? error.message : 'Could not revoke this share link.';
+                    revoke.disabled = false;
+                  }
+                });
+                row.append(details, copy, revoke);
+                shareList.append(row);
+              });
+            } catch (error) {
+              shareList.append(el('p', 'bug-project-library-empty',
+                error && error.message ? error.message : 'Share links could not be loaded.'));
+            }
+          };
+          createShareLink.addEventListener('click', async () => {
+            createShareLink.disabled = true;
+            try {
+              const token = createScreenshotShareToken();
+              const days = Math.max(1, Math.min(30, Number(shareExpiry.value) || 7));
+              const expiresAt = new Date(Date.now() + days * 86400000);
+              await projectRef.collection('shareLinks').doc(token).set({
+                ownerUid: cloudAccount.uid,
+                projectId: remote.id,
+                role: shareRole.value === 'edit' ? 'edit' : 'view',
+                active: true,
+                createdAt: cloudServerTimestamp(),
+                expiresAt
+              });
+              const url = buildScreenshotShareUrl(remote.id, token);
+              try {
+                if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') throw new Error('Clipboard unavailable');
+                await navigator.clipboard.writeText(url);
+                shareMessage.textContent = 'Share link created and copied. It expires in ' + days + ' day(s).';
+              } catch {
+                window.prompt('Copy this private Screenshot Studio link. It expires in ' + days + ' day(s):', url);
+                shareMessage.textContent = 'Share link created. You can copy it from this prompt.';
+              }
+              await renderShareLinks();
+            } catch (error) {
+              shareMessage.textContent = error && error.message ? error.message : 'Could not create this share link.';
+            } finally {
+              createShareLink.disabled = false;
+            }
+          });
           await renderMembers();
+          await renderShareLinks();
         };
         const renderCloudProjects = async () => {
           cloudList.replaceChildren();
