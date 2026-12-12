@@ -587,6 +587,8 @@ test('direct collaborator invitations require acceptance and obey view/edit role
   const projectId = 'shot-cloud-collab-12345678';
   const projectRef = doc(owner, 'screenshotProjects/' + projectId);
 
+  let stage = 'create project';
+  try {
   await assertSucceeds(setDoc(projectRef, {
     ownerUid: 'cloud-owner',
     projectId,
@@ -605,6 +607,7 @@ test('direct collaborator invitations require acceptance and obey view/edit role
 
   const viewerInvite = doc(owner, 'screenshotProjects/' + projectId + '/collaborators/cloud-viewer');
   const editorInvite = doc(owner, 'screenshotProjects/' + projectId + '/collaborators/cloud-editor');
+  stage = "create viewer invitation";
   await assertSucceeds(setDoc(viewerInvite, {
     uid: 'cloud-viewer',
     role: 'view',
@@ -614,6 +617,7 @@ test('direct collaborator invitations require acceptance and obey view/edit role
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   }));
+  stage = "create editor invitation";
   await assertSucceeds(setDoc(editorInvite, {
     uid: 'cloud-editor',
     role: 'edit',
@@ -624,39 +628,50 @@ test('direct collaborator invitations require acceptance and obey view/edit role
     updatedAt: serverTimestamp()
   }));
 
+  stage = "read pending invitation";
   await assertSucceeds(getDoc(doc(viewer, 'screenshotProjects/' + projectId + '/collaborators/cloud-viewer')));
+  stage = "deny project read before acceptance";
+  stage = "deny project read after revocation";
   await assertFails(getDoc(doc(viewer, 'screenshotProjects/' + projectId)));
+  stage = "deny draft read before acceptance";
   await assertFails(getDoc(doc(viewer, 'screenshotProjects/' + projectId + '/drafts/current')));
+  stage = "deny outsider project read";
   await assertFails(getDoc(doc(outsider, 'screenshotProjects/' + projectId)));
 
+  stage = "deny self-upgrade while accepting";
   await assertFails(updateDoc(doc(viewer, 'screenshotProjects/' + projectId + '/collaborators/cloud-viewer'), {
     status: 'active',
     acceptedAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
     role: 'edit'
   }));
+  stage = "accept viewer invitation";
   await assertSucceeds(updateDoc(doc(viewer, 'screenshotProjects/' + projectId + '/collaborators/cloud-viewer'), {
     status: 'active',
     acceptedAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   }));
+  stage = "accept editor invitation";
   await assertSucceeds(updateDoc(doc(editor, 'screenshotProjects/' + projectId + '/collaborators/cloud-editor'), {
     status: 'active',
     acceptedAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   }));
 
+  stage = "query viewer active memberships";
   const viewerMemberships = await viewer.collectionGroup('collaborators')
     .where('uid', '==', 'cloud-viewer')
     .where('status', '==', 'active')
     .get();
   if (viewerMemberships.size !== 1) throw new Error('The active collaborator index query did not return exactly one membership.');
+  stage = "query editor active memberships";
   const editorMemberships = await editor.collectionGroup('collaborators')
     .where('uid', '==', 'cloud-editor')
     .where('status', '==', 'active')
     .get();
   if (editorMemberships.size !== 1) throw new Error('The editor collaborator index query did not return exactly one membership.');
 
+  stage = "seed shared draft";
   await env.withSecurityRulesDisabled(async context => {
     await setDoc(doc(context.firestore(), 'screenshotProjects/' + projectId + '/drafts/current'), {
       ownerUid: 'cloud-owner',
@@ -669,20 +684,29 @@ test('direct collaborator invitations require acceptance and obey view/edit role
     });
   });
 
+  stage = "allow viewer draft read";
   await assertSucceeds(getDoc(doc(viewer, 'screenshotProjects/' + projectId + '/drafts/current')));
+  stage = "deny viewer draft edit";
   await assertFails(updateDoc(doc(viewer, 'screenshotProjects/' + projectId + '/drafts/current'), {
     stateJson: '{"layers":[{"tool":"pen"}]}',
     updatedAt: serverTimestamp()
   }));
+  stage = "allow editor draft edit";
   await assertSucceeds(updateDoc(doc(editor, 'screenshotProjects/' + projectId + '/drafts/current'), {
     stateJson: '{"layers":[{"tool":"pen"}]}',
     updatedAt: serverTimestamp()
   }));
+  stage = "deny editor project delete";
   await assertFails(deleteDoc(doc(editor, 'screenshotProjects/' + projectId)));
 
+  stage = "owner revoke viewer";
   await assertSucceeds(deleteDoc(doc(owner, 'screenshotProjects/' + projectId + '/collaborators/cloud-viewer')));
   await assertFails(getDoc(doc(viewer, 'screenshotProjects/' + projectId)));
+  stage = "owner delete project";
   await assertSucceeds(deleteDoc(projectRef));
+  } catch (error) {
+    throw new Error('Collaborator access test failed during "' + stage + '": ' + (error && error.message ? error.message : String(error)));
+  }
 });
 
 test('only the project owner can invite collaborators or change their role', async () => {
