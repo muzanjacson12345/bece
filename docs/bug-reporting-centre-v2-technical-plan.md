@@ -193,8 +193,8 @@ Treat Firestore image documents as a bounded first-release compromise, not an un
 - **Implemented in this draft:** three built-in annotation templates work offline. The active Owner can publish, unpublish, and delete shared annotation templates. Published templates are available to signed-in players and contain only validated normalized vector/text layers—never screenshots, source images, privacy masks, or the Owner UID.
 - **Verified in the browser audit:** all three built-in templates apply additively; normal players do not see Owner publishing controls; an isolated Owner-role fixture can publish a template through a mock Firestore client, and the saved record contains only the allowed template fields. This verifies the client publishing flow without creating or modifying a live player account. Firestore rules separately enforce Owner-only writes and published-only reads for players.
 - **Implemented in this draft:** private Screenshot Studio cloud backup and restore using the existing Firestore project. Cloud backup is deliberately opt-in; once enabled, local edits sync after a 12-second debounce while the device copy continues to work offline. Image data is stored in 180,000-character chunks (up to 24 chunks per image), with a 4 MiB combined image-data limit and a 450,000-character editable-state limit. Cloud project images are content-hash checked before restore. The cloud draft is private to the signed-in owner; no public project or bearer link is created.
-- **Verified in the Firestore Emulator:** private cloud project metadata, asset chunks and draft records are readable only by their owner; public cloud project records, oversized image chunks and oversized editable drafts are rejected.
-- Still needed: direct collaborator invitations with view/edit permission, revocable share links with expiry/passcode/approval options, named cloud versions, a richer multi-device conflict-resolution screen, and richer object manipulation. Cloud sync currently keeps one current draft; named manual versions remain in the local project library. A complete undo/redo test across long editing sessions has been added to the responsive browser audit.
+- **Firestore Emulator coverage:** tests cover owner-only private cloud project metadata, asset chunks and drafts; rejection of public cloud project records and oversized chunks/drafts; direct invite acceptance and view/edit roles; and share-link token validity, acceptance, expiry and revocation. Re-run the complete emulator suite after every rules change.
+- **Implemented in this draft:** direct collaborator invitations with view/edit permission; each invite must be accepted and the project owner can change or revoke access. Revocable share links are also implemented in this draft: view/edit permission, 1/7/30-day expiry, signed-in acceptance, Owner revocation, and Firestore checks on project, asset, chunk and draft reads/writes. Each link uses a 256-bit random secret in its URL; Firestore stores only its SHA-256 hash. Passcodes and approval queues are not part of this release. Remaining project-library work includes named cloud versions and a richer multi-device conflict-resolution screen; grouping/alignment and path-point editing remain future editor improvements.
 - Keep privacy masks baked into exported and copied image output; a format change must not bypass the privacy-safe composition path.
 - **Implemented in this draft:** both a draggable before/after slider and a side-by-side comparison view in the screenshot viewer. Both reuse the stored privacy-safe original and annotated image pair and share the existing pan/zoom controls.
 - Keep a dark editing workspace independent of the app's light/dark theme.
@@ -217,7 +217,7 @@ Treat Firestore image documents as a bounded first-release compromise, not an un
 - **Verified in the browser audit:** project draft autosave/reopen, preservation of an earlier manual version while editing creates a separate draft, portable `.beceproject` export/import, separate library views for different player UIDs on the same device, and simulated second-tab conflict recovery. The newer revision remains unchanged while the stale editor saves a fork.
 - **Verified in the browser audit:** protected cover masks remain locked editable layers after project reopen; rotation and brightness/contrast adjustments restore, and the privacy-safe original keeps the mask applied after the reopened project is used for a screenshot attachment.
 - The library can reopen and delete local projects. Portable project files contain the source image and editable content; they must be treated as private and only shared deliberately.
-- Direct collaborator access and revocable project share links are not implemented yet. The current cloud backup is owner-only and private; the UI explicitly states that collaborator invitations and share links are not enabled. Owner templates remain a separate annotation-only shared resource. Do not imply that a private cloud backup is shared.
+- **Implemented in this draft:** direct collaborator access and revocable share links. Cloud projects remain private by default; only the owner can create or revoke a link. A recipient must be signed in and explicitly accept before membership becomes active. Link recipients receive either view or edit access for a maximum of 30 days. Firestore checks link status and expiry for project, asset, chunk and draft access, so revocation and expiry remove access server-side. Owner templates remain a separate annotation-only shared resource.
 
 Current private cloud storage model:
 
@@ -226,19 +226,19 @@ Current private cloud storage model:
 - `screenshotProjects/{projectId}/assets/{assetId}/chunks/{chunkId}`: bounded image-data chunks (maximum 180,000 characters each).
 - `screenshotProjects/{projectId}/drafts/current`: the latest editable project state without embedded image bytes (maximum 450,000 characters).
 
-The image data is separate from project metadata so each Firestore document stays below the document-size limit. Current cloud writes are limited to the signed-in owner; collaborator and share-link rules are a separate next stage.
+The image data is separate from project metadata
 
 Future sharing must support both:
 
-1. Direct collaborator invitations with `view` or `edit` permission.
-2. Revocable share links with explicit permission, expiry and optional passcode/approval gate.
+1. Direct collaborator invitations: `screenshotProjects/{projectId}/collaborators/{uid}` stores accepted membership role/status. Pending invitations do not grant access.
+2. Revocable share links: `screenshotProjects/{projectId}/shareLinks/{tokenHash}` stores the Owner, project, role, active flag and expiry. The URL contains the random secret; only its SHA-256 hash is stored in Firestore. Links require sign-in and explicit acceptance; Owner revocation and expiry are enforced by Firestore. Passcodes and approval queues are outside the first release.
 
-Store only a hash of any bearer share token. Revoke links by invalidating their share record. The project owner retains control. Firestore rules and/or the trusted Worker must enforce every permission; hiding UI controls is not security.
+Share tokens must never be stored in plaintext in Firestore. Revoke a link by setting its active state to false; rules must re-check active state and expiry for every subsequent project, asset, chunk and draft access. The project owner retains control. Firestore rules remain the authority; hiding UI controls is not security.
 
 ### 6.4 Drafts
 
 - Device draft: IndexedDB, supporting offline recovery.
-- Cloud draft: private Firestore project document plus separate image assets and a single `drafts/current` record, visible only to the owner.
+- Cloud draft: private Firestore project document plus separate image assets and a single `drafts/current` record. The owner always has access; active direct collaborators or accepted link recipients can access within their granted role.
 - Automatic cloud save is enabled only after deliberate opt-in and is debounced by 12 seconds. Local IndexedDB drafts continue offline.
 - Manual named versions are currently stored locally; named cloud versions remain future work.
 - Cloud revision checks reject stale device/tab updates. A guided conflict-resolution screen and merge/fork flow for cloud conflicts remain future work; never silently overwrite a newer cloud copy.
@@ -308,7 +308,7 @@ Required tests before release:
 6. Complete Screenshot Studio modes, tools, editing, export, comparison and mobile toolbar.
 7. Add local/cloud drafts and the personal project library with both sharing methods.
 8. Add notification handling and durable GitHub retry processing.
-9. Finish direct collaborator invitations and revocable share links, including their Firestore/Worker authorization and expiry/revocation tests.
+9. Complete real-account acceptance/revocation smoke tests for direct invitations and share links; re-run Firestore authorization and responsive browser tests against the final draft.
 10. Run migration dry runs, real-account mobile/desktop smoke tests, privacy tests and complete responsive audit.
 11. Only after all release gates pass, prepare a reviewed pull request. Do not merge or deploy as part of this planning document.
 
