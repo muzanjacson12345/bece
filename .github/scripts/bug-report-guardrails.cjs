@@ -453,7 +453,7 @@ for (const [source, required] of [
   [app, 'window.BeceBugCapture.handleShareLink()'],
   [rules, 'function activeShareLink(tokenId, expectedRole)'],
   [rules, 'match /shareLinks/{tokenId}'],
-  [rules, "tokenId.matches('^[a-f0-9]{64}
+  [rules, "tokenId.matches('^[a-f0-9]{64}$')"],
   [rules, "duration.value(30, 'd')"],
   [rules, "request.resource.data.active == false"],
   [rules, "get(shareLinkPath(tokenId)).data.expiresAt > request.time"]
