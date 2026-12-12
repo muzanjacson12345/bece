@@ -3007,6 +3007,7 @@ const Bugs = (() => {
       const result = await githubRequest({
         action: 'migrateLegacyScreenshots',
         confirmMigration: true,
+        backupConfirmed: true,
         pageToken: pageToken || undefined,
         pageSize: 10
       });
@@ -5504,10 +5505,14 @@ const Adm = (() => {
               + preview.privateSkipped + ' private report(s) will be skipped; '
               + preview.malformed + ' malformed record(s) will be skipped. '
               + 'The preview made no changes. The next step can create GitHub issues for eligible public reports and repair projections for legacy linked public reports. Private unlinked reports will not be published.',
-            fields: [{ key: 'confirm', label: 'Type MIGRATE to continue', max: 20 }],
+            fields: [
+              { key: 'backup', label: 'Type BACKUP VERIFIED after checking your backup', max: 30 },
+              { key: 'confirm', label: 'Type MIGRATE to continue', max: 20 }
+            ],
             ok: 'Continue migration',
             danger: true,
-            validate: value => value.confirm.trim() === 'MIGRATE' ? '' : 'Type MIGRATE exactly.'
+            validate: value => value.backup.trim() === 'BACKUP VERIFIED' && value.confirm.trim() === 'MIGRATE'
+              ? '' : 'Verify your backup, then type BACKUP VERIFIED and MIGRATE exactly.'
           });
           if (!confirmation) return;
           migrate.textContent = 'Migrating…';
@@ -5548,6 +5553,7 @@ const Adm = (() => {
             intro: preview.wouldMigrate + ' old screenshot(s) can be copied into the new attachment system. '
               + preview.wouldRepair + ' copied screenshot(s) need their report counter repaired. '
               + preview.alreadyMigrated + ' are already copied and correctly counted. The original old screenshot documents will NOT be deleted. '
+              + 'Before continuing, download and verify a fresh report and screenshot backup. '
               + 'Each new copy will be checked, and report attachment counts will be repaired. '
               + preview.malformed + ' malformed, ' + preview.overLimit + ' over-limit and '
               + preview.conflict + ' conflicting record(s) will be left untouched.',
