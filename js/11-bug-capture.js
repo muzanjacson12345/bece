@@ -72,11 +72,16 @@
     if (!Array.isArray(layers) || layers.length < 1 || layers.length > 30) return false;
     let totalPoints = 0;
     for (const layer of layers) {
-      if (!layer || typeof layer !== 'object' || !TEMPLATE_TOOLS.has(layer.tool)
+      const allowedLayerKeys = new Set(['tool', 'color', 'width', 'fontSize', 'text', 'points']);
+      if (!layer || typeof layer !== 'object' || Array.isArray(layer)
+        || Object.keys(layer).some(key => !allowedLayerKeys.has(key))
+        || !TEMPLATE_TOOLS.has(layer.tool)
         || !Array.isArray(layer.points) || layer.points.length < 1 || layer.points.length > 200) return false;
       totalPoints += layer.points.length;
       if (totalPoints > 2000) return false;
-      if (layer.points.some(point => !point || !Number.isFinite(point.x) || !Number.isFinite(point.y)
+      if (layer.points.some(point => !point || typeof point !== 'object' || Array.isArray(point)
+        || Object.keys(point).some(key => key !== 'x' && key !== 'y')
+        || !Number.isFinite(point.x) || !Number.isFinite(point.y)
         || point.x < 0 || point.x > 1000 || point.y < 0 || point.y > 1000)) return false;
       if (layer.color !== undefined && !/^#[0-9a-f]{6}$/i.test(String(layer.color))) return false;
       if (layer.width !== undefined && (!Number.isFinite(layer.width) || layer.width < 0.5 || layer.width > 100)) return false;
@@ -1091,10 +1096,59 @@
 
       const layerPanel = el('aside', 'bug-editor-layers bug-studio-layers');
       const layerHead = el('div', 'bug-studio-layers-head');
-      layerHead.append(el('strong', '', 'Layers'), el('span', 'bug-studio-layer-count', '0'));
-      const layerHint = el('p', 'bug-studio-layer-hint', 'Each mark is a separate layer. Privacy effects stay locked on.');
+      const layerCount = el('span', 'bug-studio-layer-count', '0');
+      const editLayerButton = el('button', 'bug-tool-button bug-studio-layer-edit-toggle', 'Edit');
+      editLayerButton.type = 'button';
+      editLayerButton.disabled = true;
+      editLayerButton.setAttribute('aria-label', 'Edit selected layer properties');
+      editLayerButton.setAttribute('aria-expanded', 'false');
+      layerHead.append(el('strong', '', 'Layers'), layerCount, editLayerButton);
+      const layerHint = el('p', 'bug-studio-layer-hint', 'Select a layer to edit its properties. Privacy effects remain locked on.');
       const layerList = el('div', 'bug-studio-layer-list');
-      layerPanel.append(layerHead, layerHint, layerList);
+      const layerProperties = el('section', 'bug-studio-layer-properties');
+      layerProperties.hidden = true;
+      layerProperties.setAttribute('aria-label', 'Selected layer properties');
+      const layerPropertiesHead = el('div', 'bug-studio-layer-properties-head');
+      layerPropertiesHead.append(el('strong', '', 'Selected layer'));
+      const closeLayerProperties = el('button', 'bug-tool-button', 'Close');
+      closeLayerProperties.type = 'button';
+      closeLayerProperties.setAttribute('aria-label', 'Close layer properties');
+      layerPropertiesHead.append(closeLayerProperties);
+      const layerPropertiesHint = el('p', 'bug-studio-layer-properties-hint', 'Select a layer to edit its properties.');
+      const layerPropertiesGrid = el('div', 'bug-studio-layer-properties-grid');
+      const propertyColourLabel = el('label', 'bug-studio-layer-property', 'Colour');
+      const propertyColour = document.createElement('input');
+      propertyColour.type = 'color';
+      propertyColour.value = '#e53935';
+      propertyColour.setAttribute('aria-label', 'Selected layer colour');
+      propertyColourLabel.append(propertyColour);
+      const propertyWidthLabel = el('label', 'bug-studio-layer-property', 'Stroke width');
+      const propertyWidth = document.createElement('input');
+      propertyWidth.type = 'range';
+      propertyWidth.min = '1';
+      propertyWidth.max = '80';
+      propertyWidth.step = '1';
+      propertyWidth.value = '7';
+      propertyWidth.setAttribute('aria-label', 'Selected layer stroke width');
+      propertyWidthLabel.append(propertyWidth);
+      const propertyTextLabel = el('label', 'bug-studio-layer-property', 'Text');
+      const propertyText = document.createElement('input');
+      propertyText.type = 'text';
+      propertyText.maxLength = 120;
+      propertyText.setAttribute('aria-label', 'Selected layer text');
+      propertyTextLabel.append(propertyText);
+      const propertyFontLabel = el('label', 'bug-studio-layer-property', 'Text size');
+      const propertyFont = document.createElement('input');
+      propertyFont.type = 'range';
+      propertyFont.min = '10';
+      propertyFont.max = '200';
+      propertyFont.step = '1';
+      propertyFont.value = '28';
+      propertyFont.setAttribute('aria-label', 'Selected layer font size');
+      propertyFontLabel.append(propertyFont);
+      layerPropertiesGrid.append(propertyColourLabel, propertyWidthLabel, propertyTextLabel, propertyFontLabel);
+      layerProperties.append(layerPropertiesHead, layerPropertiesHint, layerPropertiesGrid);
+      layerPanel.append(layerHead, layerHint, layerList, layerProperties);
       workspace.append(viewport, layerPanel);
 
       const help = el('div', 'bug-editor-help bug-studio-help', 'Move mode: drag with one finger or mouse. Pinch with two fingers to zoom and move.');
@@ -1518,9 +1572,81 @@
         eraser: 'Eraser', crop: 'Crop frame'
       })[stroke.tool] || 'Annotation';
 
+      const findSelectedLayer = () => strokes.find(stroke => stroke.id === selectedLayerId) || null;
+      const setLayerPropertiesOpen = open => {
+        const shouldOpen = Boolean(open && findSelectedLayer());
+        layerProperties.hidden = !shouldOpen;
+        layerProperties.classList.toggle('is-open', shouldOpen);
+        editLayerButton.setAttribute('aria-expanded', String(shouldOpen));
+        editLayerButton.textContent = shouldOpen ? 'Done' : 'Edit';
+      };
+      const refreshLayerProperties = () => {
+        const selected = findSelectedLayer();
+        editLayerButton.disabled = !selected;
+        if (!selected) {
+          setLayerPropertiesOpen(false);
+          layerPropertiesHint.textContent = 'Select a layer to edit its properties.';
+          propertyColour.disabled = true;
+          propertyWidth.disabled = true;
+          propertyText.disabled = true;
+          propertyFont.disabled = true;
+          return;
+        }
+        const privacy = isPrivacyLayer(selected);
+        const isText = selected.tool === 'text';
+        const isCrop = selected.tool === 'crop';
+        const isEraser = selected.tool === 'eraser';
+        layerPropertiesHint.textContent = privacy
+          ? 'Privacy layers are protected: their style and visibility cannot be changed here.'
+          : isCrop
+            ? 'Crop frames are adjusted with the Crop tool on the canvas.'
+            : 'Changes apply only to the selected layer and are saved in your editable draft.';
+        propertyColourLabel.hidden = privacy || isCrop || isEraser;
+        propertyWidthLabel.hidden = privacy || isCrop || isText;
+        propertyTextLabel.hidden = !isText;
+        propertyFontLabel.hidden = !isText;
+        propertyColour.disabled = privacy || isCrop || isEraser;
+        propertyWidth.disabled = privacy || isCrop || isText;
+        propertyText.disabled = privacy || !isText;
+        propertyFont.disabled = privacy || !isText;
+        if (/^#[0-9a-f]{6}$/i.test(String(selected.color || ''))) propertyColour.value = selected.color;
+        propertyWidth.value = String(Math.max(1, Math.min(80, Math.round(Number(selected.width) || 7))));
+        if (document.activeElement !== propertyText) propertyText.value = isText ? String(selected.text || '').slice(0, 120) : '';
+        propertyFont.value = String(Math.max(10, Math.min(200, Math.round(Number(selected.fontSize) || 28))));
+        editLayerButton.textContent = layerProperties.hidden ? 'Edit' : 'Done';
+        editLayerButton.setAttribute('aria-expanded', String(!layerProperties.hidden));
+      };
+      editLayerButton.addEventListener('click', () => setLayerPropertiesOpen(layerProperties.hidden));
+      closeLayerProperties.addEventListener('click', () => setLayerPropertiesOpen(false));
+      propertyColour.addEventListener('input', () => {
+        const selected = findSelectedLayer();
+        if (!selected || isPrivacyLayer(selected) || selected.tool === 'crop' || selected.tool === 'eraser') return;
+        selected.color = propertyColour.value;
+        redraw();
+      });
+      propertyWidth.addEventListener('input', () => {
+        const selected = findSelectedLayer();
+        if (!selected || isPrivacyLayer(selected) || selected.tool === 'crop' || selected.tool === 'text') return;
+        selected.width = Math.max(1, Math.min(80, Number(propertyWidth.value) || 1));
+        redraw();
+      });
+      propertyText.addEventListener('input', () => {
+        const selected = findSelectedLayer();
+        if (!selected || selected.tool !== 'text' || isPrivacyLayer(selected)) return;
+        selected.text = propertyText.value.slice(0, 120);
+        redraw();
+      });
+      propertyFont.addEventListener('input', () => {
+        const selected = findSelectedLayer();
+        if (!selected || selected.tool !== 'text' || isPrivacyLayer(selected)) return;
+        selected.fontSize = Math.max(10, Math.min(200, Number(propertyFont.value) || 10));
+        redraw();
+      });
+
       const refreshLayers = () => {
         layerList.replaceChildren();
         layerHead.querySelector('.bug-studio-layer-count').textContent = String(strokes.length);
+        refreshLayerProperties();
         if (!strokes.length) {
           layerList.append(el('p', 'bug-studio-empty-layers', 'Your edits will appear here.'));
           return;
@@ -1934,16 +2060,16 @@
         const card = el('div', 'bug-project-library-card bug-template-library-card');
         const head = el('header', 'bug-project-library-head');
         const title = el('div', 'bug-project-library-title');
-        title.append(el('strong', '', 'Screenshot templates'), el('span', '', 'Reusable annotations · privacy masks are never included'));
+        title.append(el('strong', '', 'Screenshot templates'), el('span', '', 'Built-ins work offline · published Owner templates are shared'));
         const closeTemplates = el('button', 'bug-editor-close', 'Close');
         closeTemplates.type = 'button';
         closeTemplates.addEventListener('click', () => overlayTemplates.remove());
         head.append(title, closeTemplates);
         const notice = el('p', 'bug-project-library-notice',
-          'Choose a template to add editable annotations to this screenshot. Templates do not change or replace your existing layers.');
+          'Choose a template to add editable annotations. Published Owner templates are visible to signed-in players; screenshots and privacy masks are never shared.');
         notice.setAttribute('role', 'status');
         const actions = el('div', 'bug-project-library-actions bug-template-library-actions');
-        const saveTemplateButton = el('button', 'bug-tool-button bug-template-save-button', 'Save current layers as Owner template');
+        const saveTemplateButton = el('button', 'bug-tool-button bug-template-save-button', 'Publish as Owner template');
         saveTemplateButton.type = 'button';
         saveTemplateButton.hidden = !account.isOwner;
         saveTemplateButton.disabled = !account.db || !account.uid;
@@ -2061,7 +2187,20 @@
                     ? error.message : 'Could not update this Owner template.';
                 }
               });
-              row.append(archive);
+              const remove = el('button', 'bug-tool-button bug-template-delete-button', 'Delete');
+              remove.type = 'button';
+              remove.addEventListener('click', async () => {
+                if (!window.confirm('Delete this Owner template permanently? Players will no longer be able to use it.')) return;
+                try {
+                  await account.db.collection('screenshotTemplates').doc(template.id).delete();
+                  await renderTemplates();
+                  notice.textContent = 'Owner template deleted.';
+                } catch (error) {
+                  notice.textContent = error && error.message
+                    ? error.message : 'Could not delete this Owner template.';
+                }
+              });
+              row.append(archive, remove);
             }
             list.append(row);
           });
@@ -2093,6 +2232,7 @@
           }
           const descriptionValue = window.prompt('Describe what this template is for', 'A reusable annotation layout.');
           if (descriptionValue === null) return;
+          if (!window.confirm('Publish this template to all signed-in BECE Hub players? Only visible annotation layers are shared; the screenshot image and privacy masks are excluded.')) return;
           const minDimension = Math.min(image.naturalWidth, image.naturalHeight);
           const layers = eligible.map(stroke => ({
             tool: stroke.tool,
@@ -2127,7 +2267,7 @@
               createdAt: stamp,
               updatedAt: stamp
             });
-            notice.textContent = 'Owner template published. It is now available in the Templates library.';
+            notice.textContent = 'Owner template published and shared with all signed-in players.';
             await renderTemplates();
           } catch (error) {
             notice.textContent = error && error.message

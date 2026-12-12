@@ -4964,3 +4964,42 @@ pre, code { overflow-wrap: anywhere; }
   .bug-template-library-row .bug-tool-button { min-height:44px; }
   .bug-template-library-actions .bug-tool-button { min-height:44px; }
 }
+
+
+/* Selected-layer property inspector. On phones it becomes a compact bottom sheet. */
+.bug-studio-layer-edit-toggle { min-height:30px; padding:4px 8px; font-size:10px; }
+.bug-studio-layer-list { flex:1 1 auto; }
+.bug-studio-layer-properties {
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  min-width:0;
+  padding:9px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--surface);
+}
+.bug-studio-layer-properties[hidden] { display:none !important; }
+.bug-studio-layer-properties-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.bug-studio-layer-properties-head strong { font-size:11px; }
+.bug-studio-layer-properties-hint { margin:0; color:var(--muted); font-size:10px; line-height:1.45; }
+.bug-studio-layer-properties-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:7px; }
+.bug-studio-layer-property { display:flex; flex-direction:column; gap:4px; min-width:0; color:var(--muted); font-size:10px; }
+.bug-studio-layer-property input { width:100%; min-width:0; }
+.bug-studio-layer-property input[type="color"] { min-height:32px; padding:2px; }
+.bug-studio-layer-property input[type="text"] { min-height:34px; padding:7px 8px; border:1px solid var(--line-strong); border-radius:8px; background:var(--surface-2); color:var(--ink); }
+.bug-studio-layer-property input:disabled { opacity:.45; cursor:not-allowed; }
+.bug-template-delete-button { color:#d87979; }
+@media (max-width:700px) {
+  .bug-studio-layer-properties.is-open {
+    position:fixed;
+    left:8px;
+    right:8px;
+    bottom:calc(68px + env(safe-area-inset-bottom));
+    z-index:10110;
+    max-height:35dvh;
+    overflow:auto;
+    box-shadow:0 18px 48px rgba(0,0,0,.5);
+  }
+  .bug-studio-layer-properties-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}

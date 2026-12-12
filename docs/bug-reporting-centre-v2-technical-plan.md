@@ -180,15 +180,16 @@ Treat Firestore image documents as a bounded first-release compromise, not an un
 
 - Simple mode is implemented as the default and exposes common annotation and privacy tools.
 - Advanced mode is implemented and reveals the remaining current tools (line, Spotlight, pixelation, eraser and crop). Spotlight dims the area outside an elliptical focus aperture and is stored as an editable annotation layer. The mode choice is remembered locally on the device.
-- Full advanced object editing is still future work: selectable objects, object properties, layer ordering/visibility management, and richer object manipulation are not considered complete merely because the mode selector exists.
+- **Implemented in this draft:** select layers from the layer list and edit a selected drawing object's colour and stroke width, or a text object's content and font size. Privacy-mask styles stay locked in the inspector.
+- Still future work: direct canvas drag-to-transform, object resize/rotation handles, grouping/alignment, and richer object manipulation.
 - Privacy effects (blur, pixelate and cover) remain protected and are baked into every saved/public derivative.
 - **Implemented in this draft:** Spotlight, 90-degree rotation, horizontal and vertical flips, brightness/contrast/saturation adjustments, and aspect-locked output resizing. Drawing coordinates follow the transformed artboard, and the same edits are baked into both the privacy-safe original and annotated export.
 - **Implemented in this draft:** choose PNG or JPEG for downloads, copy the edited image as PNG where the browser Clipboard API supports it, and preserve older annotation layers instead of silently dropping them at an arbitrary 80-layer cutoff.
 - **Implemented in this draft:** a private local project library backed by IndexedDB, with debounced automatic drafts, reopen/recovery, named manual versions, and separate drafts when editing a saved version.
 - **Implemented in this draft:** import and export of editable `.beceproject` files containing the source image, editable annotation layers, image transformations/filters, tool settings, and export settings. Exported files omit the local player UID.
-- Still needed: cloud drafts and sync, conflict resolution for edits from multiple devices/tabs, direct collaborator and share-link permissions, built-in and Owner-created templates, and richer object manipulation. A complete undo/redo test across long editing sessions is also still required.
+- **Implemented in this draft:** three built-in annotation templates work offline. The active Owner can publish, unpublish, and delete shared annotation templates. Published templates are available to signed-in players and contain only validated normalized vector/text layers—never screenshots, source images, or privacy masks.
+- Still needed: cloud drafts and sync, conflict resolution for edits from multiple devices/tabs, direct collaborator and share-link permissions for complete projects, and richer object manipulation. A complete undo/redo test across long editing sessions is also still required.
 - Keep privacy masks baked into exported and copied image output; a format change must not bypass the privacy-safe composition path.
-- Add built-in templates and Owner-created templates.
 - **Implemented in this draft:** both a draggable before/after slider and a side-by-side comparison view in the screenshot viewer. Both reuse the stored privacy-safe original and annotated image pair and share the existing pan/zoom controls.
 - Keep a dark editing workspace independent of the app's light/dark theme.
 
@@ -208,7 +209,7 @@ Treat Firestore image documents as a bounded first-release compromise, not an un
 - **Verified in the browser audit:** project draft autosave/reopen, preservation of an earlier manual version while editing creates a separate draft, portable `.beceproject` export/import, separate library views for different player UIDs on the same device, and simulated second-tab conflict recovery. The newer revision remains unchanged while the stale editor saves a fork.
 - **Verified in the browser audit:** protected cover masks remain locked editable layers after project reopen; rotation and brightness/contrast adjustments restore, and the privacy-safe original keeps the mask applied after the reopened project is used for a screenshot attachment.
 - The library can reopen and delete local projects. Portable project files contain the source image and editable content; they must be treated as private and only shared deliberately.
-- Cloud collaboration and sharing are not implemented yet. Do not show a Share action or imply that a local project is backed up to the cloud.
+- Cloud collaboration and sharing for complete screenshot projects are not implemented yet. Owner templates are a separate annotation-only shared resource; do not show a Share action for local projects or imply that local projects are backed up to the cloud.
 
 Use a private-by-default cloud project record with a versioned editable document format:
 

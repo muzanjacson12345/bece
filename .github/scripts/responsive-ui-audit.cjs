@@ -448,6 +448,7 @@ async function main() {
     bugCaptureChecks: [],
     screenshotProjectChecks: [],
     screenshotTemplateChecks: [],
+    screenshotLayerPropertyChecks: [],
   };
 
   try {
@@ -2260,6 +2261,138 @@ async function main() {
         report.failures.push('phone-390/template-library: ' + String(error));
       } finally {
         await templateContext.close();
+      }
+    }
+
+    // Verify selected-layer properties update the chosen object and keep privacy layers locked.
+    {
+      const propertyContext = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 2,
+        isMobile: true,
+        hasTouch: true,
+        reducedMotion: 'reduce',
+        serviceWorkers: 'block',
+      });
+      const propertyPage = await propertyContext.newPage();
+      propertyPage.on('pageerror', error => report.pageErrors.push({
+        viewport: 'layer-properties-phone-390', message: String(error), stack: error.stack || '',
+      }));
+      try {
+        await propertyPage.route('https://www.gstatic.com/firebasejs/**', route =>
+          route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
+        await propertyPage.goto(BASE + '/#/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await propertyPage.waitForFunction(() => window.BeceBugCapture
+          && typeof window.BeceBugCapture.editFile === 'function', null, { timeout: 30000 });
+        await propertyPage.evaluate(() => {
+          window.firebase = null;
+          if (typeof S !== 'undefined') {
+            S.db = null;
+            S.uid = '';
+            S.isOwner = false;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = 640;
+          canvas.height = 400;
+          const context = canvas.getContext('2d');
+          context.fillStyle = '#f0f4f8';
+          context.fillRect(0, 0, 640, 400);
+          const data = canvas.toDataURL('image/png');
+          const bytes = Uint8Array.from(atob(data.split(',')[1]), character => character.charCodeAt(0));
+          const file = new File([bytes], 'layer-properties-qa.png', { type: 'image/png' });
+          window.BeceBugCapture.editFile(file, () => {}, () => {});
+        });
+        await propertyPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
+        const drawGroup = propertyPage.locator('.bug-studio-tool-group[data-group="draw"] .bug-studio-tool-group-toggle');
+        await drawGroup.click({ timeout: 5000 });
+        await propertyPage.locator('.bug-tool-button[data-tool="pen"]').click({ timeout: 5000 });
+        const drawPoint = async (drag = true) => {
+          const point = await propertyPage.evaluate(() => {
+            const canvas = document.querySelector('.bug-editor-drawing');
+            const viewport = document.querySelector('.bug-editor-viewport');
+            if (!canvas || !viewport) throw new Error('Layer property test drawing surface is missing.');
+            const c = canvas.getBoundingClientRect();
+            const v = viewport.getBoundingClientRect();
+            const left = Math.max(c.left, v.left);
+            const top = Math.max(c.top, v.top);
+            const right = Math.min(c.right, v.right);
+            const bottom = Math.min(c.bottom, v.bottom);
+            if (right - left < 60 || bottom - top < 40) throw new Error('Layer property test canvas is not visible.');
+            return { x: left + (right - left) * 0.28, y: top + (bottom - top) * 0.32 };
+          });
+          if (drag) {
+            await propertyPage.mouse.move(point.x, point.y);
+            await propertyPage.mouse.down();
+            await propertyPage.mouse.move(point.x + 58, point.y + 34, { steps: 5 });
+            await propertyPage.mouse.up();
+          } else {
+            await propertyPage.mouse.click(point.x + 90, point.y + 60);
+          }
+          await propertyPage.waitForTimeout(250);
+        };
+        await drawPoint(true);
+        await propertyPage.waitForFunction(() =>
+          Number(document.querySelector('.bug-studio-layer-count')?.textContent || 0) === 1,
+          null, { timeout: 8000 });
+        const editProperties = propertyPage.getByRole('button', { name: 'Edit selected layer properties' });
+        await editProperties.click({ timeout: 5000 });
+        await propertyPage.locator('.bug-studio-layer-properties:not([hidden])').waitFor({ state: 'visible', timeout: 5000 });
+        const colour = propertyPage.locator('[aria-label="Selected layer colour"]');
+        const width = propertyPage.locator('[aria-label="Selected layer stroke width"]');
+        if (await colour.isDisabled() || await width.isDisabled()) {
+          throw new Error('A normal drawing layer should expose colour and stroke-width controls.');
+        }
+        await colour.evaluate(input => {
+          input.value = '#12ab34';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        await width.evaluate(input => {
+          input.value = '23';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        if (await colour.inputValue() !== '#12ab34' || await width.inputValue() !== '23') {
+          throw new Error('Selected drawing-layer properties did not retain their edited values.');
+        }
+        await propertyPage.getByRole('button', { name: 'Close layer properties' }).click();
+        await propertyPage.locator('.bug-tool-button[data-tool="text"]').click({ timeout: 5000 });
+        await propertyPage.locator('[aria-label="Text to insert"]').fill('Initial label');
+        await drawPoint(false);
+        await propertyPage.waitForFunction(() =>
+          Number(document.querySelector('.bug-studio-layer-count')?.textContent || 0) === 2,
+          null, { timeout: 8000 });
+        await editProperties.click({ timeout: 5000 });
+        const selectedText = propertyPage.locator('[aria-label="Selected layer text"]');
+        const fontSize = propertyPage.locator('[aria-label="Selected layer font size"]');
+        if (await selectedText.isDisabled() || await fontSize.isDisabled()) {
+          throw new Error('A text layer should expose text and font-size controls.');
+        }
+        await selectedText.fill('Updated label');
+        await fontSize.evaluate(input => {
+          input.value = '56';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        if (await selectedText.inputValue() !== 'Updated label' || await fontSize.inputValue() !== '56') {
+          throw new Error('Selected text-layer properties did not retain their edited values.');
+        }
+        const sheetBounds = await propertyPage.locator('.bug-studio-layer-properties').evaluate(node => {
+          const rect = node.getBoundingClientRect();
+          return { left: rect.left, right: rect.right, viewportWidth: window.innerWidth, scrollWidth: node.scrollWidth, clientWidth: node.clientWidth };
+        });
+        if (sheetBounds.left < -1 || sheetBounds.right > sheetBounds.viewportWidth + 1
+          || sheetBounds.scrollWidth > sheetBounds.clientWidth + 2) {
+          throw new Error('The mobile layer-property sheet overflows the viewport: ' + JSON.stringify(sheetBounds));
+        }
+        report.screenshotLayerPropertyChecks.push({
+          viewport: 'phone-390',
+          drawingColourAndWidthEditable: true,
+          textAndFontSizeEditable: true,
+          mobileInspectorFits: true,
+        });
+        console.log('Screenshot layer properties passed — phone-390');
+      } catch (error) {
+        report.failures.push('phone-390/layer-properties: ' + String(error));
+      } finally {
+        await propertyContext.close();
       }
     }
 

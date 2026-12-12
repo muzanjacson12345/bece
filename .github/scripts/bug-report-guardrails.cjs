@@ -378,5 +378,13 @@ assert.match(capture, /template\.active \? 'Unpublish' : 'Publish'/);
 assert.match(responsiveAudit, /threeBuiltInsAvailable/);
 assert.match(responsiveAudit, /ownerPublishingControlHiddenForPlayer/);
 assert.match(responsiveAudit, /Screenshot template library passed/);
+assert.match(capture, /Edit selected layer properties/);
+assert.match(capture, /function refreshLayerProperties\(\)/);
+assert.match(capture, /propertyColour\.disabled = privacy \|\| isCrop \|\| isEraser/);
+assert.match(capture, /propertyWidth\.disabled = privacy \|\| isCrop \|\| isText/);
+assert.match(capture, /Publish this template to all signed-in BECE Hub players/);
+assert.match(capture, /bug-template-delete-button/);
+assert.match(responsiveAudit, /drawingColourAndWidthEditable/);
+assert.match(responsiveAudit, /textAndFontSizeEditable/);
 
 console.log('Performance and bug-report guardrails passed: exact-marker fail-closed sync, public/private data boundary, live staff sessions, migration paging, screenshot redaction, attachment access/cleanup, and Owner-only template publishing.');
