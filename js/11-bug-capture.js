@@ -118,7 +118,7 @@
   }
 
   function screenshotCloudMimeType(value) {
-    const match = /^data:(image\/(?:jpeg|png|webp));base64,/i.exec(String(value || ''));
+    const match = new RegExp('^data:image/(jpeg|png|webp);base64,', 'i').exec(String(value || ''));
     return match ? match[1].toLowerCase() : '';
   }
 
@@ -174,7 +174,7 @@
       || !Number.isSafeInteger(metadata.charCount) || metadata.charCount < 1
       || metadata.charCount > CLOUD_PROJECT_MAX_ASSET_CHARS
       || !/^[a-f0-9]{64}$/i.test(String(metadata.sha256 || ''))
-      || !/^image\\/(?:jpeg|png|webp)$/.test(String(metadata.mimeType || ''))) {
+      || !['image/jpeg', 'image/png', 'image/webp'].includes(String(metadata.mimeType || ''))) {
       throw new Error('A cloud project image record failed its integrity checks.');
     }
     const snapshot = await assetRef.collection('chunks').orderBy('index', 'asc').get();
