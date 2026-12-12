@@ -2974,6 +2974,51 @@ const Bugs = (() => {
     } while (pageToken);
     return totals;
   }
+  async function previewLegacyScreenshotMigration(onProgress) {
+    let pageToken = '', pages = 0;
+    const totals = {
+      scanned: 0, wouldMigrate: 0, alreadyMigrated: 0, noLegacy: 0,
+      missingLegacy: 0, malformed: 0, overLimit: 0, conflict: 0, failed: 0
+    };
+    do {
+      const result = await githubRequest({
+        action: 'migrateLegacyScreenshots',
+        dryRun: true,
+        pageToken: pageToken || undefined,
+        pageSize: 10
+      });
+      if (result.dryRun !== true) throw new Error('SCREENSHOT_MIGRATION_PREVIEW_NOT_READ_ONLY');
+      Object.keys(totals).forEach(key => { totals[key] += Number(result[key]) || 0; });
+      pageToken = result.nextPageToken || '';
+      pages++;
+      if (onProgress) onProgress({ ...totals, pages, hasMore: !!pageToken });
+      if (pages > 500) throw new Error('MIGRATION_PAGE_LIMIT');
+    } while (pageToken);
+    totals.pages = pages;
+    return totals;
+  }
+  async function migrateLegacyScreenshots(onProgress) {
+    let pageToken = '', pages = 0;
+    const totals = {
+      scanned: 0, migrated: 0, alreadyMigrated: 0, noLegacy: 0,
+      missingLegacy: 0, malformed: 0, overLimit: 0, conflict: 0, failed: 0
+    };
+    do {
+      const result = await githubRequest({
+        action: 'migrateLegacyScreenshots',
+        confirmMigration: true,
+        pageToken: pageToken || undefined,
+        pageSize: 10
+      });
+      if (result.dryRun === true) throw new Error('SCREENSHOT_MIGRATION_NOT_WRITTEN');
+      Object.keys(totals).forEach(key => { totals[key] += Number(result[key]) || 0; });
+      pageToken = result.nextPageToken || '';
+      pages++;
+      if (onProgress) onProgress({ ...totals, pages, hasMore: !!pageToken });
+      if (pages > 500) throw new Error('MIGRATION_PAGE_LIMIT');
+    } while (pageToken);
+    return totals;
+  }
   async function viewScreenshot(report) {
     if (!report || !report.id) return;
     try {
@@ -3743,7 +3788,7 @@ const Bugs = (() => {
     setTimeout(() => search.focus(), 60);
   }
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#bug-open')) open(); });
-  return { open, openPublic, openDiscussion, openActivity, openAssigned, openUpdates, addNotification: addBugNotification, start, syncOne, publishReport, syncStatus, shareScreenshot, revokeScreenshotShare, previewMigration, migrateExisting, viewScreenshot };
+  return { open, openPublic, openDiscussion, openActivity, openAssigned, openUpdates, addNotification: addBugNotification, start, syncOne, publishReport, syncStatus, shareScreenshot, revokeScreenshotShare, previewMigration, migrateExisting, previewLegacyScreenshotMigration, migrateLegacyScreenshots, viewScreenshot };
 })();
 
 const Adm = (() => {
@@ -5481,7 +5526,56 @@ const Adm = (() => {
           migrate.textContent = 'Preview & migrate existing reports';
         }
       });
-      w.append(elx('div', 'adm-card', elx('h4', '', '\\u{1F451} Owner tools'), elx('div', 'adm-btns', migrate, btn('Manage categories & tags', 'btn-ghost btn-sm', bugManageTaxonomy), btn('Manage team members', 'btn-ghost btn-sm', bugManageTeam), btn('Export CSV', 'btn-ghost btn-sm', bugCsv), btn('Clear fixed/closed\\u2026', 'btn-ghost btn-sm adm-danger', bugClearDone))));
+      const legacyScreenshots = btn('Preview & migrate old screenshots', 'btn-ghost btn-sm', async () => {
+        legacyScreenshots.disabled = true;
+        legacyScreenshots.textContent = 'Previewing old screenshots…';
+        try {
+          const preview = await Bugs.previewLegacyScreenshotMigration(progress => {
+            legacyScreenshots.textContent = 'Previewing… ' + progress.scanned + ' reports checked';
+          });
+          if (!preview.wouldMigrate) {
+            App.toast(
+              'Screenshot preview: ' + preview.scanned + ' reports checked; '
+              + preview.alreadyMigrated + ' already copied; ' + preview.noLegacy + ' have no old screenshot; '
+              + preview.missingLegacy + ' have a missing old image; ' + preview.malformed + ' need review; '
+              + preview.overLimit + ' are over the 15-image limit.',
+              preview.failed || preview.malformed || preview.overLimit || preview.conflict ? 'warn' : 'good'
+            );
+            return;
+          }
+          const confirmation = await ask({
+            title: 'Migrate old report screenshots?',
+            intro: preview.wouldMigrate + ' old screenshot(s) can be copied into the new attachment system. '
+              + preview.alreadyMigrated + ' are already copied. The original old screenshot documents will NOT be deleted. '
+              + 'Each new copy will be checked, and report attachment counts will be repaired. '
+              + preview.malformed + ' malformed, ' + preview.overLimit + ' over-limit and '
+              + preview.conflict + ' conflicting record(s) will be left untouched.',
+            fields: [{ key: 'confirm', label: 'Type MIGRATE to continue', max: 20 }],
+            ok: 'Copy and verify screenshots',
+            danger: true,
+            validate: value => value.confirm.trim() === 'MIGRATE' ? '' : 'Type MIGRATE exactly.'
+          });
+          if (!confirmation) return;
+          legacyScreenshots.textContent = 'Migrating…';
+          const result = await Bugs.migrateLegacyScreenshots(progress => {
+            legacyScreenshots.textContent = 'Migrating… ' + progress.migrated + ' copied';
+          });
+          App.toast(
+            result.migrated + ' old screenshot(s) copied and verified; '
+            + result.alreadyMigrated + ' already copied; '
+            + result.failed + ' failed; ' + result.malformed + ' need review; '
+            + result.overLimit + ' over the image limit. Originals were preserved.',
+            result.failed || result.malformed || result.overLimit || result.conflict ? 'warn' : 'good'
+          );
+          Adm.paint(true);
+        } catch (error) {
+          App.toast(error && error.message ? error.message : 'Legacy screenshot migration could not start.', 'warn');
+        } finally {
+          legacyScreenshots.disabled = false;
+          legacyScreenshots.textContent = 'Preview & migrate old screenshots';
+        }
+      });
+      w.append(elx('div', 'adm-card', elx('h4', '', '\\u{1F451} Owner tools'), elx('div', 'adm-btns', migrate, legacyScreenshots, btn('Manage categories & tags', 'btn-ghost btn-sm', bugManageTaxonomy), btn('Manage team members', 'btn-ghost btn-sm', bugManageTeam), btn('Export CSV', 'btn-ghost btn-sm', bugCsv), btn('Clear fixed/closed\\u2026', 'btn-ghost btn-sm adm-danger', bugClearDone))));
     }
     return w;
   }
