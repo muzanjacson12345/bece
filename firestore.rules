@@ -1258,7 +1258,6 @@ service cloud.firestore {
       match /collaborators/{collaboratorUid} {
         allow read: if projectOwner()
           || (signedIn()
-            && request.auth.uid == collaboratorUid
             && resource.data.get('uid', '') == request.auth.uid);
 
         allow create: if projectOwner()
@@ -1285,7 +1284,13 @@ service cloud.firestore {
           && request.resource.data.uid == resource.data.uid
           && request.resource.data.invitedBy == resource.data.invitedBy
           && request.resource.data.role in ['view', 'edit']
-          && request.resource.data.status in ['pending', 'revoked']
+          && (
+            request.resource.data.status == resource.data.get('status', '')
+            || (resource.data.get('status', '') in ['declined', 'revoked', 'left']
+              && request.resource.data.status == 'pending')
+            || (resource.data.get('status', '') in ['pending', 'active']
+              && request.resource.data.status == 'revoked')
+          )
           && request.resource.data.updatedAt is timestamp
           && request.resource.data.updatedAt == request.time;
 

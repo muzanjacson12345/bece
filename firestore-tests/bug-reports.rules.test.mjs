@@ -643,6 +643,17 @@ test('direct collaborator invitations require acceptance and obey view/edit role
     updatedAt: serverTimestamp()
   }));
 
+  const viewerMemberships = await viewer.collectionGroup('collaborators')
+    .where('uid', '==', 'cloud-viewer')
+    .where('status', '==', 'active')
+    .get();
+  if (viewerMemberships.size !== 1) throw new Error('The active collaborator index query did not return exactly one membership.');
+  const editorMemberships = await editor.collectionGroup('collaborators')
+    .where('uid', '==', 'cloud-editor')
+    .where('status', '==', 'active')
+    .get();
+  if (editorMemberships.size !== 1) throw new Error('The editor collaborator index query did not return exactly one membership.');
+
   await env.withSecurityRulesDisabled(async context => {
     await setDoc(doc(context.firestore(), 'screenshotProjects/' + projectId + '/drafts/current'), {
       ownerUid: 'cloud-owner',
