@@ -1744,6 +1744,55 @@
         return null;
       };
       const redrawSelectionOverlay = () => {
+        if (!selectionCtx) return;
+        selectionCtx.clearRect(0, 0, selectionCanvas.width, selectionCanvas.height);
+        const selected = findSelectedLayer();
+        selectionCanvas.dataset.selectedLayerId = selected ? String(selected.id) : '';
+        selectionCanvas.dataset.locked = selected && isPrivacyLayer(selected) ? 'true' : 'false';
+        const canTransform = !!selected && !isPrivacyLayer(selected) && selected.tool !== 'crop'
+          && selected.visible !== false;
+        const scale = navigator && navigator.getScale ? navigator.getScale() : 1;
+        const geometry = selected && selected.visible !== false && selected.tool !== 'crop'
+          ? getLayerGeometry(selected, scale) : null;
+        const handles = {};
+        if (geometry && canTransform) {
+          ['nw', 'ne', 'se', 'sw'].forEach((name, index) => { handles[name] = geometry.corners[index]; });
+          handles.rotate = geometry.rotateHandle;
+          handles.center = geometry.center;
+        }
+        selectionCanvas.dataset.transformHandles = JSON.stringify(handles);
+        if (!geometry) return;
+        selectionCtx.save();
+        selectionCtx.lineWidth = Math.max(2, image.naturalWidth / 900);
+        selectionCtx.setLineDash([Math.max(5, image.naturalWidth / 120), Math.max(3, image.naturalWidth / 220)]);
+        selectionCtx.strokeStyle = isPrivacyLayer(selected) ? '#ffbf5c' : '#62d7ff';
+        selectionCtx.shadowColor = 'rgba(0,0,0,.85)';
+        selectionCtx.shadowBlur = Math.max(2, image.naturalWidth / 500);
+        selectionCtx.beginPath();
+        selectionCtx.moveTo(geometry.corners[0].x, geometry.corners[0].y);
+        for (let index = 1; index < geometry.corners.length; index++) selectionCtx.lineTo(geometry.corners[index].x, geometry.corners[index].y);
+        selectionCtx.closePath(); selectionCtx.stroke();
+        selectionCtx.restore();
+        if (!canTransform) return;
+        const radius = geometry.handleRadius;
+        selectionCtx.save();
+        selectionCtx.lineWidth = Math.max(1.5, image.naturalWidth / 1100);
+        selectionCtx.setLineDash([]);
+        selectionCtx.strokeStyle = '#08212b';
+        selectionCtx.fillStyle = '#e7f8ff';
+        geometry.corners.forEach(point => {
+          selectionCtx.beginPath(); selectionCtx.rect(point.x - radius, point.y - radius, radius * 2, radius * 2);
+          selectionCtx.fill(); selectionCtx.stroke();
+        });
+        selectionCtx.beginPath();
+        selectionCtx.moveTo((geometry.corners[0].x + geometry.corners[1].x) / 2,
+          (geometry.corners[0].y + geometry.corners[1].y) / 2);
+        selectionCtx.lineTo(geometry.rotateHandle.x, geometry.rotateHandle.y);
+        selectionCtx.strokeStyle = '#d2a8ff'; selectionCtx.stroke();
+        selectionCtx.beginPath(); selectionCtx.arc(geometry.rotateHandle.x, geometry.rotateHandle.y, radius * 0.85, 0, Math.PI * 2);
+        selectionCtx.fillStyle = '#d2a8ff'; selectionCtx.fill(); selectionCtx.stroke();
+        selectionCtx.restore();
+      };
       const setLayerPropertiesOpen = open => {
         const shouldOpen = Boolean(open && findSelectedLayer());
         layerProperties.hidden = !shouldOpen;
