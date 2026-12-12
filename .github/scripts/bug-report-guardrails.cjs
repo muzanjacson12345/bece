@@ -485,6 +485,11 @@ assert.ok(
   'banned accounts must not redeem a Screenshot Studio share link'
 );
 
+// Keep the signed-out project-library privacy promise and its browser audit in sync.
+assert.match(capture, /Sign in to your BECE Hub account to use private cloud backups, project invitations and revocable share links/);
+assert.match(capture, /Your local projects stay on this device and are not uploaded or shared/);
+assert.match(responsiveAudit, /signedOutCloudInfo\.includes\('revocable share links'\)/);
+
 // Direct Screenshot Studio collaboration requires invite acceptance and owner-controlled grants.
 assert.match(rules, /match \/collaborators\/\{collaboratorUid\}/);
 assert.match(rules, /request.resource.data.status in \['active', 'declined'\]/);
