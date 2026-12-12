@@ -1127,9 +1127,16 @@
       cropCanvas.height = image.naturalHeight;
       cropCanvas.style.width = image.naturalWidth + 'px';
       cropCanvas.style.height = image.naturalHeight + 'px';
+      const selectionCanvas = document.createElement('canvas');
+      selectionCanvas.className = 'bug-studio-selection-overlay';
+      selectionCanvas.width = image.naturalWidth;
+      selectionCanvas.height = image.naturalHeight;
+      selectionCanvas.style.width = image.naturalWidth + 'px';
+      selectionCanvas.style.height = image.naturalHeight + 'px';
+      selectionCanvas.setAttribute('aria-hidden', 'true');
       artboard.style.width = image.naturalWidth + 'px';
       artboard.style.height = image.naturalHeight + 'px';
-      artboard.append(baseImage, canvas, cropCanvas);
+      artboard.append(baseImage, canvas, cropCanvas, selectionCanvas);
       stage.append(artboard);
       viewport.append(stage);
 
@@ -1250,7 +1257,8 @@
 
       const ctx = canvas.getContext('2d');
       const cropCtx = cropCanvas.getContext('2d');
-      if (!ctx || !cropCtx) {
+      const selectionCtx = selectionCanvas.getContext('2d');
+      if (!ctx || !cropCtx || !selectionCtx) {
         overlay.remove();
         onCancel && onCancel();
         return;
@@ -1613,6 +1621,50 @@
       })[stroke.tool] || 'Annotation';
 
       const findSelectedLayer = () => strokes.find(stroke => stroke.id === selectedLayerId) || null;
+      const redrawSelectionOverlay = () => {
+        if (!selectionCtx) return;
+        selectionCtx.clearRect(0, 0, selectionCanvas.width, selectionCanvas.height);
+        const selected = findSelectedLayer();
+        selectionCanvas.dataset.selectedLayerId = selected ? String(selected.id) : '';
+        selectionCanvas.dataset.locked = selected && isPrivacyLayer(selected) ? 'true' : 'false';
+        if (!selected || selected.visible === false || selected.tool === 'crop'
+          || !Array.isArray(selected.points) || !selected.points.length) return;
+
+        const points = selected.points.filter(point => point
+          && Number.isFinite(point.x) && Number.isFinite(point.y));
+        if (!points.length) return;
+        let left = Math.min(...points.map(point => point.x));
+        let top = Math.min(...points.map(point => point.y));
+        let right = Math.max(...points.map(point => point.x));
+        let bottom = Math.max(...points.map(point => point.y));
+        if (selected.tool === 'text') {
+          const fontSizeValue = Math.max(10, Number(selected.fontSize) || 24);
+          selectionCtx.save();
+          selectionCtx.font = '700 ' + fontSizeValue + 'px system-ui, sans-serif';
+          const rows = String(selected.text || '').split(/\\r?\\n/).slice(0, 8);
+          right = Math.max(right, left + rows.reduce((maximum, row) =>
+            Math.max(maximum, selectionCtx.measureText(row.slice(0, 120)).width), 30));
+          bottom = Math.max(bottom, top + Math.max(fontSizeValue, rows.length * fontSizeValue * 1.25));
+          selectionCtx.restore();
+        }
+        const strokeWidth = Math.max(1, Number(selected.width) || 1);
+        const padding = Math.max(6, strokeWidth * (selected.tool === 'highlight' ? 2 : 1.25));
+        left -= padding;
+        top -= padding;
+        right += padding;
+        bottom += padding;
+        if (right - left < 16) { left -= 8; right += 8; }
+        if (bottom - top < 16) { top -= 8; bottom += 8; }
+
+        selectionCtx.save();
+        selectionCtx.lineWidth = Math.max(2, image.naturalWidth / 900);
+        selectionCtx.setLineDash([Math.max(5, image.naturalWidth / 120), Math.max(3, image.naturalWidth / 220)]);
+        selectionCtx.strokeStyle = isPrivacyLayer(selected) ? '#ffbf5c' : '#62d7ff';
+        selectionCtx.shadowColor = 'rgba(0,0,0,.85)';
+        selectionCtx.shadowBlur = Math.max(2, image.naturalWidth / 500);
+        selectionCtx.strokeRect(left, top, right - left, bottom - top);
+        selectionCtx.restore();
+      };
       const setLayerPropertiesOpen = open => {
         const shouldOpen = Boolean(open && findSelectedLayer());
         layerProperties.hidden = !shouldOpen;
@@ -1687,6 +1739,7 @@
         layerList.replaceChildren();
         layerHead.querySelector('.bug-studio-layer-count').textContent = String(strokes.length);
         canvas.dataset.selectedLayerId = selectedLayerId === null ? '' : String(selectedLayerId);
+        redrawSelectionOverlay();
         refreshLayerProperties();
         if (!strokes.length) {
           layerList.append(el('p', 'bug-studio-empty-layers', 'Your edits will appear here.'));
@@ -1766,6 +1819,7 @@
           .forEach(stroke => drawStroke(ctx, stroke, image));
         if (activeStroke && activeStroke.tool !== 'crop') drawStroke(ctx, activeStroke, image);
         redrawCrop();
+        redrawSelectionOverlay();
       };
       const redraw = () => {
         redrawDrawingOnly();

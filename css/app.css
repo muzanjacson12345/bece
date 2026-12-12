@@ -3899,6 +3899,9 @@ pre, code { overflow-wrap: anywhere; }
 .bug-studio-crop-overlay {
   position:absolute; inset:0; z-index:3; pointer-events:none;
 }
+.bug-studio-selection-overlay {
+  position:absolute; inset:0; z-index:4; pointer-events:none;
+}
 .bug-studio-layers {
   display:flex; flex-direction:column; min-height:0; gap:9px;
   padding:10px; border:1px solid var(--line,rgba(255,255,255,.1)); border-radius:13px;
@@ -4549,7 +4552,8 @@ pre, code { overflow-wrap: anywhere; }
   max-width:none !important;
 }
 .bug-studio-artboard .bug-editor-drawing,
-.bug-studio-artboard .bug-studio-crop-overlay {
+.bug-studio-artboard .bug-studio-crop-overlay,
+.bug-studio-artboard .bug-studio-selection-overlay {
   position:absolute;
   inset:0;
 }

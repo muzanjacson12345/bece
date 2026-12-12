@@ -2575,8 +2575,21 @@ async function main() {
         await propertyPage.waitForTimeout(300);
         const afterLayerMove = await propertyPage.locator('.bug-editor-drawing').evaluate(canvas => canvas.toDataURL('image/png'));
         const selectedAfterMove = await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-id');
+        const textSelectionOutline = await propertyPage.locator('.bug-studio-selection-overlay').evaluate(node => {
+          const context = node.getContext('2d');
+          const imageData = context.getImageData(0, 0, node.width, node.height).data;
+          let hasVisiblePixels = false;
+          for (let i = 3; i < imageData.length; i += 4) {
+            if (imageData[i] > 0) { hasVisiblePixels = true; break; }
+          }
+          return { layerId: node.dataset.selectedLayerId, locked: node.dataset.locked, hasVisiblePixels };
+        });
         if (selectedAfterMove !== textLayerId || beforeLayerMove === afterLayerMove) {
           throw new Error('A text layer could not be selected and moved directly on the canvas.');
+        }
+        if (textSelectionOutline.layerId !== textLayerId || textSelectionOutline.locked !== 'false'
+          || !textSelectionOutline.hasVisiblePixels) {
+          throw new Error('The selected text layer did not show its separate editor-only selection outline.');
         }
 
         // A privacy cover can be selected, but canvas dragging must never move it.
@@ -2606,8 +2619,15 @@ async function main() {
         await propertyPage.waitForTimeout(200);
         const afterCoverMove = await propertyPage.locator('.bug-editor-drawing').evaluate(canvas => canvas.toDataURL('image/png'));
         const selectedCover = await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-id');
+        const lockedOutline = await propertyPage.locator('.bug-studio-selection-overlay').evaluate(node => ({
+          layerId: node.dataset.selectedLayerId,
+          locked: node.dataset.locked
+        }));
         if (selectedCover !== coverLayerId || beforeCoverMove !== afterCoverMove) {
           throw new Error('A privacy cover moved or was not protected during direct canvas dragging.');
+        }
+        if (lockedOutline.layerId !== coverLayerId || lockedOutline.locked !== 'true') {
+          throw new Error('A selected privacy cover did not show its protected selection state.');
         }
         report.screenshotLayerMovementChecks.push({
           viewport: 'phone-390',
