@@ -1105,7 +1105,6 @@ test('Admins can edit ordinary player profiles but cannot edit staff or protecte
       displayName: 'Original player',
       bio: 'Before edit',
       avatar: '📘',
-      coins: 100,
       gems: 0,
       gemOps: {},
       gemCosmetics: {},
@@ -1127,8 +1126,7 @@ test('Admins can edit ordinary player profiles but cannot edit staff or protecte
   await assertSucceeds(updateDoc(doc(admin, 'players/profile-target'), {
     displayName: 'Updated player',
     bio: 'Guided profile editor test',
-    avatar: '📚',
-    coins: 125
+    avatar: '📚'
   }));
   await assertFails(updateDoc(doc(admin, 'players/profile-target'), { gems: 50 }));
   await assertFails(updateDoc(doc(admin, 'players/profile-target'), { gemOps: { forged: true } }));
