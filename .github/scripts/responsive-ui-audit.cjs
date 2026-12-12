@@ -2554,11 +2554,19 @@ async function main() {
         }
 
         // Move the text layer directly on the screenshot, not from the layer list.
+        // On mobile, choosing another tool group collapses Navigate. Reopen it before using Move.
+        const activateMoveTool = async () => {
+          const navigateGroup = propertyPage.locator('.bug-studio-tool-group[data-group="navigate"]');
+          if (await navigateGroup.getAttribute('data-expanded') !== 'true') {
+            await navigateGroup.locator('.bug-studio-tool-group-toggle').click({ timeout: 5000 });
+          }
+          await activateMoveTool();
+        };
         await propertyPage.getByRole('button', { name: 'Close layer properties' }).click();
         const textPoint = await drawPoint(false);
         const textLayerId = await propertyPage.locator('.bug-studio-layer-row.is-selected').getAttribute('data-layer-id');
         if (!textLayerId) throw new Error('The text layer did not expose its selected identity.');
-        await propertyPage.locator('.bug-tool-button[data-tool="move"]').click({ timeout: 5000 });
+        await activateMoveTool();
         const beforeLayerMove = await propertyPage.locator('.bug-editor-drawing').evaluate(canvas => canvas.toDataURL('image/png'));
         await propertyPage.mouse.move(textPoint.x + 3, textPoint.y + 3);
         await propertyPage.mouse.down();
@@ -2589,7 +2597,7 @@ async function main() {
           Number(document.querySelector('.bug-studio-layer-count')?.textContent || 0) === 3,
           null, { timeout: 8000 });
         const coverLayerId = await propertyPage.locator('.bug-studio-layer-row.is-selected').getAttribute('data-layer-id');
-        await propertyPage.locator('.bug-tool-button[data-tool="move"]').click({ timeout: 5000 });
+        await activateMoveTool();
         const beforeCoverMove = await propertyPage.locator('.bug-editor-drawing').evaluate(canvas => canvas.toDataURL('image/png'));
         await propertyPage.mouse.move(coverStart.x + 12, coverStart.y + 12);
         await propertyPage.mouse.down();
