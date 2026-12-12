@@ -517,6 +517,11 @@ assert.match(legacyFallback, /requestedVisibility !== 'private'/);
 
 // Legacy report migration must be previewed read-only and explicitly confirmed.
 assert.match(app, /async function previewMigration\(onProgress\)/);
+assert.match(app, /previewMigration, migrateExisting/);
+assert.ok(styles.includes('.bug-project-share-links {'), 'Screenshot Studio share panel must have its own responsive styling');
+assert.ok(styles.includes('.bug-project-share-link-row {'), 'Screenshot Studio share rows must have a responsive layout');
+assert.ok(styles.includes('.bug-project-share-link-row .bug-tool-button {'), 'share link actions need usable touch targets');
+
 assert.match(app, /dryRun: true/);
 assert.match(app, /result\.dryRun !== true/);
 assert.match(app, /Preview & migrate existing reports/);
