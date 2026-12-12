@@ -442,4 +442,29 @@ assert.ok(rules.includes('request.resource.data.data.size() <= 180000'));
 assert.ok(rules.includes('request.resource.data.stateJson.size() <= 450000'));
 assert.ok(capture.includes('Private cloud backup saved'));
 
+// Admins receive a guided, whitelisted profile editor. Only the Owner may use the
+// advanced full-record JSON editor or restore versioned backups.
+assert.match(app, /async function editProfile\\(p\\)/);
+assert.match(app, /async function readFreshPlayerRecord\\(player\\)/);
+assert.match(app, /const PROFILE_SUPPORTED_FIELDS = \\[/);
+assert.match(app, /function isSafeProfileData\\(value, depth = 0\\)/);
+assert.match(app, /if \\(!S\\.isOwner \\|\\| !canAct\\(p\\)\\) return App\\.toast\\('Owner access is required for the advanced player record editor\\.'/);
+const advancedEditor = section(app, 'async function editRecord(p)', 'async function setBagItem(p', 'Owner advanced record editor');
+assert.match(advancedEditor, /if \\(!S\\.isOwner \\|\\| !canAct\\(p\\)\\)/);
+const staffPlayerControls = section(app, 'function controls(p)', '/* ---------- tabs ---------- */', 'staff player controls');
+assert.match(staffPlayerControls, /Guided profile editor/);
+assert.match(staffPlayerControls, /S\\.isOwner \\? \\[btn\\([\\s\\S]*Advanced JSON editor/);
+assert.match(app, /function exportSupportedPlayerBackup\\(\\)/);
+assert.match(app, /function exportOwnerBagsBackup\\(\\)/);
+assert.match(app, /async function restoreOwnerBackup\\(bagOnly\\)/);
+assert.match(app, /if \\(!S\\.isOwner\\) return App\\.toast\\('Owner access required\\.'/);
+assert.match(app, /format: 'bece-player-backup', version: 1/);
+assert.match(app, /format: 'bece-bag-backup', version: 1/);
+assert.match(app, /id !== S\\.uid && roleOf\\(id\\) === 'owner'/);
+assert.match(app, /value\\.confirm\\.trim\\(\\) === 'RESTORE'/);
+assert.match(app, /currentPlayers\\.has\\(id\\)/);
+assert.match(app, /PROFILE_SUPPORTED_FIELDS/);
+assert.match(app, /function ownerBagRestorePatch\\(data\\)/);
+assert.match(app, /allowedIds\\.has\\(title\\)/);
+
 console.log('Performance and bug-report guardrails passed: exact-marker fail-closed sync, public/private data boundary, live staff sessions, migration paging, screenshot redaction, attachment access/cleanup, and Owner-only template publishing.');
