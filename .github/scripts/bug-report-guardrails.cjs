@@ -323,7 +323,7 @@ assert.match(capture, /modeButton\.addEventListener\('click'/);
 assert.match(capture, /button\.hidden = editorMode === 'simple' && !simpleTools\.has\(key\)/);
 assert.match(capture, /const exportFormatLabel = el\('label', 'bug-studio-export-format'\)/);
 assert.ok(capture.includes("output.toDataURL(mimeType, mimeType === 'image/jpeg' ? 0.92 : undefined)"));
-assert.ok(capture.includes("new ClipboardItemClass({ 'image/png': blob })"));
+assert.ok(capture.includes("new ClipboardItemClass({ 'image/png': blobPromise })"));
 assert.match(capture, /const ClipboardItemClass = window\.ClipboardItem/);
 assert.match(capture, /const blobPromise = new Promise\(\(resolve, reject\) => \{/);
 assert.match(capture, /new ClipboardItemClass\(\{ 'image\/png': blobPromise \}\)/);
