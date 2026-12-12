@@ -480,6 +480,13 @@ for (const [source, required] of [
   [rules, "request.resource.data.active == false"],
   [rules, "get(shareLinkPath(tokenId)).data.expiresAt > request.time"]
 ]) assert.ok(source.includes(required), 'Screenshot Studio share-link security is missing: ' + required);
+const shareUrlBuilder = section(capture, 'function buildScreenshotShareUrl', 'function getScreenshotStudioAccount', 'Screenshot Studio share URL builder');
+assert.match(shareUrlBuilder, /url\.hash = 'bece-share\/' \+ encodeURIComponent\(projectId\) \+ '\/' \+ token/);
+assert.doesNotMatch(shareUrlBuilder, /searchParams\.set\('beceProjectShare'/);
+assert.match(html, /url\.hash\.match\(\/\^#bece-share/);
+assert.match(html, /if \(shareMatch\) url\.hash = ''/);
+assert.match(capture, /currentUrl\.hash\.match\(\/\^#bece-share/);
+
 assert.ok(
   rules.includes("allow create: if signedIn()\n          && !isBanned()\n          && exists(projectDocPath())"),
   'banned accounts must not redeem a Screenshot Studio share link'
