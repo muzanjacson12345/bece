@@ -57,12 +57,16 @@
 
   function getScreenshotStudioAccount() {
     try {
-      if (typeof S !== 'undefined' && S) {
-        return {
-          db: S.db || null,
-          uid: typeof S.uid === 'string' ? S.uid : '',
-          isOwner: S.isOwner === true
-        };
+      const readContext = window.BECE_STAFF_CONTEXT;
+      if (typeof readContext === 'function') {
+        const account = readContext();
+        if (account && typeof account === 'object') {
+          return {
+            db: account.db || null,
+            uid: typeof account.uid === 'string' ? account.uid : '',
+            isOwner: account.isOwner === true
+          };
+        }
       }
     } catch {}
     return { db: null, uid: '', isOwner: false };
