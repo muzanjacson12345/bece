@@ -3015,7 +3015,7 @@
           const list = el('div', 'bug-project-library-list bug-project-collaborator-list');
           const sharePanel = el('section', 'bug-project-share-links');
           const shareHeading = el('strong', 'bug-project-library-cloud-heading', 'Revocable share links');
-          const shareDescription = el('p', 'bug-project-library-notice', 'Create a private link, choose view or edit access, and set an expiry. Anyone with the link must sign in and accept. You can revoke a link at any time.');
+          const shareDescription = el('p', 'bug-project-library-notice', 'Create a private link, choose view or edit access, and set an expiry. Anyone with the link must sign in and accept. For security, the raw link secret is copied when created but is not stored in Firestore; if you lose it, revoke the link and create a replacement.');
           const shareControls = el('div', 'bug-project-share-form');
           const shareRole = document.createElement('select');
           shareRole.className = 'adm-sel';
