@@ -144,6 +144,19 @@
     return true;
   }
 
+  function normalizeProjectImageData(source, image) {
+    if (typeof source === 'string' && PROJECT_IMAGE_PATTERN.test(source)) return source;
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d', { alpha: false });
+    if (!context) throw new Error('Project image data could not be prepared.');
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.92);
+  }
+
   function downloadScreenshotProject(project) {
     if (!validateScreenshotProject(project)) throw new Error('This project is not valid and cannot be exported.');
     const exportProject = { ...project };
@@ -1025,6 +1038,9 @@
       let activeStroke = null;
       let navigator = null;
       const imageEdits = { rotation: 0, flipX: false, flipY: false, brightness: 100, contrast: 100, saturation: 100 };
+      const projectImageData = normalizeProjectImageData(source, image);
+      const projectPrivacyBaseData = privacyBaseImage
+        ? normalizeProjectImageData(privacyBaseImage.src, privacyBaseImage) : null;
       const projectId = editorOptions.project && typeof editorOptions.project.id === 'string'
         ? editorOptions.project.id : createScreenshotProjectId();
       let projectName = editorOptions.project && typeof editorOptions.project.name === 'string'
@@ -1044,8 +1060,8 @@
         manualSaved: projectManualSaved,
         createdAt: projectCreatedAt,
         updatedAt: Date.now(),
-        imageData: source,
-        privacyBaseData: privacyBaseImage ? privacyBaseImage.src : null,
+        imageData: projectImageData,
+        privacyBaseData: projectPrivacyBaseData,
         imageWidth: image.naturalWidth,
         imageHeight: image.naturalHeight,
         sourceMeta: {
