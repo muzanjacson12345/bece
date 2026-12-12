@@ -1306,7 +1306,6 @@ service cloud.firestore {
           && request.resource.data.invitedBy == resource.data.invitedBy
           && request.resource.data.status in ['active', 'declined']
           && request.resource.data.acceptedAt is timestamp
-          && request.resource.data.acceptedAt == request.time
           && request.resource.data.updatedAt is timestamp
           && request.resource.data.updatedAt == request.time;
 
