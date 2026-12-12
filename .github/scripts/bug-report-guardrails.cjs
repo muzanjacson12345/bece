@@ -450,6 +450,10 @@ for (const [source, required] of [
   [responsiveAudit, 'Screenshot Studio launcher is missing capture or upload options']
 ]) assert.ok(source.includes(required), 'Standalone Screenshot Studio feature is missing: ' + required);
 
+// A player may share their own personal cloud project; this is not a platform-Owner-only feature.
+assert.match(capture, /if \(remote\.ownerUid !== cloudAccount\.uid\)/);
+assert.doesNotMatch(capture, /if \(!cloudAccount\.isOwner \|\| remote\.ownerUid !== cloudAccount\.uid\)/);
+
 // Revocable project links use a high-entropy token, a bounded expiry and a
 // server-enforced membership check. Recipients must be signed in and accept.
 for (const [source, required] of [
