@@ -6137,6 +6137,11 @@ async function init() {
     S.db.collection('staffRoster').onSnapshot(sn => { S.roster = new Map(sn.docs.map(d => [d.id, d.data().role === 'owner' ? 'owner' : 'admin'])); S.rosterData = new Map(sn.docs.map(d => [d.id, d.data()])); refreshBans(); refreshAdmin(true); Adm.paint(); }, () => {});
     S.db.doc('settings/app').onSnapshot(sn => { S.settings = sn.exists ? sn.data() : {}; Adm.paint(); Shop.render(); }, () => {});
     Bugs.start();
+    if (window.BeceBugCapture && typeof window.BeceBugCapture.handleShareLink === 'function') {
+      window.BeceBugCapture.handleShareLink().catch(error => {
+        console.warn('[BECE Screenshot Studio] Share-link handoff failed:', error);
+      });
+    }
     // Keep only this player's full profile live during normal startup. The all-player
     // collection listener is started lazily when Friends, Duels, Shop, Me or Admin opens.
     S.db.doc('players/' + S.uid).onSnapshot(sn => {
