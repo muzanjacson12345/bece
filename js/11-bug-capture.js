@@ -1684,6 +1684,8 @@
             projects.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
             projects.forEach(project => {
               const row = el('article', 'bug-project-library-row');
+              row.dataset.projectId = project.id;
+              row.dataset.projectGroupId = project.projectId || project.id;
               const details = el('div', 'bug-project-library-details');
               const name = el('strong', '', String(project.name || 'Untitled project').slice(0, 80));
               const savedAt = Number.isFinite(project.updatedAt)
@@ -1811,7 +1813,11 @@
             parsed.createdAt = Date.now();
             parsed.updatedAt = parsed.createdAt;
             parsed.manualSaved = true;
-            await flushProjectAutosave();
+            const currentDraftSaved = await flushProjectAutosave();
+            if (!currentDraftSaved) {
+              notice.textContent = 'Your current edits could not be saved because this project changed elsewhere. Save or export them before importing another project.';
+              return;
+            }
             await persistProjectRecord(parsed);
             overlayLibrary.remove();
             if (!cleanup()) return;
