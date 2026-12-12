@@ -254,7 +254,7 @@ async function main() {
     ['Bug-report sync validates actual Owner/Admin sessions server-side', gemsWorkerSource.includes('verifyBugStaffRole') && gemsWorkerSource.includes('ownerSessions/') && gemsWorkerSource.includes('adminSessions/') && gemsWorkerSource.includes('config/owner')],
   ];
   const bugRulesFeatures = [
-    ['Screenshot attachments are limited to the reporter and authorised staff', firestoreRulesSource.includes('match /attachments/{attachmentId}') && firestoreRulesSource.includes("get(parentReportPath()).data.get('uid', '') == request.auth.uid || isStaff()")],
+    ['Screenshot attachments are limited to the reporter, authorised staff and assigned team members', firestoreRulesSource.includes('match /attachments/{attachmentId}') && firestoreRulesSource.includes("get(parentReportPath()).data.get('uid', '') == request.auth.uid") && firestoreRulesSource.includes("get(parentReportPath()).data.get('assignedToUid', '') == request.auth.uid") && firestoreRulesSource.includes('isStaff()')],
     ['Only the report owner can create the screenshot attachment', firestoreRulesSource.includes("get(parentReportPath()).data.get('uid', '') == request.auth.uid")],
     ['A report cannot claim a screenshot until the private attachment exists', firestoreRulesSource.includes("request.resource.data.get('hasScreenshot', false) is bool\n        && request.resource.data.get('hasScreenshot', false) == false;")],
     ['Reporter can clean up an incomplete screenshot while the report has no attachment flag', firestoreRulesSource.includes("get('hasScreenshot', false) == false") && firestoreRulesSource.includes('allow delete: if isOwner()')],
