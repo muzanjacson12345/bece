@@ -3938,6 +3938,57 @@
     });
   }
 
+  function openStudio() {
+    if (session) return;
+    const overlay = el('section', 'bug-project-library-overlay bug-studio-entry-overlay');
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'Open Screenshot Studio');
+    overlay.setAttribute('data-bug-capture-ignore', '');
+    const card = el('div', 'bug-project-library-card bug-studio-entry-card');
+    const header = el('header', 'bug-project-library-head');
+    const heading = el('div', 'bug-project-library-title');
+    heading.append(
+      el('strong', '', 'Screenshot Studio'),
+      el('span', '', 'Create or edit a screenshot without submitting a bug report.')
+    );
+    const close = el('button', 'bug-editor-close', 'Close');
+    close.type = 'button';
+    close.addEventListener('click', () => overlay.remove());
+    header.append(heading, close);
+    const message = el('p', 'bug-project-library-notice',
+      'Your editable work stays in your private project library on this device unless you choose to back it up to your signed-in cloud account.');
+    const captureButton = el('button', 'btn btn-primary', 'Capture this app screen');
+    const uploadButton = el('button', 'btn btn-ghost', 'Upload an image');
+    captureButton.type = uploadButton.type = 'button';
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = 'image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif';
+    fileInput.hidden = true;
+    fileInput.setAttribute('aria-label', 'Choose an image for Screenshot Studio');
+    const actions = el('div', 'bug-project-library-actions bug-studio-entry-actions');
+    actions.append(captureButton, uploadButton, fileInput);
+    card.append(header, message, actions);
+    overlay.append(card);
+    document.body.append(overlay);
+
+    const finish = () => {
+      window.dispatchEvent(new CustomEvent('bece:screenshot-studio-finished'));
+    };
+    captureButton.addEventListener('click', () => {
+      overlay.remove();
+      start({ onDone: finish });
+    });
+    uploadButton.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      overlay.remove();
+      editFile(file, finish, () => {});
+      fileInput.value = '';
+    });
+  }
+
   function editFile(file, onDone, onCancel) {
     readFile(file).then(source => openEditor(source, onDone, onCancel)).catch(error => {
       window.alert(error && error.message ? error.message : 'Could not load the selected image.');
@@ -4192,6 +4243,7 @@
   window.BeceBugCapture = Object.freeze({
     start,
     editFile,
+    openStudio,
     viewAttachment
   });
 })();
