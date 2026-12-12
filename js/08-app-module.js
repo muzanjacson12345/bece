@@ -1289,7 +1289,24 @@ function buildProfileCard() {
   act.append(toggle); head.append(av, who, act);
   const tiles = o('div', 'stat-tiles'), meter = o('progress', 'meter');
   main.append(head, tiles, meter);
-  { const bugRow = o('div', 'pc-bug'), bb = o('button', 'btn btn-ghost btn-sm', '\u{1F41E} Report a bug'), publicButton = o('button', 'btn btn-ghost btn-sm', 'Public reports'); bb.type = publicButton.type = 'button'; bb.onclick = () => Bugs.open(); publicButton.onclick = () => Bugs.openPublic(); bugRow.append(o('span', 'muted', 'Something broken, or hard to read on your phone?'), bb, publicButton); main.append(bugRow); }
+  {
+    const bugRow = o('div', 'pc-bug');
+    const bb = o('button', 'btn btn-ghost btn-sm', '\u{1F41E} Report a bug');
+    const studioButton = o('button', 'btn btn-ghost btn-sm', '\u{1F3A8} Screenshot Studio');
+    const publicButton = o('button', 'btn btn-ghost btn-sm', 'Public reports');
+    bb.type = studioButton.type = publicButton.type = 'button';
+    bb.onclick = () => Bugs.open();
+    studioButton.onclick = () => {
+      if (window.BeceBugCapture && typeof window.BeceBugCapture.openStudio === 'function') {
+        window.BeceBugCapture.openStudio();
+      } else {
+        App.toast('Screenshot Studio is not available. Reload and try again.', 'warn');
+      }
+    };
+    publicButton.onclick = () => Bugs.openPublic();
+    bugRow.append(o('span', 'muted', 'Report a problem, edit a screenshot, or browse public reports.'), bb, studioButton, publicButton);
+    main.append(bugRow);
+  }
   { const assigned = o('div', 'pc-bug'), title = o('strong', '', 'Bug Team assignments'), note = o('span', 'muted', 'Reports assigned to you'), button = o('button', 'btn btn-ghost btn-sm', 'View assigned'); button.type = 'button'; button.onclick = () => Bugs.openAssigned(); assigned.append(title, note, button); main.append(assigned); }
   el.append(banner, main);
 
@@ -2868,6 +2885,10 @@ const bugStatusKey = value => ({
   done: 'resolved',
   wontfix: 'wont_fix'
 })[value] || (BUG_CANONICAL_STATUSES.includes(value) ? value : 'received');
+window.addEventListener('bece:screenshot-studio-finished', () => {
+  App.toast('Screenshot Studio closed. Check Projects for any saved drafts.', 'good');
+});
+
 const Bugs = (() => {
   const defaultTaxonomy = {
     categories: BUG_CATS.map(([id, label]) => ({ id, label })),
