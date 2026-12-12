@@ -3020,6 +3020,47 @@ const Bugs = (() => {
     } while (pageToken);
     return totals;
   }
+
+  async function previewLegacyScreenshotRollback(onProgress) {
+    let pageToken = '', pages = 0;
+    const totals = { scanned: 0, wouldRollback: 0, noMigration: 0, malformed: 0, conflict: 0, failed: 0 };
+    do {
+      const result = await githubRequest({
+        action: 'rollbackLegacyScreenshots',
+        dryRun: true,
+        pageToken: pageToken || undefined,
+        pageSize: 10
+      });
+      if (result.dryRun !== true) throw new Error('SCREENSHOT_ROLLBACK_PREVIEW_NOT_READ_ONLY');
+      Object.keys(totals).forEach(key => { totals[key] += Number(result[key]) || 0; });
+      pageToken = result.nextPageToken || '';
+      pages++;
+      if (onProgress) onProgress({ ...totals, pages, hasMore: !!pageToken });
+      if (pages > 500) throw new Error('MIGRATION_PAGE_LIMIT');
+    } while (pageToken);
+    totals.pages = pages;
+    return totals;
+  }
+  async function rollbackLegacyScreenshots(onProgress) {
+    let pageToken = '', pages = 0;
+    const totals = { scanned: 0, rolledBack: 0, noMigration: 0, malformed: 0, conflict: 0, failed: 0 };
+    do {
+      const result = await githubRequest({
+        action: 'rollbackLegacyScreenshots',
+        confirmRollback: true,
+        backupConfirmed: true,
+        pageToken: pageToken || undefined,
+        pageSize: 10
+      });
+      if (result.dryRun === true) throw new Error('SCREENSHOT_ROLLBACK_NOT_WRITTEN');
+      Object.keys(totals).forEach(key => { totals[key] += Number(result[key]) || 0; });
+      pageToken = result.nextPageToken || '';
+      pages++;
+      if (onProgress) onProgress({ ...totals, pages, hasMore: !!pageToken });
+      if (pages > 500) throw new Error('MIGRATION_PAGE_LIMIT');
+    } while (pageToken);
+    return totals;
+  }
   async function viewScreenshot(report) {
     if (!report || !report.id) return;
     try {
@@ -3792,7 +3833,7 @@ const Bugs = (() => {
     setTimeout(() => search.focus(), 60);
   }
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#bug-open')) open(); });
-  return { open, openPublic, openDiscussion, openActivity, openAssigned, openUpdates, addNotification: addBugNotification, start, syncOne, publishReport, syncStatus, shareScreenshot, revokeScreenshotShare, previewMigration, migrateExisting, previewLegacyScreenshotMigration, migrateLegacyScreenshots, viewScreenshot };
+  return { open, openPublic, openDiscussion, openActivity, openAssigned, openUpdates, addNotification: addBugNotification, start, syncOne, publishReport, syncStatus, shareScreenshot, revokeScreenshotShare, previewMigration, migrateExisting, previewLegacyScreenshotMigration, migrateLegacyScreenshots, previewLegacyScreenshotRollback, rollbackLegacyScreenshots, viewScreenshot };
 })();
 
 const Adm = (() => {
@@ -5731,7 +5772,53 @@ const Adm = (() => {
           legacyScreenshots.textContent = 'Preview & migrate old screenshots';
         }
       });
-      w.append(elx('div', 'adm-card', elx('h4', '', '\\u{1F451} Owner tools'), elx('div', 'adm-btns', migrate, backupReports, legacyScreenshots, btn('Manage categories & tags', 'btn-ghost btn-sm', bugManageTaxonomy), btn('Manage team members', 'btn-ghost btn-sm', bugManageTeam), btn('Export CSV', 'btn-ghost btn-sm', bugCsv), btn('Clear fixed/closed\\u2026', 'btn-ghost btn-sm adm-danger', bugClearDone))));
+      const rollbackScreenshots = btn('Preview & rollback screenshot migration', 'btn-ghost btn-sm adm-danger', async () => {
+        rollbackScreenshots.disabled = true;
+        rollbackScreenshots.textContent = 'Checking migrated screenshots…';
+        try {
+          const preview = await Bugs.previewLegacyScreenshotRollback(progress => {
+            rollbackScreenshots.textContent = 'Checking… ' + progress.scanned + ' reports';
+          });
+          if (!preview.wouldRollback) {
+            App.toast(
+              'Rollback preview: ' + preview.scanned + ' reports checked; no safe migration copies need rollback. '
+                + preview.noMigration + ' were not migrated; ' + preview.conflict + ' need manual review.',
+              preview.failed || preview.conflict || preview.malformed ? 'warn' : 'good'
+            );
+            return;
+          }
+          const confirmation = await ask({
+            title: 'Roll back copied legacy screenshots?',
+            intro: preview.wouldRollback + ' verified migration copies can be removed. The original legacy screenshot documents will remain in place. Newer player screenshots will be preserved; records with inconsistent counts or altered copies will be skipped. Download and check a fresh full report backup first.',
+            fields: [
+              { key: 'backup', label: 'Type BACKUP VERIFIED', max: 30 },
+              { key: 'confirm', label: 'Type ROLLBACK to continue', max: 20 }
+            ],
+            ok: 'Restore the old screenshot format',
+            danger: true,
+            validate: value => value.backup.trim() === 'BACKUP VERIFIED' && value.confirm.trim() === 'ROLLBACK'
+              ? '' : 'Verify your backup, then type BACKUP VERIFIED and ROLLBACK exactly.'
+          });
+          if (!confirmation) return;
+          rollbackScreenshots.textContent = 'Rolling back…';
+          const result = await Bugs.rollbackLegacyScreenshots(progress => {
+            rollbackScreenshots.textContent = 'Rolling back… ' + progress.rolledBack + ' reports';
+          });
+          App.toast(
+            result.rolledBack + ' migration copies removed; ' + result.noMigration
+              + ' had no migration copy; ' + result.conflict + ' were left untouched; '
+              + result.failed + ' failed. Original legacy screenshots were preserved.',
+            result.failed || result.conflict || result.malformed ? 'warn' : 'good'
+          );
+          Adm.paint(true);
+        } catch (error) {
+          App.toast(error && error.message ? error.message : 'Legacy screenshot rollback could not start.', 'warn');
+        } finally {
+          rollbackScreenshots.disabled = false;
+          rollbackScreenshots.textContent = 'Preview & rollback screenshot migration';
+        }
+      });
+      w.append(elx('div', 'adm-card', elx('h4', '', '\\u{1F451} Owner tools'), elx('div', 'adm-btns', migrate, backupReports, legacyScreenshots, rollbackScreenshots, btn('Manage categories & tags', 'btn-ghost btn-sm', bugManageTaxonomy), btn('Manage team members', 'btn-ghost btn-sm', bugManageTeam), btn('Export CSV', 'btn-ghost btn-sm', bugCsv), btn('Clear fixed/closed\\u2026', 'btn-ghost btn-sm adm-danger', bugClearDone))));
     }
     return w;
   }
