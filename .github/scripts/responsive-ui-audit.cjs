@@ -2487,16 +2487,18 @@ async function main() {
             if (right - left < 60 || bottom - top < 40) throw new Error('Layer property test canvas is not visible.');
             return { x: left + (right - left) * 0.28, y: top + (bottom - top) * 0.32 };
           });
+          let targetPoint = point;
           if (drag) {
             await propertyPage.mouse.move(point.x, point.y);
             await propertyPage.mouse.down();
             await propertyPage.mouse.move(point.x + 58, point.y + 34, { steps: 5 });
             await propertyPage.mouse.up();
           } else {
-            await propertyPage.mouse.click(point.x + 90, point.y + 60);
+            targetPoint = { x: point.x + 90, y: point.y + 60 };
+            await propertyPage.mouse.click(targetPoint.x, targetPoint.y);
           }
           await propertyPage.waitForTimeout(250);
-          return point;
+          return targetPoint;
         };
         await drawPoint(true);
         await propertyPage.waitForFunction(() =>
