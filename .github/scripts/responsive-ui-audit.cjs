@@ -2311,20 +2311,36 @@ async function main() {
         await ownerTemplatePage.locator('.bug-template-library-overlay').waitFor({ state: 'detached', timeout: 5000 });
         await ownerTemplatePage.evaluate(() => {
           window.__ownerTemplateWrites = [];
+          window.__mockOwnerTemplates = [];
           const mockCollection = {
             where() { return this; },
             limit() { return this; },
-            get: async () => ({ forEach() {} }),
+            get: async () => ({
+              forEach(callback) {
+                window.__mockOwnerTemplates.forEach(record => callback({
+                  id: record.id,
+                  data: () => record.data
+                }));
+              }
+            }),
             add: async data => {
               window.__ownerTemplateWrites.push({
                 collection: 'screenshotTemplates',
                 data: JSON.parse(JSON.stringify(data, (key, value) => value && value.__serverTimestamp === true ? 'SERVER_TIMESTAMP_FIXTURE' : value))
               });
+              window.__mockOwnerTemplates.push({ id: 'mock-owner-template-1', data: { ...data } });
               return { id: 'mock-owner-template-1' };
             },
             doc: id => ({
-              update: async data => { window.__ownerTemplateWrites.push({ id, update: data }); },
-              delete: async () => { window.__ownerTemplateWrites.push({ id, deleted: true }); }
+              update: async data => {
+                window.__ownerTemplateWrites.push({ id, update: data });
+                const record = window.__mockOwnerTemplates.find(item => item.id === id);
+                if (record) Object.assign(record.data, data);
+              },
+              delete: async () => {
+                window.__ownerTemplateWrites.push({ id, deleted: true });
+                window.__mockOwnerTemplates = window.__mockOwnerTemplates.filter(item => item.id !== id);
+              }
             })
           };
           window.__mockOwnerDb = { collection: name => {
@@ -2377,14 +2393,36 @@ async function main() {
           || savedTemplate.layers.some(layer => ['cover', 'blur', 'pixelate', 'crop', 'eraser'].includes(layer.tool))) {
           throw new Error('Owner template publishing did not create a bounded annotation-only document: ' + JSON.stringify(savedTemplate));
         }
+        const ownerTemplateRow = ownerTemplatePage.locator('.bug-template-library-row').filter({ hasText: 'QA reusable template' });
+        await ownerTemplateRow.waitFor({ state: 'visible', timeout: 5000 });
+        await ownerTemplateRow.getByRole('button', { name: 'Unpublish', exact: true }).click({ timeout: 5000 });
+        await ownerTemplateRow.getByRole('button', { name: 'Publish', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+        await ownerTemplateRow.getByRole('button', { name: 'Publish', exact: true }).click({ timeout: 5000 });
+        await ownerTemplateRow.getByRole('button', { name: 'Unpublish', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+        await ownerTemplatePage.once('dialog', dialog => dialog.accept());
+        await ownerTemplateRow.getByRole('button', { name: 'Delete', exact: true }).click({ timeout: 5000 });
+        await ownerTemplateRow.waitFor({ state: 'detached', timeout: 5000 });
+        const ownerLifecycle = await ownerTemplatePage.evaluate(() => ({
+          unpublishRecorded: window.__ownerTemplateWrites.some(item => item.id === 'mock-owner-template-1' && item.update?.active === false),
+          republishRecorded: window.__ownerTemplateWrites.some(item => item.id === 'mock-owner-template-1' && item.update?.active === true),
+          deleteRecorded: window.__ownerTemplateWrites.some(item => item.id === 'mock-owner-template-1' && item.deleted === true),
+          mockLibraryEmpty: window.__mockOwnerTemplates.length === 0
+        }));
+        if (!ownerLifecycle.unpublishRecorded || !ownerLifecycle.republishRecorded
+          || !ownerLifecycle.deleteRecorded || !ownerLifecycle.mockLibraryEmpty) {
+          throw new Error('Owner template management actions did not complete the expected lifecycle: ' + JSON.stringify(ownerLifecycle));
+        }
         report.screenshotTemplateChecks.push({
           viewport: 'phone-390',
           isolatedOwnerFixtureCanPublish: true,
           sharedRecordContainsOnlyTemplateFields: true,
           noOwnerUidOrScreenshotPayloadPublished: true,
           privacyMasksExcludedFromPublishedTemplate: true,
+          ownerCanUnpublishTemplate: true,
+          ownerCanRepublishTemplate: true,
+          ownerCanDeleteTemplate: true,
         });
-        console.log('Owner template publishing passed — isolated mock only');
+        console.log('Owner template publishing and management passed — isolated mock only');
       } catch (error) {
         report.failures.push('phone-390/owner-template-publishing: ' + String(error));
       } finally {
