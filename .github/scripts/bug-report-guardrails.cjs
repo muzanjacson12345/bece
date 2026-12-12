@@ -114,6 +114,16 @@ const migrationPreview = worker.slice(migrationPreviewStart, migrationPreviewEnd
 assert.doesNotMatch(migrationPreview, /saveBugPublicationState|createOrFindGithubBugIssue|ensurePublicBugReport|firestoreRequest\([^)]*PATCH/);
 
 
+assert.match(worker, /action === 'migrateLegacyScreenshots'/);
+assert.match(worker, /role !== 'owner'.*Only the Owner can migrate legacy screenshots/);
+assert.match(worker, /payload\.backupConfirmed === true/);
+assert.match(worker, /LEGACY_SCREENSHOT_COPY_ID/);
+assert.match(worker, /legacyScreenshotCopyMatches/);
+assert.doesNotMatch(worker.slice(worker.indexOf('async function migrateLegacyScreenshotRecord'), worker.indexOf('async function handleLegacyScreenshotMigration')), /method: 'DELETE'/);
+assert.match(app, /Preview & migrate old screenshots/);
+assert.match(app, /Type BACKUP VERIFIED after checking your backup/);
+assert.match(app, /original old screenshot documents will NOT be deleted/);
+
 assert.match(worker, /GITHUB_SYNC_NOT_CONFIGURED/);
 assert.match(worker, /env\.GITHUB_TOKEN/);
 
