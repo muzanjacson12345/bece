@@ -2934,6 +2934,30 @@ const Bugs = (() => {
     if (!reportId) throw new Error('REPORT_ID_REQUIRED');
     return githubRequest({ action: 'revokeImage', reportId: String(reportId) });
   }
+  async function previewMigration(onProgress) {
+    let pageToken = '';
+    const totals = { scanned: 0, wouldSync: 0, legacyLinkedToPreserve: 0, privateSkipped: 0, malformed: 0 };
+    let pages = 0;
+    do {
+      const result = await githubRequest({
+        action: 'migrate',
+        dryRun: true,
+        pageToken: pageToken || undefined,
+        pageSize: 10
+      });
+      if (result.dryRun !== true) throw new Error('MIGRATION_PREVIEW_NOT_READ_ONLY');
+      totals.scanned += Number(result.scanned) || 0;
+      totals.wouldSync += Number(result.wouldSync) || 0;
+      totals.legacyLinkedToPreserve += Number(result.legacyLinkedToPreserve) || 0;
+      totals.privateSkipped += Number(result.privateSkipped) || 0;
+      totals.malformed += Number(result.malformed) || 0;
+      pageToken = result.nextPageToken || '';
+      pages++;
+      if (onProgress) onProgress({ ...totals, pages, hasMore: !!pageToken });
+      if (pages > 500) throw new Error('MIGRATION_PAGE_LIMIT');
+    } while (pageToken);
+    return totals;
+  }
   async function migrateExisting(onProgress) {
     let pageToken = '', totals = { scanned: 0, synced: 0, skipped: 0, failed: 0 }, pages = 0;
     do {
@@ -3718,7 +3742,7 @@ const Bugs = (() => {
     setTimeout(() => search.focus(), 60);
   }
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#bug-open')) open(); });
-  return { open, openPublic, openDiscussion, openActivity, openAssigned, openUpdates, addNotification: addBugNotification, start, syncOne, publishReport, syncStatus, shareScreenshot, revokeScreenshotShare, migrateExisting, viewScreenshot };
+  return { open, openPublic, openDiscussion, openActivity, openAssigned, openUpdates, addNotification: addBugNotification, start, syncOne, publishReport, syncStatus, shareScreenshot, revokeScreenshotShare, previewMigration, migrateExisting, viewScreenshot };
 })();
 
 const Adm = (() => {
@@ -5411,16 +5435,50 @@ const Adm = (() => {
     const filterControls = elx('div', 'bug-board-filters', categoryFilter, priorityFilter, visibilityFilter, assignmentFilter, sortFilter);
     fill(); w.append(heading, metrics, charts, q, filterControls, chips, quick, info, bulkBar, list);
     if (S.isOwner) {
-      const migrate = btn('Migrate existing reports to GitHub', 'btn-primary btn-sm', async () => {
-        migrate.disabled = true; migrate.textContent = 'Migrating…';
+      const migrate = btn('Preview & migrate existing reports', 'btn-primary btn-sm', async () => {
+        migrate.disabled = true; migrate.textContent = 'Previewing…';
         try {
+          const preview = await Bugs.previewMigration(progress => {
+            migrate.textContent = 'Previewing… ' + progress.scanned + ' checked';
+          });
+          const candidates = preview.wouldSync + preview.legacyLinkedToPreserve;
+          if (!candidates) {
+            App.toast(
+              'Preview complete: ' + preview.scanned + ' checked; no eligible public reports to migrate. '
+              + preview.privateSkipped + ' private report(s) skipped.',
+              'good'
+            );
+            return;
+          }
+          const confirmation = await ask({
+            title: 'Review report migration',
+            intro: preview.scanned + ' report(s) checked across ' + preview.pages + ' page(s). '
+              + preview.wouldSync + ' public report(s) need a GitHub issue; '
+              + preview.legacyLinkedToPreserve + ' already-linked legacy report(s) will be preserved/repaired; '
+              + preview.privateSkipped + ' private report(s) will be skipped; '
+              + preview.malformed + ' malformed record(s) will be skipped. '
+              + 'The preview made no changes. The next step can create GitHub issues for eligible public reports and repair projections for legacy linked public reports. Private unlinked reports will not be published.',
+            fields: [{ key: 'confirm', label: 'Type MIGRATE to continue', max: 20 }],
+            ok: 'Continue migration',
+            danger: true,
+            validate: value => value.confirm.trim() === 'MIGRATE' ? '' : 'Type MIGRATE exactly.'
+          });
+          if (!confirmation) return;
+          migrate.textContent = 'Migrating…';
           const result = await Bugs.migrateExisting(progress => {
             migrate.textContent = 'Migrating… ' + progress.scanned + ' checked · ' + progress.synced + ' created';
           });
-          App.toast('Migration finished: ' + result.synced + ' created, ' + result.skipped + ' already linked, ' + result.failed + ' failed.', result.failed ? 'warn' : 'good');
+          App.toast(
+            'Migration finished: ' + result.synced + ' created, ' + result.skipped
+              + ' already linked/private skipped, ' + result.failed + ' failed.',
+            result.failed ? 'warn' : 'good'
+          );
         } catch (error) {
           App.toast(error && error.message ? error.message : 'GitHub migration could not start.', 'warn');
-        } finally { migrate.disabled = false; migrate.textContent = 'Migrate existing reports to GitHub'; }
+        } finally {
+          migrate.disabled = false;
+          migrate.textContent = 'Preview & migrate existing reports';
+        }
       });
       w.append(elx('div', 'adm-card', elx('h4', '', '\\u{1F451} Owner tools'), elx('div', 'adm-btns', migrate, btn('Manage categories & tags', 'btn-ghost btn-sm', bugManageTaxonomy), btn('Manage team members', 'btn-ghost btn-sm', bugManageTeam), btn('Export CSV', 'btn-ghost btn-sm', bugCsv), btn('Clear fixed/closed\\u2026', 'btn-ghost btn-sm adm-danger', bugClearDone))));
     }
