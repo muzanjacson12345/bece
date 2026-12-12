@@ -76,7 +76,7 @@
     if (!Array.isArray(layers) || layers.length < 1 || layers.length > 30) return false;
     let totalPoints = 0;
     for (const layer of layers) {
-      const allowedLayerKeys = new Set(['tool', 'color', 'width', 'fontSize', 'text', 'points']);
+      const allowedLayerKeys = new Set(['tool', 'color', 'width', 'fontSize', 'text', 'rotation', 'points']);
       if (!layer || typeof layer !== 'object' || Array.isArray(layer)
         || Object.keys(layer).some(key => !allowedLayerKeys.has(key))
         || !TEMPLATE_TOOLS.has(layer.tool)
@@ -91,6 +91,7 @@
       if (layer.width !== undefined && (!Number.isFinite(layer.width) || layer.width < 0.5 || layer.width > 100)) return false;
       if (layer.fontSize !== undefined && (!Number.isFinite(layer.fontSize) || layer.fontSize < 10 || layer.fontSize > 150)) return false;
       if (layer.text !== undefined && (typeof layer.text !== 'string' || layer.text.length > 120)) return false;
+      if (layer.rotation !== undefined && (!Number.isFinite(layer.rotation) || Math.abs(layer.rotation) > Math.PI)) return false;
     }
     return true;
   }
@@ -264,6 +265,10 @@
       if (stroke.text !== undefined && (typeof stroke.text !== 'string' || stroke.text.length > 120)) return false;
       if (stroke.name !== undefined && (typeof stroke.name !== 'string' || stroke.name.length > 80)) return false;
       if (stroke.visible !== undefined && typeof stroke.visible !== 'boolean') return false;
+      if (stroke.fontSize !== undefined && (!Number.isFinite(stroke.fontSize) || stroke.fontSize < 10 || stroke.fontSize > 1600)) return false;
+      if (stroke.rotation !== undefined && (!Number.isFinite(stroke.rotation)
+        || Math.abs(stroke.rotation) > Math.PI
+        || ['cover', 'blur', 'pixelate'].includes(stroke.tool))) return false;
     }
     const edits = project.imageEdits;
     if (!edits || typeof edits !== 'object'
@@ -416,6 +421,24 @@
     const w = Math.max(1, Math.abs(last.x - first.x));
     const h = Math.max(1, Math.abs(last.y - first.y));
     ctx.save();
+    const rotation = Number.isFinite(stroke.rotation) ? stroke.rotation : 0;
+    if (rotation) {
+      let boundLeft = Infinity, boundTop = Infinity, boundRight = -Infinity, boundBottom = -Infinity;
+      points.forEach(point => {
+        boundLeft = Math.min(boundLeft, point.x); boundTop = Math.min(boundTop, point.y);
+        boundRight = Math.max(boundRight, point.x); boundBottom = Math.max(boundBottom, point.y);
+      });
+      if (stroke.tool === 'text') {
+        const fontSize = Math.max(10, Number(stroke.fontSize) || 24);
+        ctx.font = '700 ' + fontSize + 'px system-ui, sans-serif';
+        const rows = String(stroke.text || '').split(String.fromCharCode(10)).slice(0, 8);
+        boundRight = Math.max(boundRight, boundLeft + rows.reduce((maximum, row) =>
+          Math.max(maximum, ctx.measureText(row.slice(0, 120)).width), 30));
+        boundBottom = Math.max(boundBottom, boundTop + Math.max(fontSize, rows.length * fontSize * 1.25));
+      }
+      const centerX = (boundLeft + boundRight) / 2, centerY = (boundTop + boundBottom) / 2;
+      ctx.translate(centerX, centerY); ctx.rotate(rotation); ctx.translate(-centerX, -centerY);
+    }
     ctx.globalAlpha = stroke.tool === 'highlight' ? 0.3 : 1;
     ctx.lineWidth = stroke.width * (stroke.tool === 'highlight' ? 3.4 : 1);
     ctx.strokeStyle = stroke.color || '#e53935';
@@ -680,15 +703,22 @@
       try { viewport.setPointerCapture(event.pointerId); } catch {}
       if (pointers.size >= 2) {
         if (interaction && interaction.type === 'draw' && onDrawEnd) onDrawEnd(event);
-        if (interaction && interaction.type === 'move-layer' && controls.finishLayerMove) {
-          controls.finishLayerMove(interaction);
-        }
-        viewport.classList.remove('is-moving-layer');
+        if (interaction && interaction.type === 'move-layer' && controls.finishLayerMove) controls.finishLayerMove(interaction);
+        if (interaction && (interaction.type === 'resize-layer' || interaction.type === 'rotate-layer')
+          && controls.finishLayerTransform) controls.finishLayerTransform(interaction);
+        viewport.classList.remove('is-moving-layer', 'is-transforming-layer');
         beginGesture();
         return;
       }
       if (getMode() === 'move') {
         const point = imagePoint(event);
+        const transformHandle = typeof controls.hitTestTransformHandle === 'function'
+          ? controls.hitTestTransformHandle(point, displayScale()) : null;
+        if (transformHandle) {
+          interaction = { ...transformHandle, id: event.pointerId, startPoint: point };
+          viewport.classList.add('is-transforming-layer');
+          return;
+        }
         const pointBounds = typeof controls.pointBounds === 'function'
           ? controls.pointBounds()
           : { width: state.width, height: state.height };
@@ -754,6 +784,12 @@
           interaction.moved = true;
           controls.moveSelectedLayer(interaction, point);
         }
+      } else if ((interaction.type === 'resize-layer' || interaction.type === 'rotate-layer')
+        && typeof controls.transformSelectedLayer === 'function') {
+        const point = imagePoint(event);
+        if (Math.hypot(point.x - interaction.startPoint.x, point.y - interaction.startPoint.y) > 0.5) {
+          controls.transformSelectedLayer(interaction, point);
+        }
       } else if (interaction.type === 'draw' && onDrawMove) {
         onDrawMove(event, imagePoint(event), displayScale());
       }
@@ -781,11 +817,13 @@
         interaction = null;
         if (finished.type === 'draw' && onDrawEnd) onDrawEnd(event);
         else if (finished.type === 'move-layer' && controls.finishLayerMove) controls.finishLayerMove(finished);
+        else if ((finished.type === 'resize-layer' || finished.type === 'rotate-layer')
+          && controls.finishLayerTransform) controls.finishLayerTransform(finished);
       }
       if (!pointers.size) {
         gesture = null;
         interaction = null;
-        viewport.classList.remove('is-dragging', 'is-moving-layer');
+        viewport.classList.remove('is-dragging', 'is-moving-layer', 'is-transforming-layer');
       }
     }
 
@@ -1318,6 +1356,7 @@
           pixelSize: stroke.pixelSize,
           text: stroke.text,
           fontSize: stroke.fontSize,
+          rotation: stroke.rotation,
           visible: stroke.visible !== false,
           name: stroke.name,
           points: Array.isArray(stroke.points)
@@ -1620,8 +1659,140 @@
         eraser: 'Eraser', crop: 'Crop frame'
       })[stroke.tool] || 'Annotation';
 
+      const rotateLayerPoint = (point, center, angle) => {
+        const dx = point.x - center.x, dy = point.y - center.y;
+        const cosine = Math.cos(angle), sine = Math.sin(angle);
+        return { x: center.x + dx * cosine - dy * sine, y: center.y + dx * sine + dy * cosine };
+      };
+      const getLayerGeometry = (stroke, scale = 1) => {
+        if (!stroke || !Array.isArray(stroke.points) || !stroke.points.length) return null;
+        const points = stroke.points.filter(point => point && Number.isFinite(point.x) && Number.isFinite(point.y));
+        if (!points.length) return null;
+        let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+        points.forEach(point => {
+          left = Math.min(left, point.x); top = Math.min(top, point.y);
+          right = Math.max(right, point.x); bottom = Math.max(bottom, point.y);
+        });
+        if (stroke.tool === 'text') {
+          const fontSize = Math.max(10, Number(stroke.fontSize) || 24);
+          ctx.save();
+          ctx.font = '700 ' + fontSize + 'px system-ui, sans-serif';
+          const rows = String(stroke.text || '').split(/\r?\n/).slice(0, 8);
+          right = Math.max(right, left + rows.reduce((maximum, row) =>
+            Math.max(maximum, ctx.measureText(row.slice(0, 120)).width), 30));
+          bottom = Math.max(bottom, top + Math.max(fontSize, rows.length * fontSize * 1.25));
+          ctx.restore();
+        }
+        if (right - left < 16) { const mid = (left + right) / 2; left = mid - 8; right = mid + 8; }
+        if (bottom - top < 16) { const mid = (top + bottom) / 2; top = mid - 8; bottom = mid + 8; }
+        const padding = Math.max(5, (Number(stroke.width) || 1) * (stroke.tool === 'highlight' ? 1.8 : 1.1));
+        left -= padding; top -= padding; right += padding; bottom += padding;
+        const center = { x: (left + right) / 2, y: (top + bottom) / 2 };
+        const rotation = Number.isFinite(stroke.rotation) ? stroke.rotation : 0;
+        const rawCorners = [
+          { x: left, y: top }, { x: right, y: top },
+          { x: right, y: bottom }, { x: left, y: bottom }
+        ];
+        const corners = rawCorners.map(point => rotateLayerPoint(point, center, rotation));
+        const topMiddle = rotateLayerPoint({ x: center.x, y: top }, center, rotation);
+        let outwardX = topMiddle.x - center.x, outwardY = topMiddle.y - center.y;
+        const length = Math.hypot(outwardX, outwardY) || 1;
+        outwardX /= length; outwardY /= length;
+        const distance = 28 / Math.max(0.05, scale);
+        return {
+          bounds: { left, top, right, bottom }, center, rotation, corners,
+          rotateHandle: { x: topMiddle.x + outwardX * distance, y: topMiddle.y + outwardY * distance },
+          handleRadius: 8 / Math.max(0.05, scale)
+        };
+      };
       const findSelectedLayer = () => strokes.find(stroke => stroke.id === selectedLayerId) || null;
+      const hitTestTransformHandle = (point, scale) => {
+        const selected = findSelectedLayer();
+        if (!selected || isPrivacyLayer(selected) || selected.tool === 'crop') return null;
+        const geometry = getLayerGeometry(selected, scale);
+        if (!geometry) return null;
+        const radius = Math.max(11 / Math.max(0.05, scale), 7);
+        const common = {
+          id: selected.id, layerId: selected.id, center: geometry.center,
+          startPoints: selected.points.map(item => ({ x: item.x, y: item.y })),
+          startFontSize: Number(selected.fontSize) || 24,
+          startWidth: Number(selected.width) || 1, moved: false
+        };
+        if (Math.hypot(point.x - geometry.rotateHandle.x, point.y - geometry.rotateHandle.y) <= radius) {
+          return {
+            ...common, type: 'rotate-layer', startRotation: geometry.rotation,
+            startAngle: Math.atan2(point.y - geometry.center.y, point.x - geometry.center.x)
+          };
+        }
+        const names = ['nw', 'ne', 'se', 'sw'];
+        const rawCorners = [
+          { x: geometry.bounds.left, y: geometry.bounds.top },
+          { x: geometry.bounds.right, y: geometry.bounds.top },
+          { x: geometry.bounds.right, y: geometry.bounds.bottom },
+          { x: geometry.bounds.left, y: geometry.bounds.bottom }
+        ];
+        for (let index = 0; index < geometry.corners.length; index++) {
+          const handle = geometry.corners[index];
+          if (Math.hypot(point.x - handle.x, point.y - handle.y) <= radius) {
+            return {
+              ...common, type: 'resize-layer', handle: names[index],
+              rotation: geometry.rotation, cornerStart: rawCorners[index],
+              anchor: rawCorners[(index + 2) % 4]
+            };
+          }
+        }
+        return null;
+      };
       const redrawSelectionOverlay = () => {
+        if (!selectionCtx) return;
+        selectionCtx.clearRect(0, 0, selectionCanvas.width, selectionCanvas.height);
+        const selected = findSelectedLayer();
+        selectionCanvas.dataset.selectedLayerId = selected ? String(selected.id) : '';
+        selectionCanvas.dataset.locked = selected && isPrivacyLayer(selected) ? 'true' : 'false';
+        const canTransform = !!selected && !isPrivacyLayer(selected) && selected.tool !== 'crop'
+          && selected.visible !== false;
+        const scale = navigator && navigator.getScale ? navigator.getScale() : 1;
+        const geometry = selected && selected.visible !== false && selected.tool !== 'crop'
+          ? getLayerGeometry(selected, scale) : null;
+        const handles = {};
+        if (geometry && canTransform) {
+          ['nw', 'ne', 'se', 'sw'].forEach((name, index) => { handles[name] = geometry.corners[index]; });
+          handles.rotate = geometry.rotateHandle;
+          handles.center = geometry.center;
+        }
+        selectionCanvas.dataset.transformHandles = JSON.stringify(handles);
+        if (!geometry) return;
+        selectionCtx.save();
+        selectionCtx.lineWidth = Math.max(2, image.naturalWidth / 900);
+        selectionCtx.setLineDash([Math.max(5, image.naturalWidth / 120), Math.max(3, image.naturalWidth / 220)]);
+        selectionCtx.strokeStyle = isPrivacyLayer(selected) ? '#ffbf5c' : '#62d7ff';
+        selectionCtx.shadowColor = 'rgba(0,0,0,.85)';
+        selectionCtx.shadowBlur = Math.max(2, image.naturalWidth / 500);
+        selectionCtx.beginPath();
+        selectionCtx.moveTo(geometry.corners[0].x, geometry.corners[0].y);
+        for (let index = 1; index < geometry.corners.length; index++) selectionCtx.lineTo(geometry.corners[index].x, geometry.corners[index].y);
+        selectionCtx.closePath(); selectionCtx.stroke();
+        selectionCtx.restore();
+        if (!canTransform) return;
+        const radius = geometry.handleRadius;
+        selectionCtx.save();
+        selectionCtx.lineWidth = Math.max(1.5, image.naturalWidth / 1100);
+        selectionCtx.setLineDash([]);
+        selectionCtx.strokeStyle = '#08212b';
+        selectionCtx.fillStyle = '#e7f8ff';
+        geometry.corners.forEach(point => {
+          selectionCtx.beginPath(); selectionCtx.rect(point.x - radius, point.y - radius, radius * 2, radius * 2);
+          selectionCtx.fill(); selectionCtx.stroke();
+        });
+        selectionCtx.beginPath();
+        selectionCtx.moveTo((geometry.corners[0].x + geometry.corners[1].x) / 2,
+          (geometry.corners[0].y + geometry.corners[1].y) / 2);
+        selectionCtx.lineTo(geometry.rotateHandle.x, geometry.rotateHandle.y);
+        selectionCtx.strokeStyle = '#d2a8ff'; selectionCtx.stroke();
+        selectionCtx.beginPath(); selectionCtx.arc(geometry.rotateHandle.x, geometry.rotateHandle.y, radius * 0.85, 0, Math.PI * 2);
+        selectionCtx.fillStyle = '#d2a8ff'; selectionCtx.fill(); selectionCtx.stroke();
+        selectionCtx.restore();
+      };
         if (!selectionCtx) return;
         selectionCtx.clearRect(0, 0, selectionCanvas.width, selectionCanvas.height);
         const selected = findSelectedLayer();
@@ -1744,6 +1915,10 @@
         layerList.replaceChildren();
         layerHead.querySelector('.bug-studio-layer-count').textContent = String(strokes.length);
         canvas.dataset.selectedLayerId = selectedLayerId === null ? '' : String(selectedLayerId);
+        const selectedForData = findSelectedLayer();
+        canvas.dataset.selectedLayerRotation = selectedForData ? String(Number(selectedForData.rotation) || 0) : '';
+        canvas.dataset.selectedLayerFontSize = selectedForData && selectedForData.tool === 'text'
+          ? String(Number(selectedForData.fontSize) || 24) : '';
         redrawSelectionOverlay();
         refreshLayerProperties();
         if (!strokes.length) {
@@ -1948,6 +2123,46 @@
         }
       };
 
+      const transformSelectedLayer = (interaction, point) => {
+        const selected = strokes.find(stroke => stroke.id === interaction.layerId);
+        if (!selected || isPrivacyLayer(selected) || selected.tool === 'crop') return;
+        if (interaction.type === 'rotate-layer') {
+          const angle = Math.atan2(point.y - interaction.center.y, point.x - interaction.center.x);
+          let rotation = interaction.startRotation + angle - interaction.startAngle;
+          rotation = ((rotation + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+          selected.rotation = rotation;
+        } else if (interaction.type === 'resize-layer') {
+          const localPointer = rotateLayerPoint(point, interaction.center, -(interaction.rotation || 0));
+          const dx = interaction.cornerStart.x - interaction.anchor.x;
+          const dy = interaction.cornerStart.y - interaction.anchor.y;
+          const scaleX = Math.max(0.08, Math.min(20, dx ? (localPointer.x - interaction.anchor.x) / dx : 1));
+          const scaleY = Math.max(0.08, Math.min(20, dy ? (localPointer.y - interaction.anchor.y) / dy : 1));
+          selected.points = interaction.startPoints.map(original => {
+            const local = rotateLayerPoint(original, interaction.center, -(interaction.rotation || 0));
+            const scaled = {
+              x: interaction.anchor.x + (local.x - interaction.anchor.x) * scaleX,
+              y: interaction.anchor.y + (local.y - interaction.anchor.y) * scaleY
+            };
+            return rotateLayerPoint(scaled, interaction.center, interaction.rotation || 0);
+          });
+          const averageScale = Math.sqrt(scaleX * scaleY);
+          if (selected.tool === 'text') selected.fontSize = Math.max(10, Math.min(1600, interaction.startFontSize * averageScale));
+          else selected.width = Math.max(0.5, Math.min(500, interaction.startWidth * averageScale));
+        } else return;
+        if (Math.hypot(point.x - interaction.startPoint.x, point.y - interaction.startPoint.y) > 0.5) interaction.moved = true;
+        redrawDrawingOnly();
+      };
+      const finishSelectedLayerTransform = interaction => {
+        const selected = strokes.find(stroke => stroke.id === interaction.layerId);
+        if (interaction.moved && selected && !isPrivacyLayer(selected)) {
+          redoStack = [];
+          redraw();
+          note.textContent = strokeLabel(selected) + (interaction.type === 'rotate-layer'
+            ? ' rotated. The change is saved in your editable draft.'
+            : ' resized. The change is saved in your editable draft.');
+        }
+      };
+
       const finishStroke = () => {
         if (!activeStroke) return;
         const stroke = activeStroke;
@@ -2028,9 +2243,12 @@
           mapPoint: mapEditorPoint,
           pointBounds: () => ({ width: image.naturalWidth, height: image.naturalHeight }),
           selectLayerAtPoint,
+          hitTestTransformHandle,
           clearLayerSelection,
           moveSelectedLayer,
-          finishLayerMove: finishSelectedLayerMove
+          transformSelectedLayer,
+          finishLayerMove: finishSelectedLayerMove,
+          finishLayerTransform: finishSelectedLayerTransform
         }
       );
 
@@ -2325,6 +2543,7 @@
               };
               if (typeof layer.text === 'string') stroke.text = layer.text.slice(0, 120);
               if (Number.isFinite(layer.fontSize)) stroke.fontSize = Math.max(10, layer.fontSize * minDimension / 1000);
+              if (Number.isFinite(layer.rotation)) stroke.rotation = layer.rotation;
               stroke.name = strokeLabel(stroke);
               return stroke;
             });
@@ -2464,6 +2683,7 @@
             fontSize: stroke.fontSize
               ? Math.max(10, Math.min(150, Number(stroke.fontSize) * 1000 / minDimension))
               : undefined,
+            rotation: Number.isFinite(stroke.rotation) ? stroke.rotation : undefined,
             text: typeof stroke.text === 'string' ? stroke.text.slice(0, 120) : undefined,
             points: stroke.points.map(point => ({
               x: Math.max(0, Math.min(1000, point.x * 1000 / image.naturalWidth)),

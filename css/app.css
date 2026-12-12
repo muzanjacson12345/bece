@@ -3894,6 +3894,7 @@ pre, code { overflow-wrap: anywhere; }
   background-size:16px 16px;
 }
 .bug-studio-stage { line-height:0; }
+.bug-studio-viewport.is-transforming-layer { cursor:grabbing; }
 .bug-editor-image { display:block; }
 .bug-editor-drawing { z-index:2; }
 .bug-studio-crop-overlay {

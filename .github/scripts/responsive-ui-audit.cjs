@@ -450,6 +450,7 @@ async function main() {
     screenshotTemplateChecks: [],
     screenshotLayerPropertyChecks: [],
     screenshotLayerMovementChecks: [],
+    screenshotLayerTransformChecks: [],
   };
 
   try {
@@ -2592,6 +2593,46 @@ async function main() {
           throw new Error('The selected text layer did not show its separate editor-only selection outline.');
         }
 
+        const selectionHandleClientPoint = async name => propertyPage.locator('.bug-studio-selection-overlay').evaluate((node, key) => {
+          const handles = JSON.parse(node.dataset.transformHandles || '{}');
+          const point = handles[key];
+          if (!point) throw new Error('Missing Screenshot Studio transform handle: ' + key);
+          const rect = node.getBoundingClientRect();
+          return { x: rect.left + point.x * rect.width / node.width,
+            y: rect.top + point.y * rect.height / node.height };
+        }, name);
+        const initialFontSize = Number(await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-font-size'));
+        const resizePoint = await selectionHandleClientPoint('se');
+        await propertyPage.mouse.move(resizePoint.x, resizePoint.y);
+        await propertyPage.mouse.down();
+        await propertyPage.mouse.move(resizePoint.x + 34, resizePoint.y + 26, { steps: 6 });
+        await propertyPage.mouse.up();
+        await propertyPage.waitForTimeout(250);
+        const resizedFontSize = Number(await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-font-size'));
+        if (!(resizedFontSize > initialFontSize)) throw new Error('Dragging a corner handle did not resize the selected text layer.');
+        const rotationTargets = await propertyPage.locator('.bug-studio-selection-overlay').evaluate(node => {
+          const handles = JSON.parse(node.dataset.transformHandles || '{}');
+          const point = handles.rotate, center = handles.center;
+          if (!point || !center) throw new Error('The selected text layer has no rotation handle.');
+          const dx = point.x - center.x, dy = point.y - center.y;
+          const angle = Math.atan2(dy, dx) + 0.65;
+          const distance = Math.hypot(dx, dy);
+          const end = { x: center.x + Math.cos(angle) * distance, y: center.y + Math.sin(angle) * distance };
+          const rect = node.getBoundingClientRect();
+          const client = value => ({ x: rect.left + value.x * rect.width / node.width,
+            y: rect.top + value.y * rect.height / node.height });
+          return { start: client(point), end: client(end) };
+        });
+        await propertyPage.mouse.move(rotationTargets.start.x, rotationTargets.start.y);
+        await propertyPage.mouse.down();
+        await propertyPage.mouse.move(rotationTargets.end.x, rotationTargets.end.y, { steps: 6 });
+        await propertyPage.mouse.up();
+        await propertyPage.waitForTimeout(250);
+        const selectedRotation = Number(await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-rotation'));
+        if (!Number.isFinite(selectedRotation) || Math.abs(selectedRotation) < 0.2) {
+          throw new Error('Dragging the rotation handle did not rotate the selected text layer.');
+        }
+
         // A privacy cover can be selected, but canvas dragging must never move it.
         await propertyPage.locator('.bug-studio-tool-group[data-group="privacy"] .bug-studio-tool-group-toggle').click({ timeout: 5000 });
         await propertyPage.locator('.bug-tool-button[data-tool="cover"]').click({ timeout: 5000 });
@@ -2626,9 +2667,14 @@ async function main() {
         if (selectedCover !== coverLayerId || beforeCoverMove !== afterCoverMove) {
           throw new Error('A privacy cover moved or was not protected during direct canvas dragging.');
         }
-        if (lockedOutline.layerId !== coverLayerId || lockedOutline.locked !== 'true') {
-          throw new Error('A selected privacy cover did not show its protected selection state.');
+        const privacyHandles = JSON.parse(await propertyPage.locator('.bug-studio-selection-overlay').getAttribute('data-transform-handles') || '{}');
+        if (lockedOutline.layerId !== coverLayerId || lockedOutline.locked !== 'true' || Object.keys(privacyHandles).length !== 0) {
+          throw new Error('A selected privacy cover did not remain protected without resize or rotation handles.');
         }
+        report.screenshotLayerTransformChecks.push({
+          viewport: 'phone-390', textResizeHandle: true, textRotationHandle: true,
+          privacyMaskHasNoTransformHandles: true
+        });
         report.screenshotLayerMovementChecks.push({
           viewport: 'phone-390',
           directCanvasSelectAndMove: true,
