@@ -37,6 +37,13 @@
     return 'shot-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
   }
 
+  function createScreenshotRevisionToken() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return 'rev-' + window.crypto.randomUUID();
+    }
+    return 'rev-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+  }
+
   function openScreenshotProjectDatabase() {
     if (!window.indexedDB) return Promise.reject(new Error('Offline project storage is not available in this browser.'));
     if (projectDatabasePromise) return projectDatabasePromise;
@@ -59,14 +66,38 @@
     return projectDatabasePromise;
   }
 
-  async function putScreenshotProject(project) {
+  async function putScreenshotProject(project, expectedRevisionToken = null) {
     const database = await openScreenshotProjectDatabase();
     return new Promise((resolve, reject) => {
       const transaction = database.transaction(PROJECT_STORE_NAME, 'readwrite');
-      transaction.objectStore(PROJECT_STORE_NAME).put(project);
+      const store = transaction.objectStore(PROJECT_STORE_NAME);
+      const request = store.get(project.id);
+      let revisionConflict = false;
+      request.onsuccess = () => {
+        const existing = request.result;
+        const conflict = expectedRevisionToken
+          ? (!existing || existing.revisionToken !== expectedRevisionToken)
+          : !!existing;
+        if (conflict) {
+          revisionConflict = true;
+          try { transaction.abort(); } catch {}
+          return;
+        }
+        store.put(project);
+      };
+      request.onerror = () => {
+        try { transaction.abort(); } catch {}
+      };
       transaction.oncomplete = () => resolve(true);
-      transaction.onerror = () => reject(transaction.error || new Error('Could not save the local project.'));
-      transaction.onabort = () => reject(transaction.error || new Error('The local project save was cancelled.'));
+      transaction.onerror = () => {
+        if (!revisionConflict) reject(transaction.error || new Error('Could not save the local project.'));
+      };
+      transaction.onabort = () => {
+        const error = revisionConflict
+          ? Object.assign(new Error('PROJECT_VERSION_CONFLICT'), { code: 'PROJECT_VERSION_CONFLICT' })
+          : (transaction.error || new Error('The local project save was cancelled.'));
+        reject(error);
+      };
     });
   }
 
@@ -108,6 +139,8 @@
         && (typeof project.projectId !== 'string' || !/^shot-[a-z0-9-]{8,80}$/i.test(project.projectId)))
       || (project.version !== undefined
         && (!Number.isSafeInteger(project.version) || project.version < 0 || project.version > 10000))
+      || (project.revisionToken !== undefined
+        && (typeof project.revisionToken !== 'string' || !/^rev-[a-z0-9-]{8,80}$/i.test(project.revisionToken)))
       || typeof project.imageData !== 'string' || project.imageData.length > MAX_PROJECT_DOCUMENT_CHARS
       || !PROJECT_IMAGE_PATTERN.test(project.imageData)
       || !(project.privacyBaseData === null || project.privacyBaseData === undefined
@@ -1053,6 +1086,9 @@
         ? editorOptions.project.id : projectId;
       let projectVersion = editorOptions.project && Number.isSafeInteger(editorOptions.project.version)
         ? editorOptions.project.version : 0;
+      let projectRevisionToken = editorOptions.project
+        && typeof editorOptions.project.revisionToken === 'string'
+        ? editorOptions.project.revisionToken : null;
       let projectName = editorOptions.project && typeof editorOptions.project.name === 'string'
         ? editorOptions.project.name.slice(0, 80) : 'Untitled screenshot project';
       let projectManualSaved = !!(editorOptions.project && editorOptions.project.manualSaved);
@@ -1119,7 +1155,10 @@
         if (serialized.length > MAX_PROJECT_DOCUMENT_CHARS) {
           throw new Error('This project is too large to save locally. Try a smaller screenshot.');
         }
-        await putScreenshotProject(project);
+        const expectedRevision = project.id === projectRecordId ? projectRevisionToken : null;
+        project.revisionToken = createScreenshotRevisionToken();
+        await putScreenshotProject(project, expectedRevision);
+        if (project.id === projectRecordId) projectRevisionToken = project.revisionToken;
       };
       const flushProjectAutosave = async () => {
         if (projectAutosaveTimer) {
@@ -1143,6 +1182,7 @@
           // saved version until the user explicitly saves a new version.
           projectRecordId = createScreenshotProjectId();
           projectVersion = 0;
+          projectRevisionToken = null;
           projectManualSaved = false;
         }
         if (projectAutosaveTimer) window.clearTimeout(projectAutosaveTimer);
@@ -1694,7 +1734,10 @@
             const latestVersion = savedProjects
               .filter(project => project.projectId === projectId && project.manualSaved === true)
               .reduce((latest, project) => Math.max(latest, Number(project.version) || 0), 0);
-            if (projectManualSaved) projectRecordId = createScreenshotProjectId();
+            if (projectManualSaved) {
+              projectRecordId = createScreenshotProjectId();
+              projectRevisionToken = null;
+            }
             projectVersion = latestVersion + 1;
             projectManualSaved = true;
             await persistProjectRecord(buildProjectSnapshot());
