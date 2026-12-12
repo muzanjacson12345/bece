@@ -2311,32 +2311,31 @@ async function main() {
         await ownerTemplatePage.locator('.bug-template-library-overlay').waitFor({ state: 'detached', timeout: 5000 });
         await ownerTemplatePage.evaluate(() => {
           window.__ownerTemplateWrites = [];
-          if (typeof S !== 'undefined') {
-            const mockCollection = {
-              where() { return this; },
-              limit() { return this; },
-              get: async () => ({ forEach() {} }),
-              add: async data => {
-                window.__ownerTemplateWrites.push({
-                  collection: 'screenshotTemplates',
-                  data: JSON.parse(JSON.stringify(data, (key, value) => value && value.__serverTimestamp === true ? 'SERVER_TIMESTAMP_FIXTURE' : value))
-                });
-                return { id: 'mock-owner-template-1' };
-              },
-              doc: id => ({
-                update: async data => { window.__ownerTemplateWrites.push({ id, update: data }); },
-                delete: async () => { window.__ownerTemplateWrites.push({ id, deleted: true }); }
-              })
-            };
-            S.db = { collection: name => {
-              if (name !== 'screenshotTemplates') throw new Error('Unexpected mock collection: ' + name);
-              return mockCollection;
-            }};
-            S.uid = 'isolated-owner-role-fixture';
-            S.adminAt = 0;
-            S.ownerAt = Date.now();
-            S.isOwner = true;
-          }
+          const mockCollection = {
+            where() { return this; },
+            limit() { return this; },
+            get: async () => ({ forEach() {} }),
+            add: async data => {
+              window.__ownerTemplateWrites.push({
+                collection: 'screenshotTemplates',
+                data: JSON.parse(JSON.stringify(data, (key, value) => value && value.__serverTimestamp === true ? 'SERVER_TIMESTAMP_FIXTURE' : value))
+              });
+              return { id: 'mock-owner-template-1' };
+            },
+            doc: id => ({
+              update: async data => { window.__ownerTemplateWrites.push({ id, update: data }); },
+              delete: async () => { window.__ownerTemplateWrites.push({ id, deleted: true }); }
+            })
+          };
+          window.__mockOwnerDb = { collection: name => {
+            if (name !== 'screenshotTemplates') throw new Error('Unexpected mock collection: ' + name);
+            return mockCollection;
+          }};
+          window.BECE_STAFF_CONTEXT = () => ({
+            db: window.__mockOwnerDb,
+            uid: 'isolated-owner-role-fixture',
+            isOwner: true
+          });
           window.firebase = {
             firestore: {
               FieldValue: {
