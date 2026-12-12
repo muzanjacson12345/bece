@@ -1754,6 +1754,7 @@
         const scale = navigator && navigator.getScale ? navigator.getScale() : 1;
         const geometry = selected && selected.visible !== false && selected.tool !== 'crop'
           ? getLayerGeometry(selected, scale) : null;
+        selectionCanvas.dataset.selectedLayerCenter = geometry ? JSON.stringify(geometry.center) : '';
         const handles = {};
         if (geometry && canTransform) {
           ['nw', 'ne', 'se', 'sw'].forEach((name, index) => { handles[name] = geometry.corners[index]; });

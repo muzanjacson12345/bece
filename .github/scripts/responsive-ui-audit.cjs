@@ -2684,10 +2684,20 @@ async function main() {
           null, { timeout: 8000 });
         const coverLayerId = await propertyPage.locator('.bug-studio-layer-row.is-selected').getAttribute('data-layer-id');
         await activateMoveTool();
+        // Re-read the cover centre after the mobile toolbar reflows back to Navigate.
+        const coverCenter = await propertyPage.locator('.bug-studio-selection-overlay').evaluate(node => {
+          const center = JSON.parse(node.dataset.selectedLayerCenter || 'null');
+          if (!center) throw new Error('The selected privacy cover has no current canvas bounds after switching to Move mode.');
+          const rect = node.getBoundingClientRect();
+          return {
+            x: rect.left + center.x * rect.width / node.width,
+            y: rect.top + center.y * rect.height / node.height
+          };
+        });
         const beforeCoverMove = await propertyPage.locator('.bug-editor-drawing').evaluate(canvas => canvas.toDataURL('image/png'));
-        await propertyPage.mouse.move(coverStart.x + 12, coverStart.y + 12);
+        await propertyPage.mouse.move(coverCenter.x, coverCenter.y);
         await propertyPage.mouse.down();
-        await propertyPage.mouse.move(coverStart.x + 74, coverStart.y + 58, { steps: 6 });
+        await propertyPage.mouse.move(coverCenter.x + 62, coverCenter.y + 46, { steps: 6 });
         await propertyPage.mouse.up();
         await propertyPage.waitForTimeout(200);
         const afterCoverMove = await propertyPage.locator('.bug-editor-drawing').evaluate(canvas => canvas.toDataURL('image/png'));
@@ -2697,7 +2707,11 @@ async function main() {
           locked: node.dataset.locked
         }));
         if (selectedCover !== coverLayerId || beforeCoverMove !== afterCoverMove) {
-          throw new Error('A privacy cover moved or was not protected during direct canvas dragging.');
+          throw new Error('A privacy cover moved or was not protected during direct canvas dragging: ' + JSON.stringify({
+            expectedLayerId: coverLayerId, selectedLayerId: selectedCover,
+            canvasChanged: beforeCoverMove !== afterCoverMove, coverCenter,
+            locked: lockedOutline.locked
+          }));
         }
         const privacyHandles = JSON.parse(await propertyPage.locator('.bug-studio-selection-overlay').getAttribute('data-transform-handles') || '{}');
         if (lockedOutline.layerId !== coverLayerId || lockedOutline.locked !== 'true' || Object.keys(privacyHandles).length !== 0) {
