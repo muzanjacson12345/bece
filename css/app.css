@@ -4927,3 +4927,40 @@ pre, code { overflow-wrap: anywhere; }
   .bug-project-library-details { grid-column:1 / -1; }
   .bug-project-library-row .bug-tool-button { min-height:42px; }
 }
+
+/* Screenshot Studio reusable templates. */
+.bug-studio-templates-button {
+  min-height:36px;
+  padding:6px 10px;
+}
+.bug-template-library-card { width:min(820px,calc(100vw - 28px)); }
+.bug-template-library-actions { min-height:0; }
+.bug-template-save-button { min-height:42px; }
+.bug-template-library-row {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto auto;
+  align-items:center;
+  gap:9px;
+  min-width:0;
+  padding:11px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--surface-2);
+}
+.bug-template-library-row .bug-project-library-details { gap:5px; }
+.bug-template-library-row .bug-project-library-details strong { font-size:13px; }
+.bug-template-library-row .bug-project-library-details span { line-height:1.45; }
+.bug-template-apply-button,
+.bug-template-archive-button { min-height:42px; }
+@media (max-width:700px) {
+  .bug-studio-templates-button { min-height:36px; padding:6px 8px; font-size:10px; }
+  .bug-template-library-card { width:100%; }
+  .bug-template-library-row {
+    grid-template-columns:minmax(0,1fr) auto;
+    gap:7px;
+    padding:9px;
+  }
+  .bug-template-library-row .bug-project-library-details { grid-column:1 / -1; }
+  .bug-template-library-row .bug-tool-button { min-height:44px; }
+  .bug-template-library-actions .bug-tool-button { min-height:44px; }
+}
