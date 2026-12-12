@@ -73,3 +73,56 @@ export function legacyScreenshotCopyMatches(source, copy) {
     && !!(sourceFields.redactedOriginal && sourceFields.redactedOriginal.booleanValue === true)
       === !!(copyFields.redactedOriginal && copyFields.redactedOriginal.booleanValue === true);
 }
+
+function documentId(document) {
+  return String(document && document.name || '').split('/').pop();
+}
+
+function createdAtMillis(document) {
+  const value = document && document.fields && document.fields.createdAt;
+  const raw = value && value.timestampValue;
+  const parsed = raw ? Date.parse(raw) : 0;
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/**
+ * Creates a guarded, non-destructive rollback plan. The original legacy
+ * attachment must still exist and match the migration copy. The caller must
+ * commit deletion of the copy and the parent counter update atomically.
+ */
+export function buildLegacyScreenshotRollbackPlan(report, attachments) {
+  const fields = report && report.fields ? report.fields : {};
+  const documents = Array.isArray(attachments) ? attachments : [];
+  const target = documents.find(document => documentId(document) === LEGACY_SCREENSHOT_COPY_ID);
+  if (!target) return { status: 'notMigrated' };
+
+  const legacy = documents.find(document => documentId(document) === 'screenshot');
+  if (!legacy || !legacyScreenshotCopyMatches(legacy, target)) {
+    return { status: 'conflict' };
+  }
+
+  const modernCount = countModernAttachmentDocuments(documents);
+  const storedCount = numberField(fields, 'attachmentCount');
+  if (storedCount !== modernCount || modernCount < 1 || modernCount > 15
+    || !(fields.hasScreenshot && fields.hasScreenshot.booleanValue === true)) {
+    return { status: 'conflict' };
+  }
+
+  const remaining = documents.filter(document => {
+    const id = documentId(document);
+    return id !== 'screenshot' && id !== LEGACY_SCREENSHOT_COPY_ID;
+  });
+  const currentLast = stringField(fields, 'lastAttachmentId');
+  const currentLastStillExists = remaining.some(document => documentId(document) === currentLast);
+  const newest = remaining.slice().sort((a, b) => createdAtMillis(b) - createdAtMillis(a))[0];
+  const nextLastAttachmentId = currentLastStillExists
+    ? currentLast
+    : (newest ? documentId(newest) : '');
+
+  return {
+    status: 'ready',
+    attachmentId: LEGACY_SCREENSHOT_COPY_ID,
+    nextAttachmentCount: modernCount - 1,
+    nextLastAttachmentId
+  };
+}
