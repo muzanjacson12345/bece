@@ -1293,6 +1293,7 @@ service cloud.firestore {
         // A recipient may accept a valid share link by creating their own
         // active membership. The token's role and owner cannot be changed by the recipient.
         allow create: if signedIn()
+          && !isBanned()
           && exists(projectDocPath())
           && collaboratorUid == request.auth.uid
           && request.auth.uid != get(projectDocPath()).data.get('ownerUid', '')
