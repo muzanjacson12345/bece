@@ -745,3 +745,192 @@ test('only the project owner can invite collaborators or change their role', asy
     updatedAt: serverTimestamp()
   }));
 });
+
+test('revocable Screenshot Studio share links require acceptance and enforce owner revocation', async () => {
+  const owner = env.authenticatedContext('share-owner').firestore();
+  const viewer = env.authenticatedContext('share-viewer').firestore();
+  const outsider = env.authenticatedContext('share-outsider').firestore();
+  const anonymous = env.unauthenticatedContext().firestore();
+  const projectId = 'shot-share-link-12345678';
+  const token = 'A'.repeat(43);
+  const rootPath = 'screenshotProjects/' + projectId;
+  const sharePath = rootPath + '/shareLinks/' + token;
+  const memberPath = rootPath + '/collaborators/share-viewer';
+
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, rootPath), {
+      ownerUid: 'share-owner',
+      projectId,
+      name: 'Shared screenshot project',
+      format: 'BECEHUB_SCREENSHOT_PROJECT',
+      schemaVersion: 1,
+      visibility: 'private',
+      syncState: 'ready',
+      revision: 1,
+      assetChars: 20,
+      sourceAssetId: '',
+      privacyAssetId: '',
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now()
+    });
+    await setDoc(doc(db, rootPath + '/drafts/current'), {
+      ownerUid: 'share-owner',
+      name: 'Shared screenshot project',
+      format: 'BECEHUB_SCREENSHOT_PROJECT',
+      schemaVersion: 1,
+      version: 1,
+      stateJson: '{"layers":[]}',
+      updatedAt: Timestamp.now()
+    });
+  });
+
+  const link = doc(owner, sharePath);
+  await assertFails(setDoc(doc(outsider, sharePath), {
+    ownerUid: 'share-owner',
+    projectId,
+    projectName: 'Shared screenshot project',
+    role: 'view',
+    active: true,
+    createdAt: serverTimestamp(),
+    expiresAt: Timestamp.fromMillis(Date.now() + 7 * 86400000)
+  }));
+  await assertFails(setDoc(doc(owner, rootPath + '/shareLinks/' + 'B'.repeat(43)), {
+    ownerUid: 'share-owner',
+    projectId,
+    projectName: 'Shared screenshot project',
+    role: 'view',
+    active: true,
+    createdAt: serverTimestamp(),
+    expiresAt: Timestamp.fromMillis(Date.now() + 31 * 86400000)
+  }));
+  await assertSucceeds(setDoc(link, {
+    ownerUid: 'share-owner',
+    projectId,
+    projectName: 'Shared screenshot project',
+    role: 'view',
+    active: true,
+    createdAt: serverTimestamp(),
+    expiresAt: Timestamp.fromMillis(Date.now() + 7 * 86400000)
+  }));
+  await assertSucceeds(getDoc(doc(viewer, sharePath)));
+  await assertSucceeds(getDoc(doc(outsider, sharePath)));
+  await assertFails(getDoc(doc(anonymous, sharePath)));
+  await assertFails(getDoc(doc(viewer, rootPath)));
+  await assertFails(setDoc(doc(outsider, rootPath + '/collaborators/share-outsider'), {
+    uid: 'share-outsider',
+    role: 'view',
+    status: 'active',
+    invitedBy: 'share-owner',
+    projectName: 'Shared screenshot project',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    acceptedAt: serverTimestamp(),
+    shareLinkId: token
+  }));
+
+  await assertSucceeds(setDoc(doc(viewer, memberPath), {
+    uid: 'share-viewer',
+    role: 'view',
+    status: 'active',
+    invitedBy: 'share-owner',
+    projectName: 'Shared screenshot project',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    acceptedAt: serverTimestamp(),
+    shareLinkId: token
+  }));
+  await assertSucceeds(getDoc(doc(viewer, rootPath)));
+  await assertSucceeds(getDoc(doc(viewer, rootPath + '/drafts/current')));
+  await assertFails(updateDoc(doc(viewer, memberPath), {
+    role: 'edit',
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(doc(viewer, sharePath), {
+    active: false,
+    revokedAt: serverTimestamp()
+  }));
+
+  await assertSucceeds(updateDoc(link, {
+    active: false,
+    revokedAt: serverTimestamp()
+  }));
+  await assertFails(getDoc(doc(viewer, sharePath)));
+  await assertFails(getDoc(doc(viewer, rootPath)));
+  await assertFails(getDoc(doc(viewer, rootPath + '/drafts/current')));
+});
+
+test('an expired Screenshot Studio share link cannot be redeemed or preserve collaborator access', async () => {
+  const owner = env.authenticatedContext('expired-share-owner').firestore();
+  const viewer = env.authenticatedContext('expired-share-viewer').firestore();
+  const projectId = 'shot-expired-share-12345678';
+  const token = 'C'.repeat(43);
+  const rootPath = 'screenshotProjects/' + projectId;
+  const sharePath = rootPath + '/shareLinks/' + token;
+  const memberPath = rootPath + '/collaborators/expired-share-viewer';
+
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, rootPath), {
+      ownerUid: 'expired-share-owner',
+      projectId,
+      name: 'Expired shared screenshot',
+      format: 'BECEHUB_SCREENSHOT_PROJECT',
+      schemaVersion: 1,
+      visibility: 'private',
+      syncState: 'ready',
+      revision: 1,
+      assetChars: 20,
+      sourceAssetId: '',
+      privacyAssetId: '',
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now()
+    });
+    await setDoc(doc(db, rootPath + '/drafts/current'), {
+      ownerUid: 'expired-share-owner',
+      name: 'Expired shared screenshot',
+      format: 'BECEHUB_SCREENSHOT_PROJECT',
+      schemaVersion: 1,
+      version: 1,
+      stateJson: '{"layers":[]}',
+      updatedAt: Timestamp.now()
+    });
+    await setDoc(doc(db, sharePath), {
+      ownerUid: 'expired-share-owner',
+      projectId,
+      projectName: 'Expired shared screenshot',
+      role: 'edit',
+      active: true,
+      createdAt: Timestamp.now(),
+      expiresAt: Timestamp.fromMillis(Date.now() - 60000)
+    });
+    await setDoc(doc(db, memberPath), {
+      uid: 'expired-share-viewer',
+      role: 'edit',
+      status: 'active',
+      invitedBy: 'expired-share-owner',
+      projectName: 'Expired shared screenshot',
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now(),
+      acceptedAt: Timestamp.now(),
+      shareLinkId: token
+    });
+  });
+
+  await assertFails(getDoc(doc(viewer, sharePath)));
+  await assertFails(getDoc(doc(viewer, rootPath)));
+  await assertFails(getDoc(doc(viewer, rootPath + '/drafts/current')));
+  await assertFails(setDoc(doc(viewer, rootPath + '/collaborators/another-viewer'), {
+    uid: 'another-viewer',
+    role: 'edit',
+    status: 'active',
+    invitedBy: 'expired-share-owner',
+    projectName: 'Expired shared screenshot',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    acceptedAt: serverTimestamp(),
+    shareLinkId: token
+  }));
+  await assertSucceeds(getDoc(doc(owner, sharePath)));
+});
+
