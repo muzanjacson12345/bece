@@ -2076,6 +2076,17 @@ async function main() {
           input.value = '110';
           input.dispatchEvent(new Event('input', { bubbles: true }));
         });
+        const beforeSaveAdjustments = await privacyPage.evaluate(() => ({
+          brightnessInput: document.querySelector('input[aria-label="Image brightness"]')?.value,
+          contrastInput: document.querySelector('input[aria-label="Image contrast"]')?.value,
+          previewFilter: document.querySelector('.bug-editor-image')?.style.filter,
+        }));
+        if (beforeSaveAdjustments.brightnessInput !== '120'
+          || beforeSaveAdjustments.contrastInput !== '110'
+          || !/brightness\(120%\)/.test(beforeSaveAdjustments.previewFilter)
+          || !/contrast\(110%\)/.test(beforeSaveAdjustments.previewFilter)) {
+          throw new Error('Image adjustment controls did not update the preview before saving: ' + JSON.stringify(beforeSaveAdjustments));
+        }
         await privacyPage.locator('.bug-studio-projects-button').click({ timeout: 5000 });
         await privacyPage.once('dialog', dialog => dialog.accept('Privacy and adjustments QA'));
         await privacyPage.getByRole('button', { name: 'Save project', exact: true }).click({ timeout: 5000 });
@@ -2113,10 +2124,14 @@ async function main() {
         const restored = await privacyPage.evaluate(() => {
           const artboard = document.querySelector('.bug-studio-artboard');
           const image = document.querySelector('.bug-editor-image');
+          const brightness = document.querySelector('input[aria-label="Image brightness"]');
+          const contrast = document.querySelector('input[aria-label="Image contrast"]');
           return {
             rotation: artboard && artboard.dataset.rotation,
             brightness: image && getComputedStyle(image).filter,
-            contrast: image && getComputedStyle(image).filter,
+            styleFilter: image && image.style.filter,
+            brightnessInput: brightness && brightness.value,
+            contrastInput: contrast && contrast.value,
             layerCount: Number(document.querySelector('.bug-studio-layer-count')?.textContent || 0),
             lockedMaskCount: document.querySelectorAll('.bug-studio-layer-action[title="Privacy layers are locked on"]').length,
           };
