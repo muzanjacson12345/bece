@@ -2136,8 +2136,11 @@ async function main() {
             lockedMaskCount: document.querySelectorAll('.bug-studio-layer-action[title="Privacy layers are locked on"]').length,
           };
         });
-        if (restored.rotation !== '90' || !/brightness\(120%\)/.test(restored.brightness)
-          || !/contrast\(110%\)/.test(restored.contrast) || restored.layerCount !== 1 || restored.lockedMaskCount !== 1) {
+        if (restored.rotation !== '90'
+          || restored.brightnessInput !== '120' || restored.contrastInput !== '110'
+          || !/brightness\(120%\)/.test(restored.styleFilter)
+          || !/contrast\(110%\)/.test(restored.styleFilter)
+          || restored.layerCount !== 1 || restored.lockedMaskCount !== 1) {
           throw new Error('Project reopen did not restore the privacy mask and image edits: ' + JSON.stringify(restored));
         }
         await privacyPage.getByRole('button', { name: 'Use screenshot', exact: true }).click({ timeout: 5000 });
