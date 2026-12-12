@@ -1192,6 +1192,7 @@ service cloud.firestore {
       }
       function isActiveCollaborator() {
         return signedIn()
+          && !isBanned()
           && exists(collaboratorPath(request.auth.uid))
           && get(collaboratorPath(request.auth.uid)).data.get('uid', '') == request.auth.uid
           && get(collaboratorPath(request.auth.uid)).data.get('status', '') == 'active'
@@ -1395,11 +1396,11 @@ service cloud.firestore {
       // may list links or create/revoke them. The active link is rechecked for
       // every project, asset, chunk and draft access through isActiveCollaborator().
       match /shareLinks/{tokenId} {
-        allow get: if signedIn()
-          && (
-            projectOwner()
-            || (
-              resource.data.get('active', false) == true
+        allow get: if projectOwner()
+          || (
+            signedIn()
+            && !isBanned()
+            && resource.data.get('active', false) == true
               && resource.data.get('expiresAt', request.time) is timestamp
               && resource.data.expiresAt > request.time
             )
