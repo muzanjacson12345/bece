@@ -4221,18 +4221,40 @@
       details.textContent = 'Accepting the invitation and opening the private project…';
       try {
         const memberRef = projectRef.collection('collaborators').doc(account.uid);
-        await memberRef.set({
-          uid: account.uid,
-          role: share.role,
-          status: 'active',
-          invitedBy: share.ownerUid,
-          projectName: share.projectName.slice(0, 80),
-          createdAt: cloudServerTimestamp(),
-          updatedAt: cloudServerTimestamp(),
-          acceptedAt: cloudServerTimestamp(),
-          shareLinkId: token
-        });
-        const restored = await restoreScreenshotCloudProject(account.db, account.uid, projectId, share.role);
+        let acceptedRole = share.role;
+        try {
+          await memberRef.set({
+            uid: account.uid,
+            role: share.role,
+            status: 'active',
+            invitedBy: share.ownerUid,
+            projectName: share.projectName.slice(0, 80),
+            createdAt: cloudServerTimestamp(),
+            updatedAt: cloudServerTimestamp(),
+            acceptedAt: cloudServerTimestamp(),
+            shareLinkId: token
+          });
+        } catch (createError) {
+          // Do not overwrite a pre-existing membership. A direct pending invite
+          // may be accepted here; an active direct membership already grants access.
+          const existingSnapshot = await memberRef.get();
+          if (!existingSnapshot.exists) throw createError;
+          const existing = existingSnapshot.data() || {};
+          if (existing.uid !== account.uid || !['view', 'edit'].includes(existing.role)) throw createError;
+          if (existing.status === 'pending' && !existing.shareLinkId) {
+            await memberRef.update({
+              status: 'active',
+              acceptedAt: cloudServerTimestamp(),
+              updatedAt: cloudServerTimestamp()
+            });
+            acceptedRole = existing.role;
+          } else if (existing.status === 'active' && !existing.shareLinkId) {
+            acceptedRole = existing.role;
+          } else {
+            throw new Error('This account already has a previous membership for this project. Ask the project owner to review that access before using another link.');
+          }
+        }
+        const restored = await restoreScreenshotCloudProject(account.db, account.uid, projectId, acceptedRole);
         overlay.remove();
         openEditor(
           restored.imageData,
