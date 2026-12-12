@@ -2067,7 +2067,7 @@ async function main() {
         if (lockedMaskCount !== 1) throw new Error('Privacy cover should remain locked on as a protected editable layer.');
 
         await privacyPage.getByRole('button', { name: 'Adjust image', exact: true }).click({ timeout: 5000 });
-        await privacyPage.locator('button').getByText('Rotate +90°', { exact: true }).click({ timeout: 5000 });
+        await privacyPage.getByRole('button', { name: 'Rotate +90°', exact: true }).click({ timeout: 5000 });
         await privacyPage.locator('input[aria-label="Image brightness"]').evaluate(input => {
           input.value = '120';
           input.dispatchEvent(new Event('input', { bubbles: true }));
