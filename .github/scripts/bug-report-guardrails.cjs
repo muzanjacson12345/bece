@@ -502,6 +502,23 @@ assert.ok(rules.includes('request.resource.data.data.size() <= 180000'));
 assert.ok(rules.includes('request.resource.data.stateJson.size() <= 450000'));
 assert.ok(capture.includes('Private cloud backup saved'));
 
+// Legacy report migration must be previewed read-only and explicitly confirmed.
+assert.match(app, /async function previewMigration\(onProgress\)/);
+assert.match(app, /dryRun: true/);
+assert.match(app, /result\.dryRun !== true/);
+assert.match(app, /Preview & migrate existing reports/);
+assert.match(app, /title: 'Review report migration'/);
+assert.match(app, /value\.confirm\.trim\(\) === 'MIGRATE'/);
+const migrationButtonStart = app.indexOf("const migrate = btn('Preview & migrate existing reports'");
+const migrationButtonEnd = app.indexOf("w.append(elx('div', 'adm-card'", migrationButtonStart);
+assert.ok(migrationButtonStart >= 0 && migrationButtonEnd > migrationButtonStart, 'Owner migration UI must exist');
+const migrationButton = app.slice(migrationButtonStart, migrationButtonEnd);
+assert.ok(
+  migrationButton.indexOf('Bugs.previewMigration') < migrationButton.indexOf("title: 'Review report migration'")
+    && migrationButton.indexOf("title: 'Review report migration'") < migrationButton.indexOf('Bugs.migrateExisting'),
+  'migration preview and typed confirmation must happen before the write-enabled migration'
+);
+
 // Admins receive a guided, whitelisted profile editor. Only the Owner may use the
 // advanced full-record JSON editor or restore versioned backups.
 for (const required of [
