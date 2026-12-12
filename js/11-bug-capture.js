@@ -78,8 +78,7 @@
     const url = new URL(window.location.href);
     url.searchParams.delete('beceProjectShare');
     url.searchParams.delete('beceProjectId');
-    url.searchParams.set('beceProjectShare', token);
-    url.searchParams.set('beceProjectId', projectId);
+    url.hash = 'bece-share/' + encodeURIComponent(projectId) + '/' + token;
     return url.href;
   }
 
@@ -4151,10 +4150,15 @@
     try { currentUrl = new URL(window.location.href); }
     catch { return false; }
     const earlyLink = window.__BECE_STUDIO_SHARE_LINK__ || null;
+    const shareMatch = !earlyLink
+      ? currentUrl.hash.match(/^#bece-share\/([A-Za-z0-9_-]{8,80})\/([A-Za-z0-9_-]{43})$/)
+      : null;
     const token = earlyLink && typeof earlyLink.token === 'string'
-      ? earlyLink.token : currentUrl.searchParams.get('beceProjectShare') || '';
+      ? earlyLink.token
+      : shareMatch ? shareMatch[2] : currentUrl.searchParams.get('beceProjectShare') || '';
     const projectId = earlyLink && typeof earlyLink.projectId === 'string'
-      ? earlyLink.projectId : currentUrl.searchParams.get('beceProjectId') || '';
+      ? earlyLink.projectId
+      : shareMatch ? shareMatch[1] : currentUrl.searchParams.get('beceProjectId') || '';
     try { delete window.__BECE_STUDIO_SHARE_LINK__; } catch {}
     if (!token && !projectId) return false;
 
@@ -4162,6 +4166,7 @@
     try {
       currentUrl.searchParams.delete('beceProjectShare');
       currentUrl.searchParams.delete('beceProjectId');
+      if (shareMatch) currentUrl.hash = '';
       window.history.replaceState(window.history.state, '', currentUrl.pathname + currentUrl.search + currentUrl.hash);
     } catch {}
     if (!/^[A-Za-z0-9_-]{43}$/.test(token) || !/^[A-Za-z0-9_-]{8,80}$/.test(projectId)) {
