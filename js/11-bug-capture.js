@@ -819,6 +819,9 @@
       const projectLibraryButton = el('button', 'bug-studio-projects-button', 'Projects');
       projectLibraryButton.type = 'button';
       projectLibraryButton.setAttribute('aria-label', 'Open local screenshot project library');
+      const templatesButton = el('button', 'bug-studio-templates-button', 'Templates');
+      templatesButton.type = 'button';
+      templatesButton.setAttribute('aria-label', 'Open screenshot templates');
       let editorMode = 'simple';
       try {
         editorMode = window.localStorage.getItem('bece-screenshot-studio-mode') === 'advanced'
@@ -830,7 +833,7 @@
       modeButton.setAttribute('aria-label', editorMode === 'simple' ? 'Switch to Advanced mode' : 'Switch to Simple mode');
       const close = el('button', 'bug-editor-close', 'Close');
       close.type = 'button';
-      headerActions.append(resolution, projectLibraryButton, modeButton, close);
+      headerActions.append(resolution, projectLibraryButton, templatesButton, modeButton, close);
       header.append(brand, headerActions);
 
       const tools = [
@@ -1922,7 +1925,226 @@
         });
         await renderProjects();
       };
+      const openTemplateLibrary = async () => {
+        const account = getScreenshotStudioAccount();
+        const overlayTemplates = el('section', 'bug-project-library-overlay bug-template-library-overlay');
+        overlayTemplates.setAttribute('role', 'dialog');
+        overlayTemplates.setAttribute('aria-modal', 'true');
+        overlayTemplates.setAttribute('aria-label', 'Screenshot templates');
+        overlayTemplates.setAttribute('data-bug-capture-ignore', '');
+        const card = el('div', 'bug-project-library-card bug-template-library-card');
+        const head = el('header', 'bug-project-library-head');
+        const title = el('div', 'bug-project-library-title');
+        title.append(el('strong', '', 'Screenshot templates'), el('span', '', 'Reusable annotations · privacy masks are never included'));
+        const closeTemplates = el('button', 'bug-editor-close', 'Close');
+        closeTemplates.type = 'button';
+        closeTemplates.addEventListener('click', () => overlayTemplates.remove());
+        head.append(title, closeTemplates);
+        const notice = el('p', 'bug-project-library-notice',
+          'Choose a template to add editable annotations to this screenshot. Templates do not change or replace your existing layers.');
+        notice.setAttribute('role', 'status');
+        const actions = el('div', 'bug-project-library-actions bug-template-library-actions');
+        const saveTemplateButton = el('button', 'bug-tool-button bug-template-save-button', 'Save current layers as Owner template');
+        saveTemplateButton.type = 'button';
+        saveTemplateButton.hidden = !account.isOwner;
+        saveTemplateButton.disabled = !account.db || !account.uid;
+        if (account.isOwner) actions.append(saveTemplateButton);
+        const list = el('div', 'bug-project-library-list bug-template-library-list');
+        card.append(head, notice, actions, list);
+        overlayTemplates.append(card);
+        document.body.append(overlayTemplates);
+
+        const applyTemplate = template => {
+          try {
+            const layers = Array.isArray(template.layers)
+              ? template.layers : JSON.parse(String(template.layersJson || ''));
+            if (!validateScreenshotTemplateLayers(layers)) {
+              throw new Error('This template is damaged or contains unsupported annotation layers.');
+            }
+            const minDimension = Math.min(image.naturalWidth, image.naturalHeight);
+            const added = layers.map(layer => {
+              const stroke = {
+                id: nextLayerId++,
+                tool: layer.tool,
+                color: layer.color || '#e53935',
+                width: Math.max(1, Number(layer.width || 8) * minDimension / 1000),
+                pixelSize: 14,
+                points: layer.points.map(point => ({
+                  x: Math.max(0, Math.min(image.naturalWidth, point.x * image.naturalWidth / 1000)),
+                  y: Math.max(0, Math.min(image.naturalHeight, point.y * image.naturalHeight / 1000))
+                })),
+                visible: true
+              };
+              if (typeof layer.text === 'string') stroke.text = layer.text.slice(0, 120);
+              if (Number.isFinite(layer.fontSize)) stroke.fontSize = Math.max(10, layer.fontSize * minDimension / 1000);
+              stroke.name = strokeLabel(stroke);
+              return stroke;
+            });
+            strokes.push(...added);
+            selectedLayerId = added.length ? added[added.length - 1].id : selectedLayerId;
+            redoStack = [];
+            redraw();
+            overlayTemplates.remove();
+            note.textContent = 'Added "' + String(template.name || 'template').slice(0, 50) + '" as editable layers.';
+          } catch (error) {
+            notice.textContent = error && error.message
+              ? error.message : 'Could not apply this template.';
+          }
+        };
+
+        const renderTemplates = async () => {
+          list.replaceChildren();
+          const templates = BUILTIN_SCREENSHOT_TEMPLATES.map(template => ({
+            id: template.id,
+            name: template.name,
+            description: template.description,
+            layers: template.layers,
+            source: 'builtin'
+          }));
+          if (account.db && account.uid) {
+            try {
+              let query = account.db.collection('screenshotTemplates');
+              if (!account.isOwner) query = query.where('active', '==', true);
+              const snapshot = await query.limit(account.isOwner ? 60 : 40).get();
+              snapshot.forEach(document => {
+                const data = document.data() || {};
+                if (typeof data.name !== 'string' || typeof data.layersJson !== 'string') return;
+                templates.push({
+                  id: document.id,
+                  name: data.name,
+                  description: String(data.description || ''),
+                  layersJson: data.layersJson,
+                  source: 'shared',
+                  active: data.active === true,
+                  ownerUid: String(data.ownerUid || '')
+                });
+              });
+            } catch {
+              notice.textContent = 'Built-in templates are available. Shared Owner templates could not load right now.';
+            }
+          }
+          templates.sort((a, b) => {
+            if (a.source !== b.source) return a.source === 'builtin' ? -1 : 1;
+            return a.name.localeCompare(b.name);
+          });
+          if (!templates.length) {
+            list.append(el('p', 'bug-project-library-empty', 'No templates are available yet.'));
+            return;
+          }
+          templates.forEach(template => {
+            const row = el('article', 'bug-template-library-row');
+            const details = el('div', 'bug-project-library-details');
+            const name = el('strong', '', String(template.name).slice(0, 50));
+            const description = el('span', '', String(template.description || 'Reusable annotation layout').slice(0, 240));
+            const metadata = el('span', '', template.source === 'builtin'
+              ? 'Built-in template' : (template.active ? 'Owner template' : 'Unpublished Owner template'));
+            details.append(name, description, metadata);
+            const apply = el('button', 'bug-tool-button bug-template-apply-button', 'Apply');
+            apply.type = 'button';
+            apply.addEventListener('click', () => applyTemplate(template));
+            row.append(details, apply);
+            if (account.isOwner && template.source === 'shared') {
+              const archive = el('button', 'bug-tool-button bug-template-archive-button',
+                template.active ? 'Unpublish' : 'Publish');
+              archive.type = 'button';
+              archive.addEventListener('click', async () => {
+                try {
+                  const stamp = firebase.firestore.FieldValue.serverTimestamp();
+                  await account.db.collection('screenshotTemplates').doc(template.id).update({
+                    active: !template.active,
+                    updatedAt: stamp
+                  });
+                  await renderTemplates();
+                  notice.textContent = template.active
+                    ? 'Template unpublished. Players can no longer see it.'
+                    : 'Template published to all players.';
+                } catch (error) {
+                  notice.textContent = error && error.message
+                    ? error.message : 'Could not update this Owner template.';
+                }
+              });
+              row.append(archive);
+            }
+            list.append(row);
+          });
+        };
+
+        saveTemplateButton.addEventListener('click', async () => {
+          const currentAccount = getScreenshotStudioAccount();
+          if (!currentAccount.isOwner || !currentAccount.db || !currentAccount.uid) {
+            notice.textContent = 'Only the active Owner session can publish shared templates.';
+            return;
+          }
+          const eligible = strokes.filter(stroke =>
+            TEMPLATE_TOOLS.has(stroke.tool) && stroke.visible !== false
+          );
+          if (!eligible.length) {
+            notice.textContent = 'Add at least one visible annotation first. Privacy masks, crop frames and eraser strokes are not saved in templates.';
+            return;
+          }
+          if (eligible.length > 30 || eligible.reduce((sum, stroke) => sum + stroke.points.length, 0) > 2000) {
+            notice.textContent = 'This template has too many annotation points. Keep it to 30 layers and 2,000 points.';
+            return;
+          }
+          const nameValue = window.prompt('Name this shared template', 'New screenshot template');
+          if (nameValue === null) return;
+          const templateName = nameValue.trim().slice(0, 50);
+          if (templateName.length < 2) {
+            notice.textContent = 'Template names must contain at least 2 characters.';
+            return;
+          }
+          const descriptionValue = window.prompt('Describe what this template is for', 'A reusable annotation layout.');
+          if (descriptionValue === null) return;
+          const minDimension = Math.min(image.naturalWidth, image.naturalHeight);
+          const layers = eligible.map(stroke => ({
+            tool: stroke.tool,
+            color: /^#[0-9a-f]{6}$/i.test(String(stroke.color || '')) ? stroke.color : '#e53935',
+            width: Math.max(0.5, Math.min(100, Number(stroke.width || 8) * 1000 / minDimension)),
+            fontSize: stroke.fontSize
+              ? Math.max(10, Math.min(150, Number(stroke.fontSize) * 1000 / minDimension))
+              : undefined,
+            text: typeof stroke.text === 'string' ? stroke.text.slice(0, 120) : undefined,
+            points: stroke.points.map(point => ({
+              x: Math.max(0, Math.min(1000, point.x * 1000 / image.naturalWidth)),
+              y: Math.max(0, Math.min(1000, point.y * 1000 / image.naturalHeight))
+            }))
+          }));
+          if (!validateScreenshotTemplateLayers(layers)) {
+            notice.textContent = 'These annotations cannot be saved as a reusable template. Check the layer sizes and try again.';
+            return;
+          }
+          const layersJson = JSON.stringify(layers);
+          if (layersJson.length > 200000) {
+            notice.textContent = 'This template is too large to publish. Remove some layers and try again.';
+            return;
+          }
+          saveTemplateButton.disabled = true;
+          try {
+            const stamp = firebase.firestore.FieldValue.serverTimestamp();
+            await currentAccount.db.collection('screenshotTemplates').add({
+              name: templateName,
+              description: String(descriptionValue).trim().slice(0, 240),
+              ownerUid: currentAccount.uid,
+              layersJson,
+              active: true,
+              createdAt: stamp,
+              updatedAt: stamp
+            });
+            notice.textContent = 'Owner template published. It is now available in the Templates library.';
+            await renderTemplates();
+          } catch (error) {
+            notice.textContent = error && error.message
+              ? error.message : 'Could not publish this Owner template. Check that the Firestore rules are updated.';
+          } finally {
+            saveTemplateButton.disabled = false;
+          }
+        });
+
+        await renderTemplates();
+      };
+
       projectLibraryButton.addEventListener('click', openProjectLibrary);
+      templatesButton.addEventListener('click', openTemplateLibrary);
       close.addEventListener('click', cancelEditor);
       cancel.addEventListener('click', cancelEditor);
       overlay.addEventListener('keydown', event => {
