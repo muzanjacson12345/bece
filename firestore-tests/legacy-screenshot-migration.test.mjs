@@ -4,7 +4,8 @@ import {
   LEGACY_SCREENSHOT_COPY_ID,
   buildLegacyScreenshotCopyFields,
   countModernAttachmentDocuments,
-  legacyScreenshotCopyMatches
+  legacyScreenshotCopyMatches,
+  buildLegacyScreenshotRollbackPlan
 } from '../workers/gems-api/src/legacy-screenshot-migration.mjs';
 
 const image = 'data:image/jpeg;base64,AAAA';
@@ -82,4 +83,63 @@ test('copy verification rejects changed dimensions or redaction metadata', () =>
   const changedPrivacy = { fields: buildLegacyScreenshotCopyFields(source) };
   changedPrivacy.fields.redactedOriginal.booleanValue = false;
   assert.equal(legacyScreenshotCopyMatches(source, changedPrivacy), false);
+});
+
+test('rollback plan removes only the verified migration copy and preserves newer images', () => {
+  const source = oldScreenshot();
+  source.name = 'projects/demo/databases/(default)/documents/bugReports/report-1/attachments/screenshot';
+  const copy = {
+    name: 'projects/demo/databases/(default)/documents/bugReports/report-1/attachments/legacy-screenshot-migrated',
+    fields: buildLegacyScreenshotCopyFields(source)
+  };
+  const newer = {
+    name: 'projects/demo/databases/(default)/documents/bugReports/report-1/attachments/newer-shot',
+    fields: {
+      createdAt: { timestampValue: '2026-12-02T10:00:00.000Z' }
+    }
+  };
+  const plan = buildLegacyScreenshotRollbackPlan({
+    fields: {
+      attachmentCount: { integerValue: '2' },
+      hasScreenshot: { booleanValue: true },
+      lastAttachmentId: { stringValue: 'newer-shot' }
+    }
+  }, [source, copy, newer]);
+
+  assert.equal(plan.status, 'ready');
+  assert.equal(plan.attachmentId, 'legacy-screenshot-migrated');
+  assert.equal(plan.nextAttachmentCount, 1);
+  assert.equal(plan.nextLastAttachmentId, 'newer-shot');
+});
+
+test('rollback is refused if the original screenshot is missing or altered', () => {
+  const source = oldScreenshot();
+  source.name = 'projects/demo/databases/(default)/documents/bugReports/report-2/attachments/screenshot';
+  const copy = {
+    name: 'projects/demo/databases/(default)/documents/bugReports/report-2/attachments/legacy-screenshot-migrated',
+    fields: buildLegacyScreenshotCopyFields(source)
+  };
+  assert.equal(buildLegacyScreenshotRollbackPlan({
+    fields: { attachmentCount: { integerValue: '1' }, hasScreenshot: { booleanValue: true } }
+  }, [copy]).status, 'conflict');
+  copy.fields.height.integerValue = '640';
+  assert.equal(buildLegacyScreenshotRollbackPlan({
+    fields: { attachmentCount: { integerValue: '1' }, hasScreenshot: { booleanValue: true } }
+  }, [source, copy]).status, 'conflict');
+});
+
+test('rollback is refused if the report counter no longer matches its attachments', () => {
+  const source = oldScreenshot();
+  source.name = 'projects/demo/databases/(default)/documents/bugReports/report-3/attachments/screenshot';
+  const copy = {
+    name: 'projects/demo/databases/(default)/documents/bugReports/report-3/attachments/legacy-screenshot-migrated',
+    fields: buildLegacyScreenshotCopyFields(source)
+  };
+  assert.equal(buildLegacyScreenshotRollbackPlan({
+    fields: { attachmentCount: { integerValue: '4' }, hasScreenshot: { booleanValue: true } }
+  }, [source, copy]).status, 'conflict');
+});
+
+test('rollback reports when a record was never migrated', () => {
+  assert.equal(buildLegacyScreenshotRollbackPlan({ fields: {} }, []).status, 'notMigrated');
 });
