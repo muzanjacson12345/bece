@@ -435,6 +435,24 @@ for (const [source, required] of [
   [responsiveAudit, 'Screenshot Studio launcher is missing capture or upload options']
 ]) assert.ok(source.includes(required), 'Standalone Screenshot Studio feature is missing: ' + required);
 
+// Revocable project links use a high-entropy token, a bounded expiry and a
+// server-enforced membership check. Recipients must be signed in and accept.
+for (const [source, required] of [
+  [capture, 'function createScreenshotShareToken()'],
+  [capture, 'function buildScreenshotShareUrl(projectId, token)'],
+  [capture, 'async function handleShareLink()'],
+  [capture, 'shareRef.get()'],
+  [capture, "requestAnimationFrame"],
+  [capture, 'shareLinkId: token'],
+  [capture, 'projectRef.collection(\'shareLinks\')'],
+  [app, 'window.BeceBugCapture.handleShareLink()'],
+  [rules, 'function activeShareLink(tokenId, expectedRole)'],
+  [rules, 'match /shareLinks/{tokenId}'],
+  [rules, "duration.value(30, 'd')"],
+  [rules, "request.resource.data.active == false"],
+  [rules, "get(shareLinkPath(tokenId)).data.expiresAt > request.time"]
+]) assert.ok(source.includes(required), 'Screenshot Studio share-link security is missing: ' + required);
+
 // Direct Screenshot Studio collaboration requires invite acceptance and owner-controlled grants.
 assert.match(rules, /match \/collaborators\/\{collaboratorUid\}/);
 assert.match(rules, /request.resource.data.status in \['active', 'declined'\]/);
