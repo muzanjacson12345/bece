@@ -353,4 +353,30 @@ assert.ok(reportSyncButton.includes('Adm.paint(true)'));
 assert.ok(reportSyncButton.includes('Linked existing GitHub issue #'));
 assert.ok(reportSyncButton.includes('Created and linked GitHub issue #'));
 
-console.log('Performance and bug-report guardrails passed: exact-marker fail-closed sync, public/private data boundary, live staff sessions, migration paging, screenshot redaction, and attachment access/cleanup.');
+// Shared Screenshot Studio templates are annotation recipes only. Players can
+// read published templates; only the active Owner session can create, update,
+// or delete them. Keep them bounded and exclude screenshots/private masks.
+const screenshotTemplateRules = section(
+  rules,
+  'match /screenshotTemplates/{templateId}',
+  '// All other documents are denied by default',
+  'Screenshot Studio shared template rules'
+);
+assert.match(screenshotTemplateRules, /allow read: if isOwner\(\)[\s\S]*resource\.data\.get\('active', false\) == true/);
+assert.match(screenshotTemplateRules, /allow create: if isOwner\(\)/);
+assert.match(screenshotTemplateRules, /allow update: if isOwner\(\)/);
+assert.match(screenshotTemplateRules, /allow delete: if isOwner\(\)/);
+assert.match(screenshotTemplateRules, /request\.resource\.data\.ownerUid == request\.auth\.uid/);
+assert.match(screenshotTemplateRules, /layersJson\.size\(\) <= 220000/);
+assert.match(capture, /const TEMPLATE_TOOLS = new Set\(\[/);
+assert.match(capture, /function validateScreenshotTemplateLayers\(layers\)/);
+assert.match(capture, /const BUILTIN_SCREENSHOT_TEMPLATES = Object\.freeze\(\[/);
+assert.match(capture, /Privacy masks, crop frames and eraser strokes are not saved in templates/);
+assert.match(capture, /collection\('screenshotTemplates'\)\.add\(/);
+assert.match(capture, /if \(!currentAccount\.isOwner \|\| !currentAccount\.db \|\| !currentAccount\.uid\)/);
+assert.match(capture, /template\.active \? 'Unpublish' : 'Publish'/);
+assert.match(responsiveAudit, /threeBuiltInsAvailable/);
+assert.match(responsiveAudit, /ownerPublishingControlHiddenForPlayer/);
+assert.match(responsiveAudit, /Screenshot template library passed/);
+
+console.log('Performance and bug-report guardrails passed: exact-marker fail-closed sync, public/private data boundary, live staff sessions, migration paging, screenshot redaction, attachment access/cleanup, and Owner-only template publishing.');
