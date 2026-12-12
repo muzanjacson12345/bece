@@ -1907,7 +1907,7 @@ async function main() {
           || !signedOutCloudInfo.includes('Sign in to your BECE Hub account')
           || !signedOutCloudInfo.includes('stay on this device')
           || !signedOutCloudInfo.includes('not uploaded or shared')
-          || !signedOutCloudInfo.includes('Revocable share links are still being built')) {
+          || !signedOutCloudInfo.includes('revocable share links')) {
           throw new Error('The signed-out cloud panel did not explain its sign-in requirement and local-only project boundary.');
         }
         await projectPage.locator('.bug-project-library-head button').click();
