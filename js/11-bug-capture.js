@@ -1633,10 +1633,13 @@
         const points = selected.points.filter(point => point
           && Number.isFinite(point.x) && Number.isFinite(point.y));
         if (!points.length) return;
-        let left = Math.min(...points.map(point => point.x));
-        let top = Math.min(...points.map(point => point.y));
-        let right = Math.max(...points.map(point => point.x));
-        let bottom = Math.max(...points.map(point => point.y));
+        let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+        points.forEach(point => {
+          left = Math.min(left, point.x);
+          top = Math.min(top, point.y);
+          right = Math.max(right, point.x);
+          bottom = Math.max(bottom, point.y);
+        });
         if (selected.tool === 'text') {
           const fontSizeValue = Math.max(10, Number(selected.fontSize) || 24);
           selectionCtx.save();
@@ -1648,7 +1651,9 @@
           selectionCtx.restore();
         }
         const strokeWidth = Math.max(1, Number(selected.width) || 1);
-        const padding = Math.max(6, strokeWidth * (selected.tool === 'highlight' ? 2 : 1.25));
+        const paddingFactor = selected.tool === 'highlight' ? 2
+          : selected.tool === 'arrow' ? 4 : 1.25;
+        const padding = Math.max(6, strokeWidth * paddingFactor);
         left -= padding;
         top -= padding;
         right += padding;
