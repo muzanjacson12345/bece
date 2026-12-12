@@ -1485,6 +1485,71 @@ async function main() {
         const inkAfterRedo = await countInk();
         if (!inkAfterRedo) throw new Error('Redo did not restore the annotation.');
 
+        // A long editing session must keep only the most recent 20 full states.
+        // Verify the first two of 22 new strokes remain after 20 undos, that
+        // the stack is then empty, and that a fresh edit clears the redo stack.
+        if (viewport.name === 'phone-390') {
+          bugCaptureStage = 'bounded long-session undo and redo';
+          await page.getByRole('button', { name: 'Clear', exact: true }).click({ timeout: 5000 });
+          if (await countInk() !== 0) throw new Error('Clear did not reset the drawing canvas before history-cap testing.');
+          const historyGeometry = await page.evaluate(() => {
+            const canvas = document.querySelector('.bug-editor-drawing');
+            const viewport = document.querySelector('.bug-editor-viewport');
+            if (!canvas || !viewport) throw new Error('Long-session drawing geometry is missing.');
+            const c = canvas.getBoundingClientRect();
+            const v = viewport.getBoundingClientRect();
+            const left = Math.max(c.left, v.left);
+            const top = Math.max(c.top, v.top);
+            const right = Math.min(c.right, v.right);
+            const bottom = Math.min(c.bottom, v.bottom);
+            return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+          });
+          if (historyGeometry.width < 120 || historyGeometry.height < 180) {
+            throw new Error('The visible drawing surface is too small for long-session history testing: '
+              + JSON.stringify(historyGeometry));
+          }
+          for (let index = 0; index < 22; index++) {
+            const y = historyGeometry.top + historyGeometry.height * (0.08 + index * 0.84 / 21);
+            const x1 = historyGeometry.left + historyGeometry.width * 0.12;
+            const x2 = historyGeometry.left + historyGeometry.width * 0.78;
+            await page.mouse.move(x1, y);
+            await page.mouse.down();
+            await page.mouse.move(x2, y + 2, { steps: 2 });
+            await page.mouse.up();
+          }
+          const inkAfterLongSession = await countInk();
+          if (!inkAfterLongSession) throw new Error('The 22-action drawing session produced no visible annotations.');
+          const undoButton = page.getByRole('button', { name: 'Undo', exact: true });
+          const redoButton = page.getByRole('button', { name: 'Redo', exact: true });
+          for (let index = 0; index < 20; index++) {
+            if (await undoButton.isDisabled()) {
+              throw new Error('Undo history ended before the configured 20-step limit.');
+            }
+            await undoButton.click({ timeout: 5000 });
+          }
+          const inkAfterHistoryLimit = await countInk();
+          if (!inkAfterHistoryLimit || !(await undoButton.isDisabled())) {
+            throw new Error('Undo history did not stop at 20 steps while retaining the two oldest edits.');
+          }
+          for (let index = 0; index < 20; index++) {
+            if (await redoButton.isDisabled()) throw new Error('Redo history ended before restoring all 20 retained states.');
+            await redoButton.click({ timeout: 5000 });
+          }
+          const inkAfterLongRedo = await countInk();
+          if (inkAfterLongRedo !== inkAfterLongSession) {
+            throw new Error('Redo did not restore the complete long-session drawing state.');
+          }
+          await page.mouse.move(historyGeometry.left + historyGeometry.width * 0.2,
+            historyGeometry.top + historyGeometry.height * 0.94);
+          await page.mouse.down();
+          await page.mouse.move(historyGeometry.left + historyGeometry.width * 0.7,
+            historyGeometry.top + historyGeometry.height * 0.94, { steps: 2 });
+          await page.mouse.up();
+          if (!(await redoButton.isDisabled())) {
+            throw new Error('A new annotation did not clear the redo stack.');
+          }
+        }
+
         bugCaptureStage = 'draw privacy cover';
         if (mobileStudio) await toolGroupToggle('privacy').click({ timeout: 5000 });
         await page.locator('.bug-tool-button[data-tool="cover"]').click({ timeout: 5000 });
