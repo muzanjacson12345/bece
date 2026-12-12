@@ -796,9 +796,9 @@ async function migrateLegacyScreenshotRecord(reportId, accessToken) {
   let modernCount = countModernAttachmentDocuments(attachments);
   if (!target && modernCount >= 15) return { status: 'overLimit' };
   const previousLastAttachmentId = bugStringField(report, 'lastAttachmentId');
-  const previousLastStillExists = attachments.some(item =>
-    legacyAttachmentDocumentId(item) === previousLastAttachmentId
-  );
+  const previousLastStillExists = !!previousLastAttachmentId
+    && previousLastAttachmentId !== 'screenshot'
+    && attachments.some(item => legacyAttachmentDocumentId(item) === previousLastAttachmentId);
   const nextLastAttachmentId = previousLastStillExists
     ? previousLastAttachmentId : LEGACY_SCREENSHOT_COPY_ID;
 
