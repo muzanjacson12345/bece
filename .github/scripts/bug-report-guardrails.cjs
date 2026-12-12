@@ -379,7 +379,7 @@ assert.match(responsiveAudit, /threeBuiltInsAvailable/);
 assert.match(responsiveAudit, /ownerPublishingControlHiddenForPlayer/);
 assert.match(responsiveAudit, /Screenshot template library passed/);
 assert.match(capture, /Edit selected layer properties/);
-assert.match(capture, /function refreshLayerProperties\(\)/);
+assert.match(capture, /const refreshLayerProperties = \(\) =>/);
 assert.match(capture, /propertyColour\.disabled = privacy \|\| isCrop \|\| isEraser/);
 assert.match(capture, /propertyWidth\.disabled = privacy \|\| isCrop \|\| isText/);
 assert.match(capture, /Publish this template to all signed-in BECE Hub players/);
