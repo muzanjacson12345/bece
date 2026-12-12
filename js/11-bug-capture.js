@@ -1803,17 +1803,18 @@
           }
         }, 12000);
       };
-      const flushCloudProjectAutosave = async () => {
+      const flushCloudProjectAutosave = async (force = false) => {
+        const scheduled = !!cloudSyncTimer;
         if (cloudSyncTimer) {
           window.clearTimeout(cloudSyncTimer);
           cloudSyncTimer = null;
-          if (cloudSyncEnabled) {
-            try {
-              return await syncProjectCloudNow(false);
-            } catch (error) {
-              note.textContent = error && error.message ? error.message : 'Cloud backup could not sync. Your local draft is still saved.';
-              return false;
-            }
+        }
+        if (cloudSyncEnabled && (force || scheduled)) {
+          try {
+            return await syncProjectCloudNow(false);
+          } catch (error) {
+            note.textContent = error && error.message ? error.message : 'Cloud backup could not sync. Your local draft is still saved.';
+            return false;
           }
         }
         return true;
@@ -1827,7 +1828,7 @@
         try {
           await persistProjectRecord(buildProjectSnapshot());
           projectDirty = false;
-          if (cloudSyncEnabled && !(await flushCloudProjectAutosave())) return false;
+          if (cloudSyncEnabled && !(await flushCloudProjectAutosave(true))) return false;
           return true;
         } catch (error) {
           note.textContent = error && error.message ? error.message : 'The local draft could not be saved on this device.';
@@ -2828,6 +2829,7 @@
                   await deleteScreenshotCloudProject(cloudAccount.db, cloudAccount.uid, remote.id);
                   await renderCloudProjects();
                   if (remote.id === projectId) {
+                    if (cloudSyncTimer) { window.clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
                     cloudSyncEnabled = false;
                     cloudRevision = undefined;
                     cloudBackup.textContent = 'Enable private cloud backup';
