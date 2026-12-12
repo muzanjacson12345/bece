@@ -801,6 +801,12 @@ async function migrateLegacyScreenshotRecord(reportId, accessToken) {
     && attachments.some(item => legacyAttachmentDocumentId(item) === previousLastAttachmentId);
   const nextLastAttachmentId = previousLastStillExists
     ? previousLastAttachmentId : LEGACY_SCREENSHOT_COPY_ID;
+  const currentParentCount = parseIntegerField(report.fields && report.fields.attachmentCount, -1);
+  const parentAlreadyCorrect = currentParentCount === modernCount
+    && bugBooleanField(report, 'hasScreenshot');
+  if (alreadyCopied && parentAlreadyCorrect) {
+    return { status: 'alreadyMigrated', attachmentCount: currentParentCount };
+  }
 
   if (!target) {
     const createPath = 'projects/' + PROJECT_ID + '/databases/(default)/documents/'
@@ -853,7 +859,7 @@ async function migrateLegacyScreenshotRecord(reportId, accessToken) {
     return { status: 'verificationFailed' };
   }
 
-  return { status: alreadyCopied ? 'alreadyMigrated' : 'migrated', attachmentCount: verifiedCount };
+  return { status: alreadyCopied ? 'repaired' : 'migrated', attachmentCount: verifiedCount };
 }
 
 async function handleLegacyScreenshotMigration(payload, accessToken) {
@@ -863,7 +869,7 @@ async function handleLegacyScreenshotMigration(payload, accessToken) {
   }
 
   const pageSize = Math.max(1, Math.min(10, Math.floor(Number(payload.pageSize) || 10)));
-  const query = new URLSearchParams({ pageSize: String(pageSize), orderBy: 'at desc' });
+  const query = new URLSearchParams({ pageSize: String(pageSize), orderBy: '__name__' });
   if (typeof payload.pageToken === 'string' && payload.pageToken.length <= 4096) {
     query.set('pageToken', payload.pageToken);
   }
@@ -877,6 +883,7 @@ async function handleLegacyScreenshotMigration(payload, accessToken) {
     wouldMigrate: 0,
     wouldRepair: 0,
     migrated: 0,
+    repaired: 0,
     alreadyMigrated: 0,
     noLegacy: 0,
     missingLegacy: 0,
@@ -934,6 +941,7 @@ async function handleLegacyScreenshotMigration(payload, accessToken) {
     try {
       const result = await migrateLegacyScreenshotRecord(reportId, accessToken);
       if (result.status === 'migrated') totals.migrated++;
+      else if (result.status === 'repaired') totals.repaired++;
       else if (result.status === 'alreadyMigrated') totals.alreadyMigrated++;
       else if (result.status === 'noLegacy') totals.noLegacy++;
       else if (result.status === 'missingLegacy') totals.missingLegacy++;
