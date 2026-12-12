@@ -2844,7 +2844,9 @@
         else if (!cloudAccount.db || !cloudAccount.uid) cloudBackup.title = 'Sign in to back up projects to your private account.';
         [saveCurrent, exportCurrent, importProject].forEach(button => { button.type = 'button'; });
         const cloudInfo = el('p', 'bug-project-library-notice',
-          'Cloud backups are private by default. Owners can invite signed-in players with view or edit access; invitations must be accepted. Each project has a 4 MiB combined image limit and a 450,000-character editable-state limit. Local copies remain available offline. Revocable share links are still being built.');
+          !cloudAccount.db || !cloudAccount.uid
+            ? 'Sign in to your BECE Hub account to use private cloud backups and project invitations. Your local projects stay on this device and are not uploaded or shared. Revocable share links are still being built.'
+            : 'Cloud backups are private by default. Project owners can invite signed-in players with view or edit access; invitations must be accepted. Each project has a 4 MiB combined image limit and a 450,000-character editable-state limit. Local copies remain available offline. Revocable share links are still being built.');
         const inviteHeading = el('strong', 'bug-project-library-cloud-heading', 'Project invitations');
         const inviteList = el('div', 'bug-project-library-list');
         const invitePanel = el('section', 'bug-project-invitation-panel');
