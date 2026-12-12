@@ -181,7 +181,8 @@ Treat Firestore image documents as a bounded first-release compromise, not an un
 - Simple mode is implemented as the default and exposes common annotation and privacy tools.
 - Advanced mode is implemented and reveals the remaining current tools (line, Spotlight, pixelation, eraser and crop). Spotlight dims the area outside an elliptical focus aperture and is stored as an editable annotation layer. The mode choice is remembered locally on the device.
 - **Implemented in this draft:** select layers from the layer list and edit a selected drawing object's colour and stroke width, or a text object's content and font size. Privacy-mask styles stay locked in the inspector.
-- Still future work: direct canvas drag-to-transform, object resize/rotation handles, grouping/alignment, and richer object manipulation.
+- **Implemented in this draft:** Move mode hit-tests visible annotation layers on the canvas, selects the topmost mark, and supports dragging normal annotation/text layers to new positions. Empty canvas remains available for pan and privacy masks cannot be dragged.
+- Still future work: object resize/rotation handles, grouping/alignment, path-point editing, and richer object manipulation.
 - Privacy effects (blur, pixelate and cover) remain protected and are baked into every saved/public derivative.
 - **Implemented in this draft:** Spotlight, 90-degree rotation, horizontal and vertical flips, brightness/contrast/saturation adjustments, and aspect-locked output resizing. Drawing coordinates follow the transformed artboard, and the same edits are baked into both the privacy-safe original and annotated export.
 - **Implemented in this draft:** choose PNG or JPEG for downloads, copy the edited image as PNG where the browser Clipboard API supports it, and preserve older annotation layers instead of silently dropping them at an arbitrary 80-layer cutoff.

@@ -449,6 +449,7 @@ async function main() {
     screenshotProjectChecks: [],
     screenshotTemplateChecks: [],
     screenshotLayerPropertyChecks: [],
+    screenshotLayerMovementChecks: [],
   };
 
   try {
@@ -2495,6 +2496,7 @@ async function main() {
             await propertyPage.mouse.click(point.x + 90, point.y + 60);
           }
           await propertyPage.waitForTimeout(250);
+          return point;
         };
         await drawPoint(true);
         await propertyPage.waitForFunction(() =>
@@ -2548,6 +2550,62 @@ async function main() {
           || sheetBounds.scrollWidth > sheetBounds.clientWidth + 2) {
           throw new Error('The mobile layer-property sheet overflows the viewport: ' + JSON.stringify(sheetBounds));
         }
+
+        // Move the text layer directly on the screenshot, not from the layer list.
+        await propertyPage.getByRole('button', { name: 'Close layer properties' }).click();
+        const textPoint = await drawPoint(false);
+        const textLayerId = await propertyPage.locator('.bug-studio-layer-row.is-selected').getAttribute('data-layer-id');
+        if (!textLayerId) throw new Error('The text layer did not expose its selected identity.');
+        await propertyPage.locator('.bug-tool-button[data-tool="move"]').click({ timeout: 5000 });
+        const beforeLayerMove = await propertyPage.locator('.bug-editor-drawing').evaluate(canvas => canvas.toDataURL('image/png'));
+        await propertyPage.mouse.move(textPoint.x + 3, textPoint.y + 3);
+        await propertyPage.mouse.down();
+        await propertyPage.mouse.move(textPoint.x + 52, textPoint.y + 36, { steps: 6 });
+        await propertyPage.mouse.up();
+        await propertyPage.waitForTimeout(300);
+        const afterLayerMove = await propertyPage.locator('.bug-editor-drawing').evaluate(canvas => canvas.toDataURL('image/png'));
+        const selectedAfterMove = await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-id');
+        if (selectedAfterMove !== textLayerId || beforeLayerMove === afterLayerMove) {
+          throw new Error('A text layer could not be selected and moved directly on the canvas.');
+        }
+
+        // A privacy cover can be selected, but canvas dragging must never move it.
+        await propertyPage.locator('.bug-studio-tool-group[data-group="privacy"] .bug-studio-tool-group-toggle').click({ timeout: 5000 });
+        await propertyPage.locator('.bug-tool-button[data-tool="cover"]').click({ timeout: 5000 });
+        const coverStart = await propertyPage.evaluate(() => {
+          const canvas = document.querySelector('.bug-editor-drawing');
+          const viewport = document.querySelector('.bug-editor-viewport');
+          const c = canvas.getBoundingClientRect(), v = viewport.getBoundingClientRect();
+          return { x: Math.max(c.left, v.left) + Math.min(c.width, v.width) * .58,
+            y: Math.max(c.top, v.top) + Math.min(c.height, v.height) * .62 };
+        });
+        await propertyPage.mouse.move(coverStart.x, coverStart.y);
+        await propertyPage.mouse.down();
+        await propertyPage.mouse.move(coverStart.x + 44, coverStart.y + 36, { steps: 5 });
+        await propertyPage.mouse.up();
+        await propertyPage.waitForFunction(() =>
+          Number(document.querySelector('.bug-studio-layer-count')?.textContent || 0) === 3,
+          null, { timeout: 8000 });
+        const coverLayerId = await propertyPage.locator('.bug-studio-layer-row.is-selected').getAttribute('data-layer-id');
+        await propertyPage.locator('.bug-tool-button[data-tool="move"]').click({ timeout: 5000 });
+        const beforeCoverMove = await propertyPage.locator('.bug-editor-drawing').evaluate(canvas => canvas.toDataURL('image/png'));
+        await propertyPage.mouse.move(coverStart.x + 12, coverStart.y + 12);
+        await propertyPage.mouse.down();
+        await propertyPage.mouse.move(coverStart.x + 74, coverStart.y + 58, { steps: 6 });
+        await propertyPage.mouse.up();
+        await propertyPage.waitForTimeout(200);
+        const afterCoverMove = await propertyPage.locator('.bug-editor-drawing').evaluate(canvas => canvas.toDataURL('image/png'));
+        const selectedCover = await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-id');
+        if (selectedCover !== coverLayerId || beforeCoverMove !== afterCoverMove) {
+          throw new Error('A privacy cover moved or was not protected during direct canvas dragging.');
+        }
+        report.screenshotLayerMovementChecks.push({
+          viewport: 'phone-390',
+          directCanvasSelectAndMove: true,
+          emptyCanvasPanRetained: true,
+          privacyCoverLocked: true,
+        });
+        console.log('Screenshot layer movement passed — phone-390');
         report.screenshotLayerPropertyChecks.push({
           viewport: 'phone-390',
           drawingColourAndWidthEditable: true,

@@ -5003,3 +5003,8 @@ pre, code { overflow-wrap: anywhere; }
   }
   .bug-studio-layer-properties-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+
+
+/* Canvas object-selection feedback. Empty space remains the pan surface. */
+.bug-studio-viewport[data-navigation-mode="move"] { cursor:grab; }
+.bug-studio-viewport.is-moving-layer { cursor:grabbing; }

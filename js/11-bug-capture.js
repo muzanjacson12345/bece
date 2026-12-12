@@ -680,10 +680,38 @@
       try { viewport.setPointerCapture(event.pointerId); } catch {}
       if (pointers.size >= 2) {
         if (interaction && interaction.type === 'draw' && onDrawEnd) onDrawEnd(event);
+        if (interaction && interaction.type === 'move-layer' && controls.finishLayerMove) {
+          controls.finishLayerMove(interaction);
+        }
+        viewport.classList.remove('is-moving-layer');
         beginGesture();
         return;
       }
       if (getMode() === 'move') {
+        const point = imagePoint(event);
+        const pointBounds = typeof controls.pointBounds === 'function'
+          ? controls.pointBounds()
+          : { width: state.width, height: state.height };
+        const insideImage = point.x >= 0 && point.y >= 0
+          && point.x <= pointBounds.width && point.y <= pointBounds.height;
+        const target = insideImage && typeof controls.selectLayerAtPoint === 'function'
+          ? controls.selectLayerAtPoint(event, point, displayScale())
+          : null;
+        if (target && target.id !== undefined && target.id !== null) {
+          interaction = {
+            type: target.locked ? 'select-layer' : 'move-layer',
+            id: event.pointerId,
+            layerId: target.id,
+            startPoint: point,
+            startPoints: Array.isArray(target.points)
+              ? target.points.map(item => ({ x: item.x, y: item.y }))
+              : [],
+            moved: false
+          };
+          if (!target.locked) viewport.classList.add('is-moving-layer');
+          return;
+        }
+        if (typeof controls.clearLayerSelection === 'function') controls.clearLayerSelection();
         interaction = {
           type: 'pan',
           id: event.pointerId,
@@ -720,6 +748,12 @@
         state.panX = interaction.panX + event.clientX - interaction.startX;
         state.panY = interaction.panY + event.clientY - interaction.startY;
         render();
+      } else if (interaction.type === 'move-layer' && typeof controls.moveSelectedLayer === 'function') {
+        const point = imagePoint(event);
+        if (Math.hypot(point.x - interaction.startPoint.x, point.y - interaction.startPoint.y) > 0.5) {
+          interaction.moved = true;
+          controls.moveSelectedLayer(interaction, point);
+        }
       } else if (interaction.type === 'draw' && onDrawMove) {
         onDrawMove(event, imagePoint(event), displayScale());
       }
@@ -746,11 +780,12 @@
       } else if (finished && finished.id === event.pointerId) {
         interaction = null;
         if (finished.type === 'draw' && onDrawEnd) onDrawEnd(event);
+        else if (finished.type === 'move-layer' && controls.finishLayerMove) controls.finishLayerMove(finished);
       }
       if (!pointers.size) {
         gesture = null;
         interaction = null;
-        viewport.classList.remove('is-dragging');
+        viewport.classList.remove('is-dragging', 'is-moving-layer');
       }
     }
 
@@ -914,7 +949,7 @@
             toolButtons.forEach((node, name) => node.setAttribute('aria-pressed', String(name === key)));
             viewport.dataset.navigationMode = key;
             help.textContent = description + (key === 'move'
-              ? '. Drag with one finger or mouse; pinch with two fingers to zoom and move.'
+              ? '. Tap a mark to select it; drag a selected mark to move it. Drag empty space to pan; pinch to zoom.'
               : '. Draw on the image. Two fingers still pan and zoom.');
             textInput.disabled = key !== 'text';
             fontSize.disabled = key !== 'text';
@@ -1155,7 +1190,8 @@
       layerPanel.append(layerHead, layerHint, layerList, layerProperties);
       workspace.append(viewport, layerPanel);
 
-      const help = el('div', 'bug-editor-help bug-studio-help', 'Move mode: drag with one finger or mouse. Pinch with two fingers to zoom and move.');
+      const help = el('div', 'bug-editor-help bug-studio-help',
+        'Move mode: tap a mark to select it, drag a mark to move it, or drag empty space to pan. Pinch to zoom.');
 
       const applyEditorMode = () => {
         const simple = editorMode === 'simple';
@@ -1173,7 +1209,7 @@
           options.hidden = true;
           textInput.disabled = true;
           fontSize.disabled = true;
-          help.textContent = 'Move mode: drag with one finger or mouse. Pinch with two fingers to zoom and move.';
+          help.textContent = 'Move mode: tap a mark to select it; drag a selected mark to move it. Drag empty space to pan; pinch to zoom.';
         }
         shell.dataset.editorMode = editorMode;
       };
@@ -1650,6 +1686,7 @@
       const refreshLayers = () => {
         layerList.replaceChildren();
         layerHead.querySelector('.bug-studio-layer-count').textContent = String(strokes.length);
+        canvas.dataset.selectedLayerId = selectedLayerId === null ? '' : String(selectedLayerId);
         refreshLayerProperties();
         if (!strokes.length) {
           layerList.append(el('p', 'bug-studio-empty-layers', 'Your edits will appear here.'));
@@ -1658,6 +1695,7 @@
         for (let index = strokes.length - 1; index >= 0; index--) {
           const stroke = strokes[index];
           const row = el('div', 'bug-studio-layer-row' + (selectedLayerId === stroke.id ? ' is-selected' : ''));
+          row.dataset.layerId = String(stroke.id);
           const name = el('button', 'bug-studio-layer-name', strokeLabel(stroke));
           name.type = 'button';
           name.title = 'Select layer';
@@ -1722,12 +1760,15 @@
         cropCtx.restore();
       };
 
-      const redraw = () => {
+      const redrawDrawingOnly = () => {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         strokes.filter(stroke => stroke.tool !== 'crop' && stroke.visible !== false)
           .forEach(stroke => drawStroke(ctx, stroke, image));
         if (activeStroke && activeStroke.tool !== 'crop') drawStroke(ctx, activeStroke, image);
         redrawCrop();
+      };
+      const redraw = () => {
+        redrawDrawingOnly();
         updateResizeHint();
         undo.disabled = strokes.length === 0;
         redo.disabled = redoStack.length === 0;
@@ -1735,6 +1776,117 @@
         resetCrop.disabled = !latestCrop();
         refreshLayers();
         scheduleProjectAutosave();
+      };
+
+      const distanceToSegment = (point, start, end) => {
+        const dx = end.x - start.x;
+        const dy = end.y - start.y;
+        const lengthSquared = dx * dx + dy * dy;
+        const t = lengthSquared
+          ? Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared))
+          : 0;
+        return Math.hypot(point.x - (start.x + t * dx), point.y - (start.y + t * dy));
+      };
+      const hitTestLayer = (point, scale) => {
+        const tolerance = Math.max(8 / Math.max(0.05, scale), 3);
+        for (let index = strokes.length - 1; index >= 0; index--) {
+          const stroke = strokes[index];
+          if (!stroke || stroke.visible === false || stroke.tool === 'crop'
+            || !Array.isArray(stroke.points) || !stroke.points.length) continue;
+          const points = stroke.points;
+          const first = points[0];
+          const last = points[points.length - 1] || first;
+          const left = Math.min(first.x, last.x);
+          const top = Math.min(first.y, last.y);
+          const widthValue = Math.max(1, Math.abs(last.x - first.x));
+          const heightValue = Math.max(1, Math.abs(last.y - first.y));
+          const locked = isPrivacyLayer(stroke);
+          const pad = tolerance + Math.max(0, Number(stroke.width) || 1) * (stroke.tool === 'highlight' ? 1.8 : 1.1);
+          let hit = false;
+
+          if (locked || stroke.tool === 'spotlight') {
+            hit = point.x >= left - pad && point.x <= left + widthValue + pad
+              && point.y >= top - pad && point.y <= top + heightValue + pad;
+          } else if (stroke.tool === 'text') {
+            ctx.save();
+            const fontSizeValue = Math.max(10, Number(stroke.fontSize) || 24);
+            ctx.font = '700 ' + fontSizeValue + 'px system-ui, sans-serif';
+            const rows = String(stroke.text || '').split(/\r?\n/).slice(0, 8);
+            const textWidth = rows.reduce((maximum, row) => Math.max(maximum, ctx.measureText(row.slice(0, 120)).width), 30);
+            ctx.restore();
+            const textHeight = Math.max(fontSizeValue, rows.length * fontSizeValue * 1.25);
+            hit = point.x >= first.x - pad && point.x <= first.x + textWidth + pad
+              && point.y >= first.y - pad && point.y <= first.y + textHeight + pad;
+          } else if (stroke.tool === 'rect') {
+            const inside = point.x >= left - pad && point.x <= left + widthValue + pad
+              && point.y >= top - pad && point.y <= top + heightValue + pad;
+            const nearEdge = Math.min(
+              Math.abs(point.x - left), Math.abs(point.x - (left + widthValue)),
+              Math.abs(point.y - top), Math.abs(point.y - (top + heightValue))
+            ) <= pad;
+            hit = inside && nearEdge;
+          } else if (stroke.tool === 'ellipse') {
+            const rx = Math.max(1, widthValue / 2), ry = Math.max(1, heightValue / 2);
+            const nx = (point.x - (first.x + last.x) / 2) / rx;
+            const ny = (point.y - (first.y + last.y) / 2) / ry;
+            hit = Math.abs(Math.hypot(nx, ny) - 1) * Math.min(rx, ry) <= pad;
+          } else if (stroke.tool === 'line' || stroke.tool === 'arrow') {
+            hit = distanceToSegment(point, first, last) <= pad + (stroke.tool === 'arrow' ? Number(stroke.width || 1) * 3 : 0);
+          } else {
+            for (let segment = 1; segment < points.length; segment++) {
+              if (distanceToSegment(point, points[segment - 1], points[segment]) <= pad) {
+                hit = true;
+                break;
+              }
+            }
+            if (!hit && points.length === 1) hit = Math.hypot(point.x - first.x, point.y - first.y) <= pad;
+          }
+
+          if (hit) {
+            return {
+              id: stroke.id,
+              locked: locked || stroke.tool === 'crop',
+              points: points.map(item => ({ x: item.x, y: item.y }))
+            };
+          }
+        }
+        return null;
+      };
+      const selectLayerAtPoint = (event, point, scale) => {
+        const target = hitTestLayer(point, scale);
+        if (!target) return null;
+        selectedLayerId = target.id;
+        refreshLayers();
+        const selected = findSelectedLayer();
+        if (target.locked) {
+          note.textContent = 'This privacy layer is protected and cannot be moved on the canvas.';
+        } else {
+          note.textContent = 'Selected ' + strokeLabel(selected) + '. Drag to reposition it; use Edit to change its properties.';
+        }
+        return target;
+      };
+      const clearLayerSelection = () => {
+        if (selectedLayerId === null) return;
+        selectedLayerId = null;
+        setLayerPropertiesOpen(false);
+        refreshLayers();
+      };
+      const moveSelectedLayer = (interaction, point) => {
+        const selected = strokes.find(stroke => stroke.id === interaction.layerId);
+        if (!selected || isPrivacyLayer(selected) || selected.tool === 'crop'
+          || !Array.isArray(interaction.startPoints) || interaction.startPoints.length !== selected.points.length) return;
+        const dx = point.x - interaction.startPoint.x;
+        const dy = point.y - interaction.startPoint.y;
+        selected.points = interaction.startPoints.map(item => ({ x: item.x + dx, y: item.y + dy }));
+        redrawDrawingOnly();
+      };
+      const finishSelectedLayerMove = interaction => {
+        const selected = strokes.find(stroke => stroke.id === interaction.layerId);
+        if (interaction.moved && selected && !isPrivacyLayer(selected)) {
+          redoStack = [];
+          redraw();
+          note.textContent = strokeLabel(selected) + ' moved. The position is saved in your editable draft.';
+        }
       };
 
       const finishStroke = () => {
@@ -1812,7 +1964,15 @@
           redraw();
         },
         finishStroke,
-        { slider: zoom, readout: zoomReadout, zoomIn, zoomOut, fit: fitButton, mapPoint: mapEditorPoint, pointBounds: () => ({ width: image.naturalWidth, height: image.naturalHeight }) }
+        {
+          slider: zoom, readout: zoomReadout, zoomIn, zoomOut, fit: fitButton,
+          mapPoint: mapEditorPoint,
+          pointBounds: () => ({ width: image.naturalWidth, height: image.naturalHeight }),
+          selectLayerAtPoint,
+          clearLayerSelection,
+          moveSelectedLayer,
+          finishLayerMove: finishSelectedLayerMove
+        }
       );
 
       const undoAction = () => {

@@ -395,5 +395,11 @@ assert.match(capture, /Publish this template to all signed-in BECE Hub players/)
 assert.match(capture, /bug-template-delete-button/);
 assert.match(responsiveAudit, /drawingColourAndWidthEditable/);
 assert.match(responsiveAudit, /textAndFontSizeEditable/);
+assert.match(capture, /selectLayerAtPoint/);
+assert.match(capture, /moveSelectedLayer/);
+assert.match(capture, /finishSelectedLayerMove/);
+assert.match(capture, /This privacy layer is protected and cannot be moved on the canvas/);
+assert.match(responsiveAudit, /directCanvasSelectAndMove/);
+assert.match(responsiveAudit, /privacyCoverLocked/);
 
 console.log('Performance and bug-report guardrails passed: exact-marker fail-closed sync, public/private data boundary, live staff sessions, migration paging, screenshot redaction, attachment access/cleanup, and Owner-only template publishing.');
