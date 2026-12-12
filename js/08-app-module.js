@@ -3931,7 +3931,7 @@ const Adm = (() => {
     if (Object.prototype.hasOwnProperty.call(data, 'eq')) {
       if (!isPlainDataRecord(data.eq) || Object.keys(data.eq).some(key => key !== 'title')) throw new Error('Invalid equipped-items map.');
       const title = data.eq.title || '';
-      if (title && (!allowedIds.has(title) || !(patch.owned || {}). [title])) {
+      if (title && (!allowedIds.has(title) || !(patch.owned || {})[title])) {
         throw new Error('The equipped title must also be present in the backup’s owned-items list.');
       }
       patch.eq = title ? { title } : {};
