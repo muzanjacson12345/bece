@@ -1899,6 +1899,7 @@ async function main() {
         await projectsButton.click({ timeout: 5000 });
         await projectPage.locator('.bug-project-library-overlay').waitFor({ state: 'visible', timeout: 5000 });
         const emptyLibrary = await projectPage.locator('.bug-project-library-card > .bug-project-library-list .bug-project-library-empty').textContent();
+        // Verify the current signed-out privacy promise now that revocable links are implemented.
         const signedOutCloudInfo = await projectPage.locator('.bug-project-cloud-panel .bug-project-library-notice').textContent();
         if (!emptyLibrary || !emptyLibrary.includes('No saved projects yet')) {
           throw new Error('A fresh local project library should start empty: ' + String(emptyLibrary));
