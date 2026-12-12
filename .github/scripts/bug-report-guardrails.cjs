@@ -446,6 +446,7 @@ for (const [source, required] of [
   [capture, "requestAnimationFrame"],
   [capture, 'async function hashScreenshotShareToken(token)'],
   [capture, 'shareLinkId: tokenHash'],
+  [capture, "projectRef.collection('shareLinks').doc(tokenHash).set({"],
   [capture, "else if (existing.status === 'active')"],
   [html, 'window.__BECE_STUDIO_SHARE_LINK__ = { token, projectId };'],
   [html, "url.searchParams.delete('beceProjectShare')"],
