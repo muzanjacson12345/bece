@@ -2264,6 +2264,133 @@ async function main() {
       }
     }
 
+    // Verify the Owner publishing flow with an isolated role and mock Firestore
+    // client. No Firebase account or live document is created by this browser test.
+    {
+      const ownerTemplateContext = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 2,
+        isMobile: true,
+        hasTouch: true,
+        reducedMotion: 'reduce',
+        serviceWorkers: 'block',
+      });
+      const ownerTemplatePage = await ownerTemplateContext.newPage();
+      ownerTemplatePage.on('pageerror', error => report.pageErrors.push({
+        viewport: 'owner-template-mock-phone-390', message: String(error), stack: error.stack || '',
+      }));
+      try {
+        await ownerTemplatePage.route('https://www.gstatic.com/firebasejs/**', route =>
+          route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
+        await ownerTemplatePage.goto(BASE + '/#/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await ownerTemplatePage.waitForFunction(() => window.BeceBugCapture
+          && typeof window.BeceBugCapture.editFile === 'function', null, { timeout: 30000 });
+        await ownerTemplatePage.evaluate(() => {
+          window.firebase = null;
+          if (typeof S !== 'undefined') {
+            S.db = null;
+            S.uid = '';
+            S.isOwner = false;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = 640;
+          canvas.height = 400;
+          const context = canvas.getContext('2d');
+          context.fillStyle = '#f0f4f8';
+          context.fillRect(0, 0, 640, 400);
+          const data = canvas.toDataURL('image/png');
+          const bytes = Uint8Array.from(atob(data.split(',')[1]), character => character.charCodeAt(0));
+          const file = new File([bytes], 'owner-template-mock-qa.png', { type: 'image/png' });
+          window.BeceBugCapture.editFile(file, () => {}, () => {});
+        });
+        await ownerTemplatePage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
+        await ownerTemplatePage.getByRole('button', { name: 'Open screenshot templates' }).click({ timeout: 5000 });
+        await ownerTemplatePage.locator('.bug-template-library-row').first().waitFor({ state: 'visible', timeout: 5000 });
+        const firstBuiltIn = ownerTemplatePage.locator('.bug-template-library-row').filter({ hasText: 'Highlight a problem' });
+        await firstBuiltIn.getByRole('button', { name: 'Apply', exact: true }).click({ timeout: 5000 });
+        await ownerTemplatePage.locator('.bug-template-library-overlay').waitFor({ state: 'detached', timeout: 5000 });
+        await ownerTemplatePage.evaluate(() => {
+          window.__ownerTemplateWrites = [];
+          if (typeof S !== 'undefined') {
+            const mockCollection = {
+              where() { return this; },
+              limit() { return this; },
+              get: async () => ({ forEach() {} }),
+              add: async data => {
+                window.__ownerTemplateWrites.push({
+                  collection: 'screenshotTemplates',
+                  data: JSON.parse(JSON.stringify(data, (key, value) => value && value.__serverTimestamp === true ? 'SERVER_TIMESTAMP_FIXTURE' : value))
+                });
+                return { id: 'mock-owner-template-1' };
+              },
+              doc: id => ({
+                update: async data => { window.__ownerTemplateWrites.push({ id, update: data }); },
+                delete: async () => { window.__ownerTemplateWrites.push({ id, deleted: true }); }
+              })
+            };
+            S.db = { collection: name => {
+              if (name !== 'screenshotTemplates') throw new Error('Unexpected mock collection: ' + name);
+              return mockCollection;
+            }};
+            S.uid = 'isolated-owner-role-fixture';
+            S.isOwner = true;
+          }
+          window.firebase = {
+            firestore: {
+              FieldValue: {
+                serverTimestamp: () => ({ __serverTimestamp: true })
+              }
+            }
+          };
+        });
+        await ownerTemplatePage.getByRole('button', { name: 'Open screenshot templates' }).click({ timeout: 5000 });
+        const saveOwnerTemplate = ownerTemplatePage.getByRole('button', { name: 'Publish as Owner template', exact: true });
+        await saveOwnerTemplate.waitFor({ state: 'visible', timeout: 5000 });
+        if (await saveOwnerTemplate.isDisabled()) throw new Error('An active isolated Owner fixture should be able to publish a template.');
+        const promptValues = ['QA reusable template', 'Reusable annotation data only.'];
+        ownerTemplatePage.on('dialog', async dialog => {
+          if (dialog.type() === 'prompt') await dialog.accept(promptValues.shift() || 'QA template');
+          else await dialog.accept();
+        });
+        await saveOwnerTemplate.click({ timeout: 5000 });
+        await ownerTemplatePage.waitForFunction(() =>
+          Array.isArray(window.__ownerTemplateWrites) && window.__ownerTemplateWrites.some(item => item.collection === 'screenshotTemplates'),
+          null, { timeout: 8000 });
+        const savedTemplate = await ownerTemplatePage.evaluate(() => {
+          const item = window.__ownerTemplateWrites.find(entry => entry.collection === 'screenshotTemplates');
+          return item && {
+            keys: Object.keys(item.data).sort(),
+            name: item.data.name,
+            active: item.data.active,
+            createdAt: item.data.createdAt,
+            updatedAt: item.data.updatedAt,
+            layers: JSON.parse(item.data.layersJson || '[]')
+          };
+        });
+        const expectedKeys = ['active', 'createdAt', 'description', 'layersJson', 'name', 'updatedAt'].sort();
+        if (!savedTemplate || JSON.stringify(savedTemplate.keys) !== JSON.stringify(expectedKeys)
+          || savedTemplate.name !== 'QA reusable template' || savedTemplate.active !== true
+          || savedTemplate.createdAt !== 'SERVER_TIMESTAMP_FIXTURE'
+          || savedTemplate.updatedAt !== 'SERVER_TIMESTAMP_FIXTURE'
+          || !Array.isArray(savedTemplate.layers) || !savedTemplate.layers.length
+          || savedTemplate.layers.some(layer => ['cover', 'blur', 'pixelate', 'crop', 'eraser'].includes(layer.tool))) {
+          throw new Error('Owner template publishing did not create a bounded annotation-only document: ' + JSON.stringify(savedTemplate));
+        }
+        report.screenshotTemplateChecks.push({
+          viewport: 'phone-390',
+          isolatedOwnerFixtureCanPublish: true,
+          sharedRecordContainsOnlyTemplateFields: true,
+          noOwnerUidOrScreenshotPayloadPublished: true,
+          privacyMasksExcludedFromPublishedTemplate: true,
+        });
+        console.log('Owner template publishing passed — isolated mock only');
+      } catch (error) {
+        report.failures.push('phone-390/owner-template-publishing: ' + String(error));
+      } finally {
+        await ownerTemplateContext.close();
+      }
+    }
+
     // Verify selected-layer properties update the chosen object and keep privacy layers locked.
     {
       const propertyContext = await browser.newContext({
