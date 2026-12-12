@@ -3025,7 +3025,10 @@ const Bugs = (() => {
     try {
       const snapshot = await S.db.collection('bugReports').doc(report.id).collection('attachments').get();
       if (snapshot.empty) return App.toast('The screenshot attachments are not available.', 'warn');
-      const attachments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+      const hasMigratedLegacy = snapshot.docs.some(doc => doc.id === 'legacy-screenshot-migrated');
+      const attachments = snapshot.docs
+        .filter(doc => !(hasMigratedLegacy && doc.id === 'screenshot'))
+        .map(doc => ({ id: doc.id, ...doc.data() }))
         .sort((a, b) => {
           const atA = a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : 0;
           const atB = b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : 0;
