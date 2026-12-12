@@ -261,6 +261,16 @@ The hybrid layout should contain:
 
 Use separate queries for public reports, the signed-in user's own reports, and the staff queue. Firestore rules are not query filters: every query must include constraints that prove its result set is readable.
 
+### 7.1 Admin and Owner account-management tools
+
+- Admins and the Owner can use a guided profile editor backed by a fresh server read. It edits a bounded whitelist of profile, progress, achievement, inventory and recent-activity fields; it validates numeric ranges, date strings, JSON shape and size, and leaves unknown fields untouched.
+- The advanced full-record JSON editor is Owner-only. Its UI is hidden from Admins and its action handler checks Owner access again.
+- Owner backup export is versioned and includes only supported fields. A separate bag-only backup keeps profile/progress fields out of that file.
+- Restore affects existing player records only. It validates the format and allowed fields, skips unknown IDs and other Owner accounts, rejects invalid or duplicate records, and requires the Owner to type `RESTORE` before applying the batch.
+- Bag-only restore changes only whitelisted owned/equipped item and consumable fields; it cannot change profile, study progress, account access or another Owner's data.
+- Source guardrails verify the Admin/Owner permission boundary, safe restore validation and Owner-only backup operations. These are client/source checks; real-account role testing remains a release gate.
+
+
 ## 8. Migration plan
 
 Migrations must be additive and restartable.
