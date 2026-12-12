@@ -2015,7 +2015,6 @@
                   layersJson: data.layersJson,
                   source: 'shared',
                   active: data.active === true,
-                  ownerUid: String(data.ownerUid || '')
                 });
               });
             } catch {
@@ -2123,7 +2122,6 @@
             await currentAccount.db.collection('screenshotTemplates').add({
               name: templateName,
               description: String(descriptionValue).trim().slice(0, 240),
-              ownerUid: currentAccount.uid,
               layersJson,
               active: true,
               createdAt: stamp,
