@@ -8,6 +8,7 @@ const worker = read('workers/gems-api/src/index.js');
 const app = read('js/08-app-module.js');
 const capture = read('js/11-bug-capture.js');
 const rules = read('firestore.rules');
+const html = read('index.html');
 const styles = read('css/app.css');
 const responsiveAudit = read('.github/scripts/responsive-ui-audit.cjs');
 
@@ -444,6 +445,9 @@ for (const [source, required] of [
   [capture, 'shareRef.get()'],
   [capture, "requestAnimationFrame"],
   [capture, 'shareLinkId: token'],
+  [capture, "else if (existing.status === 'active')"],
+  [html, 'window.__BECE_STUDIO_SHARE_LINK__ = { token, projectId };'],
+  [html, "url.searchParams.delete('beceProjectShare')"],
   [capture, 'projectRef.collection(\'shareLinks\')'],
   [app, 'window.BeceBugCapture.handleShareLink()'],
   [rules, 'function activeShareLink(tokenId, expectedRole)'],
@@ -452,6 +456,10 @@ for (const [source, required] of [
   [rules, "request.resource.data.active == false"],
   [rules, "get(shareLinkPath(tokenId)).data.expiresAt > request.time"]
 ]) assert.ok(source.includes(required), 'Screenshot Studio share-link security is missing: ' + required);
+assert.ok(
+  rules.includes("allow create: if signedIn()\n          && !isBanned()\n          && exists(projectDocPath())"),
+  'banned accounts must not redeem a Screenshot Studio share link'
+);
 
 // Direct Screenshot Studio collaboration requires invite acceptance and owner-controlled grants.
 assert.match(rules, /match \/collaborators\/\{collaboratorUid\}/);
