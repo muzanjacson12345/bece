@@ -1,0 +1,373 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { after, before, beforeEach, test } from 'node:test';
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment
+} from '@firebase/rules-unit-testing';
+import {
+  Timestamp,
+  doc,
+  getDoc,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  writeBatch
+} from 'firebase/firestore';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+let env;
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-bece-hub-bug-rules',
+    firestore: {
+      rules: fs.readFileSync(path.resolve(here, '../firestore.rules'), 'utf8')
+    }
+  });
+});
+
+after(async () => {
+  if (env) await env.cleanup();
+});
+
+beforeEach(async () => {
+  await env.clearFirestore();
+});
+
+const ownerCredentials = {
+  pw1: 'owner-test-password-one',
+  pw2: 'owner-test-password-two'
+};
+
+function report(overrides = {}) {
+  return {
+    uid: 'reporter-1',
+    name: 'Reporter',
+    cat: 'bug',
+    title: 'A test report',
+    text: 'A sufficiently long report description for the rules emulator.',
+    priority: 'medium',
+    tags: [],
+    screen: 'home',
+    device: 'Rules emulator browser',
+    at: Timestamp.now(),
+    status: 'received',
+    requestedVisibility: 'private',
+    visibility: 'private',
+    visibilityLocked: false,
+    publicationState: 'unpublished',
+    attachmentCount: 0,
+    hasScreenshot: false,
+    ...overrides
+  };
+}
+
+async function seedReport(id, fields = {}) {
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'bugReports/' + id), report(fields));
+  });
+}
+
+async function seedOwner() {
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'config/owner'), ownerCredentials);
+    await setDoc(doc(db, 'ownerSessions/owner-1'), {
+      ...ownerCredentials,
+      at: Timestamp.now()
+    });
+  });
+}
+
+async function seedAdmin() {
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'staffRoster/admin-1'), {
+      role: 'admin',
+      appointed: true,
+      at: Timestamp.now()
+    });
+    await setDoc(doc(db, 'adminSessions/admin-1'), { at: Timestamp.now() });
+  });
+}
+
+function attachment() {
+  const image = 'data:image/jpeg;base64,AAAA';
+  return {
+    originalData: image,
+    annotatedData: image,
+    mimeType: 'image/jpeg',
+    redactedOriginal: true,
+    width: 320,
+    height: 200,
+    createdAt: serverTimestamp()
+  };
+}
+
+test('reporters can read their own private report, but other players cannot', async () => {
+  await seedReport('private-report');
+  const reporter = env.authenticatedContext('reporter-1').firestore();
+  const other = env.authenticatedContext('other-player').firestore();
+
+  await assertSucceeds(getDoc(doc(reporter, 'bugReports/private-report')));
+  await assertFails(getDoc(doc(other, 'bugReports/private-report')));
+});
+
+test('public publication starts private and clients cannot publish directly', async () => {
+  const db = env.authenticatedContext('new-reporter').firestore();
+
+  await assertSucceeds(setDoc(doc(db, 'bugReports/requested-public'), report({
+    uid: 'new-reporter',
+    requestedVisibility: 'public',
+    at: serverTimestamp()
+  })));
+
+  await assertFails(setDoc(doc(db, 'bugReports/forged-public'), report({
+    uid: 'new-reporter',
+    requestedVisibility: 'public',
+    visibility: 'public',
+    visibilityLocked: true,
+    publicationState: 'published',
+    at: serverTimestamp()
+  })));
+
+  await assertFails(updateDoc(doc(db, 'bugReports/requested-public'), {
+    visibility: 'public',
+    visibilityLocked: true,
+    publicationState: 'published'
+  }));
+});
+
+test('public projections and anonymous comments respect publication boundaries', async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'publicBugReports/public-1'), {
+      title: 'Published report',
+      visibility: 'public',
+      visibilityLocked: true
+    });
+    await setDoc(doc(db, 'publicBugReports/private-1'), {
+      title: 'Private projection',
+      visibility: 'private',
+      visibilityLocked: false
+    });
+  });
+
+  const member = env.authenticatedContext('community-member').firestore();
+  const anonymous = env.unauthenticatedContext().firestore();
+
+  await assertSucceeds(getDoc(doc(member, 'publicBugReports/public-1')));
+  await assertFails(getDoc(doc(member, 'publicBugReports/private-1')));
+  await assertFails(getDoc(doc(anonymous, 'publicBugReports/public-1')));
+  await assertFails(setDoc(doc(member, 'publicBugReports/forged'), {
+    title: 'Forged',
+    visibility: 'public'
+  }));
+
+  await assertSucceeds(setDoc(doc(member, 'publicBugReports/public-1/comments/comment-1'), {
+    text: 'This public report is reproducible.',
+    parentId: '',
+    at: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(member, 'publicBugReports/private-1/comments/comment-1'), {
+    text: 'This must stay private.',
+    parentId: '',
+    at: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(member, 'publicBugReports/public-1/comments/comment-with-uid'), {
+    uid: 'community-member',
+    text: 'This comment must not expose an account identifier.',
+    parentId: '',
+    at: serverTimestamp()
+  }));
+});
+
+test('only the Owner can assign reports, and targets must be authorised', async () => {
+  await seedReport('owner-assigns');
+  await seedReport('admin-cannot-assign');
+  await seedOwner();
+  await seedAdmin();
+
+  const owner = env.authenticatedContext('owner-1').firestore();
+  const admin = env.authenticatedContext('admin-1').firestore();
+
+  await assertSucceeds(updateDoc(doc(owner, 'bugReports/owner-assigns'), {
+    assignedToUid: 'admin-1',
+    assignedByUid: 'owner-1',
+    assignedAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+
+  await assertFails(updateDoc(doc(owner, 'bugReports/admin-cannot-assign'), {
+    assignedToUid: 'unapproved-person',
+    assignedByUid: 'owner-1',
+    assignedAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+
+  await assertFails(updateDoc(doc(admin, 'bugReports/admin-cannot-assign'), {
+    assignedToUid: 'admin-1',
+    assignedByUid: 'admin-1',
+    assignedAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+});
+
+test('selected team members can read assigned reports, but not unrelated reports', async () => {
+  await seedReport('assigned-report', { assignedToUid: 'team-member' });
+  await seedReport('unassigned-report');
+
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'bugSettings/team'), {
+      userIds: ['team-member'],
+      updatedBy: 'owner-1',
+      updatedAt: Timestamp.now()
+    });
+  });
+
+  const teamMember = env.authenticatedContext('team-member').firestore();
+  await assertSucceeds(getDoc(doc(teamMember, 'bugReports/assigned-report')));
+  await assertFails(getDoc(doc(teamMember, 'bugReports/unassigned-report')));
+});
+
+test('internal staff notes stay private from reporters', async () => {
+  await seedReport('notes-report');
+  await seedAdmin();
+
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'bugReports/notes-report/internalNotes/existing'), {
+      uid: 'admin-1',
+      name: 'Admin',
+      text: 'Private triage note',
+      at: Timestamp.now()
+    });
+  });
+
+  const reporter = env.authenticatedContext('reporter-1').firestore();
+  const admin = env.authenticatedContext('admin-1').firestore();
+
+  await assertFails(getDoc(doc(reporter, 'bugReports/notes-report/internalNotes/existing')));
+  await assertSucceeds(getDoc(doc(admin, 'bugReports/notes-report/internalNotes/existing')));
+  await assertSucceeds(setDoc(doc(admin, 'bugReports/notes-report/internalNotes/new'), {
+    uid: 'admin-1',
+    name: 'Admin',
+    text: 'A second private staff note',
+    at: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(reporter, 'bugReports/notes-report/internalNotes/forged'), {
+    uid: 'reporter-1',
+    name: 'Reporter',
+    text: 'Attempted private note',
+    at: serverTimestamp()
+  }));
+});
+
+test('attachments require an atomic parent-counter update and cannot exceed 15', async () => {
+  await seedReport('attachment-report');
+  const reporter = env.authenticatedContext('reporter-1').firestore();
+  const batch = writeBatch(reporter);
+
+  batch.set(doc(reporter, 'bugReports/attachment-report/attachments/image-1'), attachment());
+  batch.update(doc(reporter, 'bugReports/attachment-report'), {
+    attachmentCount: 1,
+    hasScreenshot: true,
+    lastAttachmentId: 'image-1'
+  });
+
+  await assertSucceeds(batch.commit());
+  await assertSucceeds(getDoc(doc(reporter, 'bugReports/attachment-report/attachments/image-1')));
+
+  const outsider = env.authenticatedContext('other-player').firestore();
+  await assertFails(getDoc(doc(outsider, 'bugReports/attachment-report/attachments/image-1')));
+
+  await seedReport('attachment-limit', {
+    attachmentCount: 15,
+    hasScreenshot: true,
+    lastAttachmentId: 'image-15'
+  });
+
+  const overLimit = writeBatch(reporter);
+  overLimit.set(doc(reporter, 'bugReports/attachment-limit/attachments/image-16'), attachment());
+  overLimit.update(doc(reporter, 'bugReports/attachment-limit'), {
+    attachmentCount: 16,
+    hasScreenshot: true,
+    lastAttachmentId: 'image-16'
+  });
+  await assertFails(overLimit.commit());
+});
+
+test('reporters can request reopening, but only staff can approve and reopen atomically', async () => {
+  await seedReport('reopen-report', { status: 'resolved' });
+  await seedAdmin();
+
+  const reporter = env.authenticatedContext('reporter-1').firestore();
+  const admin = env.authenticatedContext('admin-1').firestore();
+  const requestRef = doc(reporter, 'bugReports/reopen-report/reopenRequests/reporter-1');
+
+  await assertSucceeds(setDoc(requestRef, {
+    uid: 'reporter-1',
+    reason: 'The same problem has returned after the fix.',
+    at: serverTimestamp(),
+    state: 'pending'
+  }));
+
+  await assertFails(updateDoc(requestRef, {
+    state: 'approved',
+    reviewedBy: 'reporter-1',
+    reviewedAt: serverTimestamp(),
+    reviewerNote: ''
+  }));
+
+  const approval = writeBatch(admin);
+  approval.update(
+    doc(admin, 'bugReports/reopen-report/reopenRequests/reporter-1'),
+    {
+      state: 'approved',
+      reviewedBy: 'admin-1',
+      reviewedAt: serverTimestamp(),
+      reviewerNote: ''
+    }
+  );
+  approval.update(doc(admin, 'bugReports/reopen-report'), {
+    status: 'reopened',
+    updatedAt: serverTimestamp(),
+    doneAt: 0
+  });
+  await assertSucceeds(approval.commit());
+
+  const reopened = await getDoc(doc(admin, 'bugReports/reopen-report'));
+  if (!reopened.exists() || reopened.data().status !== 'reopened') {
+    throw new Error('The approved reopen transaction did not update the report.');
+  }
+});
+
+test('report notifications can only be created by staff and read by their recipient', async () => {
+  await seedReport('notification-report');
+  await seedAdmin();
+
+  const admin = env.authenticatedContext('admin-1').firestore();
+  const reporter = env.authenticatedContext('reporter-1').firestore();
+  const other = env.authenticatedContext('other-player').firestore();
+  const notification = {
+    type: 'status_changed',
+    reportId: 'notification-report',
+    reportTitle: 'A test report',
+    text: 'Your report is now under review.',
+    status: 'reviewing',
+    byUid: 'admin-1',
+    byName: 'Admin',
+    at: serverTimestamp(),
+    read: false
+  };
+
+  await assertSucceeds(setDoc(doc(admin, 'bugNotifications/reporter-1/items/update-1'), notification));
+  await assertSucceeds(getDoc(doc(reporter, 'bugNotifications/reporter-1/items/update-1')));
+  await assertFails(getDoc(doc(other, 'bugNotifications/reporter-1/items/update-1')));
+  await assertFails(setDoc(doc(reporter, 'bugNotifications/reporter-1/items/forged'), {
+    ...notification,
+    byUid: 'reporter-1'
+  }));
+});
