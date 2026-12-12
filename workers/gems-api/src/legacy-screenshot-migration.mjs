@@ -67,5 +67,9 @@ export function legacyScreenshotCopyMatches(source, copy) {
   return !!copy
     && stringField(sourceFields, 'originalData') === stringField(copyFields, 'originalData')
     && stringField(sourceFields, 'annotatedData') === stringField(copyFields, 'annotatedData')
-    && stringField(copyFields, 'mimeType') === 'image/jpeg';
+    && (stringField(sourceFields, 'mimeType') || 'image/jpeg') === stringField(copyFields, 'mimeType')
+    && numberField(sourceFields, 'width') === numberField(copyFields, 'width')
+    && numberField(sourceFields, 'height') === numberField(copyFields, 'height')
+    && !!(sourceFields.redactedOriginal && sourceFields.redactedOriginal.booleanValue === true)
+      === !!(copyFields.redactedOriginal && copyFields.redactedOriginal.booleanValue === true);
 }
