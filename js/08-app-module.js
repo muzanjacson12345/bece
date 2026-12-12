@@ -2977,7 +2977,7 @@ const Bugs = (() => {
   async function previewLegacyScreenshotMigration(onProgress) {
     let pageToken = '', pages = 0;
     const totals = {
-      scanned: 0, wouldMigrate: 0, alreadyMigrated: 0, noLegacy: 0,
+      scanned: 0, wouldMigrate: 0, wouldRepair: 0, alreadyMigrated: 0, noLegacy: 0,
       missingLegacy: 0, malformed: 0, overLimit: 0, conflict: 0, failed: 0
     };
     do {
@@ -5533,7 +5533,7 @@ const Adm = (() => {
           const preview = await Bugs.previewLegacyScreenshotMigration(progress => {
             legacyScreenshots.textContent = 'Previewing… ' + progress.scanned + ' reports checked';
           });
-          if (!preview.wouldMigrate) {
+          if (!preview.wouldMigrate && !preview.wouldRepair) {
             App.toast(
               'Screenshot preview: ' + preview.scanned + ' reports checked; '
               + preview.alreadyMigrated + ' already copied; ' + preview.noLegacy + ' have no old screenshot; '
@@ -5546,7 +5546,8 @@ const Adm = (() => {
           const confirmation = await ask({
             title: 'Migrate old report screenshots?',
             intro: preview.wouldMigrate + ' old screenshot(s) can be copied into the new attachment system. '
-              + preview.alreadyMigrated + ' are already copied. The original old screenshot documents will NOT be deleted. '
+              + preview.wouldRepair + ' copied screenshot(s) need their report counter repaired. '
+              + preview.alreadyMigrated + ' are already copied and correctly counted. The original old screenshot documents will NOT be deleted. '
               + 'Each new copy will be checked, and report attachment counts will be repaired. '
               + preview.malformed + ' malformed, ' + preview.overLimit + ' over-limit and '
               + preview.conflict + ' conflicting record(s) will be left untouched.',
