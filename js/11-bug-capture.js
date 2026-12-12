@@ -66,6 +66,14 @@
     return window.btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
   }
 
+  async function hashScreenshotShareToken(token) {
+    if (!window.crypto || !window.crypto.subtle || typeof window.crypto.subtle.digest !== 'function') {
+      throw new Error('Secure share-link verification is not available in this browser.');
+    }
+    const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+
   function buildScreenshotShareUrl(projectId, token) {
     const url = new URL(window.location.href);
     url.searchParams.delete('beceProjectShare');
@@ -3134,6 +3142,7 @@
           panel.append(header, intro, form, message, list, sharePanel);
           overlay.append(panel);
           document.body.append(overlay);
+          const knownShareTokens = new Map();
           const renderShareLinks = async () => {
             shareList.replaceChildren();
             try {
@@ -3156,9 +3165,11 @@
                 );
                 const copy = el('button', 'bug-tool-button', 'Copy link');
                 copy.type = 'button';
-                copy.disabled = !active;
+                const knownToken = knownShareTokens.get(document.id);
+                copy.disabled = !active || !knownToken;
+                copy.title = knownToken ? 'Copy this private share link' : 'The token is not stored in the cloud. Create a new link to copy it again.';
                 copy.addEventListener('click', async () => {
-                  const url = buildScreenshotShareUrl(remote.id, document.id);
+                  const url = buildScreenshotShareUrl(remote.id, knownToken);
                   try {
                     if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') throw new Error('Clipboard unavailable');
                     await navigator.clipboard.writeText(url);
@@ -3195,9 +3206,10 @@
             createShareLink.disabled = true;
             try {
               const token = createScreenshotShareToken();
+              const tokenHash = await hashScreenshotShareToken(token);
               const days = Math.max(1, Math.min(30, Number(shareExpiry.value) || 7));
               const expiresAt = new Date(Date.now() + days * 86400000);
-              await projectRef.collection('shareLinks').doc(token).set({
+              await projectRef.collection('shareLinks').doc(tokenHash).set({
                 ownerUid: cloudAccount.uid,
                 projectId: remote.id,
                 projectName: String(remote.name || 'Screenshot project').slice(0, 80),
@@ -3206,6 +3218,7 @@
                 createdAt: cloudServerTimestamp(),
                 expiresAt
               });
+              knownShareTokens.set(tokenHash, token);
               const url = buildScreenshotShareUrl(remote.id, token);
               try {
                 if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') throw new Error('Clipboard unavailable');
@@ -4188,7 +4201,13 @@
     document.body.append(overlay);
 
     const projectRef = account.db.collection('screenshotProjects').doc(projectId);
-    const shareRef = projectRef.collection('shareLinks').doc(token);
+    let tokenHash;
+    try { tokenHash = await hashScreenshotShareToken(token); }
+    catch (error) {
+      window.alert(error && error.message ? error.message : 'This browser cannot securely verify the share link.');
+      return false;
+    }
+    const shareRef = projectRef.collection('shareLinks').doc(tokenHash);
     let share = null;
     try {
       const snapshot = await shareRef.get();
@@ -4236,7 +4255,7 @@
             createdAt: cloudServerTimestamp(),
             updatedAt: cloudServerTimestamp(),
             acceptedAt: cloudServerTimestamp(),
-            shareLinkId: token
+            shareLinkId: tokenHash
           });
         } catch (createError) {
           // Do not overwrite a pre-existing membership. A direct pending invite
