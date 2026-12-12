@@ -24,12 +24,17 @@
 (() => {
   try {
     const url = new URL(window.location.href);
-    const token = url.searchParams.get('beceProjectShare') || '';
-    const projectId = url.searchParams.get('beceProjectId') || '';
+    // New links use a fragment so the bearer secret is never sent in the
+    // initial HTTP request or ordinary referrer headers. Query parsing below
+    // remains only for older links already shared before this change.
+    const shareMatch = url.hash.match(/^#bece-share\/([A-Za-z0-9_-]{8,80})\/([A-Za-z0-9_-]{43})$/);
+    const token = shareMatch ? shareMatch[2] : url.searchParams.get('beceProjectShare') || '';
+    const projectId = shareMatch ? shareMatch[1] : url.searchParams.get('beceProjectId') || '';
     if (!token && !projectId) return;
     window.__BECE_STUDIO_SHARE_LINK__ = { token, projectId };
     url.searchParams.delete('beceProjectShare');
     url.searchParams.delete('beceProjectId');
+    if (shareMatch) url.hash = '';
     window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
   } catch {}
 })();
