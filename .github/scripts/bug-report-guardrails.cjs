@@ -377,6 +377,9 @@ assert.match(capture, /if \(!currentAccount\.isOwner \|\| !currentAccount\.db \|
 assert.match(capture, /template\.active \? 'Unpublish' : 'Publish'/);
 assert.match(responsiveAudit, /threeBuiltInsAvailable/);
 assert.match(responsiveAudit, /ownerPublishingControlHiddenForPlayer/);
+assert.match(responsiveAudit, /isolatedOwnerFixtureCanPublish/);
+assert.match(responsiveAudit, /noOwnerUidOrScreenshotPayloadPublished/);
+assert.match(responsiveAudit, /Owner template publishing passed — isolated mock only/);
 assert.match(responsiveAudit, /Screenshot template library passed/);
 assert.match(capture, /Edit selected layer properties/);
 assert.match(capture, /const refreshLayerProperties = \(\) =>/);
