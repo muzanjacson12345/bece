@@ -9,4 +9,4 @@ Run locally from the repository root:
     npm install --prefix firestore-tests --no-package-lock
     npm run --prefix firestore-tests test:rules
 
-The suite covers private report ownership, private-first publication, public projections/comments, Owner-only assignments, selected team access, private staff notes, attachment access and the 15-image limit, reopening approval, and recipient-only notifications.
+The suite covers private report ownership, private-first publication, public projections/comments, Owner-only assignments, selected team access, private staff notes, attachment access and the 15-image limit, reopening approval, recipient-only notifications, assigned-user screenshot access, and Owner-managed Screenshot Studio templates.

@@ -9,6 +9,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   Timestamp,
+  deleteDoc,
   doc,
   getDoc,
   serverTimestamp,
@@ -228,9 +229,23 @@ test('selected team members can read assigned reports, but not unrelated reports
     });
   });
 
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'bugReports/assigned-report/attachments/assigned-shot'), {
+      ...attachment(),
+      createdAt: Timestamp.now()
+    });
+    await setDoc(doc(db, 'bugReports/unassigned-report/attachments/unassigned-shot'), {
+      ...attachment(),
+      createdAt: Timestamp.now()
+    });
+  });
+
   const teamMember = env.authenticatedContext('team-member').firestore();
   await assertSucceeds(getDoc(doc(teamMember, 'bugReports/assigned-report')));
   await assertFails(getDoc(doc(teamMember, 'bugReports/unassigned-report')));
+  await assertSucceeds(getDoc(doc(teamMember, 'bugReports/assigned-report/attachments/assigned-shot')));
+  await assertFails(getDoc(doc(teamMember, 'bugReports/unassigned-report/attachments/unassigned-shot')));
 });
 
 test('internal staff notes stay private from reporters', async () => {
@@ -370,4 +385,40 @@ test('report notifications can only be created by staff and read by their recipi
     ...notification,
     byUid: 'reporter-1'
   }));
+});
+
+test('Screenshot Studio templates are Owner-managed and only active templates are player-readable', async () => {
+  await seedOwner();
+
+  const owner = env.authenticatedContext('owner-1').firestore();
+  const player = env.authenticatedContext('template-player').firestore();
+  const ownerRef = doc(owner, 'screenshotTemplates/owner-template');
+  const playerRef = doc(player, 'screenshotTemplates/owner-template');
+  const playerForgedRef = doc(player, 'screenshotTemplates/player-forged-template');
+  const template = {
+    name: 'Bug pointer',
+    description: 'A simple arrow and label for reporting a problem.',
+    layersJson: '[]',
+    active: true,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  };
+
+  await assertFails(setDoc(playerForgedRef, template));
+  await assertSucceeds(setDoc(ownerRef, template));
+  await assertSucceeds(getDoc(playerRef));
+  await assertFails(updateDoc(playerRef, {
+    active: false,
+    updatedAt: serverTimestamp()
+  }));
+
+  const savedTemplate = await getDoc(ownerRef);
+  await assertSucceeds(updateDoc(ownerRef, {
+    active: false,
+    createdAt: savedTemplate.data().createdAt,
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(getDoc(playerRef));
+  await assertSucceeds(getDoc(ownerRef));
+  await assertSucceeds(deleteDoc(ownerRef));
 });
