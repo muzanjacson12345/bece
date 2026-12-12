@@ -27,11 +27,11 @@ This document records the agreed product decisions, the inspected code baseline,
 
 ## 2. Existing implementation to preserve
 
-The current system already has report submission and personal report tracking, an Owner/Admin report queue, four legacy statuses, staff replies, one screenshot attachment per report, a floating in-app capture bubble, screenshot annotation and privacy covers, private Firestore attachment access, CSV export, and GitHub issue synchronisation with duplicate protection.
+The production baseline on `main` already has report submission and personal report tracking, an Owner/Admin report queue, legacy statuses, staff replies, one screenshot attachment per report, a floating in-app capture bubble, screenshot annotation and privacy covers, private Firestore attachment access, CSV export, and GitHub issue synchronisation with duplicate protection. This draft expands the report workflow and raises the attachment limit to 15.
 
 The newer Screenshot Studio branch adds a stronger editor, annotation layers, blur/pixelate tools, crop, more responsive styling, and an Owner-controlled temporary screenshot preview. Use that work as the starting point; do not rebuild it from scratch.
 
-The current editor is still not the complete requested product. The Simple/Advanced mode selector is now implemented, with Simple as the default and Advanced revealing the full current toolset. However, layers do not yet provide full object-property editing; export is PNG-only; the viewer switches between original and marked-up images rather than showing a side-by-side/draggable comparison; and there is no complete project library, editable project file format, automatic draft recovery, template system, or dedicated mobile bottom toolbar.
+The current draft now includes Simple and Advanced modes, object selection and property editing, protected privacy masks, move/resize/rotate, image adjustments, PNG/JPEG export, copy-image support, a local IndexedDB project library, automatic draft recovery, named local versions, editable `.beceproject` import/export, built-in and Owner-managed templates, before/after comparison, and a mobile tool dock. Private opt-in cloud backup, direct collaborators and revocable share links are also implemented with Firestore authorization. Still future work is limited to named cloud versions, richer cloud conflict resolution, grouping/alignment, path-point editing and richer object manipulation.
 
 ## 3. Privacy and publication model
 
@@ -44,7 +44,7 @@ Proposed publication states:
 - `private`: stored in Firestore; never create a GitHub issue.
 - `publishing`: user confirmed publication; backend is performing an idempotent GitHub publication.
 - `public`: public in BECE Hub and linked to a public GitHub issue; visibility is locked.
-- `publication_failed`: publication needs retry; keep private report data protected and show the owner a clear retry state.
+- `sync_pending`: the report is public in BECE Hub, but its GitHub issue synchronisation needs a retry. The public projection remains available while the private source record stays staff/reporter-only.
 
 The public transition must be a trusted backend action. The client must not be able to set `visibilityLocked`, `publishedAt`, or GitHub linkage fields directly.
 
@@ -59,7 +59,7 @@ A public selection at submission time still requires a clear final publication c
 - Do not include Firebase UID, account ID, private display information, or raw private attachment data in public issues.
 - For a public report, publish only the fields that the user has reviewed and agreed to make public.
 - Make GitHub issue creation idempotent using the immutable report marker already present in the Worker.
-- Keep the public issue body minimal and safe. A public report's description should be included only after a publication preview/confirmation step and safe formatting; do not silently publish unreviewed free text.
+- Keep the GitHub issue body minimal and safe. The public description is published only to the separate BECE Hub public projection after the author confirms publication; the GitHub issue is a minimal tracking reference and does not copy the private report, staff notes or screenshot data.
 - Persist sync state and allow automatic retry plus manual retry.
 - Existing issues that are already public stay linked. Never claim that deleting a link or revoking an image invalidates copies, notifications, caches, or screenshots people may already have made.
 
