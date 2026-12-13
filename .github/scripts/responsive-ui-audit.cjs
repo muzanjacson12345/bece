@@ -1146,6 +1146,14 @@ async function main() {
         if (!(await penTool.isVisible()) || await cropTool.isVisible()) {
           throw new Error('Simple mode must show essential tools and hide advanced tools.');
         }
+        if (mobileStudio) {
+          const simpleCategoryCount = await toolDock.locator('.bug-studio-tool-group-toggle:visible').count();
+          if (simpleCategoryCount !== 3) {
+            throw new Error('Simple mode should use exactly three visible mobile tool categories; found ' + simpleCategoryCount + '.');
+          }
+          const canvasHeight = await page.locator('.bug-studio-viewport').evaluate(node => Math.round(node.getBoundingClientRect().height));
+          if (canvasHeight < 180) throw new Error('The mobile Screenshot Studio canvas is too short: ' + canvasHeight + 'px.');
+        }
         if ((await modeToggle.textContent()).trim() !== 'Advanced mode') {
           throw new Error('Simple mode must offer a clear switch to Advanced mode.');
         }
@@ -1153,6 +1161,12 @@ async function main() {
         if (mobileStudio) await frameGroupToggle.click({ timeout: 5000 });
         if (await studioShell.getAttribute('data-editor-mode') !== 'advanced' || !(await cropTool.isVisible())) {
           throw new Error('Advanced mode did not reveal the full Screenshot Studio toolset.');
+        }
+        if (mobileStudio) {
+          const advancedCategoryCount = await toolDock.locator('.bug-studio-tool-group-toggle:visible').count();
+          if (advancedCategoryCount !== 5) {
+            throw new Error('Advanced mode should reveal all five mobile tool categories; found ' + advancedCategoryCount + '.');
+          }
         }
 
         bugCaptureStage = 'image rotate, flip, adjustments and resize';
