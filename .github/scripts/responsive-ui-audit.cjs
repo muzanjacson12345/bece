@@ -1168,7 +1168,7 @@ async function main() {
             throw new Error('Simple mode should use exactly three visible mobile tool categories; found ' + simpleCategoryCount + '.');
           }
           const canvasHeight = await page.locator('.bug-studio-viewport').evaluate(node => Math.round(node.getBoundingClientRect().height));
-          if (canvasHeight < 180) throw new Error('The mobile Screenshot Studio canvas is too short: ' + canvasHeight + 'px.');
+          if (canvasHeight < 260) throw new Error('The mobile Screenshot Studio canvas should stay large enough for portrait and rotated screenshots: ' + canvasHeight + 'px.');
         }
         if ((await modeToggle.textContent()).trim() !== 'Advanced mode') {
           throw new Error('Simple mode must offer a clear switch to Advanced mode.');
@@ -1182,6 +1182,20 @@ async function main() {
           const advancedCategoryCount = await toolDock.locator('.bug-studio-tool-group-toggle:visible').count();
           if (advancedCategoryCount !== 5) {
             throw new Error('Advanced mode should reveal all five mobile tool categories; found ' + advancedCategoryCount + '.');
+          }
+          const categoryBoxes = await toolDock.locator('.bug-studio-tool-group-toggle:visible').evaluateAll(nodes =>
+            nodes.map(node => {
+              const rect = node.getBoundingClientRect();
+              return { label: node.textContent.trim(), left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+            })
+          );
+          for (let i = 0; i < categoryBoxes.length; i++) {
+            for (let j = i + 1; j < categoryBoxes.length; j++) {
+              const a = categoryBoxes[i], b = categoryBoxes[j];
+              const overlaps = a.left < b.right - 1 && a.right > b.left + 1
+                && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+              if (overlaps) throw new Error('Mobile category buttons overlap: ' + JSON.stringify({ a, b }));
+            }
           }
         }
 
