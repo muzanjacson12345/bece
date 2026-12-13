@@ -3429,11 +3429,53 @@ const Bugs = (() => {
       App.dismissOverlay(ov);
     }, esc = e => { if (e.key === 'Escape') close(); };
     no.onclick = close; ov.addEventListener('click', e => { if (e.target === ov) close(); }); document.addEventListener('keydown', esc);
-    f.append(elx('h3', '', '\u{1F41E} Report a bug'), elx('p', 'muted', 'Tell us what went wrong. A real person reads every report.'), elx('div', 'cz-row pin-row', updatesButton), elx('label', 'adm-lbl', 'What kind of problem?'), cat, elx('label', 'adm-lbl', 'Report title'), titleInput, elx('label', 'adm-lbl', 'Priority'), priority, ...(tagPanel.childElementCount ? [elx('label', 'adm-lbl', 'Tags (optional)'), tagPanel] : []), elx('label', 'adm-lbl', 'Report visibility'), visibility, visibilityHint, privacyConfirmLabel, elx('label', 'adm-lbl', 'What happened?'), ta, cnt, elx('label', 'adm-lbl', 'Add a screenshot (optional)'), shotActions, filePicker, cameraPicker, shotHint, shotPreview,
-      elx('p', 'adm-info', `We also record your app section and device details (${deviceInfo()}). Private reports remain visible only to you and authorised staff. Public report text is visible to BECE Hub users; screenshots stay private unless separately approved for sharing.`), msg, elx('div', 'cz-row pin-row', no, go));
+    const isMobileReportForm = !!(window.matchMedia && window.matchMedia('(max-width:700px)').matches);
+    const reportHeader = elx('div', 'bug-form-head');
+    const reportIntro = elx('div', 'bug-form-intro',
+      elx('h3', '', '\\u{1F41E} Report a bug'),
+      elx('p', 'muted', 'Tell us what went wrong. A real person reads every report.'));
+    const reportHeaderActions = elx('div', 'bug-form-head-actions', updatesButton);
+    reportHeader.append(reportIntro, reportHeaderActions);
+
+    const problemSection = elx('details', 'bug-form-section bug-form-section-primary');
+    problemSection.open = true;
+    const problemBody = elx('div', 'bug-form-section-body');
+    problemBody.append(
+      elx('label', 'adm-lbl', 'What kind of problem?'), cat,
+      elx('label', 'adm-lbl', 'Report title'), titleInput,
+      elx('label', 'adm-lbl', 'Priority'), priority,
+      elx('label', 'adm-lbl', 'What happened?'), ta, cnt
+    );
+    problemSection.append(elx('summary', 'bug-form-section-summary', 'Describe the problem'), problemBody);
+
+    const screenshotSection = elx('details', 'bug-form-section bug-form-section-screenshots');
+    screenshotSection.open = !isMobileReportForm;
+    const screenshotBody = elx('div', 'bug-form-section-body');
+    screenshotBody.append(
+      elx('p', 'bug-form-section-hint', 'Add screenshots only when they help explain the issue. You can edit and cover private details before attaching them.'),
+      shotActions, filePicker, cameraPicker, shotHint, shotPreview
+    );
+    screenshotSection.append(elx('summary', 'bug-form-section-summary', 'Screenshots · Optional'), screenshotBody);
+
+    const visibilitySection = elx('details', 'bug-form-section bug-form-section-privacy');
+    visibilitySection.open = !isMobileReportForm;
+    const visibilityBody = elx('div', 'bug-form-section-body');
+    visibilityBody.append(
+      elx('label', 'adm-lbl', 'Report visibility'), visibility, visibilityHint, privacyConfirmLabel,
+      ...(tagPanel.childElementCount ? [elx('label', 'adm-lbl', 'Tags · Optional'), tagPanel] : [])
+    );
+    visibilitySection.append(elx('summary', 'bug-form-section-summary', 'Visibility & tags'), visibilityBody);
+
+    const deviceNotice = elx('p', 'adm-info bug-form-device-note',
+      `We also record your app section and device details (${deviceInfo()}). Private reports remain visible only to you and authorised staff. Public report text is visible to BECE Hub users; screenshots stay private unless separately approved for sharing.`);
+    const formActions = elx('div', 'cz-row pin-row bug-form-actions', no, go);
+    f.append(reportHeader, problemSection, screenshotSection, visibilitySection, deviceNotice, msg, formActions);
     const mine = S.myBugs.slice(0, 5);
     if (mine.length) {
-      const box = elx('div', 'bug-mine'); box.append(elx('label', 'adm-lbl', 'Your recent reports'));
+      const recentReports = elx('details', 'bug-form-section bug-form-recent');
+      recentReports.open = !isMobileReportForm;
+      recentReports.append(elx('summary', 'bug-form-section-summary', 'Your recent reports · ' + mine.length));
+      const box = elx('div', 'bug-mine');
       mine.forEach(b => {
         const s0 = bugStatusKey(b.status || 'open');
         const chip = elx('span', 'bug-chip', `${BUG_STATUS[s0][1]} ${BUG_STATUS[s0][0]}`);
@@ -3473,7 +3515,8 @@ const Bugs = (() => {
         item.append(actions);
         box.append(item);
       });
-      f.append(box);
+      recentReports.append(box);
+      f.append(recentReports);
     }
     f.onsubmit = async e => {
       e.preventDefault();
