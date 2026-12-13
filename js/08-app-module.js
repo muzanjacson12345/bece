@@ -3468,8 +3468,10 @@ const Bugs = (() => {
 
     const deviceNotice = elx('p', 'adm-info bug-form-device-note',
       `We also record your app section and device details (${deviceInfo()}). Private reports remain visible only to you and authorised staff. Public report text is visible to BECE Hub users; screenshots stay private unless separately approved for sharing.`);
+    const formScroll = elx('div', 'bug-form-scroll');
+    formScroll.append(problemSection, screenshotSection, visibilitySection, deviceNotice, msg);
     const formActions = elx('div', 'cz-row pin-row bug-form-actions', no, go);
-    f.append(reportHeader, problemSection, screenshotSection, visibilitySection, deviceNotice, msg, formActions);
+    f.append(reportHeader, formScroll, formActions);
     const mine = S.myBugs.slice(0, 5);
     if (mine.length) {
       const recentReports = elx('details', 'bug-form-section bug-form-recent');
@@ -3516,7 +3518,7 @@ const Bugs = (() => {
         box.append(item);
       });
       recentReports.append(box);
-      f.append(recentReports);
+      formScroll.append(recentReports);
     }
     f.onsubmit = async e => {
       e.preventDefault();
