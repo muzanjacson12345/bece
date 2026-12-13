@@ -984,10 +984,15 @@ async function main() {
             // This is a read-only UI test: open the form, inspect its sections, then close it.
             if (viewport.width <= 430) {
 
-              const reportLauncher = page.getByRole('button', { name: /Report a bug/ }).first();
+              const reportLauncher = page.locator('.profile-card .pc-main .pc-bug button').first();
               if (!(await reportLauncher.count())) {
                 report.failures.push(`${viewport.name}/bug-form: Report a bug launcher is missing from Me.`);
               } else {
+                await reportLauncher.scrollIntoViewIfNeeded();
+                const reportLauncherText = (await reportLauncher.textContent() || '').trim();
+                if (!/Report a bug/.test(reportLauncherText)) {
+                  report.failures.push(`${viewport.name}/bug-form: first profile action is not the Report a bug button: ${reportLauncherText}`);
+                }
                 await reportLauncher.click({ timeout: 5000 });
                 const reportDialog = page.locator('#bug-ov');
                 await reportDialog.waitFor({ state: 'visible', timeout: 8000 });
@@ -2910,10 +2915,29 @@ async function main() {
           const handles = JSON.parse(node.dataset.transformHandles || '{}');
           const center = handles.center;
           if (!center) throw new Error('The selected text layer has no current canvas bounds after switching to Move mode.');
-          const rect = node.getBoundingClientRect();
+          const artboard = node.closest('.bug-studio-artboard');
+          const stage = node.closest('.bug-studio-stage');
+          const stageRect = stage?.getBoundingClientRect();
+          if (!artboard || !stageRect) throw new Error('The rotated screenshot artboard is missing from the editor.');
+          const imageWidth = node.width;
+          const imageHeight = node.height;
+          const rotation = ((Number(artboard.dataset.rotation) || 0) % 360 + 360) % 360;
+          const displayWidth = rotation === 90 || rotation === 270 ? imageHeight : imageWidth;
+          const displayHeight = rotation === 90 || rotation === 270 ? imageWidth : imageHeight;
+          const radians = rotation * Math.PI / 180;
+          let localX = center.x - imageWidth / 2;
+          let localY = center.y - imageHeight / 2;
+          if (artboard.dataset.flipX === 'true') localX = -localX;
+          if (artboard.dataset.flipY === 'true') localY = -localY;
+          const visualX = localX * Math.cos(radians) - localY * Math.sin(radians);
+          const visualY = localX * Math.sin(radians) + localY * Math.cos(radians);
+          const scale = stageRect.width / Math.max(1, displayWidth);
+          const x = stageRect.left + (displayWidth / 2 + visualX) * scale;
+          const y = stageRect.top + (displayHeight / 2 + visualY) * scale;
+          const hit = document.elementFromPoint(x, y);
           return {
-            x: rect.left + center.x * rect.width / node.width,
-            y: rect.top + center.y * rect.height / node.height
+            x, y, rotation, flipX: artboard.dataset.flipX, flipY: artboard.dataset.flipY,
+            targetClass: hit?.className?.baseVal || hit?.className || hit?.tagName || ''
           };
         });
         const beforeLayerMove = await propertyPage.locator('.bug-editor-drawing').evaluate(canvas => canvas.toDataURL('image/png'));
@@ -2937,7 +2961,10 @@ async function main() {
           const navigationMode = await propertyPage.locator('.bug-editor-viewport').getAttribute('data-navigation-mode');
           throw new Error('Direct canvas text move failed: ' + JSON.stringify({
             expectedLayerId: textLayerId, selectedLayerId: selectedAfterMove,
-            canvasChanged: beforeLayerMove !== afterLayerMove, navigationMode, textInterior
+            canvasChanged: beforeLayerMove !== afterLayerMove, navigationMode, textInterior,
+            rotation: await propertyPage.locator('.bug-studio-artboard').getAttribute('data-rotation'),
+            stageRect: await propertyPage.locator('.bug-studio-stage').boundingBox(),
+            overlayRect: await propertyPage.locator('.bug-studio-selection-overlay').boundingBox()
           }));
         }
         if (textSelectionOutline.layerId !== textLayerId || textSelectionOutline.locked !== 'false'
