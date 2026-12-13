@@ -5402,3 +5402,16 @@ pre, code { overflow-wrap: anywhere; }
   .bug-studio-tool-group-toggle { font-size:9px; }
   .bug-studio-tool-button { flex-basis:54px; font-size:9px; }
 }
+
+@media (max-width:700px) {
+  .bug-studio-options[hidden] { display:none !important; }
+  .bug-studio-options:not([hidden])::before {
+    content:"Tool settings";
+    grid-column:1 / -1;
+    color:var(--muted);
+    font-size:10px;
+    font-weight:800;
+    letter-spacing:.08em;
+    text-transform:uppercase;
+  }
+}
