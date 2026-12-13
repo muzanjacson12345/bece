@@ -1052,6 +1052,12 @@ async function main() {
             if (await exit.isVisible().catch(() => false)) await exit.click();
             throw new Error(realCapture.panelText || 'The real screenshot capture did not open the editor.');
           }
+          if (viewport.name === 'phone-390') {
+            const editorScreenshot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-default.png');
+            fs.mkdirSync(path.dirname(editorScreenshot), { recursive: true });
+            await page.screenshot({ path: editorScreenshot, fullPage: false, animations: 'disabled' });
+            report.screenshots.push(editorScreenshot);
+          }
           await page.locator('.bug-editor-overlay').getByRole('button', { name: 'Cancel' }).click();
           realCapturePassed = true;
         }
@@ -1123,8 +1129,18 @@ async function main() {
           if (!dockBounds || !footerBounds || !shellBounds || dockBounds.y < footerBounds.y || dockBounds.bottom > shellBounds.bottom + 1) {
             throw new Error('Mobile Screenshot Studio tool dock is not positioned below the editor actions.');
           }
+          if (!(await studioShell.getByRole('button', { name: 'Cancel', exact: true }).isVisible())
+            || !(await studioShell.getByRole('button', { name: 'Use screenshot', exact: true }).isVisible())) {
+            throw new Error('Mobile Screenshot Studio must keep Cancel and Use screenshot visible.');
+          }
           await drawGroupToggle.click({ timeout: 5000 });
           if (!(await penTool.isVisible())) throw new Error('The mobile Draw group did not expand its tools.');
+          if (viewport.name === 'phone-390') {
+            const drawScreenshot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-draw-tools.png');
+            fs.mkdirSync(path.dirname(drawScreenshot), { recursive: true });
+            await page.screenshot({ path: drawScreenshot, fullPage: false, animations: 'disabled' });
+            report.screenshots.push(drawScreenshot);
+          }
         }
         if (initialMode !== 'simple') throw new Error('Screenshot Studio must open in Simple mode by default.');
         if (!(await penTool.isVisible()) || await cropTool.isVisible()) {
