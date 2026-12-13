@@ -1052,7 +1052,7 @@ async function main() {
             if (await exit.isVisible().catch(() => false)) await exit.click();
             throw new Error(realCapture.panelText || 'The real screenshot capture did not open the editor.');
           }
-          if (viewport.name === 'phone-390') {
+          if (['phone-320', 'phone-390'].includes(viewport.name)) {
             const editorScreenshot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-default.png');
             fs.mkdirSync(path.dirname(editorScreenshot), { recursive: true });
             await page.screenshot({ path: editorScreenshot, fullPage: false, animations: 'disabled' });
@@ -1135,7 +1135,23 @@ async function main() {
           }
           await drawGroupToggle.click({ timeout: 5000 });
           if (!(await penTool.isVisible())) throw new Error('The mobile Draw group did not expand its tools.');
-          if (viewport.name === 'phone-390') {
+          if (mobileStudio) {
+            const dockGeometry = await toolDock.evaluate(dock => {
+              const dockRect = dock.getBoundingClientRect();
+              const buttons = [...dock.querySelectorAll('.bug-studio-tool-button')]
+                .filter(button => button.getClientRects().length)
+                .map(button => {
+                  const rect = button.getBoundingClientRect();
+                  return { label: button.textContent.trim(), top: rect.top, bottom: rect.bottom };
+                });
+              return { top: dockRect.top, bottom: dockRect.bottom, buttons };
+            });
+            const clipped = dockGeometry.buttons.filter(button =>
+              button.top < dockGeometry.top - 1 || button.bottom > dockGeometry.bottom + 1
+            );
+            if (clipped.length) throw new Error('Mobile Draw tools are clipped by the dock: ' + JSON.stringify(clipped));
+          }
+          if (['phone-320', 'phone-390'].includes(viewport.name)) {
             const drawScreenshot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-draw-tools.png');
             fs.mkdirSync(path.dirname(drawScreenshot), { recursive: true });
             await page.screenshot({ path: drawScreenshot, fullPage: false, animations: 'disabled' });
@@ -1369,6 +1385,19 @@ async function main() {
         });
         const transformAfterPinch = await editorStage.evaluate(node => node.style.transform);
         if (transformBeforePinch === transformAfterPinch) throw new Error('Two-finger pinch did not change screenshot zoom.');
+        if (mobileStudio) {
+          const rowGeometry = await page.evaluate(() => {
+            const zoom = document.querySelector('.bug-studio-zoom')?.getBoundingClientRect();
+            const history = document.querySelector('.bug-studio-history')?.getBoundingClientRect();
+            return zoom && history ? {
+              zoom: { top: zoom.top, bottom: zoom.bottom },
+              history: { top: history.top, bottom: history.bottom }
+            } : null;
+          });
+          if (!rowGeometry || rowGeometry.zoom.bottom > rowGeometry.history.top + 1) {
+            throw new Error('The mobile Zoom row overlaps the History row: ' + JSON.stringify(rowGeometry));
+          }
+        }
         await page.locator('.bug-editor-zoombar .bug-zoom-fit').click({ timeout: 5000 });
         if (mobileStudio) await drawGroupToggle.click({ timeout: 5000 });
         await page.locator('.bug-tool-button[data-tool="pen"]').click({ timeout: 5000 });
@@ -1536,7 +1565,11 @@ async function main() {
         // the stack is then empty, and that a fresh edit clears the redo stack.
         if (viewport.name === 'phone-390') {
           bugCaptureStage = 'bounded long-session undo and redo';
-          await page.getByRole('button', { name: 'Clear', exact: true }).click({ timeout: 5000 });
+          const clearHistoryButton = page.getByRole('button', { name: 'Clear', exact: true });
+          if (!(await clearHistoryButton.isVisible())) {
+            await page.locator('.bug-studio-history-more').click({ timeout: 5000 });
+          }
+          await clearHistoryButton.click({ timeout: 5000 });
           if (await countInk() !== 0) throw new Error('Clear did not reset the drawing canvas before history-cap testing.');
           const historyGeometry = await page.evaluate(() => {
             const canvas = document.querySelector('.bug-editor-drawing');
@@ -2781,9 +2814,10 @@ async function main() {
         await propertyPage.mouse.up();
         await propertyPage.waitForTimeout(250);
         const resizedFontSize = Number(await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-font-size'));
+        const resizeTransform = await propertyPage.locator('.bug-studio-selection-overlay').getAttribute('data-last-layer-transform');
         if (!(resizedFontSize > initialFontSize)) {
           throw new Error('Dragging a corner handle did not resize the selected text layer: ' + JSON.stringify({
-            initialFontSize, resizedFontSize, resizePoint,
+            initialFontSize, resizedFontSize, resizePoint, resizeTransform,
             selectedLayerId: await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-id'),
             viewportMode: await propertyPage.locator('.bug-editor-viewport').getAttribute('data-navigation-mode')
           }));
