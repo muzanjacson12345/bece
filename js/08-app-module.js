@@ -1836,12 +1836,14 @@ function renderFriends() {
 
 // ===== FIREBASE SETUP: paste your own values from the Firebase console here =====
 const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyA36Sz0tHENZbP4M7QXZzW4QzlqdBWr16Y",
-  authDomain: "bece-hub-d9ad5.firebaseapp.com",
-  projectId: "bece-hub-d9ad5",
-  storageBucket: "bece-hub-d9ad5.firebasestorage.app",
-  messagingSenderId: "264055011753",
-  appId: "1:264055011753:web:447aa8cc55afbdde6d2cb8"
+  // Set these values only from the separate BECE Hub tester Firebase project.
+  // Empty defaults deliberately prevent this preview from connecting to production.
+  apiKey: "",
+  authDomain: "",
+  projectId: "",
+  storageBucket: "",
+  messagingSenderId: "",
+  appId: ""
 };
 // ================================================================================
 function loadScript(src) { return new Promise((res, rej) => { const t = document.createElement('script'); t.src = src; t.onload = res; t.onerror = rej; document.head.appendChild(t); }); }
@@ -2847,7 +2849,7 @@ function openPin(mode, renew) {
 })();
 
 /* ===== Bug reports: players send them, staff triage them ===== */
-const BUGS_API_URL = 'https://bece-hub-gems-api.abeikcrentsil.workers.dev/bugs';
+const BUGS_API_URL = ''; // Test preview stays disconnected until a dedicated test Worker is configured.
 const BUG_CATS = [['bug', '\u{1F41E} Something is broken'], ['display', '\u{1F4F1} Looks wrong on my phone'], ['content', '\u{1F4DA} Wrong answer or note'], ['idea', '\u{1F4A1} Idea or suggestion'], ['other', 'Something else']];
 const BUG_STATUS = {
   received: ['Received', '📥'],
@@ -2901,6 +2903,7 @@ const Bugs = (() => {
     return `${os} ${br} ${app} ${innerWidth}x${innerHeight} @${Math.round((devicePixelRatio || 1) * 10) / 10}x v21`.slice(0, 150);
   };
   async function githubRequest(payload) {
+    if (!BUGS_API_URL) throw new Error('GITHUB_SYNC_DISABLED_IN_TEST_PREVIEW');
     const user = firebase.auth().currentUser;
     if (!user || user.uid !== S.uid) throw new Error('SIGN_IN_REQUIRED');
     const token = await user.getIdToken();
