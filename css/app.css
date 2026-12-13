@@ -5823,3 +5823,17 @@ pre, code { overflow-wrap: anywhere; }
     white-space:normal;
   }
 }
+
+/* Screenshot Studio — phone category spacing and explicit hidden-state handling. */
+@media (max-width:700px) {
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tools {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-tools {
+    grid-template-columns:repeat(5,minmax(0,1fr));
+  }
+  .bug-studio-tool-group[hidden],
+  .bug-studio-tool-button[hidden] {
+    display:none !important;
+  }
+}
