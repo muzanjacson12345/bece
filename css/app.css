@@ -5961,3 +5961,18 @@ pre, code { overflow-wrap: anywhere; }
     overscroll-behavior:contain;
   }
 }
+
+/* Screenshot Studio — phone refinement pass 6: reserve real space for the active tool row. */
+@media (max-width:700px) {
+  .bug-studio-tool-buttons { min-height:42px; }
+  .bug-studio-tools[data-expanded-group='draw'],
+  .bug-studio-tools[data-expanded-group='privacy'] {
+    min-height:160px;
+    grid-template-rows:42px minmax(86px,auto);
+  }
+  .bug-studio-tools[data-expanded-group='draw'] .bug-studio-tool-buttons,
+  .bug-studio-tools[data-expanded-group='privacy'] .bug-studio-tool-buttons {
+    min-height:86px;
+    max-height:94px;
+  }
+}
