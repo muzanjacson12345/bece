@@ -1570,14 +1570,16 @@ async function main() {
           };
           let previous = null;
           let stableFrames = 0;
-          for (let frame = 0; frame < 90; frame++) {
+          for (let frame = 0; frame < 180; frame++) {
             await new Promise(resolve => requestAnimationFrame(resolve));
             const current = readGeometry();
             if (!current) throw new Error('Screenshot drawing geometry is missing.');
             const stable = previous && current.every((value, index) => Math.abs(value - previous[index]) < 0.25);
             stableFrames = stable ? stableFrames + 1 : 0;
             previous = current;
-            if (stableFrames >= 3) return;
+            // Grid and transformed-stage transitions need a few hundred ms to
+            // settle at 1024px and narrow phone widths before mouse/touch input.
+            if (stableFrames >= 15) return;
           }
           throw new Error('Screenshot drawing layout did not settle after selecting Pen.');
         });
