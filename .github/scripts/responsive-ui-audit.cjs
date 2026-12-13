@@ -1144,12 +1144,25 @@ async function main() {
                   const rect = button.getBoundingClientRect();
                   return { label: button.textContent.trim(), top: rect.top, bottom: rect.bottom };
                 });
-              return { top: dockRect.top, bottom: dockRect.bottom, buttons };
+              const panel = dock.querySelector('.bug-studio-tool-group[data-expanded="true"] .bug-studio-tool-buttons');
+              const panelRect = panel?.getBoundingClientRect();
+              return {
+                top: dockRect.top, bottom: dockRect.bottom, height: dockRect.height,
+                panel: panelRect ? {
+                  top: panelRect.top, bottom: panelRect.bottom, height: panelRect.height,
+                  scrollHeight: panel.scrollHeight, clientHeight: panel.clientHeight,
+                  scrollTop: panel.scrollTop
+                } : null,
+                buttons
+              };
             });
             const clipped = dockGeometry.buttons.filter(button =>
               button.top < dockGeometry.top - 1 || button.bottom > dockGeometry.bottom + 1
             );
-            if (clipped.length) throw new Error('Mobile Draw tools are clipped by the dock: ' + JSON.stringify(clipped));
+            if (clipped.length) throw new Error('Mobile Draw tools are clipped by the dock: ' + JSON.stringify({
+              dock: { top: dockGeometry.top, bottom: dockGeometry.bottom, height: dockGeometry.height },
+              panel: dockGeometry.panel, clipped
+            }));
           }
           if (['phone-320', 'phone-390'].includes(viewport.name)) {
             const drawScreenshot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-draw-tools.png');
@@ -1197,6 +1210,22 @@ async function main() {
               if (overlaps) throw new Error('Mobile category buttons overlap: ' + JSON.stringify({ a, b }));
             }
           }
+          // Switching from a tool available only in Advanced mode back to Simple
+          // must reopen the group containing the fallback Move tool.
+          await cropTool.click({ timeout: 5000 });
+          await modeToggle.click({ timeout: 5000 });
+          const navigateGroup = toolDock.locator('.bug-studio-tool-group[data-group="navigate"]');
+          if (await studioShell.getAttribute('data-editor-mode') !== 'simple'
+            || !(await moveTool.isVisible())
+            || await navigateGroup.getAttribute('data-expanded') !== 'true') {
+            throw new Error('Switching Advanced Crop back to Simple did not reopen the Navigate/Move group.');
+          }
+          if (await toolDock.locator('.bug-studio-tool-group[data-group="frame"]').isVisible()
+            || await toolDock.locator('.bug-studio-tool-group[data-group="focus"]').isVisible()) {
+            throw new Error('Simple mode did not hide advanced-only tool groups.');
+          }
+          await modeToggle.click({ timeout: 5000 });
+          await frameGroupToggle.click({ timeout: 5000 });
         }
 
         bugCaptureStage = 'image rotate, flip, adjustments and resize';
