@@ -5893,3 +5893,51 @@ pre, code { overflow-wrap: anywhere; }
   .bug-studio-tool-group-toggle { min-height:42px; }
   .bug-studio-layer-edit-toggle:disabled { display:none !important; }
 }
+
+/* Screenshot Studio — phone refinement pass 4: explicit touch targets and a larger canvas. */
+@media (max-width:700px) {
+  .bug-studio-shell {
+    grid-template-rows:auto minmax(330px,1fr) auto auto auto auto auto auto auto;
+  }
+  .bug-studio-workspace {
+    min-height:330px;
+    grid-template-rows:minmax(282px,1fr) auto;
+  }
+  .bug-studio-viewport { min-height:282px; }
+
+  /* Assign each category its own grid cell. This prevents a hidden/collapsed
+     category toggle from sitting over the expanded tools in narrow browsers. */
+  .bug-studio-tool-group-toggle {
+    grid-row:1;
+    position:relative;
+    z-index:2;
+    pointer-events:auto;
+  }
+  .bug-studio-tool-buttons {
+    grid-row:2;
+    position:relative;
+    z-index:3;
+    pointer-events:auto;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-group[data-group='navigate'] > .bug-studio-tool-group-toggle { grid-column:1; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-group[data-group='draw'] > .bug-studio-tool-group-toggle { grid-column:2; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-group[data-group='privacy'] > .bug-studio-tool-group-toggle { grid-column:3; }
+
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-tool-group[data-group='navigate'] > .bug-studio-tool-group-toggle { grid-column:1; }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-tool-group[data-group='draw'] > .bug-studio-tool-group-toggle { grid-column:2; }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-tool-group[data-group='focus'] > .bug-studio-tool-group-toggle { grid-column:3; }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-tool-group[data-group='privacy'] > .bug-studio-tool-group-toggle { grid-column:4; }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-tool-group[data-group='frame'] > .bug-studio-tool-group-toggle { grid-column:5; }
+
+  .bug-studio-tool-group[data-expanded='false'] > .bug-studio-tool-buttons {
+    display:none !important;
+  }
+  .bug-studio-tool-group[data-expanded='true'] > .bug-studio-tool-buttons {
+    grid-column:1 / -1;
+  }
+
+  /* A single Navigate tool gets the whole tool row, not one lonely third-column tile. */
+  .bug-studio-tool-buttons:has(> .bug-studio-tool-button:only-child) > .bug-studio-tool-button {
+    grid-column:1 / -1;
+  }
+}
