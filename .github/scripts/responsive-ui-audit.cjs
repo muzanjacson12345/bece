@@ -1215,8 +1215,9 @@ async function main() {
           await cropTool.click({ timeout: 5000 });
           await modeToggle.click({ timeout: 5000 });
           const navigateGroup = toolDock.locator('.bug-studio-tool-group[data-group="navigate"]');
+          const moveToolAfterModeSwitch = toolDock.locator('.bug-tool-button[data-tool="move"]');
           if (await studioShell.getAttribute('data-editor-mode') !== 'simple'
-            || !(await moveTool.isVisible())
+            || !(await moveToolAfterModeSwitch.isVisible())
             || await navigateGroup.getAttribute('data-expanded') !== 'true') {
             throw new Error('Switching Advanced Crop back to Simple did not reopen the Navigate/Move group.');
           }
