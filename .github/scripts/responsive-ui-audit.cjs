@@ -992,7 +992,7 @@ async function main() {
                 const reportDialog = page.locator('#bug-ov');
                 await reportDialog.waitFor({ state: 'visible', timeout: 8000 });
                 const problem = reportDialog.locator('.bug-form-section-primary');
-                const category = reportDialog.getByLabel('What kind of problem?');
+                const category = reportDialog.locator('select[aria-label="What kind of problem"]');
                 const title = reportDialog.getByLabel('Report title');
                 const priority = reportDialog.getByLabel('Report priority');
                 const description = reportDialog.getByLabel('Describe the problem');
