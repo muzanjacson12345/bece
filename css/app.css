@@ -5612,3 +5612,214 @@ pre, code { overflow-wrap: anywhere; }
   }
   .bug-form-recent .bug-mine { padding:0 10px 10px; }
 }
+
+/* Screenshot Studio — mobile refinement pass 2.
+   Keep the canvas large, keep essential actions reachable, and place the tool dock
+   at the bottom of the phone workspace instead of between the canvas and actions. */
+@media (max-width:700px) {
+  .bug-studio-shell {
+    display:grid;
+    grid-template-areas:
+      "header"
+      "workspace"
+      "zoom"
+      "history"
+      "options"
+      "adjustments"
+      "help"
+      "footer"
+      "tools";
+    grid-template-rows:auto minmax(220px,1fr) auto auto auto auto auto auto auto;
+    align-content:stretch;
+    min-height:0;
+    overflow-x:hidden;
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    scroll-padding-top:12px;
+    scroll-padding-bottom:12px;
+    gap:7px;
+  }
+
+  .bug-studio-workspace {
+    grid-area:workspace;
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:minmax(180px,1fr) auto;
+    width:100%;
+    min-height:220px;
+    height:auto;
+    max-height:none;
+    overflow:hidden;
+  }
+
+  .bug-studio-viewport {
+    grid-row:1;
+    width:100%;
+    min-height:180px;
+    height:100%;
+    max-height:none;
+    border-radius:11px;
+  }
+
+  .bug-studio-zoom { grid-area:zoom; }
+  .bug-studio-history { grid-area:history; }
+
+  /* Undo, Redo and image adjustments remain one-tap actions.
+     Only destructive/less-used history actions live behind More. */
+  .bug-studio-history .bug-tool-button:nth-child(3),
+  .bug-studio-history .bug-tool-button:nth-child(4) { display:none; }
+  .bug-studio-history .bug-tool-button:nth-child(5) {
+    display:inline-flex;
+    flex:1 1 0;
+    min-width:0;
+    white-space:nowrap;
+  }
+  .bug-studio-history[data-mobile-expanded='true'] .bug-tool-button:nth-child(3),
+  .bug-studio-history[data-mobile-expanded='true'] .bug-tool-button:nth-child(4) {
+    display:inline-flex;
+  }
+
+  .bug-studio-options { grid-area:options; }
+  .bug-studio-adjustments {
+    grid-area:adjustments;
+    max-height:34dvh;
+    min-height:0;
+    overflow:auto;
+    overscroll-behavior:contain;
+  }
+  .bug-studio-help {
+    grid-area:help;
+    max-height:2.8em;
+    min-height:0;
+    overflow:hidden;
+  }
+
+  /* Actions stay together: Cancel and Use screenshot are never hidden.
+     Export format, download and copy remain grouped under More options. */
+  .bug-studio-footer {
+    grid-area:footer;
+    display:flex;
+    flex-direction:column;
+    align-items:stretch;
+    gap:5px;
+    min-width:0;
+    padding-top:7px;
+  }
+  .bug-studio-actions {
+    display:grid;
+    grid-template-columns:minmax(66px,.78fr) minmax(0,1.4fr) minmax(88px,.96fr);
+    align-items:stretch;
+    gap:6px;
+    width:100%;
+  }
+  .bug-studio-actions > .btn,
+  .bug-studio-actions > .bug-studio-export-toggle {
+    width:100%;
+    min-width:0;
+    min-height:48px;
+    padding:7px 5px;
+    font-size:11px;
+    white-space:normal;
+  }
+  .bug-studio-actions > .bug-studio-export-toggle {
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-width:0;
+    border-radius:10px;
+  }
+  .bug-studio-secondary-actions {
+    display:none;
+    grid-column:1 / -1;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:6px;
+    min-width:0;
+  }
+  .bug-studio-secondary-actions[data-expanded='true'] { display:grid; }
+  .bug-studio-secondary-actions .bug-studio-export-format,
+  .bug-studio-secondary-actions .btn {
+    width:100%;
+    min-width:0;
+    min-height:42px;
+  }
+  .bug-studio-secondary-actions .bug-studio-export-format {
+    grid-column:1 / -1;
+    justify-content:space-between;
+  }
+
+  /* Five predictable category buttons; only the selected category opens its tools. */
+  .bug-studio-tools {
+    grid-area:tools;
+    position:sticky;
+    bottom:0;
+    z-index:8;
+    display:grid;
+    grid-template-columns:repeat(5,minmax(0,1fr));
+    grid-template-rows:auto auto;
+    align-items:stretch;
+    gap:6px;
+    width:100%;
+    max-width:100%;
+    min-height:50px;
+    max-height:132px;
+    padding:7px;
+    overflow:hidden;
+    border:1px solid var(--line-strong,rgba(255,255,255,.16));
+    border-radius:13px;
+    background:var(--surface-2,rgba(255,255,255,.96));
+    box-shadow:0 -5px 18px rgba(0,0,0,.16);
+  }
+  .bug-studio-tool-group { display:contents; }
+  .bug-studio-tool-group-toggle {
+    display:flex;
+    grid-row:1;
+    align-items:center;
+    justify-content:center;
+    width:100%;
+    min-width:0;
+    min-height:40px;
+    padding:5px 2px;
+    border:1px solid var(--line);
+    border-radius:9px;
+    background:var(--surface);
+    color:var(--muted);
+    font:700 10px var(--sans);
+    white-space:nowrap;
+  }
+  .bug-studio-tool-group[data-expanded='true'] .bug-studio-tool-group-toggle {
+    border-color:var(--primary);
+    background:var(--primary-soft);
+    color:var(--primary-ink,var(--ink));
+  }
+  .bug-studio-tool-group-title { display:none; }
+  .bug-studio-tool-group[data-expanded='false'] .bug-studio-tool-buttons {
+    display:none !important;
+  }
+  .bug-studio-tool-buttons {
+    grid-column:1 / -1;
+    grid-row:2;
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:5px;
+    min-width:0;
+    max-height:76px;
+    overflow:auto;
+    overscroll-behavior:contain;
+  }
+  .bug-studio-tool-button {
+    display:inline-flex;
+    flex:1 1 58px;
+    align-items:center;
+    justify-content:center;
+    min-width:0;
+    min-height:36px;
+    padding:6px 7px;
+    border:1px solid var(--line);
+    border-radius:9px;
+    background:var(--surface);
+    color:var(--ink);
+    font-size:11px;
+    white-space:normal;
+  }
+}
