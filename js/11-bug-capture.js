@@ -1731,7 +1731,7 @@
       const actions = el('div', 'bug-editor-actions bug-studio-actions');
       const secondaryActions = el('div', 'bug-studio-secondary-actions');
       secondaryActions.dataset.expanded = 'false';
-      secondaryActions.append(cancel, exportFormatLabel, download, copyImageButton);
+      secondaryActions.append(exportFormatLabel, download, copyImageButton);
       const exportToggle = el('button', 'bug-tool-button bug-studio-export-toggle', 'More options');
       exportToggle.type = 'button';
       exportToggle.setAttribute('aria-expanded', 'false');
@@ -1741,7 +1741,7 @@
         exportToggle.textContent = expanded ? 'Hide options' : 'More options';
         exportToggle.setAttribute('aria-expanded', String(expanded));
       });
-      actions.append(save, exportToggle, secondaryActions);
+      actions.append(cancel, save, exportToggle, secondaryActions);
       footer.append(note, actions);
 
       const topRow = el('div', 'bug-studio-top-row');
