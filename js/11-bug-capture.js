@@ -1397,7 +1397,8 @@
           button.setAttribute('aria-pressed', String(key === currentTool));
           button.addEventListener('click', () => {
             currentTool = key;
-            groupToggle.textContent = groupName + ' · ' + label;
+            groupToggle.textContent = groupName;
+            groupToggle.setAttribute('aria-label', groupName + ' tools');
             toolButtons.forEach((node, name) => node.setAttribute('aria-pressed', String(name === key)));
             viewport.dataset.navigationMode = key;
             help.textContent = description + (key === 'move'
@@ -1414,6 +1415,8 @@
             }
             if (key === 'crop') help.textContent = 'Crop: drag a rectangle around the area to keep. The crop is applied when you use the screenshot.';
             options.hidden = key === 'move';
+            textLabel.hidden = key !== 'text';
+            fontLabel.hidden = key !== 'text';
           });
           toolButtons.set(key, button);
           buttons.append(button);
@@ -1455,6 +1458,9 @@
       fontSize.disabled = true;
       fontLabel.append(fontSize);
       options.append(colourLabel, widthLabel, textLabel, fontLabel);
+      options.hidden = currentTool === 'move';
+      textLabel.hidden = true;
+      fontLabel.hidden = true;
 
       const imageControls = el('section', 'bug-studio-adjustments');
       imageControls.hidden = true;
@@ -1545,7 +1551,17 @@
         adjustImage.setAttribute('aria-expanded', String(!imageControls.hidden));
         adjustImage.textContent = imageControls.hidden ? 'Adjust image' : 'Hide image tools';
       });
-      history.append(undo, redo, clear, resetCrop, adjustImage);
+      history.dataset.mobileExpanded = 'false';
+      const historyMore = el('button', 'bug-tool-button bug-studio-history-more', 'More');
+      historyMore.type = 'button';
+      historyMore.setAttribute('aria-expanded', 'false');
+      historyMore.addEventListener('click', () => {
+        const expanded = history.dataset.mobileExpanded !== 'true';
+        history.dataset.mobileExpanded = String(expanded);
+        historyMore.textContent = expanded ? 'Less' : 'More';
+        historyMore.setAttribute('aria-expanded', String(expanded));
+      });
+      history.append(undo, redo, clear, resetCrop, adjustImage, historyMore);
 
       const zoomBar = el('div', 'bug-editor-zoombar bug-studio-zoom');
       const zoomLabel = el('label', 'bug-editor-zoom', 'Zoom');
@@ -1605,7 +1621,19 @@
       editLayerButton.disabled = true;
       editLayerButton.setAttribute('aria-label', 'Edit selected layer properties');
       editLayerButton.setAttribute('aria-expanded', 'false');
-      layerHead.append(el('strong', '', 'Layers'), layerCount, editLayerButton);
+      const layerToggle = el('button', 'bug-tool-button bug-studio-layer-toggle', 'Show layers');
+      layerToggle.type = 'button';
+      layerToggle.setAttribute('aria-expanded', 'false');
+      layerToggle.setAttribute('aria-label', 'Show screenshot layers');
+      layerPanel.dataset.mobileExpanded = 'false';
+      layerToggle.addEventListener('click', () => {
+        const expanded = layerPanel.dataset.mobileExpanded !== 'true';
+        layerPanel.dataset.mobileExpanded = String(expanded);
+        layerToggle.textContent = expanded ? 'Hide layers' : 'Show layers';
+        layerToggle.setAttribute('aria-expanded', String(expanded));
+        layerToggle.setAttribute('aria-label', expanded ? 'Hide screenshot layers' : 'Show screenshot layers');
+      });
+      layerHead.append(el('strong', '', 'Layers'), layerCount, layerToggle, editLayerButton);
       const layerHint = el('p', 'bug-studio-layer-hint', 'Select a layer to edit its properties. Privacy effects remain locked on.');
       const layerList = el('div', 'bug-studio-layer-list');
       const layerProperties = el('section', 'bug-studio-layer-properties');
@@ -1701,7 +1729,19 @@
       const save = el('button', 'btn btn-primary', 'Use screenshot');
       [cancel, download, copyImageButton, save].forEach(button => { button.type = 'button'; });
       const actions = el('div', 'bug-editor-actions bug-studio-actions');
-      actions.append(cancel, exportFormatLabel, download, copyImageButton, save);
+      const secondaryActions = el('div', 'bug-studio-secondary-actions');
+      secondaryActions.dataset.expanded = 'false';
+      secondaryActions.append(cancel, exportFormatLabel, download, copyImageButton);
+      const exportToggle = el('button', 'bug-tool-button bug-studio-export-toggle', 'More options');
+      exportToggle.type = 'button';
+      exportToggle.setAttribute('aria-expanded', 'false');
+      exportToggle.addEventListener('click', () => {
+        const expanded = secondaryActions.dataset.expanded !== 'true';
+        secondaryActions.dataset.expanded = String(expanded);
+        exportToggle.textContent = expanded ? 'Hide options' : 'More options';
+        exportToggle.setAttribute('aria-expanded', String(expanded));
+      });
+      actions.append(save, exportToggle, secondaryActions);
       footer.append(note, actions);
 
       const topRow = el('div', 'bug-studio-top-row');
