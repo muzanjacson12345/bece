@@ -238,7 +238,7 @@ async function main() {
     ['Screen capture is limited to the current BECE Hub page and excludes capture controls', source.includes('html2canvas(document.body') && source.includes('ignoreElements: element =>') && source.includes('data-bug-capture-ignore')],
     ['Screenshot annotation supports mouse, touch panning and two-finger pinch navigation', source.includes("viewport.addEventListener('pointerdown'") && source.includes("viewport.addEventListener('pointermove'") && source.includes('function beginGesture()') && source.includes('function updateGesture()') && source.includes('setPointerCapture') && source.includes("addEventListener('wheel'")],
     ['Annotation editor includes pen, highlighter, arrows, rectangles, ellipses and privacy cover', ['pen', 'highlight', 'arrow', 'rect', 'ellipse', 'cover'].every(tool => captureScriptSource.includes("['" + tool + "'"))],
-    ['Screenshot editor exposes PNG/JPEG download and activation-safe clipboard-copy actions', captureScriptSource.includes('actions.append(cancel, exportFormatLabel, download, copyImageButton, save)') && captureScriptSource.includes("new Option('PNG', 'image/png')") && captureScriptSource.includes("new Option('JPEG', 'image/jpeg')") && captureScriptSource.includes("new ClipboardItemClass({ 'image/png': blobPromise })") && captureScriptSource.includes('clipboard.write([item])')],
+    ['Screenshot editor exposes PNG/JPEG download and activation-safe clipboard-copy actions', captureScriptSource.includes('secondaryActions.append(exportFormatLabel, download, copyImageButton)') && captureScriptSource.includes('actions.append(cancel, save, exportToggle, secondaryActions)') && captureScriptSource.includes("new Option('PNG', 'image/png')") && captureScriptSource.includes("new Option('JPEG', 'image/jpeg')") && captureScriptSource.includes("new ClipboardItemClass({ 'image/png': blobPromise })") && captureScriptSource.includes('clipboard.write([item])')],
     ['Screen capture preserves the app section and route that was captured', captureScriptSource.includes('sourceMeta.screen') && captureScriptSource.includes('sourceMeta.route')],
     ['Screen capture reports its failing stage and safe error detail', captureScriptSource.includes('[BECE bug capture] Failed during') && captureScriptSource.includes('Capture failed during')],
     ['Privacy cover, blur and pixelation are baked into the privacy-safe original', captureScriptSource.includes("const isPrivacyLayer = stroke => ['cover', 'blur', 'pixelate'].includes(stroke.tool)") && captureScriptSource.includes('const privacyStrokes = strokes.filter(stroke => isPrivacyLayer(stroke))') && captureScriptSource.includes('privacyStrokes.forEach(stroke => drawStroke(originalContext, { ...stroke, visible: true }, privacyBase))')],
@@ -980,6 +980,91 @@ async function main() {
               }
             }
 
+            // Exercise the Bug Reporting form on phones without submitting a report.
+            // This is a read-only UI test: open the form, inspect its sections, then close it.
+            if (viewport.width <= 430) {
+              bugCaptureStage = 'mobile Bug Reporting form layout';
+              const reportLauncher = page.getByRole('button', { name: /Report a bug/ }).first();
+              if (!(await reportLauncher.count())) {
+                report.failures.push(`${viewport.name}/bug-form: Report a bug launcher is missing from Me.`);
+              } else {
+                await reportLauncher.click({ timeout: 5000 });
+                const reportDialog = page.locator('#bug-ov');
+                await reportDialog.waitFor({ state: 'visible', timeout: 8000 });
+                const problem = reportDialog.locator('.bug-form-section-primary');
+                const category = reportDialog.locator('select[aria-label="What kind of problem"]');
+                const title = reportDialog.getByLabel('Report title');
+                const priority = reportDialog.getByLabel('Report priority');
+                const description = reportDialog.getByLabel('Describe the problem');
+                const screenshotsSection = reportDialog.locator('.bug-form-section-screenshots');
+                const visibilitySection = reportDialog.locator('.bug-form-section-privacy');
+                const closeButton = reportDialog.getByRole('button', { name: 'Close', exact: true });
+                const sendButton = reportDialog.getByRole('button', { name: 'Send report', exact: true });
+                for (const [fieldName, field] of [
+                  ['category', category], ['title', title], ['priority', priority], ['description', description]
+                ]) {
+                  if (!(await field.isVisible())) {
+                    report.failures.push(`${viewport.name}/bug-form: required ${fieldName} field is not visible on open.`);
+                  }
+                }
+                if (!(await problem.isVisible())) {
+                  report.failures.push(`${viewport.name}/bug-form: Describe the problem section is not visible.`);
+                }
+                const screenshotInitiallyOpen = await screenshotsSection.evaluate(node => node.open);
+                const visibilityInitiallyOpen = await visibilitySection.evaluate(node => node.open);
+                if (screenshotInitiallyOpen || visibilityInitiallyOpen) {
+                  report.failures.push(`${viewport.name}/bug-form: optional Screenshot/Visibility sections should start collapsed on phones.`);
+                }
+                if (!(await closeButton.isVisible()) || !(await sendButton.isVisible())) {
+                  report.failures.push(`${viewport.name}/bug-form: Close and Send report actions are not visible.`);
+                }
+                const formGeometry = await reportDialog.evaluate(dialog => {
+                  const card = dialog.querySelector('.bug-card')?.getBoundingClientRect();
+                  const scroll = dialog.querySelector('.bug-form-scroll')?.getBoundingClientRect();
+                  const actions = dialog.querySelector('.bug-form-actions')?.getBoundingClientRect();
+                  return card && scroll && actions ? {
+                    card: { top: card.top, bottom: card.bottom },
+                    scroll: { top: scroll.top, bottom: scroll.bottom },
+                    actions: { top: actions.top, bottom: actions.bottom },
+                    viewportHeight: window.innerHeight,
+                    scrollHeight: dialog.scrollHeight,
+                    clientHeight: dialog.clientHeight
+                  } : null;
+                });
+                if (!formGeometry || formGeometry.scroll.bottom > formGeometry.actions.top + 1
+                  || formGeometry.actions.bottom > formGeometry.card.bottom + 1) {
+                  report.failures.push(`${viewport.name}/bug-form: scrollable fields and footer overlap or escape the form card: `
+                    + JSON.stringify(formGeometry));
+                }
+                if (['phone-320', 'phone-390'].includes(viewport.name)) {
+                  const formShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'bug-report-form-default.png');
+                  fs.mkdirSync(path.dirname(formShot), { recursive: true });
+                  await page.screenshot({ path: formShot, fullPage: false, animations: 'disabled' });
+                  report.screenshots.push(formShot);
+                }
+                await screenshotsSection.locator('summary').click({ timeout: 5000 });
+                if (!(await reportDialog.getByRole('button', { name: 'Upload screenshot', exact: true }).isVisible())) {
+                  report.failures.push(`${viewport.name}/bug-form: screenshot controls did not expand.`);
+                }
+                if (['phone-320', 'phone-390'].includes(viewport.name)) {
+                  const screenshotShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'bug-report-form-screenshots.png');
+                  await page.screenshot({ path: screenshotShot, fullPage: false, animations: 'disabled' });
+                  report.screenshots.push(screenshotShot);
+                }
+                await visibilitySection.locator('summary').click({ timeout: 5000 });
+                if (!(await reportDialog.getByLabel('Report visibility').isVisible())) {
+                  report.failures.push(`${viewport.name}/bug-form: visibility controls did not expand.`);
+                }
+                if (['phone-320', 'phone-390'].includes(viewport.name)) {
+                  const visibilityShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'bug-report-form-visibility.png');
+                  await page.screenshot({ path: visibilityShot, fullPage: false, animations: 'disabled' });
+                  report.screenshots.push(visibilityShot);
+                }
+                await closeButton.click({ timeout: 5000 });
+                await reportDialog.waitFor({ state: 'hidden', timeout: 5000 });
+              }
+            }
+
             // The audit browser has no staff login by default. When a staff session is available,
             // exercise each Owner/Admin section and save a real browser screenshot of it.
             const staffTab = page.locator('.f-tabs > button[data-k="admin"]');
@@ -1052,6 +1137,12 @@ async function main() {
             if (await exit.isVisible().catch(() => false)) await exit.click();
             throw new Error(realCapture.panelText || 'The real screenshot capture did not open the editor.');
           }
+          if (['phone-320', 'phone-390'].includes(viewport.name)) {
+            const editorScreenshot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-default.png');
+            fs.mkdirSync(path.dirname(editorScreenshot), { recursive: true });
+            await page.screenshot({ path: editorScreenshot, fullPage: false, animations: 'disabled' });
+            report.screenshots.push(editorScreenshot);
+          }
           await page.locator('.bug-editor-overlay').getByRole('button', { name: 'Cancel' }).click();
           realCapturePassed = true;
         }
@@ -1123,12 +1214,59 @@ async function main() {
           if (!dockBounds || !footerBounds || !shellBounds || dockBounds.y < footerBounds.y || dockBounds.bottom > shellBounds.bottom + 1) {
             throw new Error('Mobile Screenshot Studio tool dock is not positioned below the editor actions.');
           }
+          if (!(await studioShell.getByRole('button', { name: 'Cancel', exact: true }).isVisible())
+            || !(await studioShell.getByRole('button', { name: 'Use screenshot', exact: true }).isVisible())) {
+            throw new Error('Mobile Screenshot Studio must keep Cancel and Use screenshot visible.');
+          }
           await drawGroupToggle.click({ timeout: 5000 });
           if (!(await penTool.isVisible())) throw new Error('The mobile Draw group did not expand its tools.');
+          if (mobileStudio) {
+            const dockGeometry = await toolDock.evaluate(dock => {
+              const dockRect = dock.getBoundingClientRect();
+              const buttons = [...dock.querySelectorAll('.bug-studio-tool-button')]
+                .filter(button => button.getClientRects().length)
+                .map(button => {
+                  const rect = button.getBoundingClientRect();
+                  return { label: button.textContent.trim(), top: rect.top, bottom: rect.bottom };
+                });
+              const panel = dock.querySelector('.bug-studio-tool-group[data-expanded="true"] .bug-studio-tool-buttons');
+              const panelRect = panel?.getBoundingClientRect();
+              return {
+                top: dockRect.top, bottom: dockRect.bottom, height: dockRect.height,
+                panel: panelRect ? {
+                  top: panelRect.top, bottom: panelRect.bottom, height: panelRect.height,
+                  scrollHeight: panel.scrollHeight, clientHeight: panel.clientHeight,
+                  scrollTop: panel.scrollTop
+                } : null,
+                buttons
+              };
+            });
+            const clipped = dockGeometry.buttons.filter(button =>
+              button.top < dockGeometry.top - 1 || button.bottom > dockGeometry.bottom + 1
+            );
+            if (clipped.length) throw new Error('Mobile Draw tools are clipped by the dock: ' + JSON.stringify({
+              dock: { top: dockGeometry.top, bottom: dockGeometry.bottom, height: dockGeometry.height },
+              panel: dockGeometry.panel, clipped
+            }));
+          }
+          if (['phone-320', 'phone-390'].includes(viewport.name)) {
+            const drawScreenshot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-draw-tools.png');
+            fs.mkdirSync(path.dirname(drawScreenshot), { recursive: true });
+            await page.screenshot({ path: drawScreenshot, fullPage: false, animations: 'disabled' });
+            report.screenshots.push(drawScreenshot);
+          }
         }
         if (initialMode !== 'simple') throw new Error('Screenshot Studio must open in Simple mode by default.');
         if (!(await penTool.isVisible()) || await cropTool.isVisible()) {
           throw new Error('Simple mode must show essential tools and hide advanced tools.');
+        }
+        if (mobileStudio) {
+          const simpleCategoryCount = await toolDock.locator('.bug-studio-tool-group-toggle:visible').count();
+          if (simpleCategoryCount !== 3) {
+            throw new Error('Simple mode should use exactly three visible mobile tool categories; found ' + simpleCategoryCount + '.');
+          }
+          const canvasHeight = await page.locator('.bug-studio-viewport').evaluate(node => Math.round(node.getBoundingClientRect().height));
+          if (canvasHeight < 260) throw new Error('The mobile Screenshot Studio canvas should stay large enough for portrait and rotated screenshots: ' + canvasHeight + 'px.');
         }
         if ((await modeToggle.textContent()).trim() !== 'Advanced mode') {
           throw new Error('Simple mode must offer a clear switch to Advanced mode.');
@@ -1137,6 +1275,43 @@ async function main() {
         if (mobileStudio) await frameGroupToggle.click({ timeout: 5000 });
         if (await studioShell.getAttribute('data-editor-mode') !== 'advanced' || !(await cropTool.isVisible())) {
           throw new Error('Advanced mode did not reveal the full Screenshot Studio toolset.');
+        }
+        if (mobileStudio) {
+          const advancedCategoryCount = await toolDock.locator('.bug-studio-tool-group-toggle:visible').count();
+          if (advancedCategoryCount !== 5) {
+            throw new Error('Advanced mode should reveal all five mobile tool categories; found ' + advancedCategoryCount + '.');
+          }
+          const categoryBoxes = await toolDock.locator('.bug-studio-tool-group-toggle:visible').evaluateAll(nodes =>
+            nodes.map(node => {
+              const rect = node.getBoundingClientRect();
+              return { label: node.textContent.trim(), left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+            })
+          );
+          for (let i = 0; i < categoryBoxes.length; i++) {
+            for (let j = i + 1; j < categoryBoxes.length; j++) {
+              const a = categoryBoxes[i], b = categoryBoxes[j];
+              const overlaps = a.left < b.right - 1 && a.right > b.left + 1
+                && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+              if (overlaps) throw new Error('Mobile category buttons overlap: ' + JSON.stringify({ a, b }));
+            }
+          }
+          // Switching from a tool available only in Advanced mode back to Simple
+          // must reopen the group containing the fallback Move tool.
+          await cropTool.click({ timeout: 5000 });
+          await modeToggle.click({ timeout: 5000 });
+          const navigateGroup = toolDock.locator('.bug-studio-tool-group[data-group="navigate"]');
+          const moveToolAfterModeSwitch = toolDock.locator('.bug-tool-button[data-tool="move"]');
+          if (await studioShell.getAttribute('data-editor-mode') !== 'simple'
+            || !(await moveToolAfterModeSwitch.isVisible())
+            || await navigateGroup.getAttribute('data-expanded') !== 'true') {
+            throw new Error('Switching Advanced Crop back to Simple did not reopen the Navigate/Move group.');
+          }
+          if (await toolDock.locator('.bug-studio-tool-group[data-group="frame"]').isVisible()
+            || await toolDock.locator('.bug-studio-tool-group[data-group="focus"]').isVisible()) {
+            throw new Error('Simple mode did not hide advanced-only tool groups.');
+          }
+          await modeToggle.click({ timeout: 5000 });
+          await frameGroupToggle.click({ timeout: 5000 });
         }
 
         bugCaptureStage = 'image rotate, flip, adjustments and resize';
@@ -1177,6 +1352,9 @@ async function main() {
         }
 
                 bugCaptureStage = 'PNG and JPEG export';
+        if (mobileStudio) {
+          await page.getByRole('button', { name: 'More options', exact: true }).click({ timeout: 5000 });
+        }
         const exportFormat = page.locator('.bug-studio-export-format select');
         if (!(await exportFormat.isVisible())) throw new Error('Screenshot export format picker is not visible.');
         await exportFormat.selectOption('image/png');
@@ -1336,6 +1514,19 @@ async function main() {
         });
         const transformAfterPinch = await editorStage.evaluate(node => node.style.transform);
         if (transformBeforePinch === transformAfterPinch) throw new Error('Two-finger pinch did not change screenshot zoom.');
+        if (mobileStudio) {
+          const rowGeometry = await page.evaluate(() => {
+            const zoom = document.querySelector('.bug-studio-zoom')?.getBoundingClientRect();
+            const history = document.querySelector('.bug-studio-history')?.getBoundingClientRect();
+            return zoom && history ? {
+              zoom: { top: zoom.top, bottom: zoom.bottom },
+              history: { top: history.top, bottom: history.bottom }
+            } : null;
+          });
+          if (!rowGeometry || rowGeometry.zoom.bottom > rowGeometry.history.top + 1) {
+            throw new Error('The mobile Zoom row overlaps the History row: ' + JSON.stringify(rowGeometry));
+          }
+        }
         await page.locator('.bug-editor-zoombar .bug-zoom-fit').click({ timeout: 5000 });
         if (mobileStudio) await drawGroupToggle.click({ timeout: 5000 });
         await page.locator('.bug-tool-button[data-tool="pen"]').click({ timeout: 5000 });
@@ -1503,7 +1694,11 @@ async function main() {
         // the stack is then empty, and that a fresh edit clears the redo stack.
         if (viewport.name === 'phone-390') {
           bugCaptureStage = 'bounded long-session undo and redo';
-          await page.getByRole('button', { name: 'Clear', exact: true }).click({ timeout: 5000 });
+          const clearHistoryButton = page.getByRole('button', { name: 'Clear', exact: true });
+          if (!(await clearHistoryButton.isVisible())) {
+            await page.locator('.bug-studio-history-more').click({ timeout: 5000 });
+          }
+          await clearHistoryButton.click({ timeout: 5000 });
           if (await countInk() !== 0) throw new Error('Clear did not reset the drawing canvas before history-cap testing.');
           const historyGeometry = await page.evaluate(() => {
             const canvas = document.querySelector('.bug-editor-drawing');
@@ -2748,9 +2943,10 @@ async function main() {
         await propertyPage.mouse.up();
         await propertyPage.waitForTimeout(250);
         const resizedFontSize = Number(await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-font-size'));
+        const resizeTransform = await propertyPage.locator('.bug-studio-selection-overlay').getAttribute('data-last-layer-transform');
         if (!(resizedFontSize > initialFontSize)) {
           throw new Error('Dragging a corner handle did not resize the selected text layer: ' + JSON.stringify({
-            initialFontSize, resizedFontSize, resizePoint,
+            initialFontSize, resizedFontSize, resizePoint, resizeTransform,
             selectedLayerId: await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-id'),
             viewportMode: await propertyPage.locator('.bug-editor-viewport').getAttribute('data-navigation-mode')
           }));
