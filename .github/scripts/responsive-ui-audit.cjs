@@ -980,6 +980,91 @@ async function main() {
               }
             }
 
+            // Exercise the Bug Reporting form on phones without submitting a report.
+            // This is a read-only UI test: open the form, inspect its sections, then close it.
+            if (viewport.width <= 430) {
+              bugCaptureStage = 'mobile Bug Reporting form layout';
+              const reportLauncher = page.getByRole('button', { name: /Report a bug/ }).first();
+              if (!(await reportLauncher.count())) {
+                report.failures.push(`${viewport.name}/bug-form: Report a bug launcher is missing from Me.`);
+              } else {
+                await reportLauncher.click({ timeout: 5000 });
+                const reportDialog = page.locator('#bug-ov');
+                await reportDialog.waitFor({ state: 'visible', timeout: 8000 });
+                const problem = reportDialog.locator('.bug-form-section-primary');
+                const category = reportDialog.getByLabel('What kind of problem?');
+                const title = reportDialog.getByLabel('Report title');
+                const priority = reportDialog.getByLabel('Report priority');
+                const description = reportDialog.getByLabel('Describe the problem');
+                const screenshotsSection = reportDialog.locator('.bug-form-section-screenshots');
+                const visibilitySection = reportDialog.locator('.bug-form-section-privacy');
+                const closeButton = reportDialog.getByRole('button', { name: 'Close', exact: true });
+                const sendButton = reportDialog.getByRole('button', { name: 'Send report', exact: true });
+                for (const [fieldName, field] of [
+                  ['category', category], ['title', title], ['priority', priority], ['description', description]
+                ]) {
+                  if (!(await field.isVisible())) {
+                    report.failures.push(`${viewport.name}/bug-form: required ${fieldName} field is not visible on open.`);
+                  }
+                }
+                if (!(await problem.isVisible())) {
+                  report.failures.push(`${viewport.name}/bug-form: Describe the problem section is not visible.`);
+                }
+                const screenshotInitiallyOpen = await screenshotsSection.evaluate(node => node.open);
+                const visibilityInitiallyOpen = await visibilitySection.evaluate(node => node.open);
+                if (screenshotInitiallyOpen || visibilityInitiallyOpen) {
+                  report.failures.push(`${viewport.name}/bug-form: optional Screenshot/Visibility sections should start collapsed on phones.`);
+                }
+                if (!(await closeButton.isVisible()) || !(await sendButton.isVisible())) {
+                  report.failures.push(`${viewport.name}/bug-form: Close and Send report actions are not visible.`);
+                }
+                const formGeometry = await reportDialog.evaluate(dialog => {
+                  const card = dialog.querySelector('.bug-card')?.getBoundingClientRect();
+                  const scroll = dialog.querySelector('.bug-form-scroll')?.getBoundingClientRect();
+                  const actions = dialog.querySelector('.bug-form-actions')?.getBoundingClientRect();
+                  return card && scroll && actions ? {
+                    card: { top: card.top, bottom: card.bottom },
+                    scroll: { top: scroll.top, bottom: scroll.bottom },
+                    actions: { top: actions.top, bottom: actions.bottom },
+                    viewportHeight: window.innerHeight,
+                    scrollHeight: dialog.scrollHeight,
+                    clientHeight: dialog.clientHeight
+                  } : null;
+                });
+                if (!formGeometry || formGeometry.scroll.bottom > formGeometry.actions.top + 1
+                  || formGeometry.actions.bottom > formGeometry.card.bottom + 1) {
+                  report.failures.push(`${viewport.name}/bug-form: scrollable fields and footer overlap or escape the form card: `
+                    + JSON.stringify(formGeometry));
+                }
+                if (['phone-320', 'phone-390'].includes(viewport.name)) {
+                  const formShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'bug-report-form-default.png');
+                  fs.mkdirSync(path.dirname(formShot), { recursive: true });
+                  await page.screenshot({ path: formShot, fullPage: false, animations: 'disabled' });
+                  report.screenshots.push(formShot);
+                }
+                await screenshotsSection.locator('summary').click({ timeout: 5000 });
+                if (!(await reportDialog.getByRole('button', { name: 'Upload screenshot', exact: true }).isVisible())) {
+                  report.failures.push(`${viewport.name}/bug-form: screenshot controls did not expand.`);
+                }
+                if (['phone-320', 'phone-390'].includes(viewport.name)) {
+                  const screenshotShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'bug-report-form-screenshots.png');
+                  await page.screenshot({ path: screenshotShot, fullPage: false, animations: 'disabled' });
+                  report.screenshots.push(screenshotShot);
+                }
+                await visibilitySection.locator('summary').click({ timeout: 5000 });
+                if (!(await reportDialog.getByLabel('Report visibility').isVisible())) {
+                  report.failures.push(`${viewport.name}/bug-form: visibility controls did not expand.`);
+                }
+                if (['phone-320', 'phone-390'].includes(viewport.name)) {
+                  const visibilityShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'bug-report-form-visibility.png');
+                  await page.screenshot({ path: visibilityShot, fullPage: false, animations: 'disabled' });
+                  report.screenshots.push(visibilityShot);
+                }
+                await closeButton.click({ timeout: 5000 });
+                await reportDialog.waitFor({ state: 'hidden', timeout: 5000 });
+              }
+            }
+
             // The audit browser has no staff login by default. When a staff session is available,
             // exercise each Owner/Admin section and save a real browser screenshot of it.
             const staffTab = page.locator('.f-tabs > button[data-k="admin"]');
