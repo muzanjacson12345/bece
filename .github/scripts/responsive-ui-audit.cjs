@@ -983,7 +983,7 @@ async function main() {
             // Exercise the Bug Reporting form on phones without submitting a report.
             // This is a read-only UI test: open the form, inspect its sections, then close it.
             if (viewport.width <= 430) {
-              bugCaptureStage = 'mobile Bug Reporting form layout';
+
               const reportLauncher = page.getByRole('button', { name: /Report a bug/ }).first();
               if (!(await reportLauncher.count())) {
                 report.failures.push(`${viewport.name}/bug-form: Report a bug launcher is missing from Me.`);
@@ -1231,8 +1231,24 @@ async function main() {
                 });
               const panel = dock.querySelector('.bug-studio-tool-group[data-expanded="true"] .bug-studio-tool-buttons');
               const panelRect = panel?.getBoundingClientRect();
+              const shell = dock.closest('.bug-studio-shell');
+              const dockStyle = getComputedStyle(dock);
+              const shellStyle = shell ? getComputedStyle(shell) : null;
               return {
-                top: dockRect.top, bottom: dockRect.bottom, height: dockRect.height,
+                expandedGroup: dock.dataset.expandedGroup || '',
+                shellActiveToolGroup: shell?.dataset.activeToolGroup || '',
+                shell: shell && shellStyle ? {
+                  display: shellStyle.display,
+                  height: shell.getBoundingClientRect().height,
+                  scrollHeight: shell.scrollHeight,
+                  clientHeight: shell.clientHeight,
+                  gridTemplateRows: shellStyle.gridTemplateRows
+                } : null,
+                dock: {
+                  top: dockRect.top, bottom: dockRect.bottom, height: dockRect.height,
+                  minHeight: dockStyle.minHeight, maxHeight: dockStyle.maxHeight,
+                  gridTemplateRows: dockStyle.gridTemplateRows
+                },
                 panel: panelRect ? {
                   top: panelRect.top, bottom: panelRect.bottom, height: panelRect.height,
                   scrollHeight: panel.scrollHeight, clientHeight: panel.clientHeight,
@@ -1241,12 +1257,17 @@ async function main() {
                 buttons
               };
             });
+            if (['phone-320', 'phone-360'].includes(viewport.name)) {
+              const diagnosticShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-dock-diagnostic.png');
+              fs.mkdirSync(path.dirname(diagnosticShot), { recursive: true });
+              await page.screenshot({ path: diagnosticShot, fullPage: false, animations: 'disabled' });
+              report.screenshots.push(diagnosticShot);
+            }
             const clipped = dockGeometry.buttons.filter(button =>
-              button.top < dockGeometry.top - 1 || button.bottom > dockGeometry.bottom + 1
+              button.top < dockGeometry.dock.top - 1 || button.bottom > dockGeometry.dock.bottom + 1
             );
             if (clipped.length) throw new Error('Mobile Draw tools are clipped by the dock: ' + JSON.stringify({
-              dock: { top: dockGeometry.top, bottom: dockGeometry.bottom, height: dockGeometry.height },
-              panel: dockGeometry.panel, clipped
+              ...dockGeometry, clipped
             }));
           }
           if (['phone-320', 'phone-390'].includes(viewport.name)) {
@@ -1549,14 +1570,16 @@ async function main() {
           };
           let previous = null;
           let stableFrames = 0;
-          for (let frame = 0; frame < 90; frame++) {
+          for (let frame = 0; frame < 180; frame++) {
             await new Promise(resolve => requestAnimationFrame(resolve));
             const current = readGeometry();
             if (!current) throw new Error('Screenshot drawing geometry is missing.');
             const stable = previous && current.every((value, index) => Math.abs(value - previous[index]) < 0.25);
             stableFrames = stable ? stableFrames + 1 : 0;
             previous = current;
-            if (stableFrames >= 3) return;
+            // Grid and transformed-stage transitions need a few hundred ms to
+            // settle at 1024px and narrow phone widths before mouse/touch input.
+            if (stableFrames >= 15) return;
           }
           throw new Error('Screenshot drawing layout did not settle after selecting Pen.');
         });
