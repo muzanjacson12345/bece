@@ -1384,6 +1384,7 @@
                 + (other.dataset.group || 'tool') + ' tools');
             }
           });
+          toolbar.dataset.expandedGroup = open ? groupKey : '';
         });
         const buttons = el('div', 'bug-studio-tool-buttons');
         group.hidden = editorMode === 'simple' && !keys.some(key => simpleTools.has(key));
@@ -1718,6 +1719,7 @@
               + (group.dataset.group || 'tool') + ' tools');
           }
         });
+        toolbar.dataset.expandedGroup = selectedGroup && selectedGroup.dataset.group || '';
         shell.dataset.editorMode = editorMode;
       };
       modeButton.addEventListener('click', () => {
