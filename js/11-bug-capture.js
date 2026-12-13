@@ -2724,8 +2724,25 @@
             return rotateLayerPoint(scaled, interaction.center, interaction.rotation || 0);
           });
           const averageScale = Math.sqrt(scaleX * scaleY);
-          if (selected.tool === 'text') selected.fontSize = Math.max(10, Math.min(1600, interaction.startFontSize * averageScale));
-          else selected.width = Math.max(0.5, Math.min(500, interaction.startWidth * averageScale));
+          const startDiagonal = Math.hypot(dx, dy);
+          const currentDiagonal = Math.hypot(
+            localPointer.x - interaction.anchor.x,
+            localPointer.y - interaction.anchor.y
+          );
+          const proportionalScale = Math.max(0.08, Math.min(20,
+            startDiagonal > 0 ? currentDiagonal / startDiagonal : averageScale
+          ));
+          if (selectionCanvas) {
+            selectionCanvas.dataset.lastLayerTransform = JSON.stringify({
+              scaleX, scaleY, proportionalScale, handle: interaction.handle || ''
+            });
+          }
+          if (selected.tool === 'text') {
+            // Text should keep its proportions when a corner is dragged.
+            selected.fontSize = Math.max(10, Math.min(1600, interaction.startFontSize * proportionalScale));
+          } else {
+            selected.width = Math.max(0.5, Math.min(500, interaction.startWidth * averageScale));
+          }
         } else return;
         if (Math.hypot(point.x - interaction.startPoint.x, point.y - interaction.startPoint.y) > 0.5) interaction.moved = true;
         redrawDrawingOnly();
