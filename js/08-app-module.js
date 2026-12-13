@@ -3432,13 +3432,12 @@ const Bugs = (() => {
     const isMobileReportForm = !!(window.matchMedia && window.matchMedia('(max-width:700px)').matches);
     const reportHeader = elx('div', 'bug-form-head');
     const reportIntro = elx('div', 'bug-form-intro',
-      elx('h3', '', '\\u{1F41E} Report a bug'),
+      elx('h3', '', '\u{1F41E} Report a bug'),
       elx('p', 'muted', 'Tell us what went wrong. A real person reads every report.'));
     const reportHeaderActions = elx('div', 'bug-form-head-actions', updatesButton);
     reportHeader.append(reportIntro, reportHeaderActions);
 
-    const problemSection = elx('details', 'bug-form-section bug-form-section-primary');
-    problemSection.open = true;
+    const problemSection = elx('div', 'bug-form-section bug-form-section-primary');
     const problemBody = elx('div', 'bug-form-section-body');
     problemBody.append(
       elx('label', 'adm-lbl', 'What kind of problem?'), cat,
@@ -3446,7 +3445,7 @@ const Bugs = (() => {
       elx('label', 'adm-lbl', 'Priority'), priority,
       elx('label', 'adm-lbl', 'What happened?'), ta, cnt
     );
-    problemSection.append(elx('summary', 'bug-form-section-summary', 'Describe the problem'), problemBody);
+    problemSection.append(elx('div', 'bug-form-section-summary', 'Describe the problem'), problemBody);
 
     const screenshotSection = elx('details', 'bug-form-section bug-form-section-screenshots');
     screenshotSection.open = !isMobileReportForm;
