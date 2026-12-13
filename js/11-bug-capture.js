@@ -1703,6 +1703,21 @@
           fontSize.disabled = true;
           help.textContent = 'Move mode: tap a mark to select it; drag a selected mark to move it. Drag empty space to pan; pinch to zoom.';
         }
+        // Keep the selected tool's group open after mode changes. For example,
+        // switching from Advanced Crop back to Simple resets to Move, so Navigate
+        // must reopen rather than leaving every visible group collapsed.
+        const selectedToolButton = toolButtons.get(currentTool);
+        const selectedGroup = selectedToolButton && selectedToolButton.closest('.bug-studio-tool-group');
+        toolbar.querySelectorAll('.bug-studio-tool-group').forEach(group => {
+          const expanded = group === selectedGroup;
+          group.dataset.expanded = String(expanded);
+          const toggle = group.querySelector('.bug-studio-tool-group-toggle');
+          if (toggle) {
+            toggle.setAttribute('aria-expanded', String(expanded));
+            toggle.setAttribute('aria-label', (expanded ? 'Collapse ' : 'Expand ')
+              + (group.dataset.group || 'tool') + ' tools');
+          }
+        });
         shell.dataset.editorMode = editorMode;
       };
       modeButton.addEventListener('click', () => {
