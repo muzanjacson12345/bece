@@ -5976,3 +5976,22 @@ pre, code { overflow-wrap: anywhere; }
     max-height:94px;
   }
 }
+
+/* Screenshot Studio — phone refinement pass 7: size the actual outer grid row.
+   The dock content had enough height, but the shell's auto row could still
+   compress its grid item on 320–360px-wide viewports. */
+@media (max-width:700px) {
+  .bug-studio-shell:has(.bug-studio-tools[data-expanded-group='draw']),
+  .bug-studio-shell:has(.bug-studio-tools[data-expanded-group='privacy']) {
+    grid-template-rows:
+      auto
+      minmax(330px,1fr)
+      auto
+      auto
+      auto
+      auto
+      auto
+      auto
+      minmax(160px,160px);
+  }
+}
