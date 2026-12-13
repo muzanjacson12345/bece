@@ -5415,3 +5415,200 @@ pre, code { overflow-wrap: anywhere; }
     text-transform:uppercase;
   }
 }
+
+
+/* Bug report form: clear sections and a dedicated scroll area on small screens. */
+.bug-form-head {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:12px;
+  min-width:0;
+}
+.bug-form-intro { display:grid; gap:5px; min-width:0; }
+.bug-form-intro h3 { margin:0; }
+.bug-form-intro p { margin:0; }
+.bug-form-head-actions { flex:0 0 auto; }
+.bug-form-scroll { display:grid; gap:11px; min-width:0; }
+.bug-form-section {
+  min-width:0;
+  overflow:hidden;
+  border:1px solid var(--line);
+  border-radius:13px;
+  background:var(--surface);
+}
+.bug-form-section-summary {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  min-height:48px;
+  padding:12px 14px;
+  color:var(--ink);
+  font-size:13px;
+  font-weight:800;
+  list-style:none;
+  cursor:pointer;
+  user-select:none;
+}
+.bug-form-section-summary::-webkit-details-marker { display:none; }
+.bug-form-section-summary::after {
+  content:"+";
+  display:grid;
+  place-items:center;
+  flex:0 0 24px;
+  width:24px;
+  height:24px;
+  border-radius:8px;
+  background:var(--surface-2);
+  color:var(--muted);
+  font-size:17px;
+  line-height:1;
+}
+.bug-form-section[open] > .bug-form-section-summary::after { content:"−"; }
+.bug-form-section-primary > .bug-form-section-summary { cursor:default; }
+.bug-form-section-primary > .bug-form-section-summary::after { display:none; }
+.bug-form-section-body {
+  display:grid;
+  gap:9px;
+  min-width:0;
+  padding:0 13px 14px;
+}
+.bug-form-section-hint {
+  margin:0;
+  color:var(--muted);
+  font-size:12px;
+  line-height:1.45;
+}
+.bug-form-device-note {
+  padding:9px 11px;
+  border-radius:10px;
+  background:var(--surface-2);
+  line-height:1.45;
+}
+.bug-form-actions {
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px;
+  margin:0;
+}
+.bug-form-actions .btn { min-width:108px; min-height:44px; }
+.bug-form-section .adm-lbl { margin-top:2px; }
+.bug-form-section .adm-search,
+.bug-form-section .adm-sel,
+.bug-form-section .adm-ta { box-sizing:border-box; width:100%; min-width:0; }
+.bug-form-section .adm-ta { min-height:120px; }
+.bug-form-section .bug-attach-actions { margin-top:2px; }
+.bug-form-recent .bug-mine { padding:0 13px 13px; }
+
+@media (max-width:700px) {
+  .bug-ov {
+    display:block;
+    padding:0;
+    overflow:hidden;
+    overscroll-behavior:contain;
+  }
+  .bug-card {
+    display:grid;
+    grid-template-rows:auto minmax(0,1fr) auto;
+    gap:9px;
+    width:100%;
+    height:100%;
+    max-height:100%;
+    min-height:0;
+    padding:12px;
+    padding-top:max(12px,env(safe-area-inset-top));
+    padding-bottom:max(10px,env(safe-area-inset-bottom));
+    border:0;
+    border-radius:0;
+    overflow:hidden;
+  }
+  .bug-form-head {
+    align-items:center;
+    gap:8px;
+    min-height:48px;
+    padding:2px 0 9px;
+    border-bottom:1px solid var(--line);
+  }
+  .bug-form-intro h3 { font-size:19px; line-height:1.15; }
+  .bug-form-intro p { max-width:29ch; font-size:11px; line-height:1.35; }
+  .bug-form-head-actions { display:flex; flex:0 0 auto; }
+  .bug-form-head-actions .btn { min-height:38px; padding:6px 8px; font-size:10px; }
+  .bug-form-scroll {
+    display:grid;
+    align-content:start;
+    gap:9px;
+    min-height:0;
+    padding:1px 1px 12px;
+    overflow-y:auto;
+    overflow-x:hidden;
+    overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;
+  }
+  .bug-form-section { border-radius:12px; }
+  .bug-form-section-summary {
+    min-height:50px;
+    padding:11px 12px;
+    font-size:13px;
+  }
+  .bug-form-section-body { gap:9px; padding:0 11px 12px; }
+  .bug-form-section .adm-lbl { font-size:11px; }
+  .bug-form-section .adm-search,
+  .bug-form-section .adm-sel {
+    min-height:44px;
+    padding:10px 11px;
+    font-size:14px;
+  }
+  .bug-form-section .adm-ta {
+    min-height:124px;
+    padding:11px;
+    font-size:14px;
+    line-height:1.5;
+    resize:vertical;
+  }
+  .bug-form-section-hint { font-size:11px; }
+  .bug-form-section .bug-tag-options { gap:6px; }
+  .bug-form-section .bug-tag-choice { min-height:38px; }
+  .bug-form-section .bug-attach-actions {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:7px;
+  }
+  .bug-form-section .bug-attach-actions .btn {
+    min-width:0;
+    min-height:44px;
+    padding:8px;
+    font-size:11px;
+    white-space:normal;
+  }
+  .bug-form-section .bug-attach-actions .btn:last-child { grid-column:1 / -1; }
+  .bug-form-section .bug-shot-hint { font-size:11px; line-height:1.4; }
+  .bug-form-section .bug-shot-preview {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:7px;
+  }
+  .bug-form-section .bug-shot-preview-item { padding:6px; }
+  .bug-form-section .bug-shot-preview-item > img { height:88px; max-height:88px; }
+  .bug-form-device-note {
+    margin:0;
+    padding:8px 10px;
+    font-size:10px;
+  }
+  .bug-form-actions {
+    position:relative;
+    z-index:2;
+    justify-content:stretch;
+    gap:8px;
+    padding-top:8px;
+    border-top:1px solid var(--line);
+    background:var(--surface);
+  }
+  .bug-form-actions .btn {
+    flex:1 1 0;
+    min-width:0;
+    min-height:48px;
+    font-size:13px;
+  }
+  .bug-form-recent .bug-mine { padding:0 10px 10px; }
+}
