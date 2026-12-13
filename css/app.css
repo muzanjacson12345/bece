@@ -5941,3 +5941,23 @@ pre, code { overflow-wrap: anywhere; }
     grid-column:1 / -1;
   }
 }
+
+/* Screenshot Studio — phone refinement pass 5: keep the tool dock in normal flow. */
+@media (max-width:700px) {
+  /* The shell is scrollable, so a sticky dock can cover tool buttons while the
+     browser scrolls a hidden group into view. Let the dock follow the footer. */
+  .bug-studio-tools {
+    position:relative;
+    top:auto;
+    bottom:auto;
+    z-index:8;
+    max-height:168px;
+    overflow:hidden;
+  }
+  .bug-studio-tool-buttons {
+    max-height:94px;
+    overflow-x:hidden;
+    overflow-y:auto;
+    overscroll-behavior:contain;
+  }
+}
