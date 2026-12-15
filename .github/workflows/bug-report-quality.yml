@@ -31,6 +31,7 @@ on:
       - '.github/scripts/usage-monitor-guardrails.cjs'
       - '.github/workflows/usage-monitor-quality.yml'
       - '.github/workflows/bug-report-quality.yml'
+      - '.github/scripts/bug-report-guardrails.cjs'
 
 permissions:
   contents: read
