@@ -6018,3 +6018,252 @@ pre, code { overflow-wrap: anywhere; }
     max-height:160px;
   }
 }
+
+
+/* ------------------------------------------------------------------
+   Screenshot Studio — simple Paint-style phone workspace.
+   The advanced editor remains available through "More tools"; by default,
+   phones get the canvas, essential tools and two clear actions only.
+   ------------------------------------------------------------------ */
+@media (max-width:700px) {
+  .bug-studio-overlay { padding:0 !important; }
+  .bug-studio-shell[data-editor-mode='simple'] {
+    display:grid !important;
+    grid-template-areas:
+      "header"
+      "workspace"
+      "options"
+      "history"
+      "tools"
+      "footer" !important;
+    grid-template-rows:auto minmax(0,1fr) auto auto auto auto !important;
+    width:100%;
+    height:100%;
+    max-height:100%;
+    min-height:0;
+    padding: max(6px,env(safe-area-inset-top)) 8px max(7px,env(safe-area-inset-bottom));
+    gap:6px;
+    border:0;
+    border-radius:0;
+    overflow:hidden;
+  }
+
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-header {
+    grid-area:header;
+    min-height:40px;
+    gap:8px;
+    padding:0 0 6px;
+    align-items:center;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-brand { gap:8px; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-brand-icon {
+    flex-basis:30px;
+    height:30px;
+    border-radius:9px;
+    font-size:17px;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-editor-heading strong { font-size:14px; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-editor-heading span,
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-resolution,
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-projects-button,
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-templates-button { display:none !important; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-header-actions { gap:5px; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-mode-toggle {
+    min-height:34px;
+    padding:5px 9px;
+    border-radius:9px;
+    font-size:10px;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-editor-close {
+    min-height:34px;
+    padding:5px 10px;
+    font-size:11px;
+  }
+
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-top-row { display:contents !important; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-workspace {
+    grid-area:workspace;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) !important;
+    grid-template-rows:minmax(0,1fr) !important;
+    min-height:0;
+    height:100%;
+    max-height:none;
+    gap:0;
+    overflow:hidden;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-viewport {
+    width:100%;
+    height:100%;
+    min-height:0;
+    max-height:none;
+    border-radius:12px;
+    touch-action:none;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-layers { display:none !important; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-zoom,
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-help,
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-adjustments { display:none !important; }
+
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-options {
+    grid-area:options;
+    display:flex;
+    align-items:center;
+    flex-wrap:nowrap;
+    min-width:0;
+    min-height:42px;
+    gap:10px;
+    padding:4px 8px;
+    border-radius:11px;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-options[hidden] { display:none !important; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-option {
+    display:flex;
+    align-items:center;
+    flex:0 1 auto;
+    gap:6px;
+    min-width:0;
+    font-size:10px;
+    white-space:nowrap;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-option input[type='color'] {
+    flex:0 0 34px;
+    width:34px;
+    height:32px;
+    padding:2px;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-option input[type='range'] {
+    width:clamp(82px,25vw,120px);
+    min-width:72px;
+    accent-color:var(--primary,#77b87e);
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-text-option {
+    flex:1 1 auto;
+    min-width:0;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-text-option input {
+    min-width:0;
+    min-height:34px;
+    font-size:12px;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-font-option { min-width:0; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-font-option input { width:76px; }
+
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-history {
+    grid-area:history;
+    display:flex;
+    align-items:center;
+    flex-wrap:nowrap;
+    min-height:38px;
+    max-height:40px;
+    gap:6px;
+    padding:0;
+    border:0;
+    background:transparent;
+    overflow:hidden;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-history > button:nth-child(n+4) { display:none !important; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-history .bug-tool-button {
+    flex:0 0 auto;
+    min-width:64px;
+    min-height:36px;
+    padding:5px 10px;
+    border:1px solid var(--line-strong,rgba(255,255,255,.14));
+    border-radius:9px;
+    background:var(--surface-2,rgba(255,255,255,.05));
+    font-size:11px;
+  }
+
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tools {
+    grid-area:tools;
+    display:flex;
+    align-items:center;
+    flex:0 0 auto;
+    width:100%;
+    min-width:0;
+    min-height:58px;
+    max-height:60px;
+    gap:5px;
+    padding:4px 5px;
+    border:1px solid var(--line-strong,rgba(255,255,255,.14));
+    border-radius:13px;
+    background:var(--surface-2,rgba(255,255,255,.06));
+    overflow-x:auto;
+    overflow-y:hidden;
+    overscroll-behavior-x:contain;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:none;
+    touch-action:pan-x;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tools::-webkit-scrollbar { display:none; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-group { display:contents !important; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-group[hidden] { display:none !important; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-group-toggle { display:none !important; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-buttons { display:contents !important; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-button {
+    display:flex;
+    flex:0 0 62px;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:1px;
+    min-width:62px;
+    min-height:48px;
+    padding:4px 3px;
+    border:1px solid transparent;
+    border-radius:10px;
+    font-size:10px;
+    line-height:1.1;
+    white-space:nowrap;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-button::before {
+    display:block;
+    font-size:17px;
+    line-height:1;
+    font-weight:700;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-button[data-tool='move']::before { content:'↔'; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-button[data-tool='pen']::before { content:'✎'; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-button[data-tool='highlight']::before { content:'▰'; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-button[data-tool='arrow']::before { content:'↗'; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-button[data-tool='rect']::before { content:'▱'; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-button[data-tool='ellipse']::before { content:'◯'; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-button[data-tool='text']::before { content:'T'; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-button[data-tool='blur']::before { content:'▦'; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-button[data-tool='cover']::before { content:'■'; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-button[data-tool='eraser']::before { content:'▱'; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-button[hidden] { display:none !important; }
+
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-footer {
+    grid-area:footer;
+    display:flex;
+    flex-direction:row;
+    align-items:center;
+    gap:8px;
+    min-width:0;
+    padding-top:1px;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-note { display:none !important; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-actions {
+    display:grid;
+    grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);
+    flex:1 1 auto;
+    width:100%;
+    gap:8px;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-actions .btn {
+    min-width:0;
+    min-height:44px;
+    padding:7px 10px;
+    font-size:12px;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-export-toggle,
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-secondary-actions { display:none !important; }
+}
+
+@media (max-width:370px) {
+  .bug-studio-shell[data-editor-mode='simple'] { padding-left:5px; padding-right:5px; gap:5px; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-options { gap:6px; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-option { font-size:9px; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-button { flex-basis:58px; min-width:58px; }
+}
