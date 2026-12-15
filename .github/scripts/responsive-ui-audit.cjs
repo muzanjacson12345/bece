@@ -1215,16 +1215,24 @@ async function main() {
         if (mobileStudio) {
           const dockBounds = await toolDock.boundingBox();
           const footerBounds = await page.locator('.bug-studio-footer').boundingBox();
+          const canvasBounds = await page.locator('.bug-studio-viewport').boundingBox();
           const shellBounds = await studioShell.boundingBox();
-          if (!dockBounds || !footerBounds || !shellBounds || dockBounds.y < footerBounds.y || dockBounds.bottom > shellBounds.bottom + 1) {
-            throw new Error('Mobile Screenshot Studio tool dock is not positioned below the editor actions.');
+          if (!dockBounds || !footerBounds || !canvasBounds || !shellBounds
+            || dockBounds.y < canvasBounds.bottom - 1
+            || dockBounds.bottom > footerBounds.y + 1
+            || dockBounds.bottom > shellBounds.bottom + 1) {
+            throw new Error('The simple mobile Paint toolbar must sit below the canvas and above the Save actions.');
           }
           if (!(await studioShell.getByRole('button', { name: 'Cancel', exact: true }).isVisible())
             || !(await studioShell.getByRole('button', { name: 'Use screenshot', exact: true }).isVisible())) {
             throw new Error('Mobile Screenshot Studio must keep Cancel and Use screenshot visible.');
           }
-          await drawGroupToggle.click({ timeout: 5000 });
-          if (!(await penTool.isVisible())) throw new Error('The mobile Draw group did not expand its tools.');
+          if ((await penTool.getAttribute('aria-pressed')) !== 'true') {
+            throw new Error('Screenshot Studio should start in Pen mode on phones.');
+          }
+          if (await studioShell.locator('.bug-studio-layers').isVisible()) {
+            throw new Error('The simple mobile Paint workspace should not show the advanced layer panel.');
+          }
           if (mobileStudio) {
             const dockGeometry = await toolDock.evaluate(dock => {
               const dockRect = dock.getBoundingClientRect();
@@ -1288,14 +1296,19 @@ async function main() {
         }
         if (mobileStudio) {
           const simpleCategoryCount = await toolDock.locator('.bug-studio-tool-group-toggle:visible').count();
-          if (simpleCategoryCount !== 3) {
-            throw new Error('Simple mode should use exactly three visible mobile tool categories; found ' + simpleCategoryCount + '.');
+          if (simpleCategoryCount !== 0) {
+            throw new Error('Simple mobile Paint mode should show one flat tool row, not nested categories; found ' + simpleCategoryCount + '.');
+          }
+          const simpleToolCount = await toolDock.locator('.bug-studio-tool-button:visible').count();
+          if (simpleToolCount < 8) {
+            throw new Error('The simple mobile Paint toolbar should expose the essential tools directly; found ' + simpleToolCount + '.');
           }
           const canvasHeight = await page.locator('.bug-studio-viewport').evaluate(node => Math.round(node.getBoundingClientRect().height));
           if (canvasHeight < 260) throw new Error('The mobile Screenshot Studio canvas should stay large enough for portrait and rotated screenshots: ' + canvasHeight + 'px.');
         }
-        if ((await modeToggle.textContent()).trim() !== 'Advanced mode') {
-          throw new Error('Simple mode must offer a clear switch to Advanced mode.');
+        const expectedMoreLabel = mobileStudio ? 'More tools' : 'Advanced mode';
+        if ((await modeToggle.textContent()).trim() !== expectedMoreLabel) {
+          throw new Error('Simple mode must offer a clear switch to its advanced tools.');
         }
         await modeToggle.click({ timeout: 5000 });
         if (mobileStudio) await frameGroupToggle.click({ timeout: 5000 });
