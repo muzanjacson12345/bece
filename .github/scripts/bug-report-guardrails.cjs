@@ -384,7 +384,13 @@ assert.match(capture, /group\.dataset\.expanded = groupName === 'Navigate' \? 't
 assert.match(styles, /grid-template-areas:[\s\S]*"tools"/);
 assert.match(styles, /\.bug-studio-tool-group\[data-expanded='false'\] \.bug-studio-tool-buttons/);
 assert.match(responsiveAudit, /Mobile Screenshot Studio tool dock is not positioned below the editor actions/);
-assert.match(responsiveAudit, /The mobile Draw group did not expand its tools/);
+assert.match(responsiveAudit, /The simple mobile Paint toolbar must sit below the canvas and above the Save actions/);
+assert.match(responsiveAudit, /Screenshot Studio should start in Pen mode on phones/);
+assert.match(responsiveAudit, /Simple mobile Paint mode should show one flat tool row/);
+assert.match(capture, /const mobilePaintMode = !!\(window\.matchMedia/);
+assert.match(capture, /let currentTool = mobilePaintMode \? 'pen' : 'move'/);
+assert.match(styles, /Screenshot Studio — simple Paint-style phone workspace/);
+assert.match(styles, /\.bug-studio-shell\[data-editor-mode='simple'\] \.bug-studio-tool-group \{ display:contents/);
 assert.match(styles, /\.bug-studio-mode-toggle/);
 assert.match(styles, /\.bug-studio-tools \[hidden\] \{ display:none !important; \}/);
 assert.match(styles, /height:100%;[\s\S]*max-height:100%;[\s\S]*min-height:0;/);
