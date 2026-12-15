@@ -1317,9 +1317,12 @@
       const templatesButton = el('button', 'bug-studio-templates-button', 'Templates');
       templatesButton.type = 'button';
       templatesButton.setAttribute('aria-label', 'Open screenshot templates');
+      const mobilePaintMode = !!(window.matchMedia && window.matchMedia('(max-width:700px)').matches);
       let editorMode = 'simple';
       try {
-        editorMode = window.localStorage.getItem('bece-screenshot-studio-mode') === 'advanced'
+        // Phones always open in the uncluttered Paint-style workspace. Desktop
+        // can still remember the user's choice of the full advanced editor.
+        editorMode = !mobilePaintMode && window.localStorage.getItem('bece-screenshot-studio-mode') === 'advanced'
           ? 'advanced' : 'simple';
       } catch {}
       const modeButton = el('button', 'bug-studio-mode-toggle',
@@ -1347,13 +1350,13 @@
         ['eraser', 'Eraser', 'Erase annotation marks'],
         ['crop', 'Crop', 'Choose an export crop']
       ];
-      let currentTool = 'move';
+      let currentTool = mobilePaintMode ? 'pen' : 'move';
       let selectedLayerId = null;
       let nextLayerId = 1;
       const toolButtons = new Map();
       // Simple mode keeps the common annotation and privacy controls visible.
       // Less frequently used editing tools remain available in Advanced mode.
-      const simpleTools = new Set(['move', 'pen', 'highlight', 'arrow', 'rect', 'ellipse', 'text', 'blur', 'cover']);
+      const simpleTools = new Set(['move', 'pen', 'highlight', 'arrow', 'rect', 'ellipse', 'text', 'blur', 'cover', 'eraser']);
       const toolbar = el('div', 'bug-editor-toolbar bug-studio-tools');
       const toolGroups = [
         ['Navigate', ['move']],
@@ -1690,8 +1693,12 @@
       const applyEditorMode = () => {
         const simple = editorMode === 'simple';
         toolbar.dataset.mode = editorMode;
-        modeButton.textContent = simple ? 'Advanced mode' : 'Simple mode';
-        modeButton.setAttribute('aria-label', simple ? 'Switch to Advanced mode' : 'Switch to Simple mode');
+        modeButton.textContent = mobilePaintMode
+          ? (simple ? 'More tools' : 'Simple tools')
+          : (simple ? 'Advanced mode' : 'Simple mode');
+        modeButton.setAttribute('aria-label', simple
+          ? (mobilePaintMode ? 'Open more editing tools' : 'Switch to Advanced mode')
+          : 'Switch to Simple mode');
         toolButtons.forEach((button, key) => { button.hidden = simple && !simpleTools.has(key); });
         toolbar.querySelectorAll('.bug-studio-tool-group').forEach(group => {
           group.hidden = !Array.from(group.querySelectorAll('.bug-studio-tool-button')).some(button => !button.hidden);
