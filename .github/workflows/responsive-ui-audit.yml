@@ -2,7 +2,7 @@ name: Responsive UI audit
 
 on:
   push:
-    branches: [main]
+    branches: [main, test/bug-reporting-centre-preview]
     paths:
       - 'index.html'
       - 'css/**'
