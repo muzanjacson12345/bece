@@ -19,7 +19,7 @@ on:
       - '.github/workflows/bug-report-quality.yml'
       - '.github/scripts/bug-report-guardrails.cjs'
   push:
-    branches: [main]
+    branches: [main, test/bug-reporting-centre-preview]
     paths:
       - 'index.html'
       - 'css/**'
