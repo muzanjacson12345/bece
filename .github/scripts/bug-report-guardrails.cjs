@@ -357,7 +357,7 @@ assert.match(responsiveAudit, /Redo did not restore the complete long-session dr
 
 // Screenshot Studio opens in Simple mode and retains the full toolset in Advanced.
 assert.match(capture, /bece-screenshot-studio-mode/);
-assert.match(capture, /const simpleTools = new Set\(\['move', 'pen', 'highlight', 'arrow', 'rect', 'ellipse', 'text', 'blur', 'cover'\]\)/);
+assert.match(capture, /const simpleTools = new Set\(\['move', 'pen', 'highlight', 'arrow', 'rect', 'ellipse', 'text', 'blur', 'cover', 'eraser'\]\)/);
 assert.match(capture, /stroke\.tool === 'spotlight'/);
 assert.match(capture, /ctx\.fill\('evenodd'\)/);
 assert.match(capture, /spotlight: 'Spotlight'/);
