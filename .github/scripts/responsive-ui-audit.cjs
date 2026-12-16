@@ -1505,7 +1505,6 @@ async function main() {
             throw new Error('The mobile Bug Reports menu, filters and report actions must stay inside the phone width: '
               + JSON.stringify(bugReportsMobileLayout));
           }
-        }
           // Test real touch-style pointer gestures for geometric tools. A shape must
           // preserve its start point while the opposite corner follows the finger.
           const drawShapeWithTouch = async (toolName, pointerId) => {
