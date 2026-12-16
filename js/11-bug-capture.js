@@ -2435,6 +2435,13 @@
         const shouldOpen = Boolean(open && findSelectedLayer());
         layerProperties.hidden = !shouldOpen;
         layerProperties.classList.toggle('is-open', shouldOpen);
+        if (shouldOpen && mobilePaintMode) {
+          // The compact layer strip expands automatically when its inspector opens.
+          layerPanel.dataset.mobileExpanded = 'true';
+          layerToggle.textContent = 'Hide layers';
+          layerToggle.setAttribute('aria-expanded', 'true');
+          layerToggle.setAttribute('aria-label', 'Hide screenshot layers');
+        }
         editLayerButton.setAttribute('aria-expanded', String(shouldOpen));
         editLayerButton.textContent = shouldOpen ? 'Done' : 'Edit';
       };
