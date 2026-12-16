@@ -1331,6 +1331,7 @@
       modeButton.setAttribute('aria-label', editorMode === 'simple' ? 'Switch to Advanced mode' : 'Switch to Simple mode');
       const close = el('button', 'bug-editor-close', 'Close');
       close.type = 'button';
+      close.setAttribute('aria-label', 'Close screenshot editor');
       headerActions.append(resolution, projectLibraryButton, templatesButton, modeButton, close);
       header.append(brand, headerActions);
 
