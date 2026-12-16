@@ -1770,9 +1770,12 @@
       actions.append(cancel, save, exportToggle, secondaryActions);
       footer.append(note, actions);
 
-      const topRow = el('div', 'bug-studio-top-row');
-      topRow.append(toolbar, history);
-      shell.append(header, topRow, options, imageControls, zoomBar, workspace, help, footer);
+      // The same controls are arranged as a compact Paint toolbar on phones and
+      // as the full editor control area on desktop. On mobile Advanced mode this
+      // wrapper becomes a scrollable bottom drawer, leaving the canvas in place.
+      const mobileDrawer = el('div', 'bug-studio-mobile-drawer');
+      mobileDrawer.append(toolbar, history, options, imageControls, zoomBar, help);
+      shell.append(header, workspace, mobileDrawer, footer);
       overlay.append(shell);
       document.body.append(overlay);
       overlay.tabIndex = -1;
@@ -2331,7 +2334,7 @@
         return {
           bounds: { left, top, right, bottom }, center, rotation, corners,
           rotateHandle: { x: topMiddle.x + outwardX * distance, y: topMiddle.y + outwardY * distance },
-          handleRadius: 8 / Math.max(0.05, scale)
+          handleRadius: 13 / Math.max(0.05, scale)
         };
       };
       const findSelectedLayer = () => strokes.find(stroke => stroke.id === selectedLayerId) || null;
@@ -2340,7 +2343,7 @@
         if (!selected || isPrivacyLayer(selected) || selected.tool === 'crop') return null;
         const geometry = getLayerGeometry(selected, scale);
         if (!geometry) return null;
-        const radius = Math.max(11 / Math.max(0.05, scale), 7);
+        const radius = Math.max(22 / Math.max(0.05, scale), 12);
         const common = {
           id: selected.id, layerId: selected.id, center: geometry.center,
           startPoints: selected.points.map(item => ({ x: item.x, y: item.y })),
@@ -2848,7 +2851,12 @@
             color: currentTool === 'cover' ? '#111827' : currentTool === 'spotlight' ? '#ffffff' : colour.value,
             width: Math.max(1, Number(width.value) / Math.max(0.05, scale)),
             pixelSize: Math.max(5, Number(width.value) * 2),
-            points: [point]
+            // Geometric tools need a fixed origin AND a live opposite corner.
+            // Previously the first move replaced the only point, collapsing
+            // circles and rectangles to a zero-size shape on touch devices.
+            points: ['line', 'arrow', 'rect', 'ellipse', 'spotlight', 'crop'].includes(currentTool)
+              ? [point, { x: point.x, y: point.y }]
+              : [point]
           };
           redraw();
           return true;
