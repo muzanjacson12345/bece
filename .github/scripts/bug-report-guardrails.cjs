@@ -11,6 +11,7 @@ const rules = read('firestore.rules');
 const html = read('index.html');
 const styles = read('css/app.css');
 const responsiveAudit = read('.github/scripts/responsive-ui-audit.cjs');
+const sw = read('sw.js');
 
 function section(source, startMarker, endMarker, label) {
   const start = source.indexOf(startMarker);
