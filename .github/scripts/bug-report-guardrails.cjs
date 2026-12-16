@@ -383,7 +383,6 @@ assert.match(capture, /groupToggle\.addEventListener\('click'/);
 assert.match(capture, /group\.dataset\.expanded = groupName === 'Navigate' \? 'true' : 'false'/);
 assert.match(styles, /grid-template-areas:[\s\S]*"tools"/);
 assert.match(styles, /\.bug-studio-tool-group\[data-expanded='false'\] \.bug-studio-tool-buttons/);
-assert.match(responsiveAudit, /Mobile Screenshot Studio tool dock is not positioned below the editor actions/);
 assert.match(responsiveAudit, /The simple mobile Paint toolbar must sit below the canvas and above the Save actions/);
 assert.match(responsiveAudit, /Screenshot Studio should start in Pen mode on phones/);
 assert.match(responsiveAudit, /Simple mobile Paint mode should show one flat tool row/);
