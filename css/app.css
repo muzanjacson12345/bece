@@ -7222,7 +7222,7 @@ pre, code { overflow-wrap: anywhere; }
     box-shadow:none !important;
   }
 
-  .bug-studio-mobile-drawer {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-mobile-drawer {
     position:static !important;
     inset:auto !important;
     display:contents !important;
@@ -7240,7 +7240,7 @@ pre, code { overflow-wrap: anywhere; }
   }
 
   /* Compact app-like top bar. Project and template tools remain available in both modes. */
-  .bug-studio-shell .bug-studio-header {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-header {
     grid-area:header !important;
     display:flex !important;
     flex-flow:row nowrap !important;
@@ -7331,7 +7331,7 @@ pre, code { overflow-wrap: anywhere; }
   }
 
   /* The screenshot is always the flexible, largest area. */
-  .bug-studio-shell .bug-studio-workspace {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-workspace {
     position:relative !important;
     top:auto !important;
     z-index:1 !important;
@@ -7353,7 +7353,7 @@ pre, code { overflow-wrap: anywhere; }
     background:transparent !important;
     box-shadow:none !important;
   }
-  .bug-studio-shell .bug-studio-viewport {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-viewport {
     position:relative !important;
     grid-area:1 / 1 !important;
     width:100% !important;
@@ -7370,7 +7370,7 @@ pre, code { overflow-wrap: anywhere; }
   }
 
   /* Advanced layer management is a real row, never an overlay above the canvas. */
-  .bug-studio-shell .bug-studio-layers,
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-layers,
   .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-layers {
     position:static !important;
     inset:auto !important;
@@ -7398,12 +7398,12 @@ pre, code { overflow-wrap: anywhere; }
   .bug-studio-shell[data-editor-mode='simple'] .bug-studio-layers {
     display:none !important;
   }
-  .bug-studio-shell .bug-studio-layers[data-mobile-expanded='true'] {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-layers[data-mobile-expanded='true'] {
     max-height:min(28dvh,190px) !important;
     overflow-y:auto !important;
     overscroll-behavior:contain;
   }
-  .bug-studio-shell .bug-studio-layers-head {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-layers-head {
     display:flex !important;
     flex:0 0 30px !important;
     align-items:center !important;
@@ -7412,11 +7412,11 @@ pre, code { overflow-wrap: anywhere; }
     min-height:30px !important;
     gap:7px !important;
   }
-  .bug-studio-shell .bug-studio-layers-head strong {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-layers-head strong {
     flex:0 0 auto;
     font-size:11px !important;
   }
-  .bug-studio-shell .bug-studio-layer-count {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-layer-count {
     display:inline-flex !important;
     flex:0 0 auto !important;
     align-items:center;
@@ -7427,8 +7427,8 @@ pre, code { overflow-wrap: anywhere; }
     border-radius:99px;
     font-size:10px !important;
   }
-  .bug-studio-shell .bug-studio-layer-toggle,
-  .bug-studio-shell .bug-studio-layer-edit-toggle {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-layer-toggle,
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-layer-edit-toggle {
     display:inline-flex !important;
     flex:0 0 auto !important;
     align-items:center;
@@ -7441,9 +7441,9 @@ pre, code { overflow-wrap: anywhere; }
     font-size:10px !important;
     white-space:nowrap;
   }
-  .bug-studio-shell .bug-studio-layer-edit-toggle { margin-left:0; }
-  .bug-studio-shell .bug-studio-layer-hint { display:none !important; }
-  .bug-studio-shell .bug-studio-layer-list {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-layer-edit-toggle { margin-left:0; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-layer-hint { display:none !important; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-layer-list {
     display:none !important;
     flex:0 0 auto !important;
     flex-direction:row !important;
@@ -7458,12 +7458,12 @@ pre, code { overflow-wrap: anywhere; }
     overflow-y:hidden !important;
     pointer-events:auto !important;
   }
-  .bug-studio-shell .bug-studio-layers[data-mobile-expanded='true'] .bug-studio-layer-list {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-layers[data-mobile-expanded='true'] .bug-studio-layer-list {
     display:flex !important;
   }
-  .bug-studio-shell .bug-studio-layer-row { flex:0 0 172px !important; }
-  .bug-studio-shell .bug-studio-layer-properties[hidden] { display:none !important; }
-  .bug-studio-shell .bug-studio-layer-properties:not([hidden]) {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-layer-row { flex:0 0 172px !important; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-layer-properties[hidden] { display:none !important; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-layer-properties:not([hidden]) {
     position:relative !important;
     z-index:auto !important;
     display:flex !important;
@@ -7482,30 +7482,30 @@ pre, code { overflow-wrap: anywhere; }
     background:var(--surface);
     pointer-events:auto !important;
   }
-  .bug-studio-shell .bug-studio-layer-properties-head {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-layer-properties-head {
     display:flex !important;
     align-items:center;
     justify-content:space-between;
     gap:6px;
   }
-  .bug-studio-shell .bug-studio-layer-properties-grid {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-layer-properties-grid {
     display:grid !important;
     grid-template-columns:repeat(2,minmax(0,1fr)) !important;
     gap:6px !important;
     min-width:0;
   }
-  .bug-studio-shell .bug-studio-layer-property {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-layer-property {
     display:flex;
     flex-direction:column;
     min-width:0;
     gap:3px;
     font-size:9px;
   }
-  .bug-studio-shell .bug-studio-layer-property input { max-width:100%; min-width:0; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-layer-property input { max-width:100%; min-width:0; }
 
   /* All mobile tools are visible in a tidy five-column grid. Simple has 10;
      Advanced adds the remaining four without expanding a drawer or clipping rows. */
-  .bug-studio-shell .bug-studio-tools {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tools {
     position:relative !important;
     inset:auto !important;
     z-index:2 !important;
@@ -7532,8 +7532,8 @@ pre, code { overflow-wrap: anywhere; }
     box-shadow:none !important;
     touch-action:pan-y !important;
   }
-  .bug-studio-shell .bug-studio-tools::-webkit-scrollbar { display:none !important; }
-  .bug-studio-shell .bug-studio-tool-group {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tools::-webkit-scrollbar { display:none !important; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-group {
     display:contents !important;
     flex:none !important;
     min-width:0 !important;
@@ -7545,14 +7545,14 @@ pre, code { overflow-wrap: anywhere; }
     border:0 !important;
     overflow:visible !important;
   }
-  .bug-studio-shell .bug-studio-tool-group[hidden] { display:none !important; }
-  .bug-studio-shell .bug-studio-tool-group-title,
-  .bug-studio-shell .bug-studio-tool-group-toggle {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-group[hidden] { display:none !important; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-group-title,
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-group-toggle {
     display:none !important;
   }
-  .bug-studio-shell .bug-studio-tool-buttons { display:contents !important; }
-  .bug-studio-shell .bug-studio-tool-button[hidden] { display:none !important; }
-  .bug-studio-shell .bug-studio-tool-button {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-buttons { display:contents !important; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button[hidden] { display:none !important; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button {
     display:flex !important;
     flex:0 0 auto !important;
     flex-direction:column !important;
@@ -7578,7 +7578,7 @@ pre, code { overflow-wrap: anywhere; }
     white-space:normal !important;
     overflow-wrap:anywhere !important;
   }
-  .bug-studio-shell .bug-studio-tool-button::before {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button::before {
     display:block;
     flex:0 0 auto;
     font-size:16px;
@@ -7586,21 +7586,21 @@ pre, code { overflow-wrap: anywhere; }
     line-height:1;
     color:var(--primary,var(--ink));
   }
-  .bug-studio-shell .bug-studio-tool-button[data-tool='move']::before { content:'↔'; }
-  .bug-studio-shell .bug-studio-tool-button[data-tool='pen']::before { content:'✎'; }
-  .bug-studio-shell .bug-studio-tool-button[data-tool='highlight']::before { content:'▰'; }
-  .bug-studio-shell .bug-studio-tool-button[data-tool='arrow']::before { content:'↗'; }
-  .bug-studio-shell .bug-studio-tool-button[data-tool='line']::before { content:'／'; }
-  .bug-studio-shell .bug-studio-tool-button[data-tool='rect']::before { content:'▱'; }
-  .bug-studio-shell .bug-studio-tool-button[data-tool='ellipse']::before { content:'◯'; }
-  .bug-studio-shell .bug-studio-tool-button[data-tool='spotlight']::before { content:'◉'; }
-  .bug-studio-shell .bug-studio-tool-button[data-tool='text']::before { content:'T'; }
-  .bug-studio-shell .bug-studio-tool-button[data-tool='blur']::before { content:'▦'; }
-  .bug-studio-shell .bug-studio-tool-button[data-tool='pixelate']::before { content:'▩'; }
-  .bug-studio-shell .bug-studio-tool-button[data-tool='cover']::before { content:'■'; }
-  .bug-studio-shell .bug-studio-tool-button[data-tool='eraser']::before { content:'⌫'; }
-  .bug-studio-shell .bug-studio-tool-button[data-tool='crop']::before { content:'▧'; }
-  .bug-studio-shell .bug-studio-tool-button[aria-pressed='true'] {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button[data-tool='move']::before { content:'↔'; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button[data-tool='pen']::before { content:'✎'; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button[data-tool='highlight']::before { content:'▰'; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button[data-tool='arrow']::before { content:'↗'; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button[data-tool='line']::before { content:'／'; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button[data-tool='rect']::before { content:'▱'; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button[data-tool='ellipse']::before { content:'◯'; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button[data-tool='spotlight']::before { content:'◉'; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button[data-tool='text']::before { content:'T'; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button[data-tool='blur']::before { content:'▦'; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button[data-tool='pixelate']::before { content:'▩'; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button[data-tool='cover']::before { content:'■'; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button[data-tool='eraser']::before { content:'⌫'; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button[data-tool='crop']::before { content:'▧'; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button[aria-pressed='true'] {
     border-color:var(--primary,var(--line-strong)) !important;
     background:var(--primary-soft,rgba(104,170,111,.16)) !important;
     box-shadow:inset 0 0 0 1px var(--primary,var(--line-strong)) !important;
@@ -7608,7 +7608,7 @@ pre, code { overflow-wrap: anywhere; }
   }
 
   /* Settings are a short, thumb-friendly strip; only the active tool's controls appear. */
-  .bug-studio-shell .bug-studio-options {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-options {
     grid-area:options !important;
     display:flex !important;
     flex-flow:row nowrap !important;
@@ -7628,9 +7628,9 @@ pre, code { overflow-wrap: anywhere; }
     background:var(--surface-2,rgba(255,255,255,.035)) !important;
     scrollbar-width:none;
   }
-  .bug-studio-shell .bug-studio-options[hidden] { display:none !important; }
-  .bug-studio-shell .bug-studio-options::before { content:none !important; display:none !important; }
-  .bug-studio-shell .bug-studio-option {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-options[hidden] { display:none !important; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-options::before { content:none !important; display:none !important; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-option {
     display:flex !important;
     flex:0 0 auto !important;
     flex-direction:row !important;
@@ -7641,31 +7641,31 @@ pre, code { overflow-wrap: anywhere; }
     font-size:9px !important;
     white-space:nowrap !important;
   }
-  .bug-studio-shell .bug-studio-option input[type='color'] {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-option input[type='color'] {
     flex:0 0 31px !important;
     width:31px !important;
     height:30px !important;
     min-height:30px !important;
     padding:2px !important;
   }
-  .bug-studio-shell .bug-studio-option input[type='range'] {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-option input[type='range'] {
     flex:0 0 82px !important;
     width:82px !important;
     min-width:66px !important;
     min-height:26px !important;
     accent-color:var(--primary,#77b87e);
   }
-  .bug-studio-shell .bug-studio-text-option { flex:0 0 170px !important; min-width:150px !important; }
-  .bug-studio-shell .bug-studio-text-option input {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-text-option { flex:0 0 170px !important; min-width:150px !important; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-text-option input {
     width:100% !important;
     min-width:0 !important;
     min-height:32px !important;
     font-size:11px !important;
   }
-  .bug-studio-shell .bug-studio-font-option input { width:70px !important; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-font-option input { width:70px !important; }
 
   /* History actions stay in one row. Less-used crop reset lives behind More. */
-  .bug-studio-shell .bug-studio-history {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-history {
     grid-area:history !important;
     display:flex !important;
     flex-flow:row nowrap !important;
@@ -7683,7 +7683,7 @@ pre, code { overflow-wrap: anywhere; }
     border:0 !important;
     background:transparent !important;
   }
-  .bug-studio-shell .bug-studio-history > button {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-history > button {
     display:inline-flex !important;
     flex:1 0 0 !important;
     align-items:center !important;
@@ -7697,13 +7697,13 @@ pre, code { overflow-wrap: anywhere; }
     font-size:9px !important;
     white-space:nowrap !important;
   }
-  .bug-studio-shell .bug-studio-history > button:nth-child(4) { display:none !important; }
-  .bug-studio-shell .bug-studio-history[data-mobile-expanded='true'] > button:nth-child(4) {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-history > button:nth-child(4) { display:none !important; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-history[data-mobile-expanded='true'] > button:nth-child(4) {
     display:inline-flex !important;
   }
 
   /* Zoom stays available in a tiny strip; pinch gestures still work on the canvas. */
-  .bug-studio-shell .bug-studio-zoom {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-zoom {
     grid-area:zoom !important;
     display:flex !important;
     flex-flow:row nowrap !important;
@@ -7718,7 +7718,7 @@ pre, code { overflow-wrap: anywhere; }
     border:0 !important;
     background:transparent !important;
   }
-  .bug-studio-shell .bug-studio-zoom .bug-editor-zoom {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-zoom .bug-editor-zoom {
     display:flex;
     flex:1 1 auto;
     align-items:center;
@@ -7726,17 +7726,17 @@ pre, code { overflow-wrap: anywhere; }
     gap:5px;
     font-size:9px;
   }
-  .bug-studio-shell .bug-studio-zoom input[type='range'] {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-zoom input[type='range'] {
     flex:1 1 auto;
     width:100%;
     min-width:60px;
   }
-  .bug-studio-shell .bug-studio-zoom .bug-zoom-readout {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-zoom .bug-zoom-readout {
     flex:0 0 38px;
     font-size:9px;
     text-align:center;
   }
-  .bug-studio-shell .bug-studio-zoom .bug-zoom-button {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-zoom .bug-zoom-button {
     flex:0 0 32px;
     width:32px;
     min-width:32px;
@@ -7745,10 +7745,10 @@ pre, code { overflow-wrap: anywhere; }
     padding:0;
     font-size:11px;
   }
-  .bug-studio-shell .bug-studio-zoom .bug-zoom-fit { flex-basis:44px; width:44px; min-width:44px; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-zoom .bug-zoom-fit { flex-basis:44px; width:44px; min-width:44px; }
 
   /* Image adjustment opens as a contained row, not a panel over the screenshot. */
-  .bug-studio-shell .bug-studio-adjustments {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-adjustments {
     grid-area:adjustments !important;
     display:flex !important;
     flex-direction:column !important;
@@ -7767,44 +7767,44 @@ pre, code { overflow-wrap: anywhere; }
     background:var(--surface-2,rgba(255,255,255,.04)) !important;
     box-shadow:none !important;
   }
-  .bug-studio-shell .bug-studio-adjustments[hidden] { display:none !important; }
-  .bug-studio-shell .bug-studio-adjustment-row { gap:5px !important; }
-  .bug-studio-shell .bug-studio-adjustment-row .bug-tool-button {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-adjustments[hidden] { display:none !important; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-adjustment-row { gap:5px !important; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-adjustment-row .bug-tool-button {
     flex:1 1 82px !important;
     min-width:0 !important;
     min-height:34px !important;
     padding:4px 5px !important;
     font-size:9px !important;
   }
-  .bug-studio-shell .bug-studio-filter-row {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-filter-row {
     display:grid !important;
     grid-template-columns:repeat(3,minmax(0,1fr)) !important;
     gap:6px !important;
   }
-  .bug-studio-shell .bug-studio-adjustment-control {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-adjustment-control {
     display:grid !important;
     grid-template-columns:minmax(0,1fr) 30px !important;
     min-width:0 !important;
     gap:3px !important;
     font-size:9px !important;
   }
-  .bug-studio-shell .bug-studio-adjustment-control input[type='range'] {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-adjustment-control input[type='range'] {
     grid-column:1 / -1;
     width:100%;
     min-width:0;
   }
-  .bug-studio-shell .bug-studio-resize-row {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-resize-row {
     display:grid !important;
     grid-template-columns:repeat(2,minmax(0,1fr)) !important;
     gap:5px !important;
   }
-  .bug-studio-shell .bug-studio-resize-row > strong,
-  .bug-studio-shell .bug-studio-resize-hint { grid-column:1 / -1; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-resize-row > strong,
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-resize-hint { grid-column:1 / -1; }
 
-  .bug-studio-shell .bug-studio-help { display:none !important; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-help { display:none !important; }
 
   /* Fixed bottom actions have clear primary/secondary hierarchy and safe-area spacing. */
-  .bug-studio-shell .bug-studio-footer {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-footer {
     position:relative !important;
     z-index:4 !important;
     grid-area:footer !important;
@@ -7821,8 +7821,8 @@ pre, code { overflow-wrap: anywhere; }
     border-top:1px solid var(--line,rgba(255,255,255,.1));
     background:var(--surface,#101a14) !important;
   }
-  .bug-studio-shell .bug-studio-note { display:none !important; }
-  .bug-studio-shell .bug-studio-actions {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-note { display:none !important; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-actions {
     position:static !important;
     display:grid !important;
     grid-template-columns:minmax(70px,.75fr) minmax(0,1.5fr) minmax(82px,.9fr) !important;
@@ -7832,7 +7832,7 @@ pre, code { overflow-wrap: anywhere; }
     min-width:0 !important;
     gap:6px !important;
   }
-  .bug-studio-shell .bug-studio-actions > .btn {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-actions > .btn {
     display:inline-flex !important;
     align-items:center !important;
     justify-content:center !important;
@@ -7846,15 +7846,15 @@ pre, code { overflow-wrap: anywhere; }
     white-space:normal !important;
     overflow-wrap:anywhere;
   }
-  .bug-studio-shell .bug-studio-export-toggle {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-export-toggle {
     display:inline-flex !important;
     min-height:40px !important;
     font-size:9px !important;
   }
-  .bug-studio-shell .bug-studio-secondary-actions {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-secondary-actions {
     display:none !important;
   }
-  .bug-studio-shell .bug-studio-secondary-actions[data-expanded='true'] {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-secondary-actions[data-expanded='true'] {
     position:absolute !important;
     z-index:25 !important;
     right:0 !important;
@@ -7872,9 +7872,9 @@ pre, code { overflow-wrap: anywhere; }
     background:var(--surface) !important;
     box-shadow:0 8px 26px rgba(0,0,0,.28) !important;
   }
-  .bug-studio-shell .bug-studio-export-format { display:flex; flex-flow:row nowrap; min-width:0; font-size:10px; }
-  .bug-studio-shell .bug-studio-export-format select { flex:1 1 auto; min-width:0; min-height:38px; }
-  .bug-studio-shell .bug-studio-secondary-actions .btn {
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-export-format { display:flex; flex-flow:row nowrap; min-width:0; font-size:10px; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-export-format select { flex:1 1 auto; min-width:0; min-height:38px; }
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-secondary-actions .btn {
     display:inline-flex !important;
     min-height:40px !important;
     justify-content:center;
@@ -7883,9 +7883,9 @@ pre, code { overflow-wrap: anywhere; }
   /* Narrow phones use slightly tighter five-column cells, never a clipped second row. */
   @media (max-width:360px) {
     .bug-studio-shell { padding-left:7px !important; padding-right:7px !important; gap:5px !important; }
-    .bug-studio-shell .bug-studio-tools { grid-auto-rows:47px !important; gap:4px !important; padding:5px !important; }
-    .bug-studio-shell .bug-studio-tool-button { min-height:45px !important; height:45px !important; font-size:8.5px !important; }
-    .bug-studio-shell .bug-studio-tool-button::before { font-size:15px; }
+    :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tools { grid-auto-rows:47px !important; gap:4px !important; padding:5px !important; }
+    :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button { min-height:45px !important; height:45px !important; font-size:8.5px !important; }
+    :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button::before { font-size:15px; }
     .bug-studio-header-actions { gap:3px !important; }
     .bug-studio-header-actions > button { flex-basis:34px !important; width:34px !important; min-width:34px !important; }
     .bug-studio-header-actions .bug-studio-mode-toggle { min-width:68px !important; padding-inline:7px !important; }
