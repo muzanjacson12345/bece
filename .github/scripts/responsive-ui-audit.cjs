@@ -1455,8 +1455,96 @@ async function main() {
             throw new Error('The Advanced Layers control did not expand its layer list.');
           }
           await layerPanel.getByRole('button', { name: 'Hide screenshot layers' }).click({ timeout: 5000 });
-          // Verify the Admin/Bug Reports navigation and report filters fit narrow phones.
-          const bugReportsMobileLayout          // Test real touch-style pointer gestures for geometric tools. A shape must
+          // Measure the real Admin/Bug Reports menu, filters and report actions against
+          // synthetic content at the exact phone width without requiring a staff login.
+          const bugReportsMobileLayout = await page.evaluate(width => {
+            const screen = document.createElement('div');
+            screen.id = 'screen-admin';
+            screen.style.cssText = 'position:fixed;left:-10000px;top:0;width:' + width + 'px;visibility:hidden;pointer-events:none;';
+            const admin = document.createElement('section');
+            admin.className = 'adm';
+            const menu = document.createElement('nav');
+            menu.className = 'segmented adm-subs';
+            ['Overview','Players','Stats','Bans','Announce','Bugs','Tools','Owner commands','Audit'].forEach(label => {
+              const button = document.createElement('button');
+              button.className = 'adm-tab';
+              const icon = document.createElement('span');
+              icon.textContent = '•';
+              const text = document.createElement('span');
+              text.textContent = label;
+              button.append(icon,text);
+              menu.append(button);
+            });
+            const filters = document.createElement('div');
+            filters.className = 'bug-board-filters';
+            ['Category','Priority','Visibility','Assignment','Sort'].forEach(label => {
+              const select = document.createElement('select');
+              select.setAttribute('aria-label',label);
+              const option = document.createElement('option');
+              option.textContent = label;
+              select.append(option);
+              filters.append(select);
+            });
+            const card = document.createElement('article');
+            card.className = 'adm-bug';
+            const actions = document.createElement('div');
+            actions.className = 'adm-btns';
+            ['View report','Change status','Assign report','Add internal note'].forEach(label => {
+              const button = document.createElement('button');
+              button.className = 'btn';
+              button.textContent = label;
+              actions.append(button);
+            });
+            card.append(actions);
+            admin.append(menu,filters,card);
+            screen.append(admin);
+            document.body.append(screen);
+            const screenRect=screen.getBoundingClientRect();
+            const relative=node=>{
+              const rect=node.getBoundingClientRect();
+              return {left:rect.left-screenRect.left,right:rect.right-screenRect.left,width:rect.width};
+            };
+            const menuRect=relative(menu);
+            const menuStyle=getComputedStyle(menu);
+            const buttonRects=[...menu.querySelectorAll('button')].map(relative);
+            const filterRect=relative(filters);
+            const filterStyle=getComputedStyle(filters);
+            const cardRect=relative(card);
+            const actionsRect=relative(actions);
+            const result={
+              menuDisplay:menuStyle.display,
+              menuColumns:menuStyle.gridTemplateColumns.split(' ').length,
+              menuWidth:menuRect.width,
+              menuClientWidth:menu.clientWidth,
+              menuScrollWidth:menu.scrollWidth,
+              buttonsFit:buttonRects.every(rect=>rect.left>=menuRect.left-1&&rect.right<=menuRect.right+1),
+              filterColumns:filterStyle.gridTemplateColumns.split(' ').length,
+              filterWidth:filterRect.width,
+              filterClientWidth:filters.clientWidth,
+              filterScrollWidth:filters.scrollWidth,
+              cardLeft:cardRect.left,
+              cardRight:cardRect.right,
+              actionsLeft:actionsRect.left,
+              actionsRight:actionsRect.right,
+              viewportWidth:width
+            };
+            screen.remove();
+            return result;
+          }, viewport.width);
+          if (bugReportsMobileLayout.menuDisplay !== 'grid'
+            || bugReportsMobileLayout.menuColumns !== 2
+            || bugReportsMobileLayout.menuScrollWidth > bugReportsMobileLayout.menuClientWidth + 1
+            || !bugReportsMobileLayout.buttonsFit
+            || bugReportsMobileLayout.filterColumns > 2
+            || bugReportsMobileLayout.filterScrollWidth > bugReportsMobileLayout.filterClientWidth + 1
+            || bugReportsMobileLayout.cardLeft < -1
+            || bugReportsMobileLayout.cardRight > bugReportsMobileLayout.viewportWidth + 1
+            || bugReportsMobileLayout.actionsLeft < -1
+            || bugReportsMobileLayout.actionsRight > bugReportsMobileLayout.viewportWidth + 1) {
+            throw new Error('The mobile Bug Reports menu, filters and report actions must stay inside the phone width: '
+              + JSON.stringify(bugReportsMobileLayout));
+          }
+          // Test real touch-style pointer gestures for geometric tools. A shape must
           // preserve its start point while the opposite corner follows the finger.
           const drawShapeWithTouch = async (toolName, pointerId) => {
             const tool = page.locator('.bug-studio-tool-button[data-tool="' + toolName + '"]');
