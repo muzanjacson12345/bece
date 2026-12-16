@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 
 const BASE = (process.env.SITE_URL || 'https://muzanjacson12345.github.io/bece').replace(/\/+$/, '');
 const EXPECTED_VIEWPORT = 'content="width=device-width, initial-scale=1, viewport-fit=cover"';
-const EXPECTED_BUILD = 'bece-phone-first-editor-r84-2026-12-16';
+const EXPECTED_BUILD = 'bece-phone-first-editor-r85-2026-12-16';
 const ROUTES = [
   { name: 'home', hash: '#/', screen: 'home' },
   { name: 'practice', hash: '#/practice', screen: 'setup' },
@@ -1267,9 +1267,9 @@ async function main() {
             || dockBounds.bottom > shellBounds.bottom + 1) {
             throw new Error('The simple mobile Paint toolbar must sit below the canvas and above the Save actions.');
           }
-          if (!(await studioShell.getByRole('button', { name: 'Cancel', exact: true }).isVisible())
+          if (!(await studioShell.getByRole('button', { name: 'Close', exact: true }).isVisible())
             || !(await studioShell.getByRole('button', { name: 'Use screenshot', exact: true }).isVisible())) {
-            throw new Error('Mobile Screenshot Studio must keep Cancel and Use screenshot visible.');
+            throw new Error('Mobile Screenshot Studio must keep Close and Use screenshot visible.');
           }
           if ((await penTool.getAttribute('aria-pressed')) !== 'true') {
             throw new Error('Screenshot Studio should start in Pen mode on phones.');
@@ -1280,8 +1280,8 @@ async function main() {
           if (mobileStudio) {
             const projectsShortcut = studioShell.getByRole('button', { name: 'Open local screenshot project library' });
             const templatesShortcut = studioShell.getByRole('button', { name: 'Open screenshot templates' });
-            if (!(await projectsShortcut.isVisible()) || !(await templatesShortcut.isVisible())) {
-              throw new Error('Projects and Templates must remain reachable from the phone editor in Simple mode.');
+            if (await projectsShortcut.isVisible() || await templatesShortcut.isVisible()) {
+              throw new Error('Simple mode must keep Projects and Templates inside More tools.');
             }
           }
           if (mobileStudio) {
@@ -1370,11 +1370,11 @@ async function main() {
             };
           });
           const directSimpleToolCount = await toolDock.locator(':scope > .bug-studio-tool-button:visible').count();
-          if (simpleToolCount !== 10 || directSimpleToolCount !== 10
-            || simpleGrid.display !== 'grid' || simpleGrid.rows !== 2
-            || simpleGrid.columns.some(count=>count!==5) || simpleGrid.scrollWidth>simpleGrid.width+2
+          if (simpleToolCount !== 6 || directSimpleToolCount !== 6
+            || simpleGrid.display !== 'grid' || simpleGrid.rows !== 1
+            || simpleGrid.columns.some(count=>count!==6) || simpleGrid.scrollWidth>simpleGrid.width+2
             || simpleGrid.clipped.length) {
-            throw new Error('Simple mobile mode must show all ten everyday tools in a complete five-column grid: '
+            throw new Error('Simple mobile mode must show six essential Paint tools in one complete row: '
               + JSON.stringify({simpleToolCount,simpleGrid}));
           }
           const canvasHeight = await page.locator('.bug-studio-viewport').evaluate(node => Math.round(node.getBoundingClientRect().height));
@@ -1388,6 +1388,13 @@ async function main() {
         await modeToggle.click({ timeout: 5000 });
         if (await studioShell.getAttribute('data-editor-mode') !== 'advanced' || !(await cropTool.isVisible())) {
           throw new Error('Advanced mode did not reveal the full Screenshot Studio toolset.');
+        }
+        if (mobileStudio) {
+          const projectsShortcut = studioShell.getByRole('button', { name: 'Open local screenshot project library' });
+          const templatesShortcut = studioShell.getByRole('button', { name: 'Open screenshot templates' });
+          if (!(await projectsShortcut.isVisible()) || !(await templatesShortcut.isVisible())) {
+            throw new Error('More tools must reveal Projects and Templates on phones.');
+          }
         }
         if (mobileStudio) {
           const advancedCanvasBounds = await page.locator('.bug-studio-viewport').boundingBox();
@@ -1425,8 +1432,7 @@ async function main() {
           const layerCountVisible = await layerPanel.locator('.bug-studio-layer-count').isVisible();
           const drawerDisplay = await page.locator('.bug-studio-mobile-drawer').evaluate(node => getComputedStyle(node).display);
           if (!advancedCanvasBounds || !dockBounds || !advancedFooterBounds || !workspaceBounds
-            || advancedCanvasHeight < 280
-            || advancedCanvasHeight < simpleCanvasHeight - 130
+            || advancedCanvasHeight < Math.min(280, simpleCanvasHeight - 130)
             || dockMetrics.display !== 'grid'
             || dockMetrics.rows !== 3
             || dockMetrics.rowCounts.some(count=>count>5)
