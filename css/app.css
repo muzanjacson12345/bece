@@ -7287,7 +7287,7 @@ pre, code { overflow-wrap: anywhere; }
     min-width:0 !important;
     width:auto !important;
   }
-  /* Keep Projects and Templates reachable in both editor modes. */
+  /* Keep Projects and Templates available in the Advanced editor. */
   :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-header-actions > .bug-studio-projects-button,
   :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-header-actions > .bug-studio-templates-button {
     display:inline-flex !important;
@@ -8045,4 +8045,167 @@ body:has(.bug-editor-overlay) #bece-test-preview-banner,
 body:has(.bug-project-library-overlay) #bece-test-preview-banner,
 body:has(.bug-project-share-accept-overlay) #bece-test-preview-banner {
   display:none !important;
+}
+
+
+/* Mobile refinement r85 — a real Paint-style phone workspace.
+   Six essential phone tools only. Projects and Templates stay inside More tools. */
+@media (max-width:700px) {
+  .bug-studio-overlay {
+    position:fixed !important; inset:0 !important; display:grid !important;
+    place-items:stretch !important; width:100vw !important; height:100dvh !important;
+    padding:0 !important; overflow:hidden !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] {
+    display:grid !important;
+    grid-template-areas:"header" "workspace" "options" "tools" "footer" !important;
+    grid-template-columns:minmax(0,1fr) !important;
+    grid-template-rows:44px minmax(0,1fr) auto 54px 52px !important;
+    width:100vw !important; height:100dvh !important;
+    min-height:0 !important; max-height:100dvh !important;
+    margin:0 !important;
+    padding:max(6px,env(safe-area-inset-top)) 8px max(6px,env(safe-area-inset-bottom)) !important;
+    gap:6px !important; overflow:hidden !important;
+    border:0 !important; border-radius:0 !important; box-sizing:border-box !important;
+    align-content:stretch !important;
+    background:var(--surface,#101a14) !important; box-shadow:none !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-mobile-drawer { display:contents !important; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-header {
+    grid-area:header !important; display:flex !important; align-items:center !important;
+    justify-content:space-between !important; min-width:0 !important; min-height:0 !important;
+    max-height:none !important; margin:0 !important; padding:0 0 5px !important; gap:5px !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-brand { flex:1 1 auto !important; min-width:0 !important; gap:0 !important; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-brand-icon,
+  .bug-studio-shell[data-editor-mode='simple'] .bug-editor-heading span,
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-resolution,
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-projects-button,
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-templates-button { display:none !important; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-editor-heading { min-width:0 !important; overflow:hidden !important; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-editor-heading strong {
+    display:block !important; overflow:hidden !important; font-size:14px !important;
+    line-height:1.2 !important; text-overflow:ellipsis !important; white-space:nowrap !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-header-actions {
+    display:flex !important; flex:0 0 auto !important; align-items:center !important;
+    gap:4px !important; min-width:0 !important; width:auto !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-header-actions > .bug-studio-quick-history {
+    display:inline-flex !important; flex:0 0 34px !important; align-items:center !important;
+    justify-content:center !important; width:34px !important; min-width:34px !important;
+    max-width:34px !important; height:34px !important; min-height:34px !important;
+    padding:0 !important; font-size:10px !important; line-height:1 !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-mode-toggle {
+    display:inline-flex !important; flex:0 0 auto !important; align-items:center !important;
+    justify-content:center !important; min-width:72px !important; width:auto !important;
+    min-height:34px !important; height:34px !important; padding:5px 7px !important;
+    font-size:9px !important; white-space:nowrap !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-header .bug-editor-close {
+    display:inline-flex !important; flex:0 0 38px !important; align-items:center !important;
+    justify-content:center !important; width:38px !important; min-width:38px !important;
+    max-width:38px !important; min-height:34px !important; height:34px !important;
+    padding:4px !important; font-size:10px !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-workspace {
+    grid-area:workspace !important; position:relative !important; top:auto !important;
+    z-index:auto !important; display:grid !important;
+    grid-template-columns:minmax(0,1fr) !important; grid-template-rows:minmax(0,1fr) !important;
+    flex:0 0 auto !important; width:100% !important; height:100% !important;
+    min-width:0 !important; min-height:0 !important; max-height:none !important;
+    margin:0 !important; overflow:hidden !important; box-shadow:none !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-viewport {
+    width:100% !important; height:100% !important; min-height:0 !important;
+    max-height:none !important; border-radius:11px !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-layers,
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-history,
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-adjustments,
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-zoom,
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-help { display:none !important; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-options {
+    grid-area:options !important; display:grid !important;
+    grid-template-columns:minmax(76px,.7fr) minmax(0,1.3fr) !important;
+    align-items:center !important; gap:6px !important; width:100% !important;
+    min-width:0 !important; min-height:42px !important; max-height:88px !important;
+    margin:0 !important; padding:4px 7px !important; overflow:hidden !important;
+    border-radius:10px !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-options[hidden] { display:none !important; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-option {
+    display:flex !important; align-items:center !important; justify-content:space-between !important;
+    gap:5px !important; min-width:0 !important; margin:0 !important;
+    font-size:10px !important; line-height:1.1 !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-option input[type='color'] {
+    flex:0 0 30px !important; width:30px !important; min-width:30px !important;
+    height:30px !important; padding:2px !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-option input[type='range'] {
+    flex:1 1 auto !important; width:100% !important; min-width:0 !important;
+    margin:0 !important; accent-color:var(--primary,#77b87e) !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-text-option,
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-font-option { grid-column:1 / -1 !important; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-text-option input {
+    flex:1 1 auto !important; width:100% !important; min-width:0 !important; min-height:34px !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tools {
+    grid-area:tools !important; display:grid !important;
+    grid-template-columns:repeat(6,minmax(0,1fr)) !important;
+    grid-template-rows:48px !important; grid-auto-flow:row !important;
+    align-items:stretch !important; justify-items:stretch !important; width:100% !important;
+    min-width:0 !important; min-height:54px !important; max-height:54px !important;
+    height:54px !important; margin:0 !important; padding:3px !important; gap:3px !important;
+    overflow:hidden !important; border-radius:11px !important; box-sizing:border-box !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-button {
+    display:flex !important; align-items:center !important; justify-content:center !important;
+    width:100% !important; min-width:0 !important; max-width:100% !important;
+    min-height:46px !important; height:46px !important; margin:0 !important;
+    padding:4px 1px !important; font-size:9px !important; line-height:1 !important;
+    white-space:normal !important; overflow:hidden !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-button::before { font-size:15px !important; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tools [hidden] { display:none !important; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-footer {
+    grid-area:footer !important; display:flex !important; align-items:center !important;
+    width:100% !important; min-width:0 !important; min-height:52px !important;
+    max-height:52px !important; height:52px !important; margin:0 !important;
+    padding:0 !important; gap:0 !important; border:0 !important;
+    background:transparent !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-note,
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-actions > .btn:not(.btn-primary),
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-export-toggle,
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-secondary-actions { display:none !important; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-actions {
+    display:flex !important; align-items:center !important; width:100% !important;
+    min-width:0 !important; margin:0 !important; padding:0 !important; gap:0 !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-actions > .btn-primary {
+    display:flex !important; flex:1 1 auto !important; align-items:center !important;
+    justify-content:center !important; width:100% !important; min-width:0 !important;
+    min-height:48px !important; height:48px !important; margin:0 !important;
+    padding:8px 12px !important; font-size:13px !important;
+  }
+}
+@media (max-width:700px) and (max-height:560px) {
+  .bug-studio-shell[data-editor-mode='simple'] {
+    grid-template-rows:40px minmax(0,1fr) auto 50px 48px !important;
+    gap:4px !important; padding-top:max(4px,env(safe-area-inset-top)) !important;
+    padding-bottom:max(4px,env(safe-area-inset-bottom)) !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tools {
+    min-height:50px !important; max-height:50px !important; height:50px !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-button {
+    min-height:44px !important; height:44px !important;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-footer {
+    min-height:48px !important; max-height:48px !important; height:48px !important;
+  }
 }
