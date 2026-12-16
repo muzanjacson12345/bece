@@ -1278,6 +1278,13 @@ async function main() {
             throw new Error('The simple mobile Paint workspace should not show the advanced layer panel.');
           }
           if (mobileStudio) {
+            const projectsShortcut = studioShell.getByRole('button', { name: 'Open local screenshot project library' });
+            const templatesShortcut = studioShell.getByRole('button', { name: 'Open screenshot templates' });
+            if (!(await projectsShortcut.isVisible()) || !(await templatesShortcut.isVisible())) {
+              throw new Error('Projects and Templates must remain reachable from the phone editor in Simple mode.');
+            }
+          }
+          if (mobileStudio) {
             const dockGeometry = await toolDock.evaluate(dock => {
               const dockRect = dock.getBoundingClientRect();
               const buttons = [...dock.querySelectorAll('.bug-studio-tool-button')]
@@ -1453,6 +1460,12 @@ async function main() {
           await showLayers.click({ timeout: 5000 });
           if (!(await layerPanel.locator('.bug-studio-layer-list').isVisible())) {
             throw new Error('The Advanced Layers control did not expand its layer list.');
+          }
+          if (['phone-320','phone-390'].includes(viewport.name)) {
+            const advancedShot=path.join('artifacts/ui-audit/screenshots',viewport.name,'screenshot-studio-advanced-grid.png');
+            fs.mkdirSync(path.dirname(advancedShot),{recursive:true});
+            await page.screenshot({path:advancedShot,fullPage:false,animations:'disabled'});
+            report.screenshots.push(advancedShot);
           }
           await layerPanel.getByRole('button', { name: 'Hide screenshot layers' }).click({ timeout: 5000 });
           // Measure the real Admin/Bug Reports menu, filters and report actions against
