@@ -396,6 +396,8 @@ assert.match(capture, /points: \['line', 'arrow', 'rect', 'ellipse', 'spotlight'
 assert.match(capture, /handleRadius: 13 \/ Math\.max\(0\.05, scale\)/);
 assert.match(capture, /const radius = Math\.max\(22 \/ Math\.max\(0\.05, scale\), 12\)/);
 assert.match(capture, /const mobileDrawer = el\('div', 'bug-studio-mobile-drawer'\)/);
+assert.match(capture, /if \(mobilePaintMode\) mobileDrawer\.append\(layerPanel\)/);
+assert.match(styles, /\.bug-studio-shell\[data-editor-mode='advanced'\] \.bug-studio-layers \{[\s\S]*display:flex !important/);
 assert.match(styles, /Advanced mode stays canvas-first[\s\S]*independently scrollable drawer/);
 assert.match(styles, /\.bug-studio-shell\[data-editor-mode='advanced'\] \.bug-studio-mobile-drawer \{[\s\S]*overflow-y:auto/);
 assert.match(responsiveAudit, /const drawShapeWithTouch = async/);
