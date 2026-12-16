@@ -6369,7 +6369,31 @@ pre, code { overflow-wrap: anywhere; }
     max-height:none;
     touch-action:none;
   }
-  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-layers { display:none !important; }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-layers {
+    display:flex !important;
+    flex:0 0 auto;
+    min-width:0;
+    max-height:120px;
+    min-height:0;
+    padding:7px;
+    gap:6px;
+    overflow:hidden;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-layers-head { flex:0 0 auto; }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-layer-hint { display:none; }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-layer-list {
+    display:flex;
+    flex:1 1 auto;
+    flex-direction:row;
+    flex-wrap:nowrap;
+    min-height:0;
+    gap:6px;
+    overflow-x:auto;
+    overflow-y:hidden;
+    -webkit-overflow-scrolling:touch;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-layer-row { flex:0 0 190px; }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-layers { display:none !important; }
   .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-mobile-drawer {
     position:absolute;
     z-index:8;
