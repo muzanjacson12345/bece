@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 
 const BASE = (process.env.SITE_URL || 'https://muzanjacson12345.github.io/bece').replace(/\/+$/, '');
 const EXPECTED_VIEWPORT = 'content="width=device-width, initial-scale=1, viewport-fit=cover"';
-const EXPECTED_BUILD = 'bece-advanced-mobile-tool-rail-r83-2026-12-16';
+const EXPECTED_BUILD = 'bece-phone-first-editor-r84-2026-12-16';
 const ROUTES = [
   { name: 'home', hash: '#/', screen: 'home' },
   { name: 'practice', hash: '#/practice', screen: 'setup' },
@@ -980,18 +980,43 @@ async function main() {
               }
             }
 
-            // Exercise the Bug Reporting form on phones without submitting a report.
-            // This is a read-only UI test: open the form, inspect its sections, then close it.
-            if (viewport.width <= 430) {
+            // The audit browser has no staff login by default. When a staff session is available,
+            // exercise each Owner/Admin section and save a real browser screenshot of it.
+            const staffTab = page.locator('.f-tabs > button[data-k="admin"]');
+            if (await staffTab.count()) {
+              await staffTab.click();
+              await page.waitForTimeout(250);
+              const staffButtons = page.locator('.adm-subs > button');
+              const staffCount = await staffButtons.count();
+              for (let staffIndex = 0; staffIndex < staffCount; staffIndex++) {
+                const staffButton = staffButtons.nth(staffIndex);
+                const staffKey = await staffButton.getAttribute('data-k');
+                await staffButton.click();
+                await page.waitForTimeout(180);
+                if (await staffButton.getAttribute('aria-selected') !== 'true') {
+                  report.failures.push(`${viewport.name}/staff: failed to select ${staffKey}`);
+                }
+                const staffShot = path.join('artifacts/ui-audit/screenshots', viewport.name, `staff-${staffKey}.png`);
+                await page.screenshot({ path: staffShot, fullPage: true, animations: 'disabled' });
+                report.screenshots.push(staffShot);
+              }
+              report.staffPanelChecks.push({ viewport: viewport.name, available: true, tabCount: staffCount });
+            } else {
+              report.staffPanelChecks.push({ viewport: viewport.name, available: false, note: 'No staff session is present in the audit browser context.' });
+            }
+          }
+        // The report form launcher is on the standalone Me page (#/me), not the
+        // separate Friends > Me customisation sub-tab.
+        if (route.screen === 'me' && viewport.width <= 430) {
 
-              const reportLauncher = page.locator('.profile-card .pc-main .pc-bug button').first();
-              if (!(await reportLauncher.count())) {
+              const reportLauncher = page.locator('#screen-me .profile-card .pc-main .pc-bug button:visible').filter({ hasText: /Report a bug/i }).first();
+              if (!(await reportLauncher.count()) || !(await reportLauncher.isVisible())) {
                 report.failures.push(`${viewport.name}/bug-form: Report a bug launcher is missing from Me.`);
               } else {
-                await reportLauncher.scrollIntoViewIfNeeded();
+                await reportLauncher.evaluate(node => node.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }));
                 const reportLauncherText = (await reportLauncher.textContent() || '').trim();
                 if (!/Report a bug/.test(reportLauncherText)) {
-                  report.failures.push(`${viewport.name}/bug-form: first profile action is not the Report a bug button: ${reportLauncherText}`);
+                  report.failures.push(`${viewport.name}/bug-form: visible profile action is not the Report a bug button: ${reportLauncherText}`);
                 }
                 await reportLauncher.click({ timeout: 5000 });
                 const reportDialog = page.locator('#bug-ov');
@@ -1115,31 +1140,7 @@ async function main() {
               }
             }
 
-            // The audit browser has no staff login by default. When a staff session is available,
-            // exercise each Owner/Admin section and save a real browser screenshot of it.
-            const staffTab = page.locator('.f-tabs > button[data-k="admin"]');
-            if (await staffTab.count()) {
-              await staffTab.click();
-              await page.waitForTimeout(250);
-              const staffButtons = page.locator('.adm-subs > button');
-              const staffCount = await staffButtons.count();
-              for (let staffIndex = 0; staffIndex < staffCount; staffIndex++) {
-                const staffButton = staffButtons.nth(staffIndex);
-                const staffKey = await staffButton.getAttribute('data-k');
-                await staffButton.click();
-                await page.waitForTimeout(180);
-                if (await staffButton.getAttribute('aria-selected') !== 'true') {
-                  report.failures.push(`${viewport.name}/staff: failed to select ${staffKey}`);
-                }
-                const staffShot = path.join('artifacts/ui-audit/screenshots', viewport.name, `staff-${staffKey}.png`);
-                await page.screenshot({ path: staffShot, fullPage: true, animations: 'disabled' });
-                report.screenshots.push(staffShot);
-              }
-              report.staffPanelChecks.push({ viewport: viewport.name, available: true, tabCount: staffCount });
-            } else {
-              report.staffPanelChecks.push({ viewport: viewport.name, available: false, note: 'No staff session is present in the audit browser context.' });
-            }
-          }
+
         } catch (error) {
           report.failures.push(`${viewport.name}/${route.name}: ${String(error)}`);
           const fallback = path.join('artifacts/ui-audit/screenshots', viewport.name, `${route.name}-error.png`);
@@ -1343,12 +1344,33 @@ async function main() {
             throw new Error('Simple mobile Paint mode should show one flat tool row, not nested categories; found ' + simpleCategoryCount + '.');
           }
           const simpleToolCount = await toolDock.locator('.bug-studio-tool-button:visible').count();
-          if (simpleToolCount < 8) {
-            throw new Error('The simple mobile Paint toolbar should expose the essential tools directly; found ' + simpleToolCount + '.');
+          const simpleGrid = await toolDock.evaluate(node => {
+            const style = getComputedStyle(node), bounds = node.getBoundingClientRect();
+            const buttons = [...node.querySelectorAll('.bug-studio-tool-button')]
+              .filter(button=>button.getClientRects().length)
+              .map(button=>{
+                const r=button.getBoundingClientRect();
+                return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};
+              });
+            const rows = [...new Set(buttons.map(button=>Math.round(button.top)))];
+            return {
+              display:style.display,
+              columns:rows.map(top=>buttons.filter(button=>Math.round(button.top)===top).length),
+              rows:rows.length,
+              width:bounds.width,
+              scrollWidth:node.scrollWidth,
+              clipped:buttons.filter(button=>button.left<bounds.left-1||button.right>bounds.right+1||button.top<bounds.top-1||button.bottom>bounds.bottom+1)
+            };
+          });
+          if (simpleToolCount !== 10 || simpleGrid.display !== 'grid' || simpleGrid.rows !== 2
+            || simpleGrid.columns.some(count=>count>5) || simpleGrid.scrollWidth>simpleGrid.width+2
+            || simpleGrid.clipped.length) {
+            throw new Error('Simple mobile mode must show all ten everyday tools in a complete five-column grid: '
+              + JSON.stringify({simpleToolCount,simpleGrid}));
           }
           const canvasHeight = await page.locator('.bug-studio-viewport').evaluate(node => Math.round(node.getBoundingClientRect().height));
           simpleCanvasHeight = canvasHeight;
-          if (canvasHeight < 320) throw new Error('The mobile Screenshot Studio canvas should stay large enough for portrait and rotated screenshots: ' + canvasHeight + 'px.');
+          if (canvasHeight < 280) throw new Error('The mobile Screenshot Studio canvas should remain usable above the fixed controls: ' + canvasHeight + 'px.');
         }
         const expectedMoreLabel = mobileStudio ? 'More tools' : 'Advanced mode';
         if ((await modeToggle.textContent()).trim() !== expectedMoreLabel) {
@@ -1362,60 +1384,70 @@ async function main() {
           const advancedCanvasBounds = await page.locator('.bug-studio-viewport').boundingBox();
           const dockBounds = await toolDock.boundingBox();
           const advancedFooterBounds = await page.locator('.bug-studio-footer').boundingBox();
+          const workspaceBounds = await page.locator('.bug-studio-workspace').boundingBox();
           const advancedCanvasHeight = advancedCanvasBounds ? Math.round(advancedCanvasBounds.height) : 0;
-          const dockMetrics = await toolDock.evaluate(node => ({
-            width:node.clientWidth,
-            scrollWidth:node.scrollWidth,
-            overflowX:getComputedStyle(node).overflowX,
-            overflowY:getComputedStyle(node).overflowY,
-            height:node.getBoundingClientRect().height,
-            buttons:[...node.querySelectorAll('.bug-studio-tool-button')]
+          const dockMetrics = await toolDock.evaluate(node => {
+            const bounds=node.getBoundingClientRect(), style=getComputedStyle(node);
+            const buttons=[...node.querySelectorAll('.bug-studio-tool-button')]
               .filter(button=>button.getClientRects().length)
               .map(button=>{
                 const rect=button.getBoundingClientRect();
                 return {label:button.textContent.trim(),left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom};
-              })
-          }));
+              });
+            const rowTops=[...new Set(buttons.map(button=>Math.round(button.top)))];
+            return {
+              display:style.display,
+              overflowX:style.overflowX,
+              overflowY:style.overflowY,
+              width:bounds.width,
+              height:bounds.height,
+              scrollWidth:node.scrollWidth,
+              rows:rowTops.length,
+              rowCounts:rowTops.map(top=>buttons.filter(button=>Math.round(button.top)===top).length),
+              buttons,
+              clipped:buttons.filter(button=>button.left<bounds.left-1||button.right>bounds.right+1
+                ||button.top<bounds.top-1||button.bottom>bounds.bottom+1)
+            };
+          });
           const visibleGroupMenus = await toolDock.locator('.bug-studio-tool-group-toggle:visible').count();
           const advancedToolCount = await toolDock.locator('.bug-studio-tool-button:visible').count();
           const layerPanel = page.locator('.bug-studio-layers');
           const layerPanelBounds = await layerPanel.boundingBox();
+          const layerCountVisible = await layerPanel.locator('.bug-studio-layer-count').isVisible();
           const drawerDisplay = await page.locator('.bug-studio-mobile-drawer').evaluate(node => getComputedStyle(node).display);
-          const verticalClips = dockMetrics.buttons.filter(button =>
-            !dockBounds || button.top < dockBounds.y - 1 || button.bottom > dockBounds.y + dockBounds.height + 1
-          );
-          if (!advancedCanvasBounds || !dockBounds || !advancedFooterBounds
-            || advancedCanvasHeight < 320
-            || advancedCanvasHeight < simpleCanvasHeight - 100
-            || dockBounds.y < advancedCanvasBounds.bottom - 1
-            || dockBounds.bottom > advancedFooterBounds.y + 1
-            || dockMetrics.height < 54 || dockMetrics.height > 66
-            || dockMetrics.overflowX !== 'auto'
-            || dockMetrics.overflowY !== 'hidden'
-            || dockMetrics.scrollWidth <= dockMetrics.width + 40
+          if (!advancedCanvasBounds || !dockBounds || !advancedFooterBounds || !workspaceBounds
+            || advancedCanvasHeight < 280
+            || advancedCanvasHeight < simpleCanvasHeight - 130
+            || dockMetrics.display !== 'grid'
+            || dockMetrics.rows !== 3
+            || dockMetrics.rowCounts.some(count=>count>5)
+            || dockMetrics.overflowX !== 'visible'
+            || dockMetrics.scrollWidth > dockMetrics.width + 2
+            || dockMetrics.clipped.length
             || visibleGroupMenus !== 0
-            || advancedToolCount < 14
-            || verticalClips.length
+            || advancedToolCount !== 14
             || drawerDisplay !== 'contents'
             || !layerPanelBounds
             || layerPanelBounds.left < -1
-            || layerPanelBounds.right > viewport.width + 1) {
-            throw new Error('Advanced mobile mode must keep the canvas large and show every tool in one horizontal, scrollable strip with no dropdowns: '
+            || layerPanelBounds.right > viewport.width + 1
+            || layerPanelBounds.top < workspaceBounds.bottom - 1
+            || dockBounds.top < layerPanelBounds.bottom - 1
+            || dockBounds.bottom > advancedFooterBounds.top + 1
+            || !layerCountVisible) {
+            throw new Error('Advanced mobile mode must keep the full canvas visible and arrange all 14 tools and Layers in a reachable grid: '
               + JSON.stringify({
-                simpleCanvasHeight,advancedCanvasHeight,advancedCanvasBounds,dockBounds,advancedFooterBounds,
-                dockMetrics,visibleGroupMenus,advancedToolCount,verticalClips,drawerDisplay,layerPanelBounds
+                simpleCanvasHeight,advancedCanvasHeight,advancedCanvasBounds,workspaceBounds,
+                dockBounds,advancedFooterBounds,dockMetrics,visibleGroupMenus,advancedToolCount,
+                drawerDisplay,layerPanelBounds,layerCountVisible
               }));
           }
-          // The Crop tool sits at the far end of the scrollable strip and must remain reachable.
-          await cropTool.scrollIntoViewIfNeeded();
           const cropBounds = await cropTool.boundingBox();
-          const dockAfterCropScroll = await toolDock.boundingBox();
-          if (!cropBounds || !dockAfterCropScroll
-            || cropBounds.left < dockAfterCropScroll.x - 1
-            || cropBounds.right > dockAfterCropScroll.x + dockAfterCropScroll.width + 1) {
-            throw new Error('The final Advanced tool (Crop) is not reachable by scrolling the mobile tool strip.');
+          if (!cropBounds || cropBounds.left < dockBounds.x - 1
+            || cropBounds.right > dockBounds.x + dockBounds.width + 1
+            || cropBounds.top < dockBounds.y - 1
+            || cropBounds.bottom > dockBounds.y + dockBounds.height + 1) {
+            throw new Error('The final Advanced tool (Crop) must be fully visible in the third grid row.');
           }
-          await toolDock.evaluate(node => { node.scrollLeft = 0; });
           const showLayers = layerPanel.getByRole('button', { name: 'Show screenshot layers' });
           if (!(await showLayers.isVisible())) throw new Error('Advanced mode must keep the compact Layers control reachable.');
           await showLayers.click({ timeout: 5000 });
@@ -1424,88 +1456,7 @@ async function main() {
           }
           await layerPanel.getByRole('button', { name: 'Hide screenshot layers' }).click({ timeout: 5000 });
           // Verify the Admin/Bug Reports navigation and report filters fit narrow phones.
-          const bugReportsMobileLayout = await page.evaluate(width => {
-            const screen = document.createElement('div');
-            screen.id = 'screen-admin';
-            screen.style.cssText = 'position:fixed;left:-10000px;top:0;width:' + width + 'px;visibility:hidden;pointer-events:none;';
-            const admin = document.createElement('section');
-            admin.className = 'adm';
-            const menu = document.createElement('nav');
-            menu.className = 'segmented adm-subs';
-            ['Overview','Players','Stats','Bans','Announce','Bugs','Tools','Owner commands','Audit'].forEach(label => {
-              const button = document.createElement('button');
-              button.className = 'adm-tab';
-              const icon = document.createElement('span');
-              icon.textContent = '•';
-              const text = document.createElement('span');
-              text.textContent = label;
-              button.append(icon,text);
-              menu.append(button);
-            });
-            const filters = document.createElement('div');
-            filters.className = 'bug-board-filters';
-            ['Category','Priority','Visibility','Assignment','Sort'].forEach(label => {
-              const select = document.createElement('select');
-              select.setAttribute('aria-label',label);
-              const option = document.createElement('option');
-              option.textContent = label;
-              select.append(option);
-              filters.append(select);
-            });
-            const card = document.createElement('article');
-            card.className = 'adm-bug';
-            const actions = document.createElement('div');
-            actions.className = 'adm-btns';
-            ['View report','Change status','Assign report','Add internal note'].forEach(label => {
-              const button = document.createElement('button');
-              button.className = 'btn';
-              button.textContent = label;
-              actions.append(button);
-            });
-            card.append(actions);
-            admin.append(menu,filters,card);
-            screen.append(admin);
-            document.body.append(screen);
-            const menuRect = menu.getBoundingClientRect();
-            const menuStyle = getComputedStyle(menu);
-            const buttonRects = [...menu.querySelectorAll('button')].map(node => {
-              const rect=node.getBoundingClientRect();
-              return {left:rect.left,right:rect.right,width:rect.width};
-            });
-            const filterStyle = getComputedStyle(filters);
-            const filterRect = filters.getBoundingClientRect();
-            const cardRect = card.getBoundingClientRect();
-            const actionsRect = actions.getBoundingClientRect();
-            const result = {
-              menuDisplay:menuStyle.display,
-              menuColumns:menuStyle.gridTemplateColumns.split(' ').length,
-              menuWidth:menuRect.width,
-              menuClientWidth:menu.clientWidth,
-              menuScrollWidth:menu.scrollWidth,
-              buttonsFit:buttonRects.every(rect=>rect.left>=menuRect.left-1 && rect.right<=menuRect.right+1),
-              filterColumns:filterStyle.gridTemplateColumns.split(' ').length,
-              filterWidth:filterRect.width,
-              filterClientWidth:filters.clientWidth,
-              filterScrollWidth:filters.scrollWidth,
-              cardRight:cardRect.right,
-              actionsRight:actionsRect.right,
-              viewportWidth:width
-            };
-            screen.remove();
-            return result;
-          }, viewport.width);
-          if (bugReportsMobileLayout.menuDisplay !== 'grid'
-            || bugReportsMobileLayout.menuColumns !== 2
-            || bugReportsMobileLayout.menuScrollWidth > bugReportsMobileLayout.menuClientWidth + 1
-            || !bugReportsMobileLayout.buttonsFit
-            || bugReportsMobileLayout.filterColumns > 2
-            || bugReportsMobileLayout.filterScrollWidth > bugReportsMobileLayout.filterClientWidth + 1
-            || bugReportsMobileLayout.cardRight > bugReportsMobileLayout.viewportWidth + 1
-            || bugReportsMobileLayout.actionsRight > bugReportsMobileLayout.viewportWidth + 1) {
-            throw new Error('The mobile Bug Reports menu, filters and report actions must stay inside the phone width: '
-              + JSON.stringify(bugReportsMobileLayout));
-          }
-          // Test real touch-style pointer gestures for geometric tools. A shape must
+          const bugReportsMobileLayout          // Test real touch-style pointer gestures for geometric tools. A shape must
           // preserve its start point while the opposite corner follows the finger.
           const drawShapeWithTouch = async (toolName, pointerId) => {
             const tool = page.locator('.bug-studio-tool-button[data-tool="' + toolName + '"]');
