@@ -1056,9 +1056,54 @@ async function main() {
                   await page.screenshot({ path: screenshotShot, fullPage: false, animations: 'disabled' });
                   report.screenshots.push(screenshotShot);
                 }
+                const screenshotSectionGeometry = await reportDialog.evaluate(dialog => {
+                  const pane = dialog.querySelector('.bug-form-scroll');
+                  const section = dialog.querySelector('.bug-form-section-screenshots');
+                  const body = section?.querySelector('.bug-form-section-body');
+                  const overflowItems = body ? [...body.querySelectorAll('*')].filter(node => {
+                    const rect = node.getBoundingClientRect();
+                    return rect.width > 0 && (rect.left < 0 || rect.right > window.innerWidth + 1);
+                  }).slice(0, 8).map(node => ({
+                    tag: node.tagName, className: String(node.className || ''),
+                    left: Math.round(node.getBoundingClientRect().left),
+                    right: Math.round(node.getBoundingClientRect().right)
+                  })) : [];
+                  return {
+                    pane: pane && { width: pane.clientWidth, scrollWidth: pane.scrollWidth, scrollHeight: pane.scrollHeight, clientHeight: pane.clientHeight },
+                    section: section && { width: section.getBoundingClientRect().width, right: section.getBoundingClientRect().right },
+                    body: body && { width: body.getBoundingClientRect().width, scrollWidth: body.scrollWidth },
+                    overflowItems
+                  };
+                });
+                if (!screenshotSectionGeometry.pane || !screenshotSectionGeometry.body
+                  || screenshotSectionGeometry.pane.scrollWidth > screenshotSectionGeometry.pane.width + 2
+                  || screenshotSectionGeometry.body.scrollWidth > screenshotSectionGeometry.body.width + 2
+                  || screenshotSectionGeometry.overflowItems.length) {
+                  report.failures.push(`${viewport.name}/bug-form: expanded screenshot options overflow horizontally: `
+                    + JSON.stringify(screenshotSectionGeometry));
+                }
                 await visibilitySection.locator('summary').click({ timeout: 5000 });
                 if (!(await reportDialog.getByLabel('Report visibility').isVisible())) {
                   report.failures.push(`${viewport.name}/bug-form: visibility controls did not expand.`);
+                }
+                const expandedFormGeometry = await reportDialog.evaluate(dialog => {
+                  const pane = dialog.querySelector('.bug-form-scroll');
+                  const horizontalOverflow = [...dialog.querySelectorAll('.bug-form-scroll, .bug-form-section, .bug-form-section-body, .bug-tag-options, .bug-shot-preview')]
+                    .filter(node => node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 2)
+                    .map(node => ({ className:String(node.className || ''), width:node.clientWidth, scrollWidth:node.scrollWidth }));
+                  return {
+                    pageWidth:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth),
+                    viewportWidth:window.innerWidth,
+                    paneWidth:pane?.clientWidth || 0,
+                    paneScrollHeight:pane?.scrollHeight || 0,
+                    paneClientHeight:pane?.clientHeight || 0,
+                    horizontalOverflow
+                  };
+                });
+                if (expandedFormGeometry.pageWidth > expandedFormGeometry.viewportWidth + 2
+                  || expandedFormGeometry.horizontalOverflow.length) {
+                  report.failures.push(`${viewport.name}/bug-form: expanded options create mobile overflow: `
+                    + JSON.stringify(expandedFormGeometry));
                 }
                 if (['phone-320', 'phone-390'].includes(viewport.name)) {
                   const visibilityShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'bug-report-form-visibility.png');
@@ -1304,7 +1349,7 @@ async function main() {
             throw new Error('The simple mobile Paint toolbar should expose the essential tools directly; found ' + simpleToolCount + '.');
           }
           const canvasHeight = await page.locator('.bug-studio-viewport').evaluate(node => Math.round(node.getBoundingClientRect().height));
-          if (canvasHeight < 260) throw new Error('The mobile Screenshot Studio canvas should stay large enough for portrait and rotated screenshots: ' + canvasHeight + 'px.');
+          if (canvasHeight < 320) throw new Error('The mobile Screenshot Studio canvas should stay large enough for portrait and rotated screenshots: ' + canvasHeight + 'px.');
         }
         const expectedMoreLabel = mobileStudio ? 'More tools' : 'Advanced mode';
         if ((await modeToggle.textContent()).trim() !== expectedMoreLabel) {
@@ -1316,6 +1361,27 @@ async function main() {
           throw new Error('Advanced mode did not reveal the full Screenshot Studio toolset.');
         }
         if (mobileStudio) {
+          const mobileDrawer = page.locator('.bug-studio-mobile-drawer');
+          const drawerBounds = await mobileDrawer.boundingBox();
+          const advancedCanvasBounds = await page.locator('.bug-studio-viewport').boundingBox();
+          const advancedFooterBounds = await page.locator('.bug-studio-footer').boundingBox();
+          const drawerMetrics = await mobileDrawer.evaluate(node => ({
+            height:node.getBoundingClientRect().height,
+            maxHeight:getComputedStyle(node).maxHeight,
+            overflowY:getComputedStyle(node).overflowY,
+            scrollHeight:node.scrollHeight,
+            clientHeight:node.clientHeight
+          }));
+          const visibleCanvasHeight = drawerBounds && advancedCanvasBounds
+            ? Math.max(0, Math.min(advancedCanvasBounds.bottom, drawerBounds.y) - advancedCanvasBounds.y)
+            : 0;
+          if (!drawerBounds || !advancedCanvasBounds || !advancedFooterBounds
+            || drawerMetrics.overflowY !== 'auto'
+            || drawerBounds.bottom > advancedFooterBounds.y + 1
+            || visibleCanvasHeight < 300) {
+            throw new Error('Advanced mobile tools must scroll in a bottom drawer while leaving at least 300px of canvas visible: '
+              + JSON.stringify({drawerBounds,advancedCanvasBounds,advancedFooterBounds,drawerMetrics,visibleCanvasHeight}));
+          }
           const advancedCategoryCount = await toolDock.locator('.bug-studio-tool-group-toggle:visible').count();
           if (advancedCategoryCount !== 5) {
             throw new Error('Advanced mode should reveal all five mobile tool categories; found ' + advancedCategoryCount + '.');
@@ -1334,6 +1400,65 @@ async function main() {
               if (overlaps) throw new Error('Mobile category buttons overlap: ' + JSON.stringify({ a, b }));
             }
           }
+          // Test real touch-style pointer gestures for geometric tools. A shape must
+          // preserve its start point while the opposite corner follows the finger.
+          await drawGroupToggle.click({ timeout: 5000 });
+          const drawShapeWithTouch = async (toolName, pointerId) => {
+            const tool = page.locator('.bug-studio-tool-button[data-tool="' + toolName + '"]');
+            await tool.click({ timeout: 5000 });
+            const outcome = await page.locator('.bug-studio-viewport').evaluate((viewport, id) => {
+              const canvas = document.querySelector('.bug-editor-drawing');
+              if (!canvas) throw new Error('Annotation canvas is missing.');
+              const c = canvas.getBoundingClientRect(), v = viewport.getBoundingClientRect();
+              const left = Math.max(c.left, v.left), top = Math.max(c.top, v.top);
+              const right = Math.min(c.right, v.right), bottom = Math.min(c.bottom, v.bottom);
+              const x1 = left + Math.min(34, Math.max(12, (right-left)*.14));
+              const y1 = top + Math.min(34, Math.max(12, (bottom-top)*.14));
+              const x2 = Math.min(right-12, x1 + Math.min(120, (right-left)*.42));
+              const y2 = Math.min(bottom-12, y1 + Math.min(92, (bottom-top)*.42));
+              if (x2-x1 < 24 || y2-y1 < 24) throw new Error('The visible touch canvas is too small for a shape gesture.');
+              const send = (type,x,y) => viewport.dispatchEvent(new PointerEvent(type,{
+                pointerId:id, pointerType:'touch', isPrimary:true, button:0,
+                clientX:x, clientY:y, bubbles:true, cancelable:true
+              }));
+              send('pointerdown',x1,y1);
+              send('pointermove',x2,y2);
+              send('pointerup',x2,y2);
+              const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+              let ink=0;
+              for(let i=3;i<pixels.length;i+=4) if(pixels[i]>0) ink++;
+              return {ink,canvasWidth:canvas.width,canvasHeight:canvas.height,deltaX:x2-x1,deltaY:y2-y1};
+            }, pointerId);
+            if (outcome.ink < 20) throw new Error('Mobile ' + toolName + ' did not render from a touch drag: ' + JSON.stringify(outcome));
+            return outcome;
+          };
+          await drawShapeWithTouch('rect', 701);
+          await drawShapeWithTouch('ellipse', 702);
+          if (Number(await page.locator('.bug-studio-layer-count').textContent()) < 2) {
+            throw new Error('Rectangle and circle touch gestures did not create two editable layers.');
+          }
+          await toolGroupToggle('navigate').click({ timeout: 5000 });
+          await page.locator('.bug-studio-tool-button[data-tool="move"]').click({ timeout: 5000 });
+          const resizeGesture = await page.locator('.bug-studio-viewport').evaluate(viewport => {
+            const overlay=document.querySelector('.bug-studio-selection-overlay');
+            const handles=JSON.parse(overlay?.dataset.transformHandles || '{}');
+            const handle=handles.se;
+            if (!overlay || !handle) return {ok:false,reason:'Selected shape handles are missing.'};
+            const rect=overlay.getBoundingClientRect();
+            const sx=rect.width/Math.max(1,overlay.width), sy=rect.height/Math.max(1,overlay.height);
+            const x=rect.left+handle.x*sx, y=rect.top+handle.y*sy;
+            const send=(type,px,py)=>viewport.dispatchEvent(new PointerEvent(type,{
+              pointerId:703,pointerType:'touch',isPrimary:true,button:0,
+              clientX:px,clientY:py,bubbles:true,cancelable:true
+            }));
+            send('pointerdown',x,y);
+            send('pointermove',x+24,y+20);
+            send('pointerup',x+24,y+20);
+            return {ok:!!overlay.dataset.lastLayerTransform,transform:overlay.dataset.lastLayerTransform || '',x,y};
+          });
+          if (!resizeGesture.ok) throw new Error('Touching and dragging a visible resize handle did not resize the new shape: '
+            + JSON.stringify(resizeGesture));
+          await drawGroupToggle.click({ timeout: 5000 });
           // Switching from a tool available only in Advanced mode back to Simple
           // must reopen the group containing the fallback Move tool.
           await cropTool.click({ timeout: 5000 });
