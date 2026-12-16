@@ -358,7 +358,9 @@ assert.match(responsiveAudit, /Redo did not restore the complete long-session dr
 
 // Screenshot Studio opens in Simple mode and retains the full toolset in Advanced.
 assert.match(capture, /bece-screenshot-studio-mode/);
-assert.match(capture, /const simpleTools = new Set\(\['move', 'pen', 'highlight', 'arrow', 'rect', 'ellipse', 'text', 'blur', 'cover', 'eraser'\]\)/);
+assert.match(capture, /const simpleTools = new Set\(mobilePaintMode\s*\?\s*\['move', 'pen', 'arrow', 'text', 'blur', 'eraser'\]\s*:\s*\['move', 'pen', 'highlight', 'arrow', 'rect', 'ellipse', 'text', 'blur', 'cover', 'eraser'\]\)/);
+assert.match(capture, /headerActions\.insertBefore\(undo, modeButton\)/);
+assert.match(capture, /headerActions\.insertBefore\(redo, modeButton\)/);
 assert.match(capture, /stroke\.tool === 'spotlight'/);
 assert.match(capture, /ctx\.fill\('evenodd'\)/);
 assert.match(capture, /spotlight: 'Spotlight'/);
@@ -399,24 +401,25 @@ assert.match(capture, /const radius = Math\.max\(22 \/ Math\.max\(0\.05, scale\)
 assert.match(capture, /const mobileDrawer = el\('div', 'bug-studio-mobile-drawer'\)/);
 assert.match(capture, /if \(mobilePaintMode\) mobileDrawer\.append\(layerPanel\)/);
 assert.match(styles, /\.bug-studio-shell\[data-editor-mode='advanced'\] \.bug-studio-layers \{[\s\S]*display:flex !important/);
-assert.match(styles, /Mobile refinement r84[\s\S]*five-column grid/);
+assert.match(styles, /Mobile refinement r85[\s\S]*six essential phone tools[\s\S]*repeat\(6,minmax\(0,1fr\)\)/);
 assert.match(styles, /:is\(\.bug-studio-shell\[data-editor-mode='simple'\],\.bug-studio-shell\[data-editor-mode='advanced'\]\) \.bug-studio-mobile-drawer\s*\{[\s\S]*display:contents !important/);
 assert.match(styles, /\.bug-studio-shell\[data-editor-mode='advanced'\] \.bug-studio-layers\s*\{[\s\S]*grid-area:layers/);
-assert.match(styles, /:is\(\.bug-studio-shell\[data-editor-mode='simple'\],\.bug-studio-shell\[data-editor-mode='advanced'\]\) \.bug-studio-tools\s*\{[\s\S]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
+assert.match(styles, /\.bug-studio-shell\[data-editor-mode='simple'\] \.bug-studio-tools\s*\{[\s\S]*grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/);
 assert.match(capture, /if \(mobilePaintMode\) toolbar\.append\(button\);/);
 assert.match(styles, /#bece-test-preview-banner\s*\{[\s\S]*pointer-events:none !important/);
 assert.match(styles, /body:has\(\.bug-editor-overlay\) #bece-test-preview-banner[\s\S]*display:none !important/);
-assert.match(responsiveAudit, /directSimpleToolCount !== 10/);
+assert.match(responsiveAudit, /directSimpleToolCount !== 6/);
 assert.match(responsiveAudit, /:scope > \.bug-studio-tool-button:visible/);
 assert.match(html, /id="bece-test-preview-banner"[^>]*data-bug-capture-ignore/);
-assert.match(sw, /bece-v138/);
-assert.match(styles, /Keep Projects and Templates reachable in both editor modes[\s\S]*bug-studio-projects-button[\s\S]*display:inline-flex !important/);
-assert.match(responsiveAudit, /Projects and Templates must remain reachable from the phone editor in Simple mode/);
+assert.match(sw, /bece-v139/);
+assert.match(styles, /Mobile refinement r85[\s\S]*Projects and Templates stay inside More tools[\s\S]*bug-studio-projects-button[\s\S]*display:none !important/);
+assert.match(responsiveAudit, /Simple mode must keep Projects and Templates inside More tools/);
+assert.match(responsiveAudit, /More tools must reveal Projects and Templates on phones/);
 assert.match(responsiveAudit, /screenshot-studio-advanced-grid\.png/);
 assert.match(responsiveAudit, /const drawShapeWithTouch = async/);
 assert.match(responsiveAudit, /Touching and dragging a visible resize handle did not resize the new shape/);
 assert.match(responsiveAudit, /Advanced mobile mode must keep the full canvas visible/);
-assert.match(responsiveAudit, /Simple mobile mode must show all ten everyday tools/);
+assert.match(responsiveAudit, /Simple mobile mode must show six essential Paint tools/);
 assert.match(styles, /#screen-admin \.adm \.adm-subs\s*\{[\s\S]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 assert.match(styles, /#screen-admin \.bug-board-filters\s*\{[\s\S]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 assert.match(responsiveAudit, /The mobile Bug Reports menu, filters and report actions must stay inside the phone width/);
