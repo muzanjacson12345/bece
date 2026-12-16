@@ -1775,6 +1775,9 @@
       // wrapper becomes a scrollable bottom drawer, leaving the canvas in place.
       const mobileDrawer = el('div', 'bug-studio-mobile-drawer');
       mobileDrawer.append(toolbar, history, options, imageControls, zoomBar, help);
+      // On phones the layer inspector belongs in the scrollable Advanced drawer,
+      // not in a narrow side column that steals drawing space from the canvas.
+      if (mobilePaintMode) mobileDrawer.append(layerPanel);
       shell.append(header, workspace, mobileDrawer, footer);
       overlay.append(shell);
       document.body.append(overlay);
