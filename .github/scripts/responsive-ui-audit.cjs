@@ -2792,6 +2792,10 @@ async function main() {
           window.BeceBugCapture.editFile(file, () => {}, () => {});
         });
         await ownerTemplatePage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
+        const ownerTemplateMode = ownerTemplatePage.locator('.bug-studio-mode-toggle');
+        if ((await ownerTemplateMode.textContent()).trim() === 'More tools') {
+          await ownerTemplateMode.click({ timeout: 5000 });
+        }
         await ownerTemplatePage.getByRole('button', { name: 'Open screenshot templates' }).click({ timeout: 5000 });
         await ownerTemplatePage.locator('.bug-template-library-row').first().waitFor({ state: 'visible', timeout: 5000 });
         const firstBuiltIn = ownerTemplatePage.locator('.bug-template-library-row').filter({ hasText: 'Highlight a problem' });
@@ -2957,6 +2961,10 @@ async function main() {
           window.BeceBugCapture.editFile(file, () => {}, () => {});
         });
         await propertyPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
+        const propertyMode = propertyPage.locator('.bug-studio-mode-toggle');
+        if ((await propertyMode.textContent()).trim() === 'More tools') {
+          await propertyMode.click({ timeout: 5000 });
+        }
         const drawGroup = propertyPage.locator('.bug-studio-tool-group[data-group="draw"] .bug-studio-tool-group-toggle');
         if ((await drawGroup.getAttribute('aria-expanded')) !== 'true') {
           await drawGroup.click({ timeout: 5000 });
