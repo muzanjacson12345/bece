@@ -2280,7 +2280,9 @@ async function main() {
         }
         await projectPage.locator('.bug-project-library-head button').click();
         const drawGroup = projectPage.locator('.bug-studio-tool-group[data-group="draw"] .bug-studio-tool-group-toggle');
-        await drawGroup.click({ timeout: 5000 });
+        if ((await drawGroup.getAttribute('aria-expanded')) !== 'true') {
+          await drawGroup.click({ timeout: 5000 });
+        }
         const pen = projectPage.locator('.bug-tool-button[data-tool="pen"]');
         await pen.click({ timeout: 5000 });
         const drawOnCanvas = async (offset = 0) => {
@@ -2333,7 +2335,9 @@ async function main() {
             .some(node => node.textContent.includes('Version 1')),
           null, { timeout: 8000 });
         await projectPage.locator('.bug-project-library-head button').click();
-        await drawGroup.click({ timeout: 5000 });
+        if ((await drawGroup.getAttribute('aria-expanded')) !== 'true') {
+          await drawGroup.click({ timeout: 5000 });
+        }
         await pen.click({ timeout: 5000 });
         await drawOnCanvas(24);
         await projectsButton.click({ timeout: 5000 });
@@ -2421,7 +2425,9 @@ async function main() {
             database.close();
           }
         }, staleDraftId);
-        await drawGroup.click({ timeout: 5000 });
+        if ((await drawGroup.getAttribute('aria-expanded')) !== 'true') {
+          await drawGroup.click({ timeout: 5000 });
+        }
         await pen.click({ timeout: 5000 });
         await drawOnCanvas(52);
         await projectPage.waitForFunction(() =>
@@ -2952,7 +2958,9 @@ async function main() {
         });
         await propertyPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
         const drawGroup = propertyPage.locator('.bug-studio-tool-group[data-group="draw"] .bug-studio-tool-group-toggle');
-        await drawGroup.click({ timeout: 5000 });
+        if ((await drawGroup.getAttribute('aria-expanded')) !== 'true') {
+          await drawGroup.click({ timeout: 5000 });
+        }
         await propertyPage.locator('.bug-tool-button[data-tool="pen"]').click({ timeout: 5000 });
         const drawPoint = async (drag = true) => {
           const point = await propertyPage.evaluate(() => {
