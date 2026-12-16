@@ -7287,6 +7287,13 @@ pre, code { overflow-wrap: anywhere; }
     min-width:0 !important;
     width:auto !important;
   }
+  /* Keep Projects and Templates reachable in both editor modes. */
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-header-actions > .bug-studio-projects-button,
+  :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-header-actions > .bug-studio-templates-button {
+    display:inline-flex !important;
+    visibility:visible !important;
+    pointer-events:auto !important;
+  }
   .bug-studio-header-actions > button {
     display:inline-flex !important;
     flex:0 0 36px !important;
