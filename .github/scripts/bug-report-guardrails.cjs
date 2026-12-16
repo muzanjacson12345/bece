@@ -390,6 +390,21 @@ assert.match(responsiveAudit, /Simple mobile Paint mode should show one flat too
 assert.match(capture, /const mobilePaintMode = !!\(window\.matchMedia/);
 assert.match(capture, /let currentTool = mobilePaintMode \? 'pen' : 'move'/);
 assert.match(styles, /Screenshot Studio — simple Paint-style phone workspace/);
+
+// Touch editing: shapes must have two live corners and handles must have a
+// finger-sized target. The Advanced phone tools stay inside a scrollable drawer.
+assert.match(capture, /points: \['line', 'arrow', 'rect', 'ellipse', 'spotlight', 'crop'\]\.includes\(currentTool\)/);
+assert.match(capture, /handleRadius: 13 \/ Math\.max\(0\.05, scale\)/);
+assert.match(capture, /const radius = Math\.max\(22 \/ Math\.max\(0\.05, scale\), 12\)/);
+assert.match(capture, /const mobileDrawer = el\('div', 'bug-studio-mobile-drawer'\)/);
+assert.match(styles, /Advanced mode stays canvas-first[\s\S]*scrollable bottom drawer/);
+assert.match(styles, /\.bug-studio-shell\[data-editor-mode='advanced'\] \.bug-studio-mobile-drawer \{[\s\S]*overflow-y:auto/);
+assert.match(responsiveAudit, /const drawShapeWithTouch = async/);
+assert.match(responsiveAudit, /Touching and dragging a visible resize handle did not resize the new shape/);
+assert.match(responsiveAudit, /Advanced mobile tools must scroll in a bottom drawer/);
+assert.match(responsiveAudit, /expanded screenshot options overflow horizontally/);
+assert.match(styles, /\.adm-bug \.adm-btns \{[\s\S]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+assert.match(styles, /\.adm-btns > \.btn \{[\s\S]*overflow-wrap:anywhere/);
 assert.match(styles, /\.bug-studio-shell\[data-editor-mode='simple'\] \.bug-studio-tool-group \{ display:contents/);
 assert.match(styles, /\.bug-studio-mode-toggle/);
 assert.match(styles, /\.bug-studio-tools \[hidden\] \{ display:none !important; \}/);
