@@ -6641,3 +6641,49 @@ pre, code { overflow-wrap: anywhere; }
   .bug-form-section-body .bug-shot-preview-item .btn { min-width:0; max-width:100%; white-space:normal; }
   .bug-form-actions { position:sticky; bottom:0; }
 }
+
+
+/* Advanced mobile export stays reachable without forcing three actions into
+   the tiny footer; extra export controls pop above the footer when requested. */
+@media (max-width:700px) {
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-actions {
+    position:relative;
+    grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr) auto;
+    align-items:center;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-export-toggle {
+    display:inline-flex !important;
+    min-width:0;
+    min-height:42px;
+    padding:6px 8px;
+    font-size:10px;
+    white-space:nowrap;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-secondary-actions[data-expanded='false'] {
+    display:none !important;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-secondary-actions[data-expanded='true'] {
+    position:absolute;
+    z-index:14;
+    right:0;
+    bottom:calc(100% + 7px);
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:6px;
+    max-width:100%;
+    padding:9px;
+    border:1px solid var(--line-strong,rgba(255,255,255,.2));
+    border-radius:12px;
+    background:var(--surface,#101a14);
+    box-shadow:0 8px 24px rgba(0,0,0,.3);
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-secondary-actions > * {
+    min-width:0;
+    max-width:100%;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-secondary-actions select {
+    min-height:40px;
+    max-width:100%;
+  }
+}
