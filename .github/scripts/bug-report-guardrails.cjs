@@ -401,7 +401,7 @@ assert.match(capture, /const radius = Math\.max\(22 \/ Math\.max\(0\.05, scale\)
 assert.match(capture, /const mobileDrawer = el\('div', 'bug-studio-mobile-drawer'\)/);
 assert.match(capture, /if \(mobilePaintMode\) mobileDrawer\.append\(layerPanel\)/);
 assert.match(styles, /\.bug-studio-shell\[data-editor-mode='advanced'\] \.bug-studio-layers \{[\s\S]*display:flex !important/);
-assert.match(styles, /Mobile refinement r85[\s\S]*six essential phone tools[\s\S]*repeat\(6,minmax\(0,1fr\)\)/);
+assert.match(styles, /Mobile refinement r85[\s\S]*Six essential phone tools[\s\S]*repeat\(6,minmax\(0,1fr\)\)/);
 assert.match(styles, /:is\(\.bug-studio-shell\[data-editor-mode='simple'\],\.bug-studio-shell\[data-editor-mode='advanced'\]\) \.bug-studio-mobile-drawer\s*\{[\s\S]*display:contents !important/);
 assert.match(styles, /\.bug-studio-shell\[data-editor-mode='advanced'\] \.bug-studio-layers\s*\{[\s\S]*grid-area:layers/);
 assert.match(styles, /\.bug-studio-shell\[data-editor-mode='simple'\] \.bug-studio-tools\s*\{[\s\S]*grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/);
