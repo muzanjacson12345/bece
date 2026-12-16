@@ -247,7 +247,7 @@ async function main() {
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
     ['Bug capture feature has responsive phone and desktop styling', source.includes('.bug-capture-bubble') && source.includes('.bug-editor-overlay') && source.includes('@media (max-width:700px)') && source.includes('@media (max-width:380px)')],
-    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v134')],
+    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v138')],
     ['Public GitHub issues are anonymous tracking references; private notes and unapproved screenshots stay out', gemsWorkerSource.includes('The author deliberately published this report in BECE Hub.') && gemsWorkerSource.includes('This GitHub issue is an anonymous tracking reference') && !gemsWorkerSource.includes("bugStringField(report, 'text')")],
     ['GitHub issue lookup includes the required issue qualifier and remains idempotent', gemsWorkerSource.includes('is:issue in:body') && gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
     ['GitHub Issues preserve and update the BECE report status', gemsWorkerSource.includes("action === 'syncStatus'") && gemsWorkerSource.includes('githubStateForBugStatus') && source.includes('Bugs.syncStatus(b.id)')],
@@ -1369,8 +1369,10 @@ async function main() {
               clipped:buttons.filter(button=>button.left<bounds.left-1||button.right>bounds.right+1||button.top<bounds.top-1||button.bottom>bounds.bottom+1)
             };
           });
-          if (simpleToolCount !== 10 || simpleGrid.display !== 'grid' || simpleGrid.rows !== 2
-            || simpleGrid.columns.some(count=>count>5) || simpleGrid.scrollWidth>simpleGrid.width+2
+          const directSimpleToolCount = await toolDock.locator(':scope > .bug-studio-tool-button:visible').count();
+          if (simpleToolCount !== 10 || directSimpleToolCount !== 10
+            || simpleGrid.display !== 'grid' || simpleGrid.rows !== 2
+            || simpleGrid.columns.some(count=>count!==5) || simpleGrid.scrollWidth>simpleGrid.width+2
             || simpleGrid.clipped.length) {
             throw new Error('Simple mobile mode must show all ten everyday tools in a complete five-column grid: '
               + JSON.stringify({simpleToolCount,simpleGrid}));
@@ -1433,6 +1435,7 @@ async function main() {
             || dockMetrics.clipped.length
             || visibleGroupMenus !== 0
             || advancedToolCount !== 14
+            || await toolDock.locator(':scope > .bug-studio-tool-button:visible').count() !== 14
             || drawerDisplay !== 'contents'
             || !layerPanelBounds
             || layerPanelBounds.left < -1
@@ -1617,16 +1620,16 @@ async function main() {
           // must reopen the group containing the fallback Move tool.
           await cropTool.click({ timeout: 5000 });
           await modeToggle.click({ timeout: 5000 });
-          const navigateGroup = toolDock.locator('.bug-studio-tool-group[data-group="navigate"]');
           const moveToolAfterModeSwitch = toolDock.locator('.bug-tool-button[data-tool="move"]');
           if (await studioShell.getAttribute('data-editor-mode') !== 'simple'
             || !(await moveToolAfterModeSwitch.isVisible())
-            || await navigateGroup.getAttribute('data-expanded') !== 'true') {
-            throw new Error('Switching Advanced Crop back to Simple did not reopen the Navigate/Move group.');
+            || (await moveToolAfterModeSwitch.getAttribute('aria-pressed')) !== 'true') {
+            throw new Error('Switching Advanced Crop back to Simple did not restore the directly accessible Move tool.');
           }
-          if (await toolDock.locator('.bug-studio-tool-group[data-group="frame"]').isVisible()
-            || await toolDock.locator('.bug-studio-tool-group[data-group="focus"]').isVisible()) {
-            throw new Error('Simple mode did not hide advanced-only tool groups.');
+          if (await toolDock.locator('.bug-tool-button[data-tool="crop"]:visible').count()
+            || await toolDock.locator('.bug-tool-button[data-tool="spotlight"]:visible').count()
+            || await toolDock.locator('.bug-tool-button[data-tool="pixelate"]:visible').count()) {
+            throw new Error('Simple mode did not hide the Advanced-only tools.');
           }
           await modeToggle.click({ timeout: 5000 });
         }
