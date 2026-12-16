@@ -1458,7 +1458,7 @@ async function main() {
           });
           if (!resizeGesture.ok) throw new Error('Touching and dragging a visible resize handle did not resize the new shape: '
             + JSON.stringify(resizeGesture));
-          await drawGroupToggle.click({ timeout: 5000 });
+          await frameGroupToggle.click({ timeout: 5000 });
           // Switching from a tool available only in Advanced mode back to Simple
           // must reopen the group containing the fallback Move tool.
           await cropTool.click({ timeout: 5000 });
