@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 
 const BASE = (process.env.SITE_URL || 'https://muzanjacson12345.github.io/bece').replace(/\/+$/, '');
 const EXPECTED_VIEWPORT = 'content="width=device-width, initial-scale=1, viewport-fit=cover"';
-const EXPECTED_BUILD = 'bece-audit-fixture-isolation-2026-11-24-r80';
+const EXPECTED_BUILD = 'bece-mobile-touch-editor-r82-2026-12-16';
 const ROUTES = [
   { name: 'home', hash: '#/', screen: 'home' },
   { name: 'practice', hash: '#/practice', screen: 'setup' },
@@ -247,7 +247,7 @@ async function main() {
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
     ['Bug capture feature has responsive phone and desktop styling', source.includes('.bug-capture-bubble') && source.includes('.bug-editor-overlay') && source.includes('@media (max-width:700px)') && source.includes('@media (max-width:380px)')],
-    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v131')],
+    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v133')],
     ['Public GitHub issues are anonymous tracking references; private notes and unapproved screenshots stay out', gemsWorkerSource.includes('The author deliberately published this report in BECE Hub.') && gemsWorkerSource.includes('This GitHub issue is an anonymous tracking reference') && !gemsWorkerSource.includes("bugStringField(report, 'text')")],
     ['GitHub issue lookup includes the required issue qualifier and remains idempotent', gemsWorkerSource.includes('is:issue in:body') && gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
     ['GitHub Issues preserve and update the BECE report status', gemsWorkerSource.includes("action === 'syncStatus'") && gemsWorkerSource.includes('githubStateForBugStatus') && source.includes('Bugs.syncStatus(b.id)')],
@@ -2256,6 +2256,12 @@ async function main() {
           window.BeceBugCapture.editFile(file, () => {}, () => {});
         });
         await projectPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
+        // Project library and template management are deliberately advanced tools
+        // on phones. Open the tools drawer before testing those entry points.
+        const projectModeButton = projectPage.locator('.bug-studio-mode-toggle');
+        if ((await projectModeButton.textContent()).trim() === 'More tools') {
+          await projectModeButton.click({ timeout: 5000 });
+        }
         const projectsButton = projectPage.getByRole('button', { name: 'Open local screenshot project library' });
         await projectsButton.click({ timeout: 5000 });
         await projectPage.locator('.bug-project-library-overlay').waitFor({ state: 'visible', timeout: 5000 });
