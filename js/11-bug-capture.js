@@ -1774,6 +1774,8 @@
       // as the full editor control area on desktop. On mobile Advanced mode this
       // wrapper becomes a scrollable bottom drawer, leaving the canvas in place.
       const mobileDrawer = el('div', 'bug-studio-mobile-drawer');
+      mobileDrawer.setAttribute('role', 'region');
+      mobileDrawer.setAttribute('aria-label', 'Screenshot editing tools and settings');
       mobileDrawer.append(toolbar, history, options, imageControls, zoomBar, help);
       // On phones the layer inspector belongs in the scrollable Advanced drawer,
       // not in a narrow side column that steals drawing space from the canvas.
