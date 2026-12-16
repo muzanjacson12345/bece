@@ -6267,3 +6267,377 @@ pre, code { overflow-wrap: anywhere; }
   .bug-studio-shell[data-editor-mode='simple'] .bug-studio-option { font-size:9px; }
   .bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-button { flex-basis:58px; min-width:58px; }
 }
+
+
+/* Mobile Screenshot Studio: keep the artboard large and make Advanced a
+   scrollable bottom drawer instead of stacking every control above the canvas. */
+.bug-studio-mobile-drawer { display:contents; }
+.bug-studio-shell {
+  grid-template-areas:
+    "header header"
+    "tools history"
+    "options options"
+    "adjustments adjustments"
+    "zoom zoom"
+    "workspace workspace"
+    "help help"
+    "footer footer";
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-rows:auto auto auto auto auto minmax(220px,1fr) auto auto;
+}
+.bug-studio-header { grid-area:header; }
+.bug-studio-tools { grid-area:tools; }
+.bug-studio-history { grid-area:history; }
+.bug-studio-options { grid-area:options; }
+.bug-studio-adjustments { grid-area:adjustments; }
+.bug-studio-zoom { grid-area:zoom; }
+.bug-studio-workspace { grid-area:workspace; }
+.bug-studio-help { grid-area:help; }
+.bug-studio-footer { grid-area:footer; }
+
+@media (max-width:700px) {
+  .bug-studio-mobile-drawer { display:contents; }
+
+  /* Simple Paint layout: the canvas takes the flexible track; controls stay
+     in compact strips beneath it. */
+  .bug-studio-shell[data-editor-mode='simple'] {
+    grid-template-areas:
+      "header"
+      "workspace"
+      "tools"
+      "options"
+      "history"
+      "footer" !important;
+    grid-template-columns:minmax(0,1fr) !important;
+    grid-template-rows:auto minmax(0,1fr) 60px auto 40px auto !important;
+    gap:6px;
+    overflow:hidden;
+    align-content:stretch;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-workspace {
+    min-height:0;
+    grid-template-rows:minmax(0,1fr) !important;
+    overflow:hidden;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-viewport {
+    min-height:0;
+    height:100%;
+    max-height:none;
+    touch-action:none;
+  }
+  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-layers { display:none !important; }
+
+  /* Advanced mode stays canvas-first. Its controls live in one independently
+     scrollable drawer, so expanding tools never shrinks the artboard into a strip. */
+  .bug-studio-shell[data-editor-mode='advanced'] {
+    position:relative;
+    display:grid !important;
+    grid-template-areas:
+      "header"
+      "workspace"
+      "footer" !important;
+    grid-template-columns:minmax(0,1fr) !important;
+    grid-template-rows:auto minmax(0,1fr) auto !important;
+    width:100%;
+    height:100%;
+    max-height:100%;
+    min-height:0;
+    padding: max(6px,env(safe-area-inset-top)) 7px max(6px,env(safe-area-inset-bottom));
+    gap:6px;
+    border:0;
+    border-radius:0;
+    overflow:hidden;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-header {
+    grid-area:header;
+    min-height:40px;
+    padding:0 0 6px;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-workspace {
+    grid-area:workspace;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) !important;
+    grid-template-rows:minmax(0,1fr) !important;
+    min-height:0;
+    height:100%;
+    max-height:none;
+    overflow:hidden;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-viewport {
+    min-height:0;
+    height:100%;
+    max-height:none;
+    touch-action:none;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-layers { display:none !important; }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-mobile-drawer {
+    position:absolute;
+    z-index:8;
+    left:7px;
+    right:7px;
+    bottom:calc(58px + env(safe-area-inset-bottom));
+    display:flex;
+    flex-direction:column;
+    align-items:stretch;
+    gap:8px;
+    max-height:min(44dvh,390px);
+    min-height:0;
+    padding:10px;
+    overflow-x:hidden;
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;
+    border:1px solid var(--line-strong,rgba(255,255,255,.2));
+    border-radius:16px;
+    background:var(--surface,#101a14);
+    box-shadow:0 -8px 28px rgba(0,0,0,.34);
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-tools {
+    display:flex;
+    flex:0 0 auto;
+    flex-direction:column;
+    align-items:stretch;
+    width:100%;
+    max-height:25dvh;
+    min-height:0;
+    padding:7px;
+    gap:7px;
+    overflow-x:hidden;
+    overflow-y:auto;
+    border-radius:11px;
+    box-shadow:none;
+    touch-action:pan-y;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-tool-group {
+    display:flex;
+    flex:0 0 auto;
+    flex-direction:column;
+    align-items:stretch;
+    gap:5px;
+    min-width:0;
+    padding:0 0 6px;
+    border:0;
+    border-bottom:1px solid var(--line,rgba(255,255,255,.1));
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-tool-group:last-child {
+    padding-bottom:0;
+    border-bottom:0;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-tool-group-title { display:none; }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-tool-group-toggle {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    width:100%;
+    min-height:38px;
+    padding:6px 10px;
+    font-size:11px;
+    border-radius:9px;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-tool-group-toggle::after {
+    content:'⌄';
+    margin-left:8px;
+    font-size:16px;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-tool-group[data-expanded='true'] .bug-studio-tool-group-toggle::after {
+    content:'⌃';
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-tool-group[data-expanded='false'] .bug-studio-tool-buttons {
+    display:none !important;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-tool-buttons {
+    display:flex;
+    flex-wrap:wrap;
+    align-items:stretch;
+    gap:5px;
+    min-width:0;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-tool-button {
+    display:flex;
+    flex:1 1 76px;
+    min-width:0;
+    min-height:42px;
+    padding:6px 8px;
+    justify-content:center;
+    font-size:11px;
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-history {
+    display:flex;
+    flex:0 0 auto;
+    flex-wrap:wrap;
+    min-height:0;
+    max-height:none;
+    gap:5px;
+    padding:0;
+    border:0;
+    background:transparent;
+    overflow:visible;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-history .bug-tool-button {
+    flex:1 1 76px;
+    min-width:0;
+    min-height:40px;
+    padding:6px;
+    font-size:11px;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-options {
+    display:flex;
+    flex:0 0 auto;
+    flex-wrap:wrap;
+    min-width:0;
+    gap:7px;
+    padding:8px;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-option {
+    flex:1 1 120px;
+    min-width:0;
+    font-size:11px;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-option input[type='range'] {
+    flex:1 1 auto;
+    width:100%;
+    min-width:64px;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-text-option { flex:1 1 100%; }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-adjustments {
+    display:flex;
+    flex:0 0 auto;
+    max-height:180px;
+    overflow-x:hidden;
+    overflow-y:auto;
+    padding:8px;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-adjustment-row .bug-tool-button {
+    flex:1 1 105px;
+    min-width:0;
+    min-height:40px;
+    white-space:normal;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-filter-row {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-resize-control { flex:1 1 110px; }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-resize-control input {
+    flex:1 1 auto;
+    width:100%;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-zoom {
+    display:flex;
+    flex:0 0 auto;
+    justify-content:space-between;
+    gap:6px;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-zoom .bug-editor-zoom {
+    flex:1 1 auto;
+    min-width:0;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-zoom .bug-editor-zoom input {
+    width:100%;
+    min-width:55px;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-help { display:none !important; }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-footer {
+    grid-area:footer;
+    z-index:12;
+    display:flex;
+    flex-direction:row;
+    align-items:center;
+    min-width:0;
+    padding:3px 0 0;
+    background:var(--surface,#101a14);
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-note { display:none !important; }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-actions {
+    display:grid;
+    grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);
+    flex:1 1 auto;
+    width:100%;
+    gap:7px;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-actions .btn {
+    min-width:0;
+    min-height:44px;
+    padding:6px 8px;
+    font-size:12px;
+    white-space:normal;
+  }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-export-toggle,
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-secondary-actions { display:none !important; }
+  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-mode-toggle { min-height:34px; }
+}
+
+/* Touch-sized transform affordances. The artwork stays proportionate, but the
+   invisible hit area and visible handles are large enough to grab on phones. */
+.bug-studio-selection-overlay { touch-action:none; }
+
+
+/* Bug report board: action labels must wrap inside their cards on phones. */
+.adm-bug,
+.adm-bug > *,
+.adm-bug .adm-who,
+.adm-bug .adm-sub,
+.adm-bug .adm-bug-text,
+.adm-bug .adm-btns { min-width:0; max-width:100%; }
+.adm-btns { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.adm-btns > .btn {
+  min-width:0;
+  max-width:100%;
+  width:100%;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  word-break:normal;
+  line-height:1.25;
+}
+.adm-bug .adm-who strong,
+.adm-bug .adm-sub { white-space:normal; overflow-wrap:anywhere; }
+.adm-bug .adm-info { min-width:0; overflow-wrap:anywhere; word-break:normal; }
+.adm-bug-text { white-space:pre-wrap; overflow-wrap:anywhere; word-break:normal; }
+.bug-board,
+.bug-board > *,
+.bug-board-filters,
+.bug-board .adm-search,
+.bug-board .adm-sel { min-width:0; max-width:100%; }
+.bug-board { width:100%; overflow-x:hidden; }
+.adm-body { min-width:0; overflow-x:hidden; }
+@media (max-width:700px) {
+  .adm .adm-body { min-width:0; overflow-x:hidden; }
+  .adm-bug { padding:10px; gap:8px; }
+  .adm-bug .adm-btns {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:6px;
+    width:100%;
+  }
+  .adm-bug .adm-btns > .btn {
+    min-height:44px;
+    padding:7px 8px;
+    font-size:11px;
+  }
+  .bug-board { gap:9px; }
+  .bug-board-filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:370px) {
+  .adm-bug .adm-btns { grid-template-columns:minmax(0,1fr); }
+}
+
+/* Expanded report sections are constrained to the form's scroll pane. */
+@media (max-width:700px) {
+  .bug-card,
+  .bug-form-scroll,
+  .bug-form-section,
+  .bug-form-section-body,
+  .bug-form-recent,
+  .bug-mine,
+  .bug-form-actions { min-width:0; max-width:100%; box-sizing:border-box; }
+  .bug-form-scroll { width:100%; overflow-x:hidden; overflow-y:auto; }
+  .bug-form-section[open] .bug-form-section-body > * { min-width:0; max-width:100%; }
+  .bug-form-section-body .bug-tag-options { width:100%; }
+  .bug-form-section-body .bug-tag-choice { max-width:100%; overflow-wrap:anywhere; }
+  .bug-form-section-body .bug-shot-preview,
+  .bug-form-section-body .bug-shot-preview-item { min-width:0; max-width:100%; }
+  .bug-form-section-body .bug-shot-preview-item button,
+  .bug-form-section-body .bug-shot-preview-item .btn { min-width:0; max-width:100%; white-space:normal; }
+  .bug-form-actions { position:sticky; bottom:0; }
+}
