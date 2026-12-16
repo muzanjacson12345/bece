@@ -1425,10 +1425,15 @@
             fontLabel.hidden = key !== 'text';
           });
           toolButtons.set(key, button);
-          buttons.append(button);
+          // On phones, put every tool directly in the grid. Keeping Move inside
+          // its one-button Navigate wrapper made it occupy a whole separate row.
+          if (mobilePaintMode) toolbar.append(button);
+          else buttons.append(button);
         });
-        group.append(groupToggle, buttons);
-        toolbar.append(group);
+        if (!mobilePaintMode) {
+          group.append(groupToggle, buttons);
+          toolbar.append(group);
+        }
       });
 
       const options = el('div', 'bug-editor-options bug-studio-options');
