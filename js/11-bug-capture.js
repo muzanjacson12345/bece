@@ -1357,7 +1357,11 @@
       const toolButtons = new Map();
       // Simple mode keeps the common annotation and privacy controls visible.
       // Less frequently used editing tools remain available in Advanced mode.
-      const simpleTools = new Set(['move', 'pen', 'highlight', 'arrow', 'rect', 'ellipse', 'text', 'blur', 'cover', 'eraser']);
+      // Phone Simple mode is a small Paint-style set. The full toolset remains in More tools.
+      // Desktop keeps its existing ten common tools in Simple mode.
+      const simpleTools = new Set(mobilePaintMode
+        ? ['move', 'pen', 'arrow', 'text', 'blur', 'eraser']
+        : ['move', 'pen', 'highlight', 'arrow', 'rect', 'ellipse', 'text', 'blur', 'cover', 'eraser']);
       const toolbar = el('div', 'bug-editor-toolbar bug-studio-tools');
       const toolGroups = [
         ['Navigate', ['move']],
@@ -1420,7 +1424,7 @@
               help.textContent = description + '. These privacy effects are baked into both the private-safe copy and the marked-up copy.';
             }
             if (key === 'crop') help.textContent = 'Crop: drag a rectangle around the area to keep. The crop is applied when you use the screenshot.';
-            options.hidden = key === 'move';
+            options.hidden = !['pen', 'highlight', 'arrow', 'line', 'rect', 'ellipse', 'text'].includes(key);
             textLabel.hidden = key !== 'text';
             fontLabel.hidden = key !== 'text';
           });
@@ -1469,7 +1473,7 @@
       fontSize.disabled = true;
       fontLabel.append(fontSize);
       options.append(colourLabel, widthLabel, textLabel, fontLabel);
-      options.hidden = currentTool === 'move';
+      options.hidden = !['pen', 'highlight', 'arrow', 'line', 'rect', 'ellipse', 'text'].includes(currentTool);
       textLabel.hidden = true;
       fontLabel.hidden = true;
 
@@ -1573,6 +1577,17 @@
         historyMore.setAttribute('aria-expanded', String(expanded));
       });
       history.append(undo, redo, clear, resetCrop, adjustImage, historyMore);
+      // On phones, keep Undo/Redo beside the title; the history drawer stays in More tools.
+      if (mobilePaintMode) {
+        undo.classList.add('bug-studio-quick-history');
+        redo.classList.add('bug-studio-quick-history');
+        undo.setAttribute('aria-label', 'Undo');
+        redo.setAttribute('aria-label', 'Redo');
+        undo.title = 'Undo last edit';
+        redo.title = 'Redo last edit';
+        headerActions.insertBefore(undo, modeButton);
+        headerActions.insertBefore(redo, modeButton);
+      }
 
       const zoomBar = el('div', 'bug-editor-zoombar bug-studio-zoom');
       const zoomLabel = el('label', 'bug-editor-zoom', 'Zoom');
