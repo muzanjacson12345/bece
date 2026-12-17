@@ -3668,8 +3668,6 @@
           }
         });
         await renderProjects();
-        await renderCloudInvitations();
-        await renderCloudProjects();
       };
       const openTemplateLibrary = async () => {
         const account = getScreenshotStudioAccount();
