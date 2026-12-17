@@ -1332,6 +1332,26 @@
         eraser: ['m4 15 9-10a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3l-7 7H8z', 'm11 9 7 7', 'M13 19h7'],
         crop: ['M7 3v14a3 3 0 0 0 3 3h11', 'M3 7h14a3 3 0 0 1 3 3v11'],
         spotlight: ['M12 3v3', 'M12 18v3', 'M3 12h3', 'M18 12h3', 'M7 7l2 2', 'm15 15 2 2', 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z']
+        close: ['M6 6l12 12', 'M18 6 6 18'],
+        rotateLeft: ['M4 10H1l4-4 4 4H6v2a6 6 0 0 0 10.2 4.2', 'M4 14v-2'],
+        rotateRight: ['M20 10h3l-4-4-4 4h3v2a6 6 0 0 1-10.2 4.2', 'M20 14v-2'],
+        flipHorizontal: ['M12 3v18', 'M4 7v10l6-5z', 'M20 7v10l-6-5z'],
+        flipVertical: ['M3 12h18', 'M7 4h10l-5 6z', 'M7 20h10l-5-6z'],
+        reset: ['M20 7v5h-5', 'M4 17v-5h5', 'M5 9a7.5 7.5 0 0 1 13-2l2 2', 'M4 15l2 2a7.5 7.5 0 0 0 13-2'],
+        zoomOut: ['M5 12h14'], zoomIn: ['M12 5v14', 'M5 12h14'],
+        fit: ['M8 3H3v5', 'M16 3h5v5', 'M3 16v5h5', 'M21 16v5h-5'],
+        clear: ['M4 7h16', 'M9 7V4h6v3', 'm6 7 1 14h10l1-14', 'M10 11v6', 'M14 11v6'],
+        layers: ['m12 3 9 5-9 5-9-5 9-5', 'M3 12l9 5 9-5', 'M3 16l9 5 9-5'],
+        edit: ['m4 20 4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16z', 'm14.5 6.5 3 3', 'M4 20h6'],
+        eye: ['M2.5 12s3.3-7 9.5-7 9.5 7 9.5 7-3.3 7-9.5 7-9.5-7-9.5-7z', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'],
+        eyeOff: ['m3 3 18 18', 'M10.6 10.6a2 2 0 0 0 2.8 2.8', 'M9.9 5.2A10.8 10.8 0 0 1 12 5c5.2 0 8.5 4.2 9.5 7-.4 1.1-1.2 2.4-2.4 3.6', 'M6.2 6.2C3.9 7.7 2.8 9.9 2.5 12c.4 1.1 1.2 2.5 2.5 3.8A10.2 10.2 0 0 0 12 19c1 0 2-.2 2.9-.5'],
+        lock: ['M5 10h14v11H5z', 'M8 10V7a4 4 0 0 1 8 0v3'],
+        chevronUp: ['m6 15 6-6 6 6'], chevronDown: ['m6 9 6 6 6-6'],
+        download: ['M12 3v12', 'm7 10 5 5 5-5', 'M4 17v4h16v-4'],
+        copy: ['M8 8h12v13H8z', 'M4 16H3V3h13v2'], check: ['m5 12 4 4 10-10'],
+        adjust: ['M4 7h10', 'M18 7h2', 'M14 4v6', 'M4 17h2', 'M10 17h10', 'M7 14v6'],
+        export: ['M12 3v12', 'm7 10 5 5 5-5', 'M4 18v3h16v-3'],
+        more: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01']
       });
       const makeStudioIcon = key => {
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -1350,6 +1370,29 @@
         });
         return svg;
       };
+      const setStudioButtonFace = (button, iconName, label) => {
+        button.replaceChildren(makeStudioIcon(iconName), el('span', 'bug-studio-action-label', label));
+        button.classList.add('bug-studio-icon-button');
+        button.dataset.studioIcon = iconName;
+        button.title = label;
+        button.setAttribute('aria-label', label);
+        return button;
+      };
+      const updateStudioButtonLabel = (button, label) => {
+        const textNode = button.querySelector('.bug-studio-action-label');
+        if (textNode) textNode.textContent = label;
+        else button.textContent = label;
+        button.title = label;
+        button.setAttribute('aria-label', label);
+      };
+      const animateStudioButton = (button, motionName) => {
+        if (!button) return;
+        button.dataset.studioMotion = motionName || button.dataset.studioIcon || 'tap';
+        button.classList.remove('is-animating');
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        void button.offsetWidth;
+        button.classList.add('is-animating');
+      };
       const resolution = el('span', 'bug-studio-resolution', image.naturalWidth + ' × ' + image.naturalHeight);
       const projectLibraryButton = el('button', 'bug-studio-projects-button', 'Projects');
       projectLibraryButton.replaceChildren(makeStudioIcon('projects'), el('span', 'bug-studio-header-label', 'Projects'));
@@ -1362,9 +1405,9 @@
       templatesButton.setAttribute('aria-label', 'Open screenshot templates');
       templatesButton.title = 'Screenshot templates';
       const mobileEditor = !!(window.matchMedia && window.matchMedia('(max-width:700px)').matches);
-      const close = el('button', 'bug-editor-close', 'Close');
+      const close = setStudioButtonFace(el('button', 'bug-editor-close'), 'close', 'Close');
       close.type = 'button';
-      close.setAttribute('aria-label', 'Close screenshot editor');
+      close.addEventListener('click', () => animateStudioButton(close, 'tap'));
       headerActions.append(resolution, projectLibraryButton, templatesButton, close);
       header.append(brand, headerActions);
 
@@ -1437,6 +1480,7 @@
           button.setAttribute('aria-label', label + ': ' + description);
           button.setAttribute('aria-pressed', String(key === currentTool));
           button.addEventListener('click', () => {
+            animateStudioButton(button, 'tap');
             currentTool = key;
             groupLabel.textContent = groupName;
             groupToggle.setAttribute('aria-label', 'Selected ' + groupName + ' tools');
@@ -1509,14 +1553,19 @@
       imageControls.hidden = true;
       imageControls.setAttribute('aria-label', 'Image adjustment controls');
       const orientationRow = el('div', 'bug-studio-adjustment-row');
-      const rotateLeft = el('button', 'bug-tool-button', 'Rotate −90°');
-      const rotateRight = el('button', 'bug-tool-button', 'Rotate +90°');
-      const flipHorizontal = el('button', 'bug-tool-button', 'Flip horizontal');
-      const flipVertical = el('button', 'bug-tool-button', 'Flip vertical');
-      const resetImageEdits = el('button', 'bug-tool-button', 'Reset image');
+      const rotateLeft = setStudioButtonFace(el('button', 'bug-tool-button'), 'rotateLeft', 'Rotate −90°');
+      const rotateRight = setStudioButtonFace(el('button', 'bug-tool-button'), 'rotateRight', 'Rotate +90°');
+      const flipHorizontal = setStudioButtonFace(el('button', 'bug-tool-button'), 'flipHorizontal', 'Flip horizontal');
+      const flipVertical = setStudioButtonFace(el('button', 'bug-tool-button'), 'flipVertical', 'Flip vertical');
+      const resetImageEdits = setStudioButtonFace(el('button', 'bug-tool-button'), 'reset', 'Reset image');
       [rotateLeft, rotateRight, flipHorizontal, flipVertical, resetImageEdits]
         .forEach(button => { button.type = 'button'; });
       orientationRow.append(rotateLeft, rotateRight, flipHorizontal, flipVertical, resetImageEdits);
+      rotateLeft.addEventListener('click', () => animateStudioButton(rotateLeft, 'rotateLeft'));
+      rotateRight.addEventListener('click', () => animateStudioButton(rotateRight, 'rotateRight'));
+      flipHorizontal.addEventListener('click', () => animateStudioButton(flipHorizontal, 'flipHorizontal'));
+      flipVertical.addEventListener('click', () => animateStudioButton(flipVertical, 'flipVertical'));
+      resetImageEdits.addEventListener('click', () => animateStudioButton(resetImageEdits, 'reset'));
 
       const filterRow = el('div', 'bug-studio-filter-row');
       const makeFilterControl = (labelText, min, max, value, ariaLabel) => {
@@ -1582,33 +1631,40 @@
       imageControls.append(orientationRow, filterRow, resizeRow);
 
       const history = el('div', 'bug-studio-history');
-      const undo = el('button', 'bug-tool-button', 'Undo');
-      const redo = el('button', 'bug-tool-button', 'Redo');
-      const clear = el('button', 'bug-tool-button', 'Clear');
-      const resetCrop = el('button', 'bug-tool-button', 'Reset crop');
-      const adjustImage = el('button', 'bug-tool-button bug-studio-adjust-toggle', 'Adjust image');
+      const undo = setStudioButtonFace(el('button', 'bug-tool-button'), 'undo', 'Undo');
+      const redo = setStudioButtonFace(el('button', 'bug-tool-button'), 'redo', 'Redo');
+      const clear = setStudioButtonFace(el('button', 'bug-tool-button'), 'clear', 'Clear');
+      const resetCrop = setStudioButtonFace(el('button', 'bug-tool-button'), 'reset', 'Reset crop');
+      const adjustImage = setStudioButtonFace(el('button', 'bug-tool-button bug-studio-adjust-toggle'), 'adjust', 'Adjust image');
       [undo, redo, clear, resetCrop, adjustImage].forEach(button => { button.type = 'button'; });
       if (mobileEditor) {
-        undo.replaceChildren(makeStudioIcon('undo'), el('span', 'bug-studio-quick-label', 'Undo'));
-        redo.replaceChildren(makeStudioIcon('redo'), el('span', 'bug-studio-quick-label', 'Redo'));
+        undo.classList.add('bug-studio-quick-history');
+        redo.classList.add('bug-studio-quick-history');
       }
       adjustImage.setAttribute('aria-expanded', 'false');
       adjustImage.addEventListener('click', () => {
         imageControls.hidden = !imageControls.hidden;
         adjustImage.setAttribute('aria-expanded', String(!imageControls.hidden));
-        adjustImage.textContent = imageControls.hidden ? 'Adjust image' : 'Hide image tools';
+        updateStudioButtonLabel(adjustImage, imageControls.hidden ? 'Adjust image' : 'Hide image tools');
+        animateStudioButton(adjustImage, 'tap');
       });
       history.dataset.mobileExpanded = 'false';
-      const historyMore = el('button', 'bug-tool-button bug-studio-history-more', 'More');
+      const historyMore = setStudioButtonFace(el('button', 'bug-tool-button bug-studio-history-more'), 'more', 'More');
       historyMore.type = 'button';
       historyMore.setAttribute('aria-expanded', 'false');
       historyMore.addEventListener('click', () => {
         const expanded = history.dataset.mobileExpanded !== 'true';
         history.dataset.mobileExpanded = String(expanded);
-        historyMore.textContent = expanded ? 'Less' : 'More';
+        updateStudioButtonLabel(historyMore, expanded ? 'Less' : 'More');
+        animateStudioButton(historyMore, 'tap');
         historyMore.setAttribute('aria-expanded', String(expanded));
       });
       history.append(undo, redo, clear, resetCrop, adjustImage, historyMore);
+      undo.addEventListener('click', () => animateStudioButton(undo, 'undo'));
+      redo.addEventListener('click', () => animateStudioButton(redo, 'redo'));
+      clear.addEventListener('click', () => animateStudioButton(clear, 'tap'));
+      resetCrop.addEventListener('click', () => animateStudioButton(resetCrop, 'reset'));
+      adjustImage.addEventListener('click', () => animateStudioButton(adjustImage, 'tap'));
       if (mobileEditor) {
         undo.classList.add('bug-studio-quick-history');
         redo.classList.add('bug-studio-quick-history');
@@ -1622,16 +1678,17 @@
 
       const zoomBar = el('div', 'bug-editor-zoombar bug-studio-zoom');
       const zoomLabel = el('label', 'bug-editor-zoom', 'Zoom');
-      const zoomOut = el('button', 'bug-zoom-button', '−');
+      const zoomOut = setStudioButtonFace(el('button', 'bug-zoom-button'), 'zoomOut', 'Zoom out');
       const zoom = document.createElement('input');
       zoom.type = 'range';
       zoom.setAttribute('aria-label', 'Screenshot zoom');
       const zoomReadout = el('output', 'bug-zoom-readout', '100%');
-      const zoomIn = el('button', 'bug-zoom-button', '+');
-      const fitButton = el('button', 'bug-zoom-button bug-zoom-fit', 'Fit');
+      const zoomIn = setStudioButtonFace(el('button', 'bug-zoom-button'), 'zoomIn', 'Zoom in');
+      const fitButton = setStudioButtonFace(el('button', 'bug-zoom-button bug-zoom-fit'), 'fit', 'Fit');
       [zoomOut, zoomIn, fitButton].forEach(button => { button.type = 'button'; });
       zoomLabel.append(zoom);
       zoomBar.append(zoomLabel, zoomOut, zoomReadout, zoomIn, fitButton);
+      [zoomOut, zoomIn, fitButton].forEach(button => button.addEventListener('click', () => animateStudioButton(button, 'tap')));
 
       const workspace = el('div', 'bug-editor-workspace bug-studio-workspace');
       const viewport = el('div', 'bug-editor-viewport bug-studio-viewport');
@@ -1673,12 +1730,12 @@
       const layerPanel = el('aside', 'bug-editor-layers bug-studio-layers');
       const layerHead = el('div', 'bug-studio-layers-head');
       const layerCount = el('span', 'bug-studio-layer-count', '0');
-      const editLayerButton = el('button', 'bug-tool-button bug-studio-layer-edit-toggle', 'Edit');
+      const editLayerButton = setStudioButtonFace(el('button', 'bug-tool-button bug-studio-layer-edit-toggle'), 'edit', 'Edit');
       editLayerButton.type = 'button';
       editLayerButton.disabled = true;
       editLayerButton.setAttribute('aria-label', 'Edit selected layer properties');
       editLayerButton.setAttribute('aria-expanded', 'false');
-      const layerToggle = el('button', 'bug-tool-button bug-studio-layer-toggle', 'Show layers');
+      const layerToggle = setStudioButtonFace(el('button', 'bug-tool-button bug-studio-layer-toggle'), 'layers', 'Show layers');
       layerToggle.type = 'button';
       layerToggle.setAttribute('aria-expanded', 'false');
       layerToggle.setAttribute('aria-label', 'Show screenshot layers');
@@ -1686,7 +1743,8 @@
       layerToggle.addEventListener('click', () => {
         const expanded = layerPanel.dataset.mobileExpanded !== 'true';
         layerPanel.dataset.mobileExpanded = String(expanded);
-        layerToggle.textContent = expanded ? 'Hide layers' : 'Show layers';
+        updateStudioButtonLabel(layerToggle, expanded ? 'Hide layers' : 'Show layers');
+        animateStudioButton(layerToggle, 'tap');
         layerToggle.setAttribute('aria-expanded', String(expanded));
         layerToggle.setAttribute('aria-label', expanded ? 'Hide screenshot layers' : 'Show screenshot layers');
       });
@@ -1698,7 +1756,7 @@
       layerProperties.setAttribute('aria-label', 'Selected layer properties');
       const layerPropertiesHead = el('div', 'bug-studio-layer-properties-head');
       layerPropertiesHead.append(el('strong', '', 'Selected layer'));
-      const closeLayerProperties = el('button', 'bug-tool-button', 'Close');
+      const closeLayerProperties = setStudioButtonFace(el('button', 'bug-tool-button'), 'close', 'Close');
       closeLayerProperties.type = 'button';
       closeLayerProperties.setAttribute('aria-label', 'Close layer properties');
       layerPropertiesHead.append(closeLayerProperties);
@@ -1749,7 +1807,7 @@
       const note = el('p', 'bug-editor-note bug-studio-note',
         'Your private-safe copy and marked-up copy stay separate. Blur, pixelate and cover are baked into both copies.');
       note.setAttribute('aria-live', 'polite');
-      const cancel = el('button', 'btn btn-ghost', 'Cancel');
+      const cancel = setStudioButtonFace(el('button', 'btn btn-ghost'), 'close', 'Cancel');
       const exportFormatLabel = el('label', 'bug-studio-export-format');
       const exportFormatCaption = el('span', '', 'Export format');
       const exportFormat = document.createElement('select');
@@ -1757,30 +1815,34 @@
       exportFormat.setAttribute('aria-label', 'Download image format');
       exportFormat.append(new Option('PNG', 'image/png'), new Option('JPEG', 'image/jpeg'));
       exportFormatLabel.append(exportFormatCaption, exportFormat);
-      const download = el('button', 'btn btn-ghost bug-studio-download', 'Download image');
-      const copyImageButton = el('button', 'btn btn-ghost bug-studio-copy', 'Copy image');
-      const save = el('button', 'btn btn-primary', 'Use screenshot');
+      const download = setStudioButtonFace(el('button', 'btn btn-ghost bug-studio-download'), 'download', 'Download image');
+      const copyImageButton = setStudioButtonFace(el('button', 'btn btn-ghost bug-studio-copy'), 'copy', 'Copy image');
+      const save = setStudioButtonFace(el('button', 'btn btn-primary'), 'check', 'Use screenshot');
       [cancel, download, copyImageButton, save].forEach(button => { button.type = 'button'; });
       const actions = el('div', 'bug-editor-actions bug-studio-actions');
       const secondaryActions = el('div', 'bug-studio-secondary-actions');
       secondaryActions.dataset.expanded = 'false';
       secondaryActions.append(exportFormatLabel, download, copyImageButton);
-      const exportToggle = el('button', 'bug-tool-button bug-studio-export-toggle', 'More options');
+      const exportToggle = setStudioButtonFace(el('button', 'bug-tool-button bug-studio-export-toggle'), 'export', 'More options');
       exportToggle.type = 'button';
       exportToggle.setAttribute('aria-expanded', 'false');
       if (mobileEditor) {
-        exportToggle.textContent = 'Export';
+        updateStudioButtonLabel(exportToggle, 'Export');
         exportToggle.title = 'Download or copy this screenshot';
       }
       exportToggle.addEventListener('click', () => {
         const expanded = secondaryActions.dataset.expanded !== 'true';
         secondaryActions.dataset.expanded = String(expanded);
-        exportToggle.textContent = expanded ? 'Hide options' : 'More options';
+        updateStudioButtonLabel(exportToggle, expanded ? 'Hide options' : 'More options');
+        animateStudioButton(exportToggle, 'tap');
         exportToggle.setAttribute('aria-expanded', String(expanded));
       });
       if (mobileEditor) actions.append(cancel, save);
       else actions.append(cancel, save, exportToggle, secondaryActions);
       footer.append(note, actions);
+      [cancel, download, copyImageButton, save].forEach(button => {
+        button.addEventListener('click', () => animateStudioButton(button, button === save ? 'check' : 'tap'));
+      });
 
       const mobileDrawer = el('div', 'bug-studio-mobile-drawer');
       mobileDrawer.setAttribute('role', 'region');
@@ -2449,12 +2511,12 @@
         if (shouldOpen && mobileEditor) {
           // The compact layer strip expands automatically when its inspector opens.
           layerPanel.dataset.mobileExpanded = 'true';
-          layerToggle.textContent = 'Hide layers';
+          updateStudioButtonLabel(layerToggle, 'Hide layers');
           layerToggle.setAttribute('aria-expanded', 'true');
           layerToggle.setAttribute('aria-label', 'Hide screenshot layers');
         }
         editLayerButton.setAttribute('aria-expanded', String(shouldOpen));
-        editLayerButton.textContent = shouldOpen ? 'Done' : 'Edit';
+        updateStudioButtonLabel(editLayerButton, shouldOpen ? 'Done' : 'Edit');
       };
       const refreshLayerProperties = () => {
         const selected = findSelectedLayer();
@@ -2489,7 +2551,7 @@
         propertyWidth.value = String(Math.max(1, Math.min(80, Math.round(Number(selected.width) || 7))));
         if (document.activeElement !== propertyText) propertyText.value = isText ? String(selected.text || '').slice(0, 120) : '';
         propertyFont.value = String(Math.max(10, Math.min(200, Math.round(Number(selected.fontSize) || 28))));
-        editLayerButton.textContent = layerProperties.hidden ? 'Edit' : 'Done';
+        updateStudioButtonLabel(editLayerButton, layerProperties.hidden ? 'Edit' : 'Done');
         editLayerButton.setAttribute('aria-expanded', String(!layerProperties.hidden));
       };
       editLayerButton.addEventListener('click', () => setLayerPropertiesOpen(layerProperties.hidden));
@@ -2527,8 +2589,8 @@
         input.addEventListener('blur', () => commitPendingInspectorHistory());
       });
 
+      let lastLayerListSignature = null;
       const refreshLayers = () => {
-        layerList.replaceChildren();
         layerHead.querySelector('.bug-studio-layer-count').textContent = String(strokes.length);
         canvas.dataset.selectedLayerId = selectedLayerId === null ? '' : String(selectedLayerId);
         const selectedForData = findSelectedLayer();
@@ -2537,6 +2599,12 @@
           ? String(Number(selectedForData.fontSize) || 24) : '';
         redrawSelectionOverlay();
         refreshLayerProperties();
+        const layerListSignature = String(selectedLayerId === null ? '' : selectedLayerId) + '|' + strokes
+          .map(stroke => [stroke.id, stroke.tool, stroke.visible === false ? 0 : 1].join(':'))
+          .join('|');
+        if (layerListSignature === lastLayerListSignature) return;
+        lastLayerListSignature = layerListSignature;
+        layerList.replaceChildren();
         if (!strokes.length) {
           layerList.append(el('p', 'bug-studio-empty-layers', 'Your edits will appear here.'));
           return;
@@ -2551,22 +2619,27 @@
           name.setAttribute('aria-pressed', String(selectedLayerId === stroke.id));
           name.onclick = () => { selectedLayerId = stroke.id; refreshLayers(); };
           const privacy = isPrivacyLayer(stroke);
-          const visibility = el('button', 'bug-studio-layer-action', privacy ? '🔒' : (stroke.visible === false ? '○' : '◉'));
+          const visibility = setStudioButtonFace(el('button', 'bug-studio-layer-action'),
+            privacy ? 'lock' : (stroke.visible === false ? 'eyeOff' : 'eye'),
+            privacy ? 'Privacy layers are locked on' : (stroke.visible === false ? 'Show layer' : 'Hide layer'));
+          visibility.classList.add('is-icon-only');
           visibility.type = 'button';
-          visibility.title = privacy ? 'Privacy layers are locked on' : (stroke.visible === false ? 'Show layer' : 'Hide layer');
           visibility.disabled = privacy;
           visibility.onclick = () => {
+            animateStudioButton(visibility, 'tap');
             commitPendingInspectorHistory();
             const before = captureEditorHistoryState();
             stroke.visible = stroke.visible === false;
             recordEditorHistorySnapshot(before);
             redraw();
           };
-          const up = el('button', 'bug-studio-layer-action', '↑');
+          const up = setStudioButtonFace(el('button', 'bug-studio-layer-action'), 'chevronUp', 'Move layer up');
+          up.classList.add('is-icon-only');
           up.type = 'button';
           up.title = 'Move layer up';
           up.disabled = index === strokes.length - 1;
           up.onclick = () => {
+            animateStudioButton(up, 'tap');
             commitPendingInspectorHistory();
             const before = captureEditorHistoryState();
             const item = strokes.splice(index, 1)[0];
@@ -2574,11 +2647,13 @@
             recordEditorHistorySnapshot(before);
             redraw();
           };
-          const down = el('button', 'bug-studio-layer-action', '↓');
+          const down = setStudioButtonFace(el('button', 'bug-studio-layer-action'), 'chevronDown', 'Move layer down');
+          down.classList.add('is-icon-only');
           down.type = 'button';
           down.title = 'Move layer down';
           down.disabled = index === 0;
           down.onclick = () => {
+            animateStudioButton(down, 'tap');
             commitPendingInspectorHistory();
             const before = captureEditorHistoryState();
             const item = strokes.splice(index, 1)[0];
@@ -2586,10 +2661,12 @@
             recordEditorHistorySnapshot(before);
             redraw();
           };
-          const remove = el('button', 'bug-studio-layer-action bug-studio-layer-remove', '×');
+          const remove = setStudioButtonFace(el('button', 'bug-studio-layer-action bug-studio-layer-remove'), 'clear', privacy ? 'Remove this privacy effect' : 'Delete layer');
+          remove.classList.add('is-icon-only');
           remove.type = 'button';
           remove.title = privacy ? 'Remove this privacy effect' : 'Delete layer';
           remove.onclick = () => {
+            animateStudioButton(remove, 'tap');
             const position = strokes.findIndex(item => item.id === stroke.id);
             if (position < 0) return;
             commitPendingInspectorHistory();
@@ -2626,9 +2703,15 @@
 
       const redrawDrawingOnly = () => {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        strokes.filter(stroke => stroke.tool !== 'crop' && stroke.visible !== false)
+        strokes.filter(stroke => stroke.tool !== 'crop' && !isPrivacyLayer(stroke) && stroke.visible !== false)
           .forEach(stroke => drawStroke(ctx, stroke, image));
-        if (activeStroke && activeStroke.tool !== 'crop') drawStroke(ctx, activeStroke, image);
+        if (activeStroke && activeStroke.tool !== 'crop' && !isPrivacyLayer(activeStroke)) {
+          drawStroke(ctx, activeStroke, image);
+        }
+        // Locked privacy masks remain visible above ordinary annotation and eraser strokes.
+        strokes.filter(isPrivacyLayer)
+          .forEach(stroke => drawStroke(ctx, { ...stroke, visible: true }, image));
+        if (activeStroke && isPrivacyLayer(activeStroke)) drawStroke(ctx, activeStroke, image);
         redrawCrop();
         redrawSelectionOverlay();
       };
@@ -3986,10 +4069,18 @@
         out.filter = imageFilter();
         out.drawImage(image, 0, 0);
         out.restore();
-        const selectedStrokes = includePrivacyOnly
-          ? strokes.filter(stroke => isPrivacyLayer(stroke))
-          : strokes.filter(stroke => stroke.tool !== 'crop' && stroke.visible !== false);
-        selectedStrokes.forEach(stroke => drawStroke(out, { ...stroke, visible: true }, image));
+        const markLayer = document.createElement('canvas');
+        markLayer.width = result.width;
+        markLayer.height = result.height;
+        const markContext = markLayer.getContext('2d');
+        if (!markContext) throw new Error('Image editing is unavailable in this browser.');
+        const annotationLayers = includePrivacyOnly
+          ? []
+          : strokes.filter(stroke => stroke.tool !== 'crop' && !isPrivacyLayer(stroke) && stroke.visible !== false);
+        annotationLayers.forEach(stroke => drawStroke(markContext, stroke, image));
+        strokes.filter(isPrivacyLayer)
+          .forEach(stroke => drawStroke(markContext, { ...stroke, visible: true }, image));
+        out.drawImage(markLayer, 0, 0);
         return result;
       };
 
@@ -4075,7 +4166,8 @@
       save.addEventListener('click', async () => {
         if (activeStroke) finishStroke();
         save.disabled = true;
-        save.textContent = 'Preparing…';
+        updateStudioButtonLabel(save, 'Preparing…');
+        animateStudioButton(save, 'loading');
         try {
           const privacyStrokes = strokes.filter(stroke => isPrivacyLayer(stroke));
           const privacyBase = privacyBaseImage || image;
@@ -4099,7 +4191,7 @@
           const draftSaved = await flushProjectAutosave();
           if (!draftSaved && !window.confirm('Your editable project draft could not be saved. Use this screenshot anyway and close without keeping the editable project changes?')) {
             save.disabled = false;
-            save.textContent = 'Use screenshot';
+            updateStudioButtonLabel(save, 'Use screenshot');
             return;
           }
           if (cleanup() && onDone) {
@@ -4116,7 +4208,7 @@
           }
         } catch (error) {
           save.disabled = false;
-          save.textContent = 'Use screenshot';
+          updateStudioButtonLabel(save, 'Use screenshot');
           note.textContent = error && error.message ? error.message : 'Could not prepare this image.';
         }
       });
