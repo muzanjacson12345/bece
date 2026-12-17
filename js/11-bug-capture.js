@@ -17,6 +17,76 @@
     return node;
   };
 
+  const ICON_PATHS = Object.freeze({
+    sparkles: 'M12 3l1.4 5.6L19 10l-5.6 1.4L12 17l-1.4-5.6L5 10l5.6-1.4L12 3ZM19 15l.7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7L19 15ZM5 2l.6 2.4L8 5l-2.4.6L5 8l-.6-2.4L2 5l2.4-.6L5 2Z',
+    move: 'M5 9 2 12l3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M12 2v20M2 12h20',
+    pen: 'm4 20 4.2-1 10.9-10.9a2.1 2.1 0 0 0-3-3L5.2 16l-1.2 4ZM14.8 6.2l3 3',
+    highlighter: 'm4 15 8.8-8.8a2.1 2.1 0 0 1 3 3L7 18H4v-3ZM12 7l5 5M3 21h18',
+    arrow: 'M6 18 18 6M8 6h10v10',
+    line: 'M5 19 19 5',
+    square: 'M4 4h16v16H4z',
+    circle: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z',
+    type: 'M4 7V4h16v3M12 4v16M8 20h8',
+    eyeOff: 'm3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.8 10.8 0 0 1 12 5c5.2 0 8.5 4.2 9.5 7-.4 1.1-1.2 2.4-2.4 3.6M6.2 6.2C3.9 7.7 2.8 9.9 2.5 12c.4 1.1 1.2 2.5 2.5 3.8A10.2 10.2 0 0 0 12 19c1 0 2-.2 2.9-.5',
+    grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+    shield: 'M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z',
+    eraser: 'm7 20-4-4a2 2 0 0 1 0-2.8l8.2-8.2a2 2 0 0 1 2.8 0l6 6a2 2 0 0 1 0 2.8L14 20H7ZM11 7l7 7M14 20h6',
+    crop: 'M7 3v14a2 2 0 0 0 2 2h12M3 7h14a2 2 0 0 1 2 2v12',
+    undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-2',
+    redo: 'm15 14 5-5-5-5m5 5H10a6 6 0 0 0 0 12h2',
+    trash: 'M4 7h16M9 7V4h6v3m-9 0 1 14h10l1-14M10 11v6m4-6v6',
+    reset: 'M20 7v5h-5M4 17v-5h5M5 9a7.5 7.5 0 0 1 13-2l2 2M4 15l2 2a7.5 7.5 0 0 0 13-2',
+    minus: 'M5 12h14',
+    plus: 'M12 5v14M5 12h14',
+    maximize: 'M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5',
+    layers: 'm12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5',
+    chevronDown: 'm6 9 6 6 6-6',
+    chevronUp: 'm6 15 6-6 6 6',
+    eye: 'M2.5 12s3.3-7 9.5-7 9.5 7 9.5 7-3.3 7-9.5 7-9.5-7-9.5-7Z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
+    lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3',
+    close: 'M6 6l12 12M18 6 6 18',
+    download: 'M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4',
+    check: 'm5 12 4 4L19 6',
+    palette: 'M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1.5-3.3c-.8-1.1 0-2.7 1.3-2.7H18a3 3 0 0 0 3-3C21 7.5 17 3 12 3Z M7.5 10h.1M11 7h.1M16 8h.1',
+    brush: 'm14 5 5 5M4 20c3 0 4-1 5-4L20 5a2.1 2.1 0 0 0-3-3L6 13c-3 1-4 4-2 7Z',
+    spinner: 'M12 3a9 9 0 1 0 9 9'
+  });
+
+  const makeIcon = (name, size = 17) => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', String(size));
+    svg.setAttribute('height', String(size));
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.8');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.classList.add('bug-studio-icon');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', ICON_PATHS[name] || ICON_PATHS.sparkles);
+    svg.append(path);
+    return svg;
+  };
+
+  const setButtonFace = (button, iconName, label) => {
+    button.replaceChildren(makeIcon(iconName), el('span', 'bug-studio-button-label', label));
+    button.dataset.icon = iconName;
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.classList.add('has-icon');
+    return button;
+  };
+
+  const animateIcon = button => {
+    if (!button) return;
+    button.classList.remove('is-animating');
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    void button.offsetWidth;
+    button.classList.add('is-animating');
+  };
+
   function loadCaptureLibrary() {
     if (typeof window.html2canvas === 'function') return Promise.resolve(window.html2canvas);
     if (libraryPromise) return libraryPromise;
@@ -472,7 +542,8 @@
       const shell = el('div', 'bug-editor-shell bug-studio-shell');
       const header = el('header', 'bug-editor-header bug-studio-header');
       const brand = el('div', 'bug-studio-brand');
-      const brandIcon = el('span', 'bug-studio-brand-icon', '✦');
+      const brandIcon = el('span', 'bug-studio-brand-icon');
+      brandIcon.append(makeIcon('sparkles', 20));
       const heading = el('div', 'bug-editor-heading');
       heading.append(
         el('strong', '', 'Screenshot Studio'),
@@ -481,25 +552,26 @@
       brand.append(brandIcon, heading);
       const headerActions = el('div', 'bug-studio-header-actions');
       const resolution = el('span', 'bug-studio-resolution', image.naturalWidth + ' × ' + image.naturalHeight);
-      const close = el('button', 'bug-editor-close', 'Close');
+      const close = el('button', 'bug-editor-close');
+      setButtonFace(close, 'close', 'Close');
       close.type = 'button';
       headerActions.append(resolution, close);
       header.append(brand, headerActions);
 
       const tools = [
-        ['move', 'Move', 'Navigate the image'],
-        ['pen', 'Pen', 'Freehand pen'],
-        ['highlight', 'Highlight', 'Transparent highlighter'],
-        ['arrow', 'Arrow', 'Point to a detail'],
-        ['line', 'Line', 'Straight line'],
-        ['rect', 'Rectangle', 'Rectangle outline'],
-        ['ellipse', 'Ellipse', 'Ellipse outline'],
-        ['text', 'Text', 'Add a text label'],
-        ['blur', 'Blur', 'Blur private details'],
-        ['pixelate', 'Pixelate', 'Pixelate private details'],
-        ['cover', 'Cover', 'Opaque privacy cover'],
-        ['eraser', 'Eraser', 'Erase annotation marks'],
-        ['crop', 'Crop', 'Choose an export crop']
+        ['move', 'Move', 'Navigate the image', 'move'],
+        ['pen', 'Pen', 'Freehand pen', 'pen'],
+        ['highlight', 'Highlight', 'Transparent highlighter', 'highlighter'],
+        ['arrow', 'Arrow', 'Point to a detail', 'arrow'],
+        ['line', 'Line', 'Straight line', 'line'],
+        ['rect', 'Rectangle', 'Rectangle outline', 'square'],
+        ['ellipse', 'Ellipse', 'Ellipse outline', 'circle'],
+        ['text', 'Text', 'Add a text label', 'type'],
+        ['blur', 'Blur', 'Blur private details', 'eyeOff'],
+        ['pixelate', 'Pixelate', 'Pixelate private details', 'grid'],
+        ['cover', 'Cover', 'Opaque privacy cover', 'shield'],
+        ['eraser', 'Eraser', 'Erase annotation marks', 'eraser'],
+        ['crop', 'Crop', 'Choose an export crop', 'crop']
       ];
       let currentTool = 'move';
       let selectedLayerId = null;
@@ -516,14 +588,16 @@
         const group = el('div', 'bug-studio-tool-group');
         group.append(el('span', 'bug-studio-tool-group-title', groupName));
         const buttons = el('div', 'bug-studio-tool-buttons');
-        tools.filter(item => keys.includes(item[0])).forEach(([key, label, description]) => {
-          const button = el('button', 'bug-tool-button bug-studio-tool-button', label);
+        tools.filter(item => keys.includes(item[0])).forEach(([key, label, description, iconName]) => {
+          const button = el('button', 'bug-tool-button bug-studio-tool-button');
+          setButtonFace(button, iconName, label);
           button.type = 'button';
           button.dataset.tool = key;
           button.title = description;
           button.setAttribute('aria-label', label + ': ' + description);
           button.setAttribute('aria-pressed', String(key === currentTool));
           button.addEventListener('click', () => {
+            animateIcon(button);
             currentTool = key;
             toolButtons.forEach((node, name) => node.setAttribute('aria-pressed', String(name === key)));
             viewport.dataset.navigationMode = key;
@@ -541,6 +615,9 @@
             }
             if (key === 'crop') help.textContent = 'Crop: drag a rectangle around the area to keep. The crop is applied when you use the screenshot.';
             options.hidden = key === 'move';
+            textLabel.hidden = key !== 'text';
+            fontLabel.hidden = key !== 'text';
+            widthLabel.hidden = key === 'text';
           });
           toolButtons.set(key, button);
           buttons.append(button);
@@ -551,12 +628,14 @@
 
       const options = el('div', 'bug-editor-options bug-studio-options');
       const colourLabel = el('label', 'bug-editor-control bug-studio-option', 'Colour');
+      colourLabel.prepend(makeIcon('palette', 14));
       const colour = document.createElement('input');
       colour.type = 'color';
       colour.value = '#e53935';
       colour.setAttribute('aria-label', 'Annotation colour');
       colourLabel.append(colour);
       const widthLabel = el('label', 'bug-editor-control bug-studio-option', 'Brush size');
+      widthLabel.prepend(makeIcon('brush', 14));
       const width = document.createElement('input');
       width.type = 'range';
       width.min = '2';
@@ -565,6 +644,7 @@
       width.setAttribute('aria-label', 'Brush size');
       widthLabel.append(width);
       const textLabel = el('label', 'bug-editor-control bug-studio-text-option', 'Text to insert');
+      textLabel.prepend(makeIcon('type', 14));
       const textInput = document.createElement('input');
       textInput.type = 'text';
       textInput.maxLength = 120;
@@ -573,6 +653,7 @@
       textInput.disabled = true;
       textLabel.append(textInput);
       const fontLabel = el('label', 'bug-editor-control bug-studio-font-option', 'Text size');
+      fontLabel.prepend(makeIcon('type', 14));
       const fontSize = document.createElement('input');
       fontSize.type = 'range';
       fontSize.min = '14';
@@ -584,22 +665,22 @@
       options.append(colourLabel, widthLabel, textLabel, fontLabel);
 
       const history = el('div', 'bug-studio-history');
-      const undo = el('button', 'bug-tool-button', '↶ Undo');
-      const redo = el('button', 'bug-tool-button', '↷ Redo');
-      const clear = el('button', 'bug-tool-button', 'Clear marks');
-      const resetCrop = el('button', 'bug-tool-button', 'Reset crop');
+      const undo = setButtonFace(el('button', 'bug-tool-button'), 'undo', 'Undo');
+      const redo = setButtonFace(el('button', 'bug-tool-button'), 'redo', 'Redo');
+      const clear = setButtonFace(el('button', 'bug-tool-button'), 'trash', 'Clear marks');
+      const resetCrop = setButtonFace(el('button', 'bug-tool-button'), 'reset', 'Reset crop');
       [undo, redo, clear, resetCrop].forEach(button => { button.type = 'button'; });
       history.append(undo, redo, clear, resetCrop);
 
       const zoomBar = el('div', 'bug-editor-zoombar bug-studio-zoom');
       const zoomLabel = el('label', 'bug-editor-zoom', 'Zoom');
-      const zoomOut = el('button', 'bug-zoom-button', '−');
+      const zoomOut = setButtonFace(el('button', 'bug-zoom-button'), 'minus', 'Zoom out');
       const zoom = document.createElement('input');
       zoom.type = 'range';
       zoom.setAttribute('aria-label', 'Screenshot zoom');
       const zoomReadout = el('output', 'bug-zoom-readout', '100%');
-      const zoomIn = el('button', 'bug-zoom-button', '+');
-      const fitButton = el('button', 'bug-zoom-button bug-zoom-fit', 'Fit');
+      const zoomIn = setButtonFace(el('button', 'bug-zoom-button'), 'plus', 'Zoom in');
+      const fitButton = setButtonFace(el('button', 'bug-zoom-button bug-zoom-fit'), 'maximize', 'Fit');
       [zoomOut, zoomIn, fitButton].forEach(button => { button.type = 'button'; });
       zoomLabel.append(zoom);
       zoomBar.append(zoomLabel, zoomOut, zoomReadout, zoomIn, fitButton);
@@ -630,7 +711,22 @@
 
       const layerPanel = el('aside', 'bug-editor-layers bug-studio-layers');
       const layerHead = el('div', 'bug-studio-layers-head');
-      layerHead.append(el('strong', '', 'Layers'), el('span', 'bug-studio-layer-count', '0'));
+      const layerToggle = el('button', 'bug-studio-layer-toggle');
+      layerToggle.type = 'button';
+      setButtonFace(layerToggle, 'layers', 'Layers');
+      const layerCount = el('span', 'bug-studio-layer-count', '0');
+      const layerChevron = makeIcon('chevron-down', 14);
+      layerToggle.append(layerCount, layerChevron);
+      const layersInitiallyOpen = !(window.matchMedia && window.matchMedia('(max-width: 700px)').matches);
+      layerPanel.classList.toggle('is-open', layersInitiallyOpen);
+      layerToggle.setAttribute('aria-expanded', String(layersInitiallyOpen));
+      layerToggle.addEventListener('click', () => {
+        const expanded = layerPanel.classList.toggle('is-open');
+        layerToggle.setAttribute('aria-expanded', String(expanded));
+        layerChevron.style.transform = expanded ? 'rotate(180deg)' : '';
+        animateIcon(layerToggle);
+      });
+      layerHead.append(layerToggle);
       const layerHint = el('p', 'bug-studio-layer-hint', 'Each mark is a separate layer. Privacy effects stay locked on.');
       const layerList = el('div', 'bug-studio-layer-list');
       layerPanel.append(layerHead, layerHint, layerList);
@@ -641,9 +737,9 @@
       const note = el('p', 'bug-editor-note bug-studio-note',
         'Your private-safe copy and marked-up copy stay separate. Blur, pixelate and cover are baked into both copies.');
       note.setAttribute('aria-live', 'polite');
-      const cancel = el('button', 'btn btn-ghost', 'Cancel');
-      const download = el('button', 'btn btn-ghost bug-studio-download', 'Download PNG');
-      const save = el('button', 'btn btn-primary', 'Use screenshot');
+      const cancel = setButtonFace(el('button', 'btn btn-ghost'), 'close', 'Cancel');
+      const download = setButtonFace(el('button', 'btn btn-ghost bug-studio-download'), 'download', 'Download PNG');
+      const save = setButtonFace(el('button', 'btn btn-primary'), 'check', 'Use screenshot');
       cancel.type = download.type = save.type = 'button';
       const actions = el('div', 'bug-editor-actions bug-studio-actions');
       actions.append(cancel, download, save);
@@ -681,9 +777,15 @@
         eraser: 'Eraser', crop: 'Crop frame'
       })[stroke.tool] || 'Annotation';
 
+      let lastLayerSignature = '';
       const refreshLayers = () => {
+        const signature = String(selectedLayerId || '') + '|' + strokes
+          .map(stroke => [stroke.id, stroke.tool, stroke.visible === false ? 0 : 1].join(':'))
+          .join('|');
+        if (signature === lastLayerSignature) return;
+        lastLayerSignature = signature;
         layerList.replaceChildren();
-        layerHead.querySelector('.bug-studio-layer-count').textContent = String(strokes.length);
+        layerCount.textContent = String(strokes.length);
         if (!strokes.length) {
           layerList.append(el('p', 'bug-studio-empty-layers', 'Your edits will appear here.'));
           return;
@@ -697,32 +799,32 @@
           name.setAttribute('aria-pressed', String(selectedLayerId === stroke.id));
           name.onclick = () => { selectedLayerId = stroke.id; refreshLayers(); };
           const privacy = isPrivacyLayer(stroke);
-          const visibility = el('button', 'bug-studio-layer-action', privacy ? '🔒' : (stroke.visible === false ? '○' : '◉'));
+          const visibility = setButtonFace(el('button', 'bug-studio-layer-action'), privacy ? 'lock' : (stroke.visible === false ? 'eyeOff' : 'eye'), privacy ? 'Privacy layer locked' : (stroke.visible === false ? 'Show layer' : 'Hide layer'));
+          visibility.classList.add('is-icon-only');
           visibility.type = 'button';
-          visibility.title = privacy ? 'Privacy layers are locked on' : (stroke.visible === false ? 'Show layer' : 'Hide layer');
           visibility.disabled = privacy;
           visibility.onclick = () => { stroke.visible = stroke.visible === false; redraw(); };
-          const up = el('button', 'bug-studio-layer-action', '↑');
+          const up = setButtonFace(el('button', 'bug-studio-layer-action'), 'chevronUp', 'Move layer up');
+          up.classList.add('is-icon-only');
           up.type = 'button';
-          up.title = 'Move layer up';
           up.disabled = index === strokes.length - 1;
           up.onclick = () => {
             const item = strokes.splice(index, 1)[0];
             strokes.splice(index + 1, 0, item);
             redraw();
           };
-          const down = el('button', 'bug-studio-layer-action', '↓');
+          const down = setButtonFace(el('button', 'bug-studio-layer-action'), 'chevronDown', 'Move layer down');
+          down.classList.add('is-icon-only');
           down.type = 'button';
-          down.title = 'Move layer down';
           down.disabled = index === 0;
           down.onclick = () => {
             const item = strokes.splice(index, 1)[0];
             strokes.splice(index - 1, 0, item);
             redraw();
           };
-          const remove = el('button', 'bug-studio-layer-action bug-studio-layer-remove', '×');
+          const remove = setButtonFace(el('button', 'bug-studio-layer-action bug-studio-layer-remove'), 'trash', privacy ? 'Remove this privacy effect' : 'Delete layer');
+          remove.classList.add('is-icon-only');
           remove.type = 'button';
-          remove.title = privacy ? 'Remove this privacy effect' : 'Delete layer';
           remove.onclick = () => {
             const position = strokes.findIndex(item => item.id === stroke.id);
             if (position >= 0) strokes.splice(position, 1);
@@ -868,10 +970,11 @@
         selectedLayerId = null;
         redraw();
       };
-      undo.addEventListener('click', undoAction);
-      redo.addEventListener('click', redoAction);
-      clear.addEventListener('click', clearAction);
+      undo.addEventListener('click', () => { animateIcon(undo); undoAction(); });
+      redo.addEventListener('click', () => { animateIcon(redo); redoAction(); });
+      clear.addEventListener('click', () => { animateIcon(clear); clearAction(); });
       resetCrop.addEventListener('click', () => {
+        animateIcon(resetCrop);
         strokes = strokes.filter(stroke => stroke.tool !== 'crop');
         redoStack = [];
         redraw();
@@ -977,7 +1080,7 @@
       save.addEventListener('click', async () => {
         if (activeStroke) finishStroke();
         save.disabled = true;
-        save.textContent = 'Preparing…';
+        setButtonFace(save, 'spinner', 'Preparing…');
         try {
           const privacyStrokes = strokes.filter(stroke => isPrivacyLayer(stroke));
           const privacyBase = privacyBaseImage || image;
@@ -1009,7 +1112,7 @@
           }
         } catch (error) {
           save.disabled = false;
-          save.textContent = 'Use screenshot';
+          setButtonFace(save, 'check', 'Use screenshot');
           note.textContent = error && error.message ? error.message : 'Could not prepare this image.';
         }
       });
