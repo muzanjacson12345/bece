@@ -717,5 +717,10 @@ assert.ok(
   'mobile copy-image verification must reopen Essentials before selecting Pen'
 );
 assert.match(responsiveAudit, /process\.env\.UI_AUDIT_OUTPUT_DIR/);
+assert.match(responsiveAudit, /Mobile History > More must expose an enabled Clear action/);
+assert.match(responsiveAudit, /emptyCanvasInk !== 0/);
+assert.match(responsiveAudit, /fingerprintBeforeDraw/);
+assert.match(responsiveAudit, /fingerprintAfterUndo !== fingerprintBeforeDraw/);
+assert.match(responsiveAudit, /fingerprintAfterRedo !== fingerprintAfterDraw/);
 
 console.log('Performance and bug-report guardrails passed: exact-marker fail-closed sync, public/private data boundary, live staff sessions, migration paging, screenshot redaction, attachment access/cleanup, and Owner-only template publishing.');

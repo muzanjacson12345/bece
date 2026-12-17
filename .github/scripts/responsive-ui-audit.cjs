@@ -1711,6 +1711,27 @@ async function main() {
         }
 
         bugCaptureStage = 'pan and pinch navigation';
+        if (mobileStudio) {
+          const historyMoreButton = page.locator('.bug-studio-history-more');
+          const clearAnnotationsButton = page.locator('.bug-studio-history-clear');
+          if (!(await clearAnnotationsButton.isVisible())) {
+            await historyMoreButton.click({ timeout: 5000 });
+          }
+          if (!(await clearAnnotationsButton.isVisible()) || await clearAnnotationsButton.isDisabled()) {
+            throw new Error('Mobile History > More must expose an enabled Clear action before testing empty-canvas panning.');
+          }
+          await clearAnnotationsButton.click({ timeout: 5000 });
+        } else {
+          const clearAnnotationsButton = page.locator('.bug-studio-history-clear');
+          if (!(await clearAnnotationsButton.isDisabled())) await clearAnnotationsButton.click({ timeout: 5000 });
+        }
+        const emptyCanvasInk = await page.locator('.bug-editor-drawing').evaluate(canvas => {
+          const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+          let count = 0;
+          for (let index = 3; index < data.length; index += 4) if (data[index] > 0) count++;
+          return count;
+        });
+        if (emptyCanvasInk !== 0) throw new Error('Clear must leave a blank annotation canvas before pan testing: ' + emptyCanvasInk);
         if (mobileStudio) await essentialsToggle.click({ timeout: 5000 });
         const moveButton = page.locator('.bug-tool-button[data-tool="move"]');
         await moveButton.click({ timeout: 5000 });
@@ -1914,6 +1935,16 @@ async function main() {
           document.addEventListener('pointermove', record, true);
           document.addEventListener('pointerup', record, true);
         });
+        const drawingFingerprint = () => drawing.evaluate(canvas => {
+          const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+          let hash = 2166136261;
+          for (let index = 0; index < data.length; index++) {
+            hash ^= data[index];
+            hash = Math.imul(hash, 16777619);
+          }
+          return hash >>> 0;
+        });
+        const fingerprintBeforeDraw = await drawingFingerprint();
         await page.mouse.move(x1, y1);
         await page.mouse.down();
         await page.mouse.move(x2, y2, { steps: 5 });
@@ -1947,15 +1978,32 @@ async function main() {
           return count;
         });
         const inkAfterDraw = await countInk();
-        if (!inkAfterDraw) throw new Error('Drawing with pointer input did not leave any marks. ' + JSON.stringify({ bounds, viewportBounds, visibleWidth, visibleHeight, x1, y1, x2, y2, drawingDiagnostics }));
+        const fingerprintAfterDraw = await drawingFingerprint();
+        if (!inkAfterDraw || fingerprintAfterDraw === fingerprintBeforeDraw) {
+          throw new Error('Drawing with pointer input did not change the annotation canvas. '
+            + JSON.stringify({ inkAfterDraw, bounds, viewportBounds, visibleWidth, visibleHeight, x1, y1, x2, y2, drawingDiagnostics }));
+        }
         bugCaptureStage = 'undo annotation';
         await page.getByRole('button', { name: 'Undo', exact: true }).click({ timeout: 5000 });
         const inkAfterUndo = await countInk();
-        if (inkAfterUndo !== 0) throw new Error('Undo did not remove the annotation.');
+        const fingerprintAfterUndo = await drawingFingerprint();
+        if (fingerprintAfterUndo !== fingerprintBeforeDraw) {
+          throw new Error('Undo did not restore the exact pre-draw annotation canvas: '
+            + JSON.stringify({ inkBeforeDraw: await drawing.evaluate(canvas => {
+              const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+              let count = 0;
+              for (let index = 3; index < data.length; index += 4) if (data[index] > 0) count++;
+              return count;
+            }), inkAfterUndo, fingerprintBeforeDraw, fingerprintAfterUndo }));
+        }
         bugCaptureStage = 'redo annotation';
         await page.getByRole('button', { name: 'Redo', exact: true }).click({ timeout: 5000 });
         const inkAfterRedo = await countInk();
-        if (!inkAfterRedo) throw new Error('Redo did not restore the annotation.');
+        const fingerprintAfterRedo = await drawingFingerprint();
+        if (!inkAfterRedo || fingerprintAfterRedo !== fingerprintAfterDraw) {
+          throw new Error('Redo did not restore the exact annotation canvas: '
+            + JSON.stringify({ inkAfterDraw, inkAfterRedo, fingerprintAfterDraw, fingerprintAfterRedo }));
+        }
 
         // A long editing session must keep only the most recent 20 full states.
         // Verify the first two of 22 new strokes remain after 20 undos, that
