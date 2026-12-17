@@ -7777,3 +7777,25 @@ body:has(.bug-project-share-accept-overlay) #bece-test-preview-banner {
     width:100%!important; min-height:20px!important; margin:0!important;
   }
 }
+
+/* r98 — image adjustment labels and sliders share a predictable two-row grid on every screen. */
+.bug-studio-adjustment-control {
+  grid-template-columns:16px minmax(0,1fr) auto;
+  grid-template-rows:auto auto;
+  align-items:center;
+  gap:4px 7px;
+}
+.bug-studio-adjustment-control > .bug-studio-tool-icon {
+  grid-column:1; grid-row:1;
+}
+.bug-studio-adjustment-control > .bug-studio-adjustment-label-text {
+  grid-column:2; grid-row:1;
+  min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.bug-studio-adjustment-control > .bug-studio-adjustment-value {
+  grid-column:3; grid-row:1;
+}
+.bug-studio-adjustment-control > input[type='range'] {
+  grid-column:1/-1; grid-row:2;
+  width:100%; min-width:0;
+}
