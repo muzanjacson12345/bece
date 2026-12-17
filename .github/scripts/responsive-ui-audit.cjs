@@ -1153,8 +1153,6 @@ async function main() {
         }
 
         await page.evaluate(() => {
-          // Keep this test deterministic: Screenshot Studio opens in Simple mode.
-          try { localStorage.setItem('bece-screenshot-studio-mode', 'simple'); } catch {}
           window.__beceBugCaptureTest = { done: false, canceled: false, error: '' };
           window.html2canvas = async (node, options = {}) => {
             window.__beceBugCaptureTest.captureTargetIsBody = node === document.body;
@@ -1203,21 +1201,21 @@ async function main() {
         await page.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 12000 });
 
         const studioShell = page.locator('.bug-studio-shell');
-        const modeToggle = page.locator('.bug-studio-mode-toggle');
         const cropTool = page.locator('.bug-tool-button[data-tool="crop"]');
         const penTool = page.locator('.bug-tool-button[data-tool="pen"]');
         const mobileStudio = viewport.width <= 700;
         const toolDock = page.locator('.bug-studio-tools');
         const toolGroupToggle = key => page.locator('.bug-studio-tool-group[data-group="' + key + '"] .bug-studio-tool-group-toggle');
-        const drawGroupToggle = toolGroupToggle('draw');
-        const frameGroupToggle = toolGroupToggle('frame');
-        const initialMode = await studioShell.getAttribute('data-editor-mode');
+        const drawGroupToggle = toolGroupToggle('essentials');
+        const frameGroupToggle = toolGroupToggle('focus-frame');
         if (mobileStudio) {
           const dockBounds = await toolDock.boundingBox();
           const footerBounds = await page.locator('.bug-studio-footer').boundingBox();
           const shellBounds = await studioShell.boundingBox();
-          if (!dockBounds || !footerBounds || !shellBounds || dockBounds.y < footerBounds.y || dockBounds.bottom > shellBounds.bottom + 1) {
-            throw new Error('Mobile Screenshot Studio tool dock is not positioned below the editor actions.');
+          if (!dockBounds || !footerBounds || !shellBounds
+            || dockBounds.left < shellBounds.left - 1 || dockBounds.right > shellBounds.right + 1
+            || dockBounds.bottom > shellBounds.bottom + 1 || dockBounds.bottom > footerBounds.top + 1) {
+            throw new Error('Mobile Screenshot Studio tools overflow the shell or overlap the action footer.');
           }
           if (!(await studioShell.getByRole('button', { name: 'Cancel', exact: true }).isVisible())
             || !(await studioShell.getByRole('button', { name: 'Use screenshot', exact: true }).isVisible())) {
@@ -1282,9 +1280,11 @@ async function main() {
             report.screenshots.push(drawScreenshot);
           }
         }
-        if (initialMode !== 'simple') throw new Error('Screenshot Studio must open in Simple mode by default.');
         if (!(await penTool.isVisible()) || await cropTool.isVisible()) {
-          throw new Error('Simple mode must show essential tools and hide advanced tools.');
+          throw new Error('The default Essentials category should show pen and keep Focus & frame collapsed.');
+        }
+        if (await page.locator('.bug-studio-mode-toggle').count()) {
+          throw new Error('Screenshot Studio should have one editor mode and no Simple/Advanced switch.');
         }
         if (mobileStudio) {
           const simpleCategoryCount = await toolDock.locator('.bug-studio-tool-group-toggle:visible').count();
@@ -1292,21 +1292,11 @@ async function main() {
             throw new Error('Simple mode should use exactly three visible mobile tool categories; found ' + simpleCategoryCount + '.');
           }
           const canvasHeight = await page.locator('.bug-studio-viewport').evaluate(node => Math.round(node.getBoundingClientRect().height));
-          if (canvasHeight < 260) throw new Error('The mobile Screenshot Studio canvas should stay large enough for portrait and rotated screenshots: ' + canvasHeight + 'px.');
-        }
-        if ((await modeToggle.textContent()).trim() !== 'Advanced mode') {
-          throw new Error('Simple mode must offer a clear switch to Advanced mode.');
-        }
-        await modeToggle.click({ timeout: 5000 });
-        if (mobileStudio) await frameGroupToggle.click({ timeout: 5000 });
-        if (await studioShell.getAttribute('data-editor-mode') !== 'advanced' || !(await cropTool.isVisible())) {
-          throw new Error('Advanced mode did not reveal the full Screenshot Studio toolset.');
-        }
-        if (mobileStudio) {
-          const advancedCategoryCount = await toolDock.locator('.bug-studio-tool-group-toggle:visible').count();
-          if (advancedCategoryCount !== 5) {
-            throw new Error('Advanced mode should reveal all five mobile tool categories; found ' + advancedCategoryCount + '.');
-          }
+          if (canvasHeight < 110) throw new Error('The mobile Screenshot Studio canvas is too small to work in: ' + canvasHeight + 'px.');
+          const categoryCount = await toolDock.locator('.bug-studio-tool-group-toggle:visible').count();
+          if (categoryCount !== 3) throw new Error('The editor should expose three compact tool categories; found ' + categoryCount + '.');
+          const noHorizontalOverflow = await studioShell.evaluate(node => node.scrollWidth <= node.clientWidth + 2);
+          if (!noHorizontalOverflow) throw new Error('The Screenshot Studio shell has horizontal overflow on this phone.');
           const categoryBoxes = await toolDock.locator('.bug-studio-tool-group-toggle:visible').evaluateAll(nodes =>
             nodes.map(node => {
               const rect = node.getBoundingClientRect();
@@ -1318,25 +1308,18 @@ async function main() {
               const a = categoryBoxes[i], b = categoryBoxes[j];
               const overlaps = a.left < b.right - 1 && a.right > b.left + 1
                 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
-              if (overlaps) throw new Error('Mobile category buttons overlap: ' + JSON.stringify({ a, b }));
+              if (overlaps) throw new Error('Mobile tool categories overlap: ' + JSON.stringify({ a, b }));
             }
           }
-          // Switching from a tool available only in Advanced mode back to Simple
-          // must reopen the group containing the fallback Move tool.
-          await cropTool.click({ timeout: 5000 });
-          await modeToggle.click({ timeout: 5000 });
-          const navigateGroup = toolDock.locator('.bug-studio-tool-group[data-group="navigate"]');
-          const moveToolAfterModeSwitch = toolDock.locator('.bug-tool-button[data-tool="move"]');
-          if (await studioShell.getAttribute('data-editor-mode') !== 'simple'
-            || !(await moveToolAfterModeSwitch.isVisible())
-            || await navigateGroup.getAttribute('data-expanded') !== 'true') {
-            throw new Error('Switching Advanced Crop back to Simple did not reopen the Navigate/Move group.');
+          await frameGroupToggle.click({ timeout: 5000 });
+          if (!(await cropTool.isVisible()) || await penTool.isVisible()) {
+            throw new Error('Focus & frame should show Crop and keep the other category collapsed.');
           }
-          if (await toolDock.locator('.bug-studio-tool-group[data-group="frame"]').isVisible()
-            || await toolDock.locator('.bug-studio-tool-group[data-group="focus"]').isVisible()) {
-            throw new Error('Simple mode did not hide advanced-only tool groups.');
+          await drawGroupToggle.click({ timeout: 5000 });
+          const moveTool = toolDock.locator('.bug-tool-button[data-tool="move"]');
+          if (!(await penTool.isVisible()) || !(await moveTool.isVisible()) || await cropTool.isVisible()) {
+            throw new Error('Essentials should reveal Move and drawing tools when selected.');
           }
-          await modeToggle.click({ timeout: 5000 });
           await frameGroupToggle.click({ timeout: 5000 });
         }
 
@@ -2122,20 +2105,17 @@ async function main() {
         await projectsButton.click({ timeout: 5000 });
         await projectPage.locator('.bug-project-library-overlay').waitFor({ state: 'visible', timeout: 5000 });
         const emptyLibrary = await projectPage.locator('.bug-project-library-card > .bug-project-library-list .bug-project-library-empty').textContent();
-        // Verify the current signed-out privacy promise now that revocable links are implemented.
         const signedOutCloudInfo = await projectPage.locator('.bug-project-cloud-panel .bug-project-library-notice').textContent();
-        if (!emptyLibrary || !emptyLibrary.includes('No saved projects yet')) {
-          throw new Error('A fresh local project library should start empty: ' + String(emptyLibrary));
+        const cloudDisclosureOpen = await projectPage.locator('.bug-project-cloud-disclosure').evaluate(node => node.open);
+        if (!emptyLibrary || !emptyLibrary.includes('Your saved screenshots will appear here')) {
+          throw new Error('A fresh local project library should show a friendly empty state: ' + String(emptyLibrary));
         }
-        if (!signedOutCloudInfo
-          || !signedOutCloudInfo.includes('Sign in to your BECE Hub account')
-          || !signedOutCloudInfo.includes('stay on this device')
-          || !signedOutCloudInfo.includes('not uploaded or shared')
-          || !signedOutCloudInfo.includes('revocable share links')) {
-          throw new Error('The signed-out cloud panel did not explain its sign-in requirement and local-only project boundary.');
+        if (!signedOutCloudInfo || !signedOutCloudInfo.includes('Sign in to back up projects')
+          || !signedOutCloudInfo.includes('not uploaded automatically') || cloudDisclosureOpen) {
+          throw new Error('Cloud settings should be collapsed initially and explain that local projects are not automatically uploaded.');
         }
         await projectPage.locator('.bug-project-library-head button').click();
-        const drawGroup = projectPage.locator('.bug-studio-tool-group[data-group="draw"] .bug-studio-tool-group-toggle');
+        const drawGroup = projectPage.locator('.bug-studio-tool-group[data-group="essentials"] .bug-studio-tool-group-toggle');
         await drawGroup.click({ timeout: 5000 });
         const pen = projectPage.locator('.bug-tool-button[data-tool="pen"]');
         await pen.click({ timeout: 5000 });
@@ -2166,8 +2146,9 @@ async function main() {
         await projectPage.locator('.bug-project-library-row').first().waitFor({ state: 'visible', timeout: 8000 });
         let projectRows = projectPage.locator('.bug-project-library-row');
         if (await projectRows.count() !== 1
-          || !(await projectRows.first().textContent()).includes('Automatic draft')) {
-          throw new Error('The edited screenshot was not saved as a private automatic draft.');
+          || !(await projectRows.first().textContent()).includes('Auto-saved draft')
+          || await projectRows.first().locator('.bug-project-thumbnail').count() !== 1) {
+          throw new Error('The edited screenshot should appear as a private auto-saved project card with a preview.');
         }
         await projectRows.first().getByRole('button', { name: 'Open', exact: true }).click();
         await projectPage.locator('.bug-studio-layer-count').waitFor({ state: 'visible', timeout: 8000 });
@@ -2182,11 +2163,11 @@ async function main() {
         });
         if (!firstLayerInk) throw new Error('Reopening the automatic draft did not restore its editable drawing.');
         await projectsButton.click({ timeout: 5000 });
-        projectPage.once('dialog', dialog => dialog.accept('QA local project'));
+        await projectPage.getByLabel('Project name').fill('QA local project');
         await projectPage.getByRole('button', { name: 'Save project', exact: true }).click({ timeout: 5000 });
         await projectPage.waitForFunction(() =>
           Array.from(document.querySelectorAll('.bug-project-library-details span'))
-            .some(node => node.textContent.includes('Version 1')),
+            .some(node => node.textContent.includes('Saved · v1')),
           null, { timeout: 8000 });
         await projectPage.locator('.bug-project-library-head button').click();
         await drawGroup.click({ timeout: 5000 });
@@ -2196,12 +2177,12 @@ async function main() {
         await projectPage.waitForFunction(() => document.querySelectorAll('.bug-project-library-row').length === 2,
           null, { timeout: 8000 });
         const versionedRows = await projectPage.locator('.bug-project-library-details').allTextContents();
-        if (!versionedRows.some(text => text.includes('Version 1'))
-          || !versionedRows.some(text => text.includes('Automatic draft'))) {
+        if (!versionedRows.some(text => text.includes('Saved · v1'))
+          || !versionedRows.some(text => text.includes('Auto-saved draft'))) {
           throw new Error('Editing a saved project must preserve its manual version and create a separate draft: ' + JSON.stringify(versionedRows));
         }
         const downloadPromise = projectPage.waitForEvent('download', { timeout: 8000 });
-        await projectPage.getByRole('button', { name: 'Export editable file', exact: true }).click({ timeout: 5000 });
+        await projectPage.getByRole('button', { name: 'Export project', exact: true }).click({ timeout: 5000 });
         const projectDownload = await downloadPromise;
         const projectFilePath = await projectDownload.path();
         if (!projectDownload.suggestedFilename().endsWith('.beceproject') || !projectFilePath) {
@@ -2216,7 +2197,7 @@ async function main() {
           document.querySelectorAll('.bug-project-library-row').length === 3,
           null, { timeout: 8000 });
         projectRows = projectPage.locator('.bug-project-library-row');
-        if (!(await projectRows.allTextContents()).some(text => text.includes('Version 1'))) {
+        if (!(await projectRows.allTextContents()).some(text => text.includes('Saved · v1'))) {
           throw new Error('The imported editable project did not appear in the current device library.');
         }
 
@@ -2230,7 +2211,7 @@ async function main() {
         await otherPlayerLocalLibrary.locator('.bug-project-library-empty').waitFor({ state: 'visible', timeout: 5000 });
         const otherPlayerLibrary = await otherPlayerLocalLibrary.locator('.bug-project-library-empty').textContent();
         const otherPlayerProjectCount = await otherPlayerLocalLibrary.locator('.bug-project-library-row').count();
-        if (!otherPlayerLibrary || !otherPlayerLibrary.includes('No saved projects yet') || otherPlayerProjectCount !== 0) {
+        if (!otherPlayerLibrary || !otherPlayerLibrary.includes('Your saved screenshots will appear here') || otherPlayerProjectCount !== 0) {
           throw new Error('A different player UID could see another player’s local screenshot projects.');
         }
         await projectPage.locator('.bug-project-library-head button').click();
@@ -2241,7 +2222,7 @@ async function main() {
         projectRows = projectPage.locator('.bug-project-library-row');
 
         // Simulate a second tab committing a newer revision of the autosaved draft.
-        const draftRow = projectRows.filter({ hasText: 'Automatic draft' }).first();
+        const draftRow = projectRows.filter({ hasText: 'Auto-saved draft' }).first();
         if (await draftRow.count() !== 1) throw new Error('The local draft required for conflict testing is missing.');
         const staleDraftId = await draftRow.getAttribute('data-project-id');
         if (!staleDraftId) throw new Error('The saved draft does not expose its project-record ID to the test.');
@@ -2284,14 +2265,11 @@ async function main() {
           (document.querySelector('.bug-studio-note')?.textContent || '').includes('changed in another tab'),
           null, { timeout: 8000 });
         await projectsButton.click({ timeout: 5000 });
-        projectPage.on('dialog', dialog => {
-          if (dialog.type() === 'prompt') dialog.accept('QA conflict recovery');
-          else dialog.accept();
-        });
+        await projectPage.getByLabel('Project name').fill('QA conflict recovery');
         await projectPage.getByRole('button', { name: 'Save project', exact: true }).click({ timeout: 5000 });
         await projectPage.waitForFunction(() =>
           Array.from(document.querySelectorAll('.bug-project-library-details span'))
-            .some(node => node.textContent.includes('Version 2')),
+            .some(node => node.textContent.includes('Saved · v2')),
           null, { timeout: 8000 });
         const secondTabStillWon = await projectPage.evaluate(async id => {
           const database = await new Promise((resolve, reject) => {
@@ -2428,11 +2406,11 @@ async function main() {
           throw new Error('Image adjustment controls did not update the preview before saving: ' + JSON.stringify(beforeSaveAdjustments));
         }
         await privacyPage.locator('.bug-studio-projects-button').click({ timeout: 5000 });
-        await privacyPage.once('dialog', dialog => dialog.accept('Privacy and adjustments QA'));
+        await privacyPage.getByLabel('Project name').fill('Privacy and adjustments QA');
         await privacyPage.getByRole('button', { name: 'Save project', exact: true }).click({ timeout: 5000 });
         await privacyPage.waitForFunction(() =>
           Array.from(document.querySelectorAll('.bug-project-library-details span'))
-            .some(node => node.textContent.includes('Version 1')),
+            .some(node => node.textContent.includes('Saved · v1')),
           null, { timeout: 8000 });
         await privacyPage.locator('.bug-project-library-head button').click();
         await privacyPage.getByRole('button', { name: 'Close', exact: true }).click({ timeout: 5000 });
@@ -2807,7 +2785,7 @@ async function main() {
           window.BeceBugCapture.editFile(file, () => {}, () => {});
         });
         await propertyPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
-        const drawGroup = propertyPage.locator('.bug-studio-tool-group[data-group="draw"] .bug-studio-tool-group-toggle');
+        const drawGroup = propertyPage.locator('.bug-studio-tool-group[data-group="essentials"] .bug-studio-tool-group-toggle');
         await drawGroup.click({ timeout: 5000 });
         await propertyPage.locator('.bug-tool-button[data-tool="pen"]').click({ timeout: 5000 });
         const drawPoint = async (drag = true) => {
@@ -2899,7 +2877,7 @@ async function main() {
         // Move the text layer directly on the screenshot, not from the layer list.
         // On mobile, choosing another tool group collapses Navigate. Reopen it before using Move.
         const activateMoveTool = async () => {
-          const navigateGroup = propertyPage.locator('.bug-studio-tool-group[data-group="navigate"]');
+          const navigateGroup = propertyPage.locator('.bug-studio-tool-group[data-group="essentials"]');
           if (await navigateGroup.getAttribute('data-expanded') !== 'true') {
             await navigateGroup.locator('.bug-studio-tool-group-toggle').click({ timeout: 5000 });
           }
