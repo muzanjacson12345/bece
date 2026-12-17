@@ -1342,8 +1342,6 @@
       let selectedLayerId = null;
       let nextLayerId = 1;
       const toolButtons = new Map();
-      // Simple mode keeps the common annotation and privacy controls visible.
-      // Less frequently used editing tools remain available in Advanced mode.
       const toolbar = el('div', 'bug-editor-toolbar bug-studio-tools');
       const toolGroups = [
         ['Essentials', ['move', 'pen', 'highlight', 'arrow', 'line', 'rect', 'ellipse', 'text']],
@@ -3358,7 +3356,7 @@
             }
             projects.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
             projects.forEach(project => {
-              const row = el('article', 'bug-project-local-card');
+              const row = el('article', 'bug-project-library-row bug-project-local-card');
               row.dataset.projectId = project.id;
               row.dataset.projectGroupId = project.projectId || project.id;
               const preview = el('img', 'bug-project-thumbnail');
