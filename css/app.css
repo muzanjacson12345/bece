@@ -4253,30 +4253,10 @@ pre, code { overflow-wrap: anywhere; }
   .bug-bulk-select { min-height:38px; }
 }
 
-/* Screenshot Studio mode control: Simple by default, Advanced on demand. */
-.bug-studio-mode-toggle {
-  display:inline-flex;
-  align-items:center;
-  justify-content:center;
-  min-height:38px;
-  padding:7px 11px;
-  border:1px solid var(--line-strong,rgba(255,255,255,.18));
-  border-radius:10px;
-  background:var(--surface-2,rgba(255,255,255,.05));
-  color:var(--ink,#e8eee9);
-  font:700 11px var(--sans);
-  white-space:nowrap;
-  cursor:pointer;
-}
-.bug-studio-mode-toggle:focus-visible {
-  outline:2px solid var(--primary,#77b87e);
-  outline-offset:2px;
-}
 .bug-studio-tools [hidden] { display:none !important; }
-.bug-studio-shell[data-editor-mode='simple'] .bug-studio-tool-group-title { font-size:10px; }
+.bug-studio-tool-group-title { font-size:10px; }
 @media (max-width:700px) {
   .bug-studio-header-actions { gap:5px; }
-  .bug-studio-mode-toggle { min-height:36px; padding:6px 8px; font-size:10px; }
   .bug-studio-header .bug-editor-close { min-height:36px; padding:6px 9px; }
 }
 
@@ -6068,12 +6048,6 @@ pre, code { overflow-wrap: anywhere; }
   .bug-studio-shell[data-editor-mode='simple'] .bug-studio-projects-button,
   .bug-studio-shell[data-editor-mode='simple'] .bug-studio-templates-button { display:none !important; }
   .bug-studio-shell[data-editor-mode='simple'] .bug-studio-header-actions { gap:5px; }
-  .bug-studio-shell[data-editor-mode='simple'] .bug-studio-mode-toggle {
-    min-height:34px;
-    padding:5px 9px;
-    border-radius:9px;
-    font-size:10px;
-  }
   .bug-studio-shell[data-editor-mode='simple'] .bug-editor-close {
     min-height:34px;
     padding:5px 10px;
@@ -6589,7 +6563,6 @@ pre, code { overflow-wrap: anywhere; }
   }
   .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-export-toggle,
   .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-secondary-actions { display:none !important; }
-  .bug-studio-shell[data-editor-mode='advanced'] .bug-studio-mode-toggle { min-height:34px; }
 }
 
 /* Touch-sized transform affordances. The artwork stays proportionate, but the
@@ -7320,16 +7293,6 @@ pre, code { overflow-wrap: anywhere; }
     font-size:18px;
     line-height:1;
   }
-  .bug-studio-header-actions .bug-studio-mode-toggle {
-    flex:0 0 auto !important;
-    width:auto !important;
-    min-width:72px !important;
-    max-width:82px !important;
-    padding:0 9px !important;
-    font-size:10px !important;
-    font-weight:800 !important;
-    white-space:nowrap;
-  }
   .bug-studio-header-actions .bug-editor-close::before {
     content:'×';
     font-size:24px;
@@ -7895,7 +7858,6 @@ pre, code { overflow-wrap: anywhere; }
     :is(.bug-studio-shell[data-editor-mode='simple'],.bug-studio-shell[data-editor-mode='advanced']) .bug-studio-tool-button::before { font-size:15px; }
     .bug-studio-header-actions { gap:3px !important; }
     .bug-studio-header-actions > button { flex-basis:34px !important; width:34px !important; min-width:34px !important; }
-    .bug-studio-header-actions .bug-studio-mode-toggle { min-width:68px !important; padding-inline:7px !important; }
   }
 }
 
