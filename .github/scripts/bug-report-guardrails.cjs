@@ -408,7 +408,7 @@ assert.match(capture, /const mobileDrawer = el\('div', 'bug-studio-mobile-drawer
 assert.match(capture, /if \(!mobileEditor\) workspace\.append\(layerPanel\)/);
 assert.match(styles, /\.bug-studio-mobile-more-panel\s*\{[\s\S]*max-height:min\(30dvh,220px\)/);
 assert.match(styles, /\.bug-studio-mobile-more-panel\[hidden\]\s*\{ display:none !important; \}/);
-assert.match(styles, /\.bug-studio-mobile-more-tools-panel/); 
+assert.match(styles, /\.bug-studio-more-tools-panel/); 
 assert.match(styles, /\.bug-studio-layers\s*\{[\s\S]*max-height:170px/);
 assert.match(capture, /if \(mobileEditor\) \{[\s\S]*mobileMoreToolsPanel\.append\(button\)/);
 assert.match(capture, /if \(primaryMobileTools\.has\(key\)\)/);
