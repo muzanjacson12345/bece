@@ -237,16 +237,18 @@ async function main() {
     ['Show on App keeps a floating bubble and opens current-screen capture', source.includes("'Show on App'") && source.includes('window.BeceBugCapture.start') && source.includes('bug-capture-bubble') && source.includes('Capture this screen')],
     ['Screen capture is limited to the current BECE Hub page and excludes capture controls', source.includes('html2canvas(document.body') && source.includes('ignoreElements: element =>') && source.includes('data-bug-capture-ignore')],
     ['Screenshot annotation supports mouse, touch panning and two-finger pinch navigation', source.includes("viewport.addEventListener('pointerdown'") && source.includes("viewport.addEventListener('pointermove'") && source.includes('function beginGesture()') && source.includes('function updateGesture()') && source.includes('setPointerCapture') && source.includes("addEventListener('wheel'")],
-    ['Annotation editor includes pen, highlighter, arrows, rectangles, circles and cover', ['pen', 'highlight', 'arrow', 'rect', 'circle', 'cover'].every(tool => source.includes("['" + tool + "'"))],
-    ['Screenshot editor appends real Cancel and Use screenshot buttons', captureScriptSource.includes('actions.append(cancel, save)')],
+    ['Screenshot Studio defines every drawing, privacy and crop tool with its SVG icon', ['pen', 'highlight', 'arrow', 'line', 'rect', 'ellipse', 'text', 'blur', 'pixelate', 'cover', 'eraser', 'crop'].every(tool => captureScriptSource.includes("['" + tool + "'")) && ['move', 'pen', 'highlighter', 'arrow', 'line', 'square', 'circle', 'type', 'eyeOff', 'grid', 'shield', 'eraser', 'crop'].every(icon => captureScriptSource.includes(icon + ':'))],
+    ['Screenshot Studio provides Cancel, PNG export and Use screenshot actions', captureScriptSource.includes('actions.append(cancel, download, save)') && captureScriptSource.includes("setButtonFace(el('button', 'btn btn-ghost bug-studio-download'), 'download', 'Download PNG')") && captureScriptSource.includes("setButtonFace(el('button', 'btn btn-primary'), 'check', 'Use screenshot')")],
     ['Screen capture preserves the app section and route that was captured', captureScriptSource.includes('sourceMeta.screen') && captureScriptSource.includes('sourceMeta.route')],
     ['Screen capture reports its failing stage and safe error detail', captureScriptSource.includes('[BECE bug capture] Failed during') && captureScriptSource.includes('Capture failed during')],
-    ['Privacy covers are fully opaque and applied to the unmarked original', captureScriptSource.includes('privacyCovers.forEach(stroke => drawStroke(originalContext, stroke))') && captureScriptSource.includes("strokes.filter(stroke => stroke.tool === 'cover')")],
-    ['Annotation editor supports undo, redo, clear, slider zoom and zoom buttons', source.includes("el('button', 'bug-tool-button', 'Undo')") && source.includes("el('button', 'bug-tool-button', 'Redo')") && source.includes("el('button', 'bug-tool-button', 'Clear')") && source.includes("controls.slider.addEventListener('input'") && source.includes('controls.zoomIn') && source.includes('controls.zoomOut')],
+    ['Privacy effects are baked into both the protected original and annotated image', captureScriptSource.includes('privacyStrokes.forEach(stroke => drawStroke(originalContext, { ...stroke, visible: true }, privacyBase))') && captureScriptSource.includes('const isPrivacyLayer = stroke => [\'cover\', \'blur\', \'pixelate\'].includes(stroke.tool)')],
+    ['Screenshot Studio supports undo, redo, clear, crop reset and zoom controls', captureScriptSource.includes('const undoAction') && captureScriptSource.includes('const redoAction') && captureScriptSource.includes('const clearAction') && captureScriptSource.includes('resetCrop.addEventListener') && captureScriptSource.includes('{ slider: zoom, readout: zoomReadout, zoomIn, zoomOut, fit: fitButton }')],
     ['Image upload and camera fallback are available', source.includes("filePicker.accept = 'image/*'") && source.includes("cameraPicker.setAttribute('capture', 'environment')")],
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
-    ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
-    ['Bug capture feature has responsive phone and desktop styling', source.includes('.bug-capture-bubble') && source.includes('.bug-editor-overlay') && source.includes('@media (max-width:700px)') && source.includes('@media (max-width:380px)')],
+    ['Original and annotated image versions are kept separately', captureScriptSource.includes('originalData: original.data') && captureScriptSource.includes('annotatedData: annotated.data')],
+    ['Screenshot Studio has a compact phone layout and a collapsible layer drawer', source.includes('.bug-studio-top-row {') && source.includes('grid-template-columns:minmax(0,1fr) auto') && source.includes('.bug-studio-layers.is-open .bug-studio-layer-list') && source.includes('@media (max-width:760px)') && captureScriptSource.includes("'(max-width: 760px)'" )], 
+    ['Screenshot Studio icon actions animate and rotate with reduced-motion support', captureScriptSource.includes('function animateIcon') && source.includes('@keyframes bug-studio-icon-tap') && source.includes('@keyframes bug-studio-undo-turn') && source.includes('@keyframes bug-studio-redo-turn') && source.includes('@keyframes bug-studio-refresh-turn') && source.includes('@media (prefers-reduced-motion:reduce)')], 
+    ['Screenshot Studio avoids rebuilding layers during pointer movement', captureScriptSource.includes('let lastLayerSignature') && captureScriptSource.includes('if (signature === lastLayerSignature) return;')],
     ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v127')],
     ['Public GitHub issues keep full descriptions and screenshots private', gemsWorkerSource.includes('The full description and any screenshots are stored in private BECE Hub Firestore') && gemsWorkerSource.includes('They are intentionally not copied into this public issue.')],
     ['GitHub issue lookup includes the required issue qualifier and remains idempotent', gemsWorkerSource.includes('is:issue in:body') && gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
@@ -1087,9 +1089,56 @@ async function main() {
         await page.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 12000 });
 
         const toolLabels = (await page.locator('.bug-tool-button').allTextContents()).map(value => value.trim());
-        const requiredTools = ['Move', 'Pen', 'Highlight', 'Arrow', 'Rectangle', 'Circle', 'Cover', 'Undo', 'Redo', 'Clear'];
+        const requiredTools = ['Move', 'Pen', 'Highlight', 'Arrow', 'Line', 'Rectangle', 'Ellipse', 'Text', 'Blur', 'Pixelate', 'Cover', 'Eraser', 'Crop', 'Undo', 'Redo', 'Clear marks', 'Reset crop'];
         const missingTools = requiredTools.filter(label => !toolLabels.includes(label));
         if (missingTools.length) throw new Error('Annotation tools missing: ' + missingTools.join(', '));
+
+        bugCaptureStage = 'mobile studio layout, icons and layer toggle';
+        const studioMetrics = await page.evaluate(() => {
+          const shell = document.querySelector('.bug-studio-shell');
+          const tools = document.querySelector('.bug-studio-tools');
+          const history = document.querySelector('.bug-studio-history');
+          const options = document.querySelector('.bug-studio-options');
+          const viewport = document.querySelector('.bug-studio-viewport');
+          const layers = document.querySelector('.bug-studio-layers');
+          const toolIcons = [...document.querySelectorAll('.bug-studio-tools .bug-studio-tool-button')];
+          return {
+            mobile: matchMedia('(max-width: 760px)').matches,
+            documentOverflow: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth,
+            viewport: (() => { const r = viewport.getBoundingClientRect(); return { width:r.width,height:r.height,right:r.right }; })(),
+            tools: (() => { const r = tools.getBoundingClientRect(); return { top:r.top,right:r.right }; })(),
+            history: (() => { const r = history.getBoundingClientRect(); return { top:r.top,right:r.right }; })(),
+            layerExpanded: layers.classList.contains('is-open'),
+            optionsHidden: options.hidden,
+            toolCount: toolIcons.length,
+            toolIcons: toolIcons.filter(button => button.querySelector('.bug-studio-icon')).length,
+            historyIcons: document.querySelectorAll('.bug-studio-history .bug-studio-icon').length,
+            zoomIcons: document.querySelectorAll('.bug-studio-zoom .bug-studio-icon').length,
+            shellFound: !!shell
+          };
+        });
+        if (!studioMetrics.shellFound || studioMetrics.toolCount !== 13 || studioMetrics.toolIcons !== 13
+          || studioMetrics.historyIcons !== 4 || studioMetrics.zoomIcons !== 3 || !studioMetrics.optionsHidden) {
+          throw new Error('Screenshot Studio icon or initial-control layout check failed: ' + JSON.stringify(studioMetrics));
+        }
+        if (studioMetrics.documentOverflow > 2 || studioMetrics.viewport.width < 80 || studioMetrics.viewport.height < 120
+          || studioMetrics.viewport.right > viewport.width + 2) {
+          throw new Error('Screenshot Studio canvas is clipped or too small: ' + JSON.stringify(studioMetrics));
+        }
+        if (studioMetrics.mobile && (!studioMetrics.layerExpanded === false || Math.abs(studioMetrics.tools.top - studioMetrics.history.top) > 2)) {
+          throw new Error('Phone toolbar/history row is misaligned or the Layers panel did not start collapsed: ' + JSON.stringify(studioMetrics));
+        }
+        const layerToggle = page.locator('.bug-studio-layer-toggle');
+        await layerToggle.click({ timeout: 5000 });
+        if (await layerToggle.getAttribute('aria-expanded') !== 'true') throw new Error('Layers panel did not expand.');
+        await layerToggle.click({ timeout: 5000 });
+        if (await layerToggle.getAttribute('aria-expanded') !== 'false') throw new Error('Layers panel did not collapse.');
+
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        const penTool = page.locator('.bug-tool-button[data-tool="pen"]');
+        await penTool.click({ timeout: 5000 });
+        const toolIconAnimation = await penTool.locator('.bug-studio-icon').evaluate(node => getComputedStyle(node).animationName);
+        if (toolIconAnimation !== 'bug-studio-icon-tap') throw new Error('Tool selection icon feedback did not animate.');
 
         bugCaptureStage = 'pan and pinch navigation';
         const moveButton = page.locator('.bug-tool-button[data-tool="move"]');
@@ -1168,9 +1217,13 @@ async function main() {
         await page.getByRole('button', { name: 'Undo', exact: true }).click({ timeout: 5000 });
         const inkAfterUndo = await countInk();
         if (inkAfterUndo !== 0) throw new Error('Undo did not remove the annotation.');
+        const undoIconAnimation = await page.locator('.bug-studio-history [data-icon="undo"] .bug-studio-icon').evaluate(node => getComputedStyle(node).animationName);
+        if (undoIconAnimation !== 'bug-studio-undo-turn') throw new Error('Undo icon did not rotate to confirm the action.');
         bugCaptureStage = 'redo annotation';
         await page.getByRole('button', { name: 'Redo', exact: true }).click({ timeout: 5000 });
         const inkAfterRedo = await countInk();
+        const redoIconAnimation = await page.locator('.bug-studio-history [data-icon="redo"] .bug-studio-icon').evaluate(node => getComputedStyle(node).animationName);
+        if (redoIconAnimation !== 'bug-studio-redo-turn') throw new Error('Redo icon did not rotate to confirm the action.');
         if (!inkAfterRedo) throw new Error('Redo did not restore the annotation.');
 
         bugCaptureStage = 'draw privacy cover';
