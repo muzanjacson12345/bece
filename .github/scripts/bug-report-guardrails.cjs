@@ -389,7 +389,7 @@ assert.match(styles, /\.bug-studio-export-format/);
 assert.match(styles, /\.bug-studio-actions \.bug-studio-export-format \{ grid-column:1 \/ -1/);
 assert.match(capture, /groupToggle\.addEventListener\('click'/);
 assert.match(styles, /grid-template-areas:[\s\S]*"controls"/);
-assert.match(styles, /\.bug-studio-tool-group\[data-expanded=["']false["']\] > \.bug-studio-tool-buttons/);
+assert.match(styles, /\.bug-studio-tool-group\[data-expanded=["']false["']\]>\.bug-studio-tool-buttons/);
 assert.match(responsiveAudit, /three compact categories and Essentials selected/);
 assert.match(responsiveAudit, /Privacy should open with Blur selected/);
 assert.match(responsiveAudit, /Focus & frame should show Spotlight and Crop/);
