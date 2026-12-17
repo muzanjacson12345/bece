@@ -730,7 +730,7 @@
         animateIcon(layerToggle);
       });
       layerHead.append(layerToggle);
-      const layerHint = el('p', 'bug-studio-layer-hint', 'Each mark is a separate layer. Privacy effects stay locked on.');
+      const layerHint = el('p', 'bug-studio-layer-hint', 'Each mark is separate. Privacy masks stay locked and on top.');
       const layerList = el('div', 'bug-studio-layer-list');
       layerPanel.append(layerHead, layerHint, layerList);
       workspace.append(viewport, layerPanel);
