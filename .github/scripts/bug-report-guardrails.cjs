@@ -569,7 +569,7 @@ assert.ok(
 );
 
 // Keep the signed-out project-library privacy promise and its browser audit in sync.
-assert.match(capture, /Sign in to your BECE Hub account to use private cloud backups, project invitations and revocable share links/);
+assert.match(capture, /Sign in to your BECE Hub account to back up your screenshots privately or share them/);
 assert.match(capture, /Your local projects stay on this device and are not uploaded or shared/);
 assert.match(responsiveAudit, /signedOutCloudInfo\.includes\('revocable share links'\)/);
 
@@ -592,7 +592,7 @@ assert.ok(rules.includes('match /screenshotProjects/{projectId}'));
 assert.ok(rules.includes("request.resource.data.visibility == 'private'"));
 assert.ok(rules.includes('request.resource.data.data.size() <= 180000'));
 assert.ok(rules.includes('request.resource.data.stateJson.size() <= 450000'));
-assert.ok(capture.includes('Private cloud backup saved'));
+assert.ok(capture.includes('Your private backup is saved'));
 
 // A new report's explicit private setting overrides any stale/legacy GitHub link.
 const migrationClassifier = read('workers/gems-api/src/migration-preview.mjs');
