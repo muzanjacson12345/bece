@@ -1125,7 +1125,7 @@ async function main() {
           || studioMetrics.viewport.right > viewport.width + 2) {
           throw new Error('Screenshot Studio canvas is clipped or too small: ' + JSON.stringify(studioMetrics));
         }
-        if (studioMetrics.mobile && (!studioMetrics.layerExpanded === false || Math.abs(studioMetrics.tools.top - studioMetrics.history.top) > 2)) {
+        if (studioMetrics.mobile && (studioMetrics.layerExpanded || Math.abs(studioMetrics.tools.top - studioMetrics.history.top) > 2)) {
           throw new Error('Phone toolbar/history row is misaligned or the Layers panel did not start collapsed: ' + JSON.stringify(studioMetrics));
         }
         const layerToggle = page.locator('.bug-studio-layer-toggle');
