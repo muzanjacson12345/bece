@@ -1331,7 +1331,7 @@
         cover: ['M12 3 20 6v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z', 'M8 12h8'],
         eraser: ['m4 15 9-10a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3l-7 7H8z', 'm11 9 7 7', 'M13 19h7'],
         crop: ['M7 3v14a3 3 0 0 0 3 3h11', 'M3 7h14a3 3 0 0 1 3 3v11'],
-        spotlight: ['M12 3v3', 'M12 18v3', 'M3 12h3', 'M18 12h3', 'M7 7l2 2', 'm15 15 2 2', 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z']
+        spotlight: ['M12 3v3', 'M12 18v3', 'M3 12h3', 'M18 12h3', 'M7 7l2 2', 'm15 15 2 2', 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'],
         close: ['M6 6l12 12', 'M18 6 6 18'],
         rotateLeft: ['M4 10H1l4-4 4 4H6v2a6 6 0 0 0 10.2 4.2', 'M4 14v-2'],
         rotateRight: ['M20 10h3l-4-4-4 4h3v2a6 6 0 0 1-10.2 4.2', 'M20 14v-2'],
@@ -2600,7 +2600,7 @@
         redrawSelectionOverlay();
         refreshLayerProperties();
         const layerListSignature = String(selectedLayerId === null ? '' : selectedLayerId) + '|' + strokes
-          .map(stroke => [stroke.id, stroke.tool, stroke.visible === false ? 0 : 1].join(':'))
+          .map(stroke => [stroke.id, stroke.tool, stroke.visible === false ? 0 : 1, strokeLabel(stroke)].join(':'))
           .join('|');
         if (layerListSignature === lastLayerListSignature) return;
         lastLayerListSignature = layerListSignature;
