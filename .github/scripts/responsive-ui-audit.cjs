@@ -2329,6 +2329,22 @@ async function main() {
           throw new Error('Backup and sharing options should stay closed until a player asks for them.');
         }
         await cloudDetails.locator('summary').click();
+        const projectNameField = projectPage.locator('.bug-project-save-row input[aria-label="Project name"]');
+        await projectPage.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Project name',
+          null, { timeout: 3000 });
+        const libraryClose = projectPage.getByRole('button', { name: 'Close saved screenshots' });
+        await libraryClose.focus();
+        await projectPage.keyboard.press('Shift+Tab');
+        const focusWrappedBackward = await projectPage.evaluate(() => {
+          const dialog = document.querySelector('.bug-project-library-overlay');
+          const target = document.activeElement;
+          return !!dialog && dialog.contains(target) && target.tagName.toLowerCase() === 'summary';
+        });
+        if (!focusWrappedBackward) throw new Error('Shift+Tab from the first library control did not remain inside the dialog.');
+        await projectPage.keyboard.press('Tab');
+        if (!(await libraryClose.evaluate(node => document.activeElement === node))) {
+          throw new Error('Tab from the final library control did not wrap to the Close button.');
+        }
         const signedOutCloudInfo = await projectPage.locator('.bug-project-cloud-panel .bug-project-library-notice').textContent();
         if (!emptyLibrary || !emptyLibrary.includes('Nothing saved here yet')) {
           throw new Error('A fresh local project library should start empty: ' + String(emptyLibrary));
@@ -2340,7 +2356,12 @@ async function main() {
           || !signedOutCloudInfo.includes('revocable share links')) {
           throw new Error('The signed-out cloud panel did not explain its sign-in requirement and local-only project boundary.');
         }
-        await projectPage.locator('.bug-project-library-head button').click();
+        await libraryClose.click();
+        if (!(await projectsButton.evaluate(node => document.activeElement === node))) {
+          throw new Error('Closing the saved screenshots window did not return focus to its opener.');
+        }
+        await projectsButton.click({ timeout: 5000 });
+        await projectPage.locator('.bug-project-library-overlay').waitFor({ state: 'visible', timeout: 5000 });
         const pen = projectPage.locator('.bug-tool-button[data-tool="pen"]');
         await pen.click({ timeout: 5000 });
         const drawOnCanvas = async (offset = 0) => {
