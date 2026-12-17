@@ -247,7 +247,7 @@ async function main() {
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
     ['Bug capture feature has responsive phone and desktop styling', source.includes('.bug-capture-bubble') && source.includes('.bug-editor-overlay') && source.includes('@media (max-width:700px)') && source.includes('@media (max-width:380px)')],
-    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v131')],
+    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v132')],
     ['Public GitHub issues are anonymous tracking references; private notes and unapproved screenshots stay out', gemsWorkerSource.includes('The author deliberately published this report in BECE Hub.') && gemsWorkerSource.includes('This GitHub issue is an anonymous tracking reference') && !gemsWorkerSource.includes("bugStringField(report, 'text')")],
     ['GitHub issue lookup includes the required issue qualifier and remains idempotent', gemsWorkerSource.includes('is:issue in:body') && gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
     ['GitHub Issues preserve and update the BECE report status', gemsWorkerSource.includes("action === 'syncStatus'") && gemsWorkerSource.includes('githubStateForBugStatus') && source.includes('Bugs.syncStatus(b.id)')],
@@ -1222,7 +1222,7 @@ async function main() {
             throw new Error('Mobile Screenshot Studio must keep Cancel and Use screenshot visible.');
           }
           await drawGroupToggle.click({ timeout: 5000 });
-          if (!(await penTool.isVisible())) throw new Error('The mobile Draw group did not expand its tools.');
+          if (!(await penTool.isVisible())) throw new Error('The mobile Essentials category did not show its tools.');
           if (mobileStudio) {
             const dockGeometry = await toolDock.evaluate(dock => {
               const dockRect = dock.getBoundingClientRect();
@@ -1280,16 +1280,16 @@ async function main() {
             report.screenshots.push(drawScreenshot);
           }
         }
-        if (!(await penTool.isVisible()) || await cropTool.isVisible()) {
-          throw new Error('The default Essentials category should show pen and keep Focus & frame collapsed.');
+        if (!(await penTool.isVisible()) || (mobileStudio && await cropTool.isVisible())) {
+          throw new Error('The default Essentials category should show pen, with Focus & frame collapsed on phones.');
         }
         if (await page.locator('.bug-studio-mode-toggle').count()) {
           throw new Error('Screenshot Studio should have one editor mode and no Simple/Advanced switch.');
         }
         if (mobileStudio) {
-          const simpleCategoryCount = await toolDock.locator('.bug-studio-tool-group-toggle:visible').count();
-          if (simpleCategoryCount !== 3) {
-            throw new Error('Simple mode should use exactly three visible mobile tool categories; found ' + simpleCategoryCount + '.');
+          const initialCategoryCount = await toolDock.locator('.bug-studio-tool-group-toggle:visible').count();
+          if (initialCategoryCount !== 3) {
+            throw new Error('The editor should use exactly three visible mobile tool categories; found ' + initialCategoryCount + '.');
           }
           const canvasHeight = await page.locator('.bug-studio-viewport').evaluate(node => Math.round(node.getBoundingClientRect().height));
           if (canvasHeight < 110) throw new Error('The mobile Screenshot Studio canvas is too small to work in: ' + canvasHeight + 'px.');
@@ -2677,7 +2677,7 @@ async function main() {
           };
         });
         await ownerTemplatePage.getByRole('button', { name: 'Open screenshot templates' }).click({ timeout: 5000 });
-        const saveOwnerTemplate = ownerTemplatePage.getByRole('button', { name: 'Publish as Owner template', exact: true });
+        const saveOwnerTemplate = ownerTemplatePage.getByRole('button', { name: 'Share template with players', exact: true });
         await saveOwnerTemplate.waitFor({ state: 'visible', timeout: 5000 });
         if (await saveOwnerTemplate.isDisabled()) throw new Error('An active isolated Owner fixture should be able to publish a template.');
         const promptValues = ['QA reusable template', 'Reusable annotation data only.'];
