@@ -2434,7 +2434,7 @@
         const shouldOpen = Boolean(open && findSelectedLayer());
         layerProperties.hidden = !shouldOpen;
         layerProperties.classList.toggle('is-open', shouldOpen);
-        if (shouldOpen && mobilePaintMode) {
+        if (shouldOpen && mobileEditor) {
           // The compact layer strip expands automatically when its inspector opens.
           layerPanel.dataset.mobileExpanded = 'true';
           layerToggle.textContent = 'Hide layers';
@@ -3368,7 +3368,7 @@
           try {
             const cloudProjects = await listScreenshotCloudProjects(cloudAccount.db, cloudAccount.uid);
             if (!cloudProjects.length) {
-              cloudList.append(el('p', 'bug-project-library-empty', 'No private cloud projects yet. Choose “Enable private cloud backup” to back up this project.'));
+              cloudList.append(el('p', 'bug-project-library-empty', 'No cloud backups yet. Back up this screenshot when you are signed in.'));
               return;
             }
             cloudProjects.forEach(remote => {
@@ -3545,7 +3545,7 @@
             notice.textContent = 'Saved locally on this device.';
             await renderProjects();
             if (cloudSyncEnabled) await syncProjectCloudNow(false).then(() => {
-              cloudInfo.textContent = 'Local project version saved. Private cloud backup is up to date.';
+              cloudInfo.textContent = 'Your saved version is backed up.';
               return renderCloudProjects();
             }).catch(error => {
               cloudInfo.textContent = error && error.message ? error.message : 'Local save succeeded, but cloud sync needs attention.';
@@ -3599,7 +3599,7 @@
             const synced = await syncProjectCloudNow(false);
             if (!synced) throw new Error('Cloud sync is already running. Try again after it finishes.');
             cloudBackup.textContent = 'Sync private cloud backup';
-            cloudInfo.textContent = 'Private cloud backup saved. Future edits will sync automatically when you are online. The local offline copy is preserved.';
+            cloudInfo.textContent = 'Your private backup is saved. New edits will sync when you are online. Your offline copy stays here too.';
             await renderCloudProjects();
           } catch (error) {
             cloudInfo.textContent = error && error.message ? error.message : 'Cloud backup could not be saved. Your local copy remains available.';
