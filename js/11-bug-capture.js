@@ -3006,6 +3006,13 @@
         const cloudSummary = document.createElement('summary');
         cloudSummary.textContent = 'Backup & sharing';
         cloudDetails.append(cloudSummary, cloudPanel);
+        let cloudLibraryLoaded = false;
+        cloudDetails.addEventListener('toggle', () => {
+          if (!cloudDetails.open || cloudLibraryLoaded) return;
+          cloudLibraryLoaded = true;
+          void renderCloudInvitations();
+          void renderCloudProjects();
+        });
         const importInput = document.createElement('input');
         importInput.type = 'file';
         importInput.accept = '.beceproject,application/json';
@@ -3418,7 +3425,7 @@
                     if (cloudSyncTimer) { window.clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
                     cloudSyncEnabled = false;
                     cloudRevision = undefined;
-                    cloudBackup.textContent = 'Enable private cloud backup';
+                    cloudBackup.textContent = 'Back up to my account';
                     await persistProjectRecord(buildProjectSnapshot()).catch(() => {});
                   }
                 } catch (error) {
@@ -3463,7 +3470,7 @@
                 ? 'Version ' + Math.max(1, Number(project.version) || 1)
                 : 'Automatic draft';
               details.append(name, el('span', '', versionLabel + ' · ' + savedAt));
-              const open = el('button', 'bug-tool-button', 'Open');
+              const open = el('button', 'bug-tool-button bug-project-open', 'Open');
               open.type = 'button';
               open.addEventListener('click', async () => {
                 if (!validateScreenshotProject(project)) {
@@ -3491,6 +3498,13 @@
               menu.hidden = true;
               more.addEventListener('click', () => {
                 const expanded = menu.hidden;
+                list.querySelectorAll('.bug-project-row-menu').forEach(otherMenu => {
+                  if (otherMenu === menu) return;
+                  otherMenu.hidden = true;
+                  const otherButton = otherMenu.closest('.bug-project-library-row')
+                    ?.querySelector('.bug-project-row-more');
+                  if (otherButton) otherButton.setAttribute('aria-expanded', 'false');
+                });
                 menu.hidden = !expanded;
                 more.setAttribute('aria-expanded', String(expanded));
                 row.dataset.actionsExpanded = String(expanded);
@@ -3590,15 +3604,17 @@
             const savedLocally = await flushProjectAutosave();
             if (!savedLocally) throw new Error('Your latest local draft could not be saved. Fix the local save before starting cloud backup.');
             if (!projectName || projectName === 'Untitled screenshot project') {
-              const entered = window.prompt('Name this private cloud project', 'My screenshot project');
-              if (entered === null) return;
-              const clean = entered.trim().slice(0, 80);
-              if (!clean) throw new Error('Enter a project name before backing up.');
+              const clean = saveNameInput.value.trim().slice(0, 80);
+              if (!clean) {
+                notice.textContent = 'Add a name above before backing up this screenshot.';
+                saveNameInput.focus();
+                return;
+              }
               projectName = clean;
             }
             const synced = await syncProjectCloudNow(false);
             if (!synced) throw new Error('Cloud sync is already running. Try again after it finishes.');
-            cloudBackup.textContent = 'Sync private cloud backup';
+            cloudBackup.textContent = 'Sync backup now';
             cloudInfo.textContent = 'Your private backup is saved. New edits will sync when you are online. Your offline copy stays here too.';
             await renderCloudProjects();
           } catch (error) {
@@ -3607,8 +3623,6 @@
             cloudBackup.disabled = false;
           }
         });
-        const priorRenderCloudProjects = renderCloudProjects;
-        void priorRenderCloudProjects();
         exportCurrent.addEventListener('click', () => {
           try {
             downloadScreenshotProject(buildProjectSnapshot());
