@@ -1768,6 +1768,10 @@
       const exportToggle = el('button', 'bug-tool-button bug-studio-export-toggle', 'More options');
       exportToggle.type = 'button';
       exportToggle.setAttribute('aria-expanded', 'false');
+      if (mobileEditor) {
+        exportToggle.textContent = 'Export';
+        exportToggle.title = 'Download or copy this screenshot';
+      }
       exportToggle.addEventListener('click', () => {
         const expanded = secondaryActions.dataset.expanded !== 'true';
         secondaryActions.dataset.expanded = String(expanded);
@@ -1782,8 +1786,8 @@
       mobileDrawer.setAttribute('role', 'region');
       mobileDrawer.setAttribute('aria-label', 'Screenshot editing tools and settings');
       if (mobileEditor) {
-        mobileDrawer.append(toolbar, options, history, imageControls, zoomBar, layerPanel, help,
-          exportToggle, secondaryActions);
+        history.append(exportToggle);
+        mobileDrawer.append(toolbar, options, zoomBar, history, imageControls, layerPanel, help, secondaryActions);
       } else {
         mobileDrawer.append(toolbar, history, options, imageControls, zoomBar, help);
       }
