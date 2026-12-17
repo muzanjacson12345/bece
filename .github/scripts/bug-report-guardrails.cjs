@@ -410,7 +410,7 @@ assert.match(capture, /const mobileDrawer = el\('div', 'bug-studio-mobile-drawer
 assert.match(capture, /if \(!mobileEditor\) workspace\.append\(layerPanel\)/);
 assert.match(capture, /mobileDrawer\.append\(toolbar, options, history, imageControls, zoomBar, layerPanel, help,/);
 assert.match(styles, /grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
-assert.match(styles, /\.bug-studio-tool-group\[data-expanded="false"\] > \.bug-studio-tool-buttons/);
+assert.match(styles, /\.bug-studio-tool-group\[data-expanded=['"]false['"]\]\s*>\s*\.bug-studio-tool-buttons/);
 assert.match(styles, /\.bug-studio-layers\[data-mobile-expanded="true"\]/);
 assert.match(styles, /#bece-test-preview-banner\s*\{[\s\S]*pointer-events:none !important/);
 assert.match(styles, /body:has\(\.bug-editor-overlay\) #bece-test-preview-banner[\s\S]*display:none !important/);
