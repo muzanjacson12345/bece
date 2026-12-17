@@ -1511,9 +1511,10 @@ async function main() {
           });
           if (!resizeGesture.ok) throw new Error('Touching and dragging a visible resize handle did not resize the new shape: '
             + JSON.stringify(resizeGesture));
+          if (mobileStudio) await focusToggle.click({ timeout: 5000 });
           await cropTool.click({ timeout: 5000 });
           if ((await cropTool.getAttribute('aria-pressed')) !== 'true') {
-            throw new Error('Selecting Crop from More tools must keep the selected tool active.');
+            throw new Error('Selecting Crop from Focus & frame must keep the selected tool active.');
           }
         }
 
@@ -2023,7 +2024,7 @@ async function main() {
         await page.mouse.up();
 
         bugCaptureStage = 'draw spotlight focus';
-        if (mobileStudio) await toolGroupToggle('focus').click({ timeout: 5000 });
+        if (mobileStudio) await toolGroupToggle('focus-frame').click({ timeout: 5000 });
         await page.locator('.bug-tool-button[data-tool="spotlight"]').click({ timeout: 5000 });
         await page.waitForTimeout(120);
         const spotlightGeometry = await page.evaluate(() => {
@@ -2575,10 +2576,7 @@ async function main() {
           }, () => {});
         });
         await privacyPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
-        const privacyMoreButton = privacyPage.locator('.bug-studio-more-toggle');
-        if ((await privacyMoreButton.getAttribute('aria-expanded')) !== 'true') {
-          await privacyMoreButton.click({ timeout: 5000 });
-        }
+        await privacyPage.locator('.bug-studio-tool-group[data-group="privacy"] .bug-studio-tool-group-toggle').click({ timeout: 5000 });
         await privacyPage.locator('.bug-tool-button[data-tool="cover"]').click({ timeout: 5000 });
         const coverArea = await privacyPage.evaluate(() => {
           const canvas = document.querySelector('.bug-editor-drawing');
@@ -3005,7 +3003,7 @@ async function main() {
           window.BeceBugCapture.editFile(file, () => {}, () => {});
         });
         await propertyPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
-        await propertyPage.locator('.bug-studio-more-toggle').click({ timeout: 5000 });
+        await propertyPage.locator('.bug-studio-tool-group[data-group="essentials"] .bug-studio-tool-group-toggle').click({ timeout: 5000 });
         await propertyPage.locator('.bug-tool-button[data-tool="pen"]').click({ timeout: 5000 });
         const drawPoint = async (drag = true) => {
           const point = await propertyPage.evaluate(() => {
@@ -3218,6 +3216,7 @@ async function main() {
         }
 
         // A privacy cover can be selected, but canvas dragging must never move it.
+        await propertyPage.locator('.bug-studio-tool-group[data-group="privacy"] .bug-studio-tool-group-toggle').click({ timeout: 5000 });
         await propertyPage.locator('.bug-tool-button[data-tool="cover"]').click({ timeout: 5000 });
         const coverStart = await propertyPage.evaluate(() => {
           const canvas = document.querySelector('.bug-editor-drawing');
