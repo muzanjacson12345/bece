@@ -718,9 +718,9 @@
       layerToggle.type = 'button';
       setButtonFace(layerToggle, 'layers', 'Layers');
       const layerCount = el('span', 'bug-studio-layer-count', '0');
-      const layerChevron = makeIcon('chevron-down', 14);
+      const layerChevron = makeIcon('chevronDown', 14);
       layerToggle.append(layerCount, layerChevron);
-      const layersInitiallyOpen = !(window.matchMedia && window.matchMedia('(max-width: 700px)').matches);
+      const layersInitiallyOpen = !(window.matchMedia && window.matchMedia('(max-width: 760px)').matches);
       layerPanel.classList.toggle('is-open', layersInitiallyOpen);
       layerToggle.setAttribute('aria-expanded', String(layersInitiallyOpen));
       layerToggle.addEventListener('click', () => {
@@ -806,12 +806,17 @@
           visibility.classList.add('is-icon-only');
           visibility.type = 'button';
           visibility.disabled = privacy;
-          visibility.onclick = () => { stroke.visible = stroke.visible === false; redraw(); };
+          visibility.onclick = () => {
+            animateIcon(visibility);
+            stroke.visible = stroke.visible === false;
+            redraw();
+          };
           const up = setButtonFace(el('button', 'bug-studio-layer-action'), 'chevronUp', 'Move layer up');
           up.classList.add('is-icon-only');
           up.type = 'button';
           up.disabled = index === strokes.length - 1;
           up.onclick = () => {
+            animateIcon(up);
             const item = strokes.splice(index, 1)[0];
             strokes.splice(index + 1, 0, item);
             redraw();
@@ -821,6 +826,7 @@
           down.type = 'button';
           down.disabled = index === 0;
           down.onclick = () => {
+            animateIcon(down);
             const item = strokes.splice(index, 1)[0];
             strokes.splice(index - 1, 0, item);
             redraw();
@@ -829,6 +835,7 @@
           remove.classList.add('is-icon-only');
           remove.type = 'button';
           remove.onclick = () => {
+            animateIcon(remove);
             const position = strokes.findIndex(item => item.id === stroke.id);
             if (position >= 0) strokes.splice(position, 1);
             redoStack = [];
@@ -973,6 +980,9 @@
         selectedLayerId = null;
         redraw();
       };
+      [zoomOut, zoomIn, fitButton, download].forEach(button => {
+        button.addEventListener('click', () => animateIcon(button));
+      });
       undo.addEventListener('click', () => { animateIcon(undo); undoAction(); });
       redo.addEventListener('click', () => { animateIcon(redo); redoAction(); });
       clear.addEventListener('click', () => { animateIcon(clear); clearAction(); });
