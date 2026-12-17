@@ -1320,15 +1320,6 @@
       templatesButton.setAttribute('aria-label', 'Open screenshot templates');
       templatesButton.title = 'Screenshot templates';
       const mobileEditor = !!(window.matchMedia && window.matchMedia('(max-width:700px)').matches);
-      const primaryMobileTools = new Set(['move', 'pen', 'arrow', 'text', 'blur', 'eraser']);
-      let mobileMorePanel = null;
-      let mobileMoreExpanded = false;
-      const mobileMoreToolsPanel = el('div', 'bug-studio-more-tools-panel');
-      const mobileMoreToggle = el('button', 'bug-tool-button bug-studio-more-toggle', 'More tools');
-      mobileMoreToggle.type = 'button';
-      mobileMoreToggle.setAttribute('aria-expanded', 'false');
-      mobileMoreToggle.setAttribute('aria-controls', 'bug-studio-mobile-more-panel');
-      mobileMoreToggle.setAttribute('aria-label', 'Show additional editing tools and controls');
       const close = el('button', 'bug-editor-close', 'Close');
       close.type = 'button';
       close.setAttribute('aria-label', 'Close screenshot editor');
@@ -1357,36 +1348,38 @@
       const toolButtons = new Map();
       const toolbar = el('div', 'bug-editor-toolbar bug-studio-tools');
       const toolGroups = [
-        ['Navigate', ['move']],
-        ['Draw', ['pen', 'highlight', 'arrow', 'line', 'rect', 'ellipse', 'text']],
-        ['Focus', ['spotlight']],
+        ['Essentials', ['move', 'pen', 'highlight', 'arrow', 'line', 'rect', 'ellipse', 'text']],
         ['Privacy', ['blur', 'pixelate', 'cover', 'eraser']],
-        ['Frame', ['crop']]
+        ['Focus & frame', ['spotlight', 'crop']]
       ];
       toolGroups.forEach(([groupName, keys]) => {
         const group = el('div', 'bug-studio-tool-group');
-        const groupKey = groupName.toLowerCase();
+        const groupKey = groupName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
         group.dataset.group = groupKey;
-        group.dataset.expanded = groupName === 'Navigate' ? 'true' : 'false';
+        group.dataset.expanded = groupName === 'Essentials' ? 'true' : 'false';
         group.append(el('span', 'bug-studio-tool-group-title', groupName));
         const groupToggle = el('button', 'bug-studio-tool-group-toggle', groupName);
         groupToggle.type = 'button';
         groupToggle.setAttribute('aria-expanded', String(group.dataset.expanded === 'true'));
-        groupToggle.setAttribute('aria-label', 'Expand ' + groupName + ' tools');
+        groupToggle.setAttribute('aria-label', (group.dataset.expanded === 'true' ? 'Selected ' : 'Show ') + groupName + ' tools');
         groupToggle.addEventListener('click', () => {
-          if (!window.matchMedia || !window.matchMedia('(max-width:700px)').matches) return;
-          const open = group.dataset.expanded !== 'true';
+          if (!mobileEditor) return;
           toolbar.querySelectorAll('.bug-studio-tool-group').forEach(other => {
-            other.dataset.expanded = String(other === group && open);
+            const selected = other === group;
+            other.dataset.expanded = String(selected);
             const toggle = other.querySelector('.bug-studio-tool-group-toggle');
             if (toggle) {
-              toggle.setAttribute('aria-expanded', String(other.dataset.expanded === 'true'));
-              toggle.setAttribute('aria-label', (other.dataset.expanded === 'true' ? 'Collapse ' : 'Expand ')
+              toggle.setAttribute('aria-expanded', String(selected));
+              toggle.setAttribute('aria-label', (selected ? 'Selected ' : 'Show ')
                 + (other.dataset.group || 'tool') + ' tools');
             }
           });
-          toolbar.dataset.expandedGroup = open ? groupKey : '';
-          shell.dataset.activeToolGroup = toolbar.dataset.expandedGroup;
+          toolbar.dataset.expandedGroup = groupKey;
+          shell.dataset.activeToolGroup = groupKey;
+          if (!keys.includes(currentTool)) {
+            const defaultButton = toolButtons.get(keys[0]);
+            if (defaultButton) defaultButton.click();
+          }
         });
         const buttons = el('div', 'bug-studio-tool-buttons');
         tools.filter(item => keys.includes(item[0])).forEach(([key, label, description]) => {
@@ -1399,7 +1392,7 @@
           button.addEventListener('click', () => {
             currentTool = key;
             groupToggle.textContent = groupName;
-            groupToggle.setAttribute('aria-label', groupName + ' tools');
+            groupToggle.setAttribute('aria-label', 'Selected ' + groupName + ' tools');
             toolButtons.forEach((node, name) => node.setAttribute('aria-pressed', String(name === key)));
             viewport.dataset.navigationMode = key;
             help.textContent = description + (key === 'move'
@@ -1420,24 +1413,13 @@
             fontLabel.hidden = key !== 'text';
           });
           toolButtons.set(key, button);
-          if (mobileEditor) {
-            if (primaryMobileTools.has(key)) {
-              button.classList.add('bug-studio-primary-tool');
-              toolbar.append(button);
-            } else {
-              button.classList.add('bug-studio-extra-tool');
-              mobileMoreToolsPanel.append(button);
-            }
-          } else {
-            buttons.append(button);
-          }
+          buttons.append(button);
         });
-        if (!mobileEditor) {
-          group.append(groupToggle, buttons);
-          toolbar.append(group);
-        }
+        group.append(groupToggle, buttons);
+        toolbar.append(group);
       });
-      if (mobileEditor) toolbar.append(mobileMoreToggle);
+      toolbar.dataset.expandedGroup = 'essentials';
+      shell.dataset.activeToolGroup = 'essentials';
 
       const options = el('div', 'bug-editor-options bug-studio-options');
       const colourLabel = el('label', 'bug-editor-control bug-studio-option', 'Colour');
@@ -1710,23 +1692,7 @@
       const help = el('div', 'bug-editor-help bug-studio-help',
         'Move mode: tap a mark to select it, drag a mark to move it, or drag empty space to pan. Pinch to zoom.');
 
-      const updateMobileMorePanel = expanded => {
-        if (!mobileEditor || !mobileMorePanel) return;
-        mobileMoreExpanded = expanded === true;
-        mobileMorePanel.hidden = !mobileMoreExpanded;
-        mobileMoreToggle.setAttribute('aria-expanded', String(mobileMoreExpanded));
-        mobileMoreToggle.textContent = mobileMoreExpanded ? 'Done' : 'More tools';
-        mobileMoreToggle.setAttribute('aria-label', mobileMoreExpanded
-          ? 'Hide additional editing tools and controls'
-          : 'Show additional editing tools and controls');
-        mobileMoreToggle.classList.toggle('is-active', mobileMoreExpanded);
-      };
-      mobileMoreToggle.addEventListener('click', () => updateMobileMorePanel(!mobileMoreExpanded));
-      toolButtons.forEach((button, key) => {
-        if (mobileEditor && !primaryMobileTools.has(key)) {
-          button.setAttribute('data-extra-tool', 'true');
-        }
-      });
+      // Every tool lives in one of the three always-accessible categories.
 
       const footer = el('footer', 'bug-editor-footer bug-studio-footer');
       const note = el('p', 'bug-editor-note bug-studio-note',
@@ -1765,19 +1731,8 @@
       mobileDrawer.setAttribute('role', 'region');
       mobileDrawer.setAttribute('aria-label', 'Screenshot editing tools and settings');
       if (mobileEditor) {
-        mobileMorePanel = el('div', 'bug-studio-mobile-more-panel');
-        mobileMorePanel.id = 'bug-studio-mobile-more-panel';
-        mobileMorePanel.hidden = true;
-        const moreHeading = el('div', 'bug-studio-more-heading');
-        moreHeading.append(
-          el('strong', '', 'More editing tools'),
-          el('span', '', 'Shapes, privacy controls, layers and image adjustments')
-        );
-        mobileMorePanel.append(
-          moreHeading, mobileMoreToolsPanel, history, imageControls, zoomBar, layerPanel, help,
-          exportToggle, secondaryActions
-        );
-        mobileDrawer.append(toolbar, options, mobileMorePanel);
+        mobileDrawer.append(toolbar, options, history, imageControls, zoomBar, layerPanel, help,
+          exportToggle, secondaryActions);
       } else {
         mobileDrawer.append(toolbar, history, options, imageControls, zoomBar, help);
       }
@@ -2987,13 +2942,13 @@
         closeLibrary.addEventListener('click', closeLibraryDialog);
         head.append(title, closeLibrary);
         const notice = el('p', 'bug-project-library-notice',
-          'Your work is saved on this device automatically. Save a named copy to keep a version you can come back to.');
+          'Your work saves on this device as you edit. Give a project a name to keep a copy.');
         notice.setAttribute('role', 'note');
         const actions = el('div', 'bug-project-library-actions');
         const saveCurrent = el('button', 'bug-tool-button', 'Save project');
-        const exportCurrent = el('button', 'bug-tool-button', 'Export editable file');
+        const exportCurrent = el('button', 'bug-tool-button', 'Export project');
         const importProject = el('button', 'bug-tool-button', 'Import project');
-        const cloudBackup = el('button', 'bug-tool-button', cloudSyncEnabled ? 'Sync backup now' : 'Back up to my account');
+        const cloudBackup = el('button', 'bug-tool-button', cloudSyncEnabled ? 'Sync backup' : 'Back up to cloud');
         cloudBackup.type = 'button';
         cloudBackup.disabled = !cloudAccount.db || !cloudAccount.uid || cloudRole === 'view';
         if (cloudRole === 'view') cloudBackup.title = 'This shared project is view-only. Local edits cannot be synced to the shared cloud project.';
@@ -3003,12 +2958,12 @@
           !cloudAccount.db || !cloudAccount.uid
             ? 'Sign in to your BECE Hub account to back up your screenshots privately or share them. Until then, your local projects stay on this device and are not uploaded or shared. You can create revocable share links later.'
             : 'Your backups are private unless you choose to share them. You can invite someone, choose view or edit access, and revoke access later. Your local copies stay available offline.');
-        const inviteHeading = el('strong', 'bug-project-library-cloud-heading', 'Invitations to you');
+        const inviteHeading = el('strong', 'bug-project-library-cloud-heading', 'Invitations');
         const inviteList = el('div', 'bug-project-library-list');
         const invitePanel = el('section', 'bug-project-invitation-panel');
         invitePanel.append(inviteHeading, inviteList);
         const cloudList = el('div', 'bug-project-library-list');
-        const cloudHeading = el('strong', 'bug-project-library-cloud-heading', 'Your cloud backups');
+        const cloudHeading = el('strong', 'bug-project-library-cloud-heading', 'Cloud backups');
         const cloudPanel = el('section', 'bug-project-cloud-panel');
         cloudPanel.append(cloudHeading, cloudInfo, invitePanel, cloudBackup, cloudList);
         const cloudDetails = document.createElement('details');
@@ -3456,7 +3411,7 @@
                     if (cloudSyncTimer) { window.clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
                     cloudSyncEnabled = false;
                     cloudRevision = undefined;
-                    cloudBackup.textContent = 'Back up to my account';
+                    cloudBackup.textContent = 'Back up to cloud';
                     await persistProjectRecord(buildProjectSnapshot()).catch(() => {});
                   }
                 } catch (error) {
@@ -3478,7 +3433,7 @@
           try {
             const projects = await getScreenshotProjects();
             if (!projects.length) {
-              list.append(el('p', 'bug-project-library-empty', 'Nothing saved here yet. Your current edits are saved as you work. Tap “Save project” to keep a named copy.'));
+              list.append(el('p', 'bug-project-library-empty', 'Your saved screenshots will appear here. Your current edits are saved automatically. Save a named copy to keep it.'));
               return;
             }
             projects.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
@@ -3495,11 +3450,11 @@
               const details = el('div', 'bug-project-library-details');
               const name = el('strong', '', String(project.name || 'Untitled project').slice(0, 80));
               const savedAt = Number.isFinite(project.updatedAt)
-                ? new Date(project.updatedAt).toLocaleString()
+                ? new Date(project.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
                 : 'Saved on this device';
               const versionLabel = project.manualSaved
-                ? 'Version ' + Math.max(1, Number(project.version) || 1)
-                : 'Automatic draft';
+                ? 'Saved · v' + Math.max(1, Number(project.version) || 1)
+                : 'Auto-saved draft';
               details.append(name, el('span', '', versionLabel + ' · ' + savedAt));
               const open = el('button', 'bug-tool-button bug-project-open', 'Open');
               open.type = 'button';
@@ -3646,7 +3601,7 @@
             const synced = await syncProjectCloudNow(false);
             if (!synced) throw new Error('Cloud sync is already running. Try again after it finishes.');
             cloudBackup.textContent = 'Sync backup now';
-            cloudInfo.textContent = 'Your private backup is saved. New edits will sync when you are online. Your offline copy stays here too.';
+            cloudInfo.textContent = 'Backup saved. New edits sync when you are online. Your offline copy stays here too.';
             await renderCloudProjects();
           } catch (error) {
             cloudInfo.textContent = error && error.message ? error.message : 'Cloud backup could not be saved. Your local copy remains available.';
@@ -3710,16 +3665,16 @@
         const card = el('div', 'bug-project-library-card bug-template-library-card');
         const head = el('header', 'bug-project-library-head');
         const title = el('div', 'bug-project-library-title');
-        title.append(el('strong', '', 'Screenshot templates'), el('span', '', 'Built-ins work offline · published Owner templates are shared'));
+        title.append(el('strong', '', 'Screenshot templates'), el('span', '', 'Ready-made layouts and shared ideas'));
         const closeTemplates = el('button', 'bug-editor-close', 'Close');
         closeTemplates.type = 'button';
         closeTemplates.addEventListener('click', () => overlayTemplates.remove());
         head.append(title, closeTemplates);
         const notice = el('p', 'bug-project-library-notice',
-          'Choose a template to add editable annotations. Published Owner templates are visible to signed-in players; screenshots and privacy masks are never shared.');
+          'Choose a layout to add editable markings. Your screenshot and privacy masks stay private.');
         notice.setAttribute('role', 'status');
         const actions = el('div', 'bug-project-library-actions bug-template-library-actions');
-        const saveTemplateButton = el('button', 'bug-tool-button bug-template-save-button', 'Publish as Owner template');
+        const saveTemplateButton = el('button', 'bug-tool-button bug-template-save-button', 'Share template with players');
         saveTemplateButton.type = 'button';
         saveTemplateButton.hidden = !account.isOwner;
         saveTemplateButton.disabled = !account.db || !account.uid;
@@ -3797,7 +3752,7 @@
                 });
               });
             } catch {
-              notice.textContent = 'Built-in templates are available. Shared Owner templates could not load right now.';
+              notice.textContent = 'Built-in layouts are available. Shared templates could not load right now.';
             }
           }
           templates.sort((a, b) => {
@@ -3814,7 +3769,7 @@
             const name = el('strong', '', String(template.name).slice(0, 50));
             const description = el('span', '', String(template.description || 'Reusable annotation layout').slice(0, 240));
             const metadata = el('span', '', template.source === 'builtin'
-              ? 'Built-in template' : (template.active ? 'Owner template' : 'Unpublished Owner template'));
+              ? 'Built-in layout' : (template.active ? 'Shared layout' : 'Only visible to you'));
             details.append(name, description, metadata);
             const apply = el('button', 'bug-tool-button bug-template-apply-button', 'Apply');
             apply.type = 'button';
@@ -3837,20 +3792,20 @@
                     : 'Template published to all players.';
                 } catch (error) {
                   notice.textContent = error && error.message
-                    ? error.message : 'Could not update this Owner template.';
+                    ? error.message : 'Could not update this shared template.';
                 }
               });
               const remove = el('button', 'bug-tool-button bug-template-delete-button', 'Delete');
               remove.type = 'button';
               remove.addEventListener('click', async () => {
-                if (!window.confirm('Delete this Owner template permanently? Players will no longer be able to use it.')) return;
+                if (!window.confirm('Delete this shared template? It will no longer be available to players.')) return;
                 try {
                   await account.db.collection('screenshotTemplates').doc(template.id).delete();
                   await renderTemplates();
-                  notice.textContent = 'Owner template deleted.';
+                  notice.textContent = 'Shared template deleted.';
                 } catch (error) {
                   notice.textContent = error && error.message
-                    ? error.message : 'Could not delete this Owner template.';
+                    ? error.message : 'Could not delete this shared template.';
                 }
               });
               row.append(archive, remove);
@@ -3921,11 +3876,11 @@
               createdAt: stamp,
               updatedAt: stamp
             });
-            notice.textContent = 'Owner template published and shared with all signed-in players.';
+            notice.textContent = 'Template shared with all signed-in players.';
             await renderTemplates();
           } catch (error) {
             notice.textContent = error && error.message
-              ? error.message : 'Could not publish this Owner template. Check that the Firestore rules are updated.';
+              ? error.message : 'Could not share this template. Check that cloud settings are ready.';
           } finally {
             saveTemplateButton.disabled = false;
           }
