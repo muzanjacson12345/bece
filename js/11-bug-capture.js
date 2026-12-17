@@ -2963,6 +2963,7 @@
         if (cleanup() && onCancel) onCancel();
       };
       const openProjectLibrary = async () => {
+        const returnFocus = document.activeElement;
         await flushProjectAutosave();
         const cloudAccount = getScreenshotStudioAccount();
         const overlayLibrary = el('section', 'bug-project-library-overlay');
@@ -2976,7 +2977,14 @@
         title.append(el('strong', '', 'Your screenshots'), el('span', '', 'Your drafts and saved edits, all in one place.'));
         const closeLibrary = el('button', 'bug-editor-close', 'Close');
         closeLibrary.type = 'button';
-        closeLibrary.addEventListener('click', () => overlayLibrary.remove());
+        closeLibrary.setAttribute('aria-label', 'Close saved screenshots');
+        const closeLibraryDialog = () => {
+          overlayLibrary.remove();
+          if (returnFocus && returnFocus.isConnected && typeof returnFocus.focus === 'function') {
+            returnFocus.focus();
+          }
+        };
+        closeLibrary.addEventListener('click', closeLibraryDialog);
         head.append(title, closeLibrary);
         const notice = el('p', 'bug-project-library-notice',
           'Your work is saved on this device automatically. Save a named copy to keep a version you can come back to.');
@@ -3039,6 +3047,27 @@
         card.append(head, notice, saveRow, list, fileDetails, cloudDetails);
         overlayLibrary.append(card);
         document.body.append(overlayLibrary);
+        overlayLibrary.addEventListener('keydown', event => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            closeLibraryDialog();
+            return;
+          }
+          if (event.key !== 'Tab') return;
+          const focusable = [...overlayLibrary.querySelectorAll(
+            'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [href], [tabindex]:not([tabindex="-1"])'
+          )].filter(node => !node.hidden && node.getAttribute('aria-hidden') !== 'true' && node.getClientRects().length > 0);
+          if (!focusable.length) return;
+          const first = focusable[0], last = focusable[focusable.length - 1];
+          if (event.shiftKey && (document.activeElement === first || !overlayLibrary.contains(document.activeElement))) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && (document.activeElement === last || !overlayLibrary.contains(document.activeElement))) {
+            event.preventDefault();
+            first.focus();
+          }
+        });
+        saveNameInput.focus();
         const playerName = uid => {
           const player = cloudAccount.players.find(item => item.uid === uid);
           return player ? player.displayName : 'BECE Hub player';
