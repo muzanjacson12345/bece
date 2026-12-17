@@ -602,7 +602,7 @@ assert.ok(rules.includes('match /screenshotProjects/{projectId}'));
 assert.ok(rules.includes("request.resource.data.visibility == 'private'"));
 assert.ok(rules.includes('request.resource.data.data.size() <= 180000'));
 assert.ok(rules.includes('request.resource.data.stateJson.size() <= 450000'));
-assert.ok(capture.includes('Your private backup is saved'));
+assert.ok(capture.includes('Backup saved. New edits sync when you are online'));
 
 // A new report's explicit private setting overrides any stale/legacy GitHub link.
 const migrationClassifier = read('workers/gems-api/src/migration-preview.mjs');
