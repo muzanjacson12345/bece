@@ -389,7 +389,7 @@ assert.match(styles, /\.bug-studio-export-format/);
 assert.match(styles, /\.bug-studio-actions \.bug-studio-export-format \{ grid-column:1 \/ -1/);
 assert.match(capture, /groupToggle\.addEventListener\('click'/);
 assert.match(styles, /grid-template-areas:[\s\S]*"controls"/);
-assert.match(styles, /\.bug-studio-tool-group\[data-expanded='false'\] > \.bug-studio-tool-buttons/);
+assert.match(styles, /\.bug-studio-tool-group\[data-expanded=["']false["']\] > \.bug-studio-tool-buttons/);
 assert.match(responsiveAudit, /three compact categories and Essentials selected/);
 assert.match(responsiveAudit, /Privacy should open with Blur selected/);
 assert.match(responsiveAudit, /Focus & frame should show Spotlight and Crop/);
@@ -414,7 +414,7 @@ assert.match(styles, /\.bug-studio-tool-group\[data-expanded="false"\] > \.bug-s
 assert.match(styles, /\.bug-studio-layers\[data-mobile-expanded="true"\]/);
 assert.match(styles, /#bece-test-preview-banner\s*\{[\s\S]*pointer-events:none !important/);
 assert.match(styles, /body:has\(\.bug-editor-overlay\) #bece-test-preview-banner[\s\S]*display:none !important/);
-assert.match(responsiveAudit, /The editor should expose three compact tool categories/);
+assert.match(responsiveAudit, /The phone editor should open with three compact categories and Essentials selected/);
 assert.match(responsiveAudit, /Selecting Crop from Focus & frame must keep the selected tool active/);
 assert.match(responsiveAudit, /Every one of the 14 editing tools must be reachable in the one editor/);
 assert.match(html, /id="bece-test-preview-banner"[^>]*data-bug-capture-ignore/);
