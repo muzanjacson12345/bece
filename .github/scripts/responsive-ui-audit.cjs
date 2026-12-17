@@ -1199,8 +1199,7 @@ async function main() {
         }
 
         await page.evaluate(() => {
-          // Keep this test deterministic: Screenshot Studio opens in Simple mode.
-          try { localStorage.setItem('bece-screenshot-studio-mode', 'simple'); } catch {}
+          // Keep this test deterministic: Screenshot Studio always opens in its single editor.
           window.__beceBugCaptureTest = { done: false, canceled: false, error: '' };
           window.html2canvas = async (node, options = {}) => {
             window.__beceBugCaptureTest.captureTargetIsBody = node === document.body;
@@ -1392,6 +1391,7 @@ async function main() {
         if (allToolCount !== 14) {
           throw new Error('Every one of the 14 editing tools must be reachable in the one editor; found ' + allToolCount + '.');
         }
+        if (mobileStudio) {
           // Measure the real Admin/Bug Reports menu, filters and report actions against
           // synthetic content at the exact phone width without requiring a staff login.
           const bugReportsMobileLayout = await page.evaluate(width => {
