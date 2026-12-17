@@ -1130,10 +1130,14 @@ async function main() {
           throw new Error('Phone toolbar/history row is misaligned or the Layers panel did not start collapsed: ' + JSON.stringify(studioMetrics));
         }
         const layerToggle = page.locator('.bug-studio-layer-toggle');
+        const initialLayerExpanded = (await layerToggle.getAttribute('aria-expanded')) === 'true';
         await layerToggle.click({ timeout: 5000 });
-        if (await layerToggle.getAttribute('aria-expanded') !== 'true') throw new Error('Layers panel did not expand.');
+        const afterLayerToggle = (await layerToggle.getAttribute('aria-expanded')) === 'true';
+        if (afterLayerToggle === initialLayerExpanded) throw new Error('Layers panel did not toggle its expanded state.');
         await layerToggle.click({ timeout: 5000 });
-        if (await layerToggle.getAttribute('aria-expanded') !== 'false') throw new Error('Layers panel did not collapse.');
+        if ((await layerToggle.getAttribute('aria-expanded')) !== String(initialLayerExpanded)) {
+          throw new Error('Layers panel did not restore its previous state.');
+        }
 
         await page.emulateMedia({ reducedMotion: 'no-preference' });
         const penTool = page.locator('.bug-tool-button[data-tool="pen"]');
@@ -1240,14 +1244,15 @@ async function main() {
 
         bugCaptureStage = 'inspect compact layer controls';
         const studioLayerToggle = page.locator('.bug-studio-layer-toggle');
-        await studioLayerToggle.click({ timeout: 5000 });
+        const layersWereExpanded = (await studioLayerToggle.getAttribute('aria-expanded')) === 'true';
+        if (!layersWereExpanded) await studioLayerToggle.click({ timeout: 5000 });
         const layerRows = page.locator('.bug-studio-layer-row');
         const layerRowCount = await layerRows.count();
         const layerActionIcons = await page.locator('.bug-studio-layer-row .bug-studio-layer-action .bug-studio-icon').count();
         if (layerRowCount < 2 || layerActionIcons < 8) {
           throw new Error('Layer rows are missing their compact action icons: ' + JSON.stringify({ layerRowCount, layerActionIcons }));
         }
-        await studioLayerToggle.click({ timeout: 5000 });
+        if (!layersWereExpanded) await studioLayerToggle.click({ timeout: 5000 });
 
         bugCaptureStage = 'draw privacy cover';
         await page.locator('.bug-tool-button[data-tool="cover"]').click({ timeout: 5000 });
