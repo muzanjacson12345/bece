@@ -1317,22 +1317,20 @@
       const templatesButton = el('button', 'bug-studio-templates-button', 'Templates');
       templatesButton.type = 'button';
       templatesButton.setAttribute('aria-label', 'Open screenshot templates');
-      const mobilePaintMode = !!(window.matchMedia && window.matchMedia('(max-width:700px)').matches);
-      let editorMode = 'simple';
-      try {
-        // Phones always open in the uncluttered Paint-style workspace. Desktop
-        // can still remember the user's choice of the full advanced editor.
-        editorMode = !mobilePaintMode && window.localStorage.getItem('bece-screenshot-studio-mode') === 'advanced'
-          ? 'advanced' : 'simple';
-      } catch {}
-      const modeButton = el('button', 'bug-studio-mode-toggle',
-        editorMode === 'simple' ? 'Advanced mode' : 'Simple mode');
-      modeButton.type = 'button';
-      modeButton.setAttribute('aria-label', editorMode === 'simple' ? 'Switch to Advanced mode' : 'Switch to Simple mode');
+      const mobileEditor = !!(window.matchMedia && window.matchMedia('(max-width:700px)').matches);
+      const primaryMobileTools = new Set(['move', 'pen', 'arrow', 'text', 'blur', 'eraser']);
+      let mobileMorePanel = null;
+      let mobileMoreExpanded = false;
+      const mobileMoreToolsPanel = el('div', 'bug-studio-more-tools-panel');
+      const mobileMoreToggle = el('button', 'bug-tool-button bug-studio-more-toggle', 'More tools');
+      mobileMoreToggle.type = 'button';
+      mobileMoreToggle.setAttribute('aria-expanded', 'false');
+      mobileMoreToggle.setAttribute('aria-controls', 'bug-studio-mobile-more-panel');
+      mobileMoreToggle.setAttribute('aria-label', 'Show additional editing tools and controls');
       const close = el('button', 'bug-editor-close', 'Close');
       close.type = 'button';
       close.setAttribute('aria-label', 'Close screenshot editor');
-      headerActions.append(resolution, projectLibraryButton, templatesButton, modeButton, close);
+      headerActions.append(resolution, projectLibraryButton, templatesButton, close);
       header.append(brand, headerActions);
 
       const tools = [
@@ -1351,17 +1349,10 @@
         ['eraser', 'Eraser', 'Erase annotation marks'],
         ['crop', 'Crop', 'Choose an export crop']
       ];
-      let currentTool = mobilePaintMode ? 'pen' : 'move';
+      let currentTool = mobileEditor ? 'pen' : 'move';
       let selectedLayerId = null;
       let nextLayerId = 1;
       const toolButtons = new Map();
-      // Simple mode keeps the common annotation and privacy controls visible.
-      // Less frequently used editing tools remain available in Advanced mode.
-      // Phone Simple mode is a small Paint-style set. The full toolset remains in More tools.
-      // Desktop keeps its existing ten common tools in Simple mode.
-      const simpleTools = new Set(mobilePaintMode
-        ? ['move', 'pen', 'arrow', 'text', 'blur', 'eraser']
-        : ['move', 'pen', 'highlight', 'arrow', 'rect', 'ellipse', 'text', 'blur', 'cover', 'eraser']);
       const toolbar = el('div', 'bug-editor-toolbar bug-studio-tools');
       const toolGroups = [
         ['Navigate', ['move']],
@@ -1396,11 +1387,9 @@
           shell.dataset.activeToolGroup = toolbar.dataset.expandedGroup;
         });
         const buttons = el('div', 'bug-studio-tool-buttons');
-        group.hidden = editorMode === 'simple' && !keys.some(key => simpleTools.has(key));
         tools.filter(item => keys.includes(item[0])).forEach(([key, label, description]) => {
           const button = el('button', 'bug-tool-button bug-studio-tool-button', label);
           button.type = 'button';
-          button.hidden = editorMode === 'simple' && !simpleTools.has(key);
           button.dataset.tool = key;
           button.title = description;
           button.setAttribute('aria-label', label + ': ' + description);
@@ -1429,16 +1418,24 @@
             fontLabel.hidden = key !== 'text';
           });
           toolButtons.set(key, button);
-          // On phones, put every tool directly in the grid. Keeping Move inside
-          // its one-button Navigate wrapper made it occupy a whole separate row.
-          if (mobilePaintMode) toolbar.append(button);
-          else buttons.append(button);
+          if (mobileEditor) {
+            if (primaryMobileTools.has(key)) {
+              button.classList.add('bug-studio-primary-tool');
+              toolbar.append(button);
+            } else {
+              button.classList.add('bug-studio-extra-tool');
+              mobileMoreToolsPanel.append(button);
+            }
+          } else {
+            buttons.append(button);
+          }
         });
-        if (!mobilePaintMode) {
+        if (!mobileEditor) {
           group.append(groupToggle, buttons);
           toolbar.append(group);
         }
       });
+      if (mobileEditor) toolbar.append(mobileMoreToggle);
 
       const options = el('div', 'bug-editor-options bug-studio-options');
       const colourLabel = el('label', 'bug-editor-control bug-studio-option', 'Colour');
@@ -1577,16 +1574,15 @@
         historyMore.setAttribute('aria-expanded', String(expanded));
       });
       history.append(undo, redo, clear, resetCrop, adjustImage, historyMore);
-      // On phones, keep Undo/Redo beside the title; the history drawer stays in More tools.
-      if (mobilePaintMode) {
+      if (mobileEditor) {
         undo.classList.add('bug-studio-quick-history');
         redo.classList.add('bug-studio-quick-history');
         undo.setAttribute('aria-label', 'Undo');
         redo.setAttribute('aria-label', 'Redo');
         undo.title = 'Undo last edit';
         redo.title = 'Redo last edit';
-        headerActions.insertBefore(undo, modeButton);
-        headerActions.insertBefore(redo, modeButton);
+        headerActions.insertBefore(undo, projectLibraryButton);
+        headerActions.insertBefore(redo, projectLibraryButton);
       }
 
       const zoomBar = el('div', 'bug-editor-zoombar bug-studio-zoom');
@@ -1706,58 +1702,29 @@
       layerPropertiesGrid.append(propertyColourLabel, propertyWidthLabel, propertyTextLabel, propertyFontLabel);
       layerProperties.append(layerPropertiesHead, layerPropertiesHint, layerPropertiesGrid);
       layerPanel.append(layerHead, layerHint, layerList, layerProperties);
-      workspace.append(viewport, layerPanel);
+      workspace.append(viewport);
+      if (!mobileEditor) workspace.append(layerPanel);
 
       const help = el('div', 'bug-editor-help bug-studio-help',
         'Move mode: tap a mark to select it, drag a mark to move it, or drag empty space to pan. Pinch to zoom.');
 
-      const applyEditorMode = () => {
-        const simple = editorMode === 'simple';
-        toolbar.dataset.mode = editorMode;
-        modeButton.textContent = mobilePaintMode
-          ? (simple ? 'More tools' : 'Simple tools')
-          : (simple ? 'Advanced mode' : 'Simple mode');
-        modeButton.setAttribute('aria-label', simple
-          ? (mobilePaintMode ? 'Open more editing tools' : 'Switch to Advanced mode')
-          : 'Switch to Simple mode');
-        toolButtons.forEach((button, key) => { button.hidden = simple && !simpleTools.has(key); });
-        toolbar.querySelectorAll('.bug-studio-tool-group').forEach(group => {
-          group.hidden = !Array.from(group.querySelectorAll('.bug-studio-tool-button')).some(button => !button.hidden);
-        });
-        if (simple && !simpleTools.has(currentTool)) {
-          currentTool = 'move';
-          viewport.dataset.navigationMode = 'move';
-          toolButtons.forEach((button, key) => button.setAttribute('aria-pressed', String(key === 'move')));
-          options.hidden = true;
-          textInput.disabled = true;
-          fontSize.disabled = true;
-          help.textContent = 'Move mode: tap a mark to select it; drag a selected mark to move it. Drag empty space to pan; pinch to zoom.';
-        }
-        // Keep the selected tool's group open after mode changes. For example,
-        // switching from Advanced Crop back to Simple resets to Move, so Navigate
-        // must reopen rather than leaving every visible group collapsed.
-        const selectedToolButton = toolButtons.get(currentTool);
-        const selectedGroup = selectedToolButton && selectedToolButton.closest('.bug-studio-tool-group');
-        toolbar.querySelectorAll('.bug-studio-tool-group').forEach(group => {
-          const expanded = group === selectedGroup;
-          group.dataset.expanded = String(expanded);
-          const toggle = group.querySelector('.bug-studio-tool-group-toggle');
-          if (toggle) {
-            toggle.setAttribute('aria-expanded', String(expanded));
-            toggle.setAttribute('aria-label', (expanded ? 'Collapse ' : 'Expand ')
-              + (group.dataset.group || 'tool') + ' tools');
-          }
-        });
-        toolbar.dataset.expandedGroup = selectedGroup && selectedGroup.dataset.group || '';
-        shell.dataset.activeToolGroup = toolbar.dataset.expandedGroup;
-        shell.dataset.editorMode = editorMode;
+      const updateMobileMorePanel = expanded => {
+        if (!mobileEditor || !mobileMorePanel) return;
+        mobileMoreExpanded = expanded === true;
+        mobileMorePanel.hidden = !mobileMoreExpanded;
+        mobileMoreToggle.setAttribute('aria-expanded', String(mobileMoreExpanded));
+        mobileMoreToggle.textContent = mobileMoreExpanded ? 'Done' : 'More tools';
+        mobileMoreToggle.setAttribute('aria-label', mobileMoreExpanded
+          ? 'Hide additional editing tools and controls'
+          : 'Show additional editing tools and controls');
+        mobileMoreToggle.classList.toggle('is-active', mobileMoreExpanded);
       };
-      modeButton.addEventListener('click', () => {
-        editorMode = editorMode === 'simple' ? 'advanced' : 'simple';
-        try { window.localStorage.setItem('bece-screenshot-studio-mode', editorMode); } catch {}
-        applyEditorMode();
+      mobileMoreToggle.addEventListener('click', () => updateMobileMorePanel(!mobileMoreExpanded));
+      toolButtons.forEach((button, key) => {
+        if (mobileEditor && !primaryMobileTools.has(key)) {
+          button.setAttribute('data-extra-tool', 'true');
+        }
       });
-      applyEditorMode();
 
       const footer = el('footer', 'bug-editor-footer bug-studio-footer');
       const note = el('p', 'bug-editor-note bug-studio-note',
@@ -1788,19 +1755,30 @@
         exportToggle.textContent = expanded ? 'Hide options' : 'More options';
         exportToggle.setAttribute('aria-expanded', String(expanded));
       });
-      actions.append(cancel, save, exportToggle, secondaryActions);
+      if (mobileEditor) actions.append(cancel, save);
+      else actions.append(cancel, save, exportToggle, secondaryActions);
       footer.append(note, actions);
 
-      // The same controls are arranged as a compact Paint toolbar on phones and
-      // as the full editor control area on desktop. On mobile Advanced mode this
-      // wrapper becomes a scrollable bottom drawer, leaving the canvas in place.
       const mobileDrawer = el('div', 'bug-studio-mobile-drawer');
       mobileDrawer.setAttribute('role', 'region');
       mobileDrawer.setAttribute('aria-label', 'Screenshot editing tools and settings');
-      mobileDrawer.append(toolbar, history, options, imageControls, zoomBar, help);
-      // On phones the layer inspector belongs in the scrollable Advanced drawer,
-      // not in a narrow side column that steals drawing space from the canvas.
-      if (mobilePaintMode) mobileDrawer.append(layerPanel);
+      if (mobileEditor) {
+        mobileMorePanel = el('div', 'bug-studio-mobile-more-panel');
+        mobileMorePanel.id = 'bug-studio-mobile-more-panel';
+        mobileMorePanel.hidden = true;
+        const moreHeading = el('div', 'bug-studio-more-heading');
+        moreHeading.append(
+          el('strong', '', 'More editing tools'),
+          el('span', '', 'Shapes, privacy controls, layers and image adjustments')
+        );
+        mobileMorePanel.append(
+          moreHeading, mobileMoreToolsPanel, history, imageControls, zoomBar, layerPanel, help,
+          exportToggle, secondaryActions
+        );
+        mobileDrawer.append(toolbar, options, mobileMorePanel);
+      } else {
+        mobileDrawer.append(toolbar, history, options, imageControls, zoomBar, help);
+      }
       shell.append(header, workspace, mobileDrawer, footer);
       overlay.append(shell);
       document.body.append(overlay);
@@ -2993,19 +2971,19 @@
         const card = el('div', 'bug-project-library-card');
         const head = el('header', 'bug-project-library-head');
         const title = el('div', 'bug-project-library-title');
-        title.append(el('strong', '', 'Your projects'), el('span', '', 'Local drafts work offline · private cloud backups, direct invites and revocable share links'));
+        title.append(el('strong', '', 'Your screenshots'), el('span', '', 'Your drafts and saved edits, all in one place.'));
         const closeLibrary = el('button', 'bug-editor-close', 'Close');
         closeLibrary.type = 'button';
         closeLibrary.addEventListener('click', () => overlayLibrary.remove());
         head.append(title, closeLibrary);
         const notice = el('p', 'bug-project-library-notice',
-          'Project files contain the original screenshot and editable layers. Keep exports private.');
+          'Your work is saved on this device automatically. Save a named copy to keep a version you can come back to.');
         notice.setAttribute('role', 'note');
         const actions = el('div', 'bug-project-library-actions');
         const saveCurrent = el('button', 'bug-tool-button', 'Save project');
         const exportCurrent = el('button', 'bug-tool-button', 'Export editable file');
         const importProject = el('button', 'bug-tool-button', 'Import project');
-        const cloudBackup = el('button', 'bug-tool-button', cloudSyncEnabled ? 'Sync private cloud backup' : 'Enable private cloud backup');
+        const cloudBackup = el('button', 'bug-tool-button', cloudSyncEnabled ? 'Sync backup now' : 'Back up to my account');
         cloudBackup.type = 'button';
         cloudBackup.disabled = !cloudAccount.db || !cloudAccount.uid || cloudRole === 'view';
         if (cloudRole === 'view') cloudBackup.title = 'This shared project is view-only. Local edits cannot be synced to the shared cloud project.';
@@ -3013,23 +2991,43 @@
         [saveCurrent, exportCurrent, importProject].forEach(button => { button.type = 'button'; });
         const cloudInfo = el('p', 'bug-project-library-notice',
           !cloudAccount.db || !cloudAccount.uid
-            ? 'Sign in to your BECE Hub account to use private cloud backups, project invitations and revocable share links. Your local projects stay on this device and are not uploaded or shared.'
-            : 'Cloud backups are private by default. Owners can invite players directly or create revocable share links with view or edit access for up to 30 days. Link recipients must sign in and accept before they can open a project. Each project has a 4 MiB combined image limit and a 450,000-character editable-state limit. Local copies remain available offline.');
-        const inviteHeading = el('strong', 'bug-project-library-cloud-heading', 'Project invitations');
+            ? 'Sign in to your BECE Hub account to back up your screenshots privately or share them. Until then, your local projects stay on this device and are not uploaded or shared. You can create revocable share links later.'
+            : 'Your backups are private unless you choose to share them. You can invite someone, choose view or edit access, and revoke access later. Your local copies stay available offline.');
+        const inviteHeading = el('strong', 'bug-project-library-cloud-heading', 'Invitations to you');
         const inviteList = el('div', 'bug-project-library-list');
         const invitePanel = el('section', 'bug-project-invitation-panel');
         invitePanel.append(inviteHeading, inviteList);
         const cloudList = el('div', 'bug-project-library-list');
-        const cloudHeading = el('strong', 'bug-project-library-cloud-heading', 'Private and shared cloud projects');
+        const cloudHeading = el('strong', 'bug-project-library-cloud-heading', 'Your cloud backups');
         const cloudPanel = el('section', 'bug-project-cloud-panel');
         cloudPanel.append(cloudHeading, cloudInfo, invitePanel, cloudBackup, cloudList);
+        const cloudDetails = document.createElement('details');
+        cloudDetails.className = 'bug-project-cloud-details';
+        const cloudSummary = document.createElement('summary');
+        cloudSummary.textContent = 'Backup & sharing';
+        cloudDetails.append(cloudSummary, cloudPanel);
         const importInput = document.createElement('input');
         importInput.type = 'file';
         importInput.accept = '.beceproject,application/json';
         importInput.hidden = true;
-        actions.append(saveCurrent, exportCurrent, importProject, importInput);
+        actions.append(exportCurrent, importProject, importInput);
+        const saveRow = el('div', 'bug-project-save-row');
+        const saveNameInput = document.createElement('input');
+        saveNameInput.type = 'text';
+        saveNameInput.maxLength = 80;
+        saveNameInput.value = projectName;
+        saveNameInput.placeholder = 'Give this screenshot a name';
+        saveNameInput.setAttribute('aria-label', 'Project name');
+        saveCurrent.textContent = 'Save project';
+        saveCurrent.classList.add('bug-project-save-button');
+        saveRow.append(saveNameInput, saveCurrent);
+        const fileDetails = document.createElement('details');
+        fileDetails.className = 'bug-project-file-details';
+        const fileSummary = document.createElement('summary');
+        fileSummary.textContent = 'Import or export a project file';
+        fileDetails.append(fileSummary, actions);
         const list = el('div', 'bug-project-library-list bug-project-local-list');
-        card.append(head, notice, actions, cloudPanel, list);
+        card.append(head, notice, saveRow, list, fileDetails, cloudDetails);
         overlayLibrary.append(card);
         document.body.append(overlayLibrary);
         const playerName = uid => {
@@ -3442,7 +3440,7 @@
           try {
             const projects = await getScreenshotProjects();
             if (!projects.length) {
-              list.append(el('p', 'bug-project-library-empty', 'No saved projects yet. Make an edit to create an automatic draft, or save this project manually.'));
+              list.append(el('p', 'bug-project-library-empty', 'Nothing saved here yet. Your current edits are saved as you work. Tap “Save project” to keep a named copy.'));
               return;
             }
             projects.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
@@ -3450,6 +3448,12 @@
               const row = el('article', 'bug-project-library-row');
               row.dataset.projectId = project.id;
               row.dataset.projectGroupId = project.projectId || project.id;
+              const thumbnail = document.createElement('img');
+              thumbnail.className = 'bug-project-thumb';
+              thumbnail.src = project.imageData;
+              thumbnail.alt = '';
+              thumbnail.loading = 'lazy';
+              thumbnail.draggable = false;
               const details = el('div', 'bug-project-library-details');
               const name = el('strong', '', String(project.name || 'Untitled project').slice(0, 80));
               const savedAt = Number.isFinite(project.updatedAt)
@@ -3478,18 +3482,35 @@
                   project
                 });
               });
+              const rowActions = el('div', 'bug-project-card-actions');
+              const more = el('button', 'bug-tool-button bug-project-row-more', 'More');
+              more.type = 'button';
+              more.setAttribute('aria-expanded', 'false');
+              more.setAttribute('aria-label', 'More actions for ' + String(project.name || 'this screenshot'));
+              const menu = el('div', 'bug-project-row-menu');
+              menu.hidden = true;
+              more.addEventListener('click', () => {
+                const expanded = menu.hidden;
+                menu.hidden = !expanded;
+                more.setAttribute('aria-expanded', String(expanded));
+                row.dataset.actionsExpanded = String(expanded);
+              });
               const remove = el('button', 'bug-tool-button bug-project-delete', 'Delete');
               remove.type = 'button';
               remove.addEventListener('click', async () => {
-                if (!window.confirm('Delete this project from this device? This cannot be undone.')) return;
+                if (!window.confirm('Delete this saved screenshot from this device? This cannot be undone.')) return;
+                remove.disabled = true;
                 try {
                   await deleteScreenshotProject(project.id);
                   await renderProjects();
                 } catch {
-                  notice.textContent = 'Could not delete this project from this device.';
+                  notice.textContent = 'Could not delete this screenshot from this device.';
+                  remove.disabled = false;
                 }
               });
-              row.append(details, open, remove);
+              menu.append(remove);
+              rowActions.append(open, more);
+              row.append(thumbnail, details, rowActions, menu);
               list.append(row);
             });
           } catch (error) {
@@ -3498,14 +3519,15 @@
           }
         };
         saveCurrent.addEventListener('click', async () => {
-          const entered = window.prompt('Name this screenshot project', projectName);
-          if (entered === null) return;
+          const entered = saveNameInput.value;
           const cleanName = entered.trim().slice(0, 80);
           if (!cleanName) {
             notice.textContent = 'Enter a project name before saving.';
             return;
           }
           projectName = cleanName;
+          saveNameInput.value = cleanName;
+          saveCurrent.disabled = true;
           let latestVersion = 0;
           try {
             const savedProjects = await getScreenshotProjects();
@@ -3554,6 +3576,8 @@
             } else {
               notice.textContent = error && error.message ? error.message : 'Could not save this project locally.';
             }
+          } finally {
+            saveCurrent.disabled = false;
           }
         });
         cloudBackup.addEventListener('click', async () => {
