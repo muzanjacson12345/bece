@@ -438,6 +438,7 @@ assert.match(capture, /saveNameInput\.value/);
 assert.match(capture, /bug-project-save-row/);
 assert.match(capture, /bug-project-cloud-details/);
 assert.match(capture, /cloudDetails\.addEventListener\('toggle'/);
+assert.doesNotMatch(capture, /await renderProjects\(\);\s*await renderCloudInvitations\(\);\s*await renderCloudProjects\(\);/);
 assert.match(capture, /if \(!cloudDetails\.open \|\| cloudLibraryLoaded\) return/);
 assert.match(capture, /saveNameInput\.value\.trim\(\)\.slice\(0, 80\)/);
 assert.match(capture, /bug-project-thumb/);
