@@ -38,7 +38,7 @@ jobs:
   browser-audit:
     name: Phone, tablet and desktop browser checks
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - name: Check out site
         uses: actions/checkout@v4
@@ -65,8 +65,14 @@ jobs:
           cat /tmp/bece-http.log
           exit 1
 
-      - name: Capture responsive screenshots and check layout
-        run: node .github/scripts/responsive-ui-audit.cjs
+      - name: Run five continuous responsive UI audits
+        run: |
+          set -euo pipefail
+          for repetition in 1 2 3 4 5; do
+            echo "::group::Responsive UI audit ${repetition}/5"
+            UI_AUDIT_OUTPUT_DIR="artifacts/ui-audit/repeat-${repetition}" node .github/scripts/responsive-ui-audit.cjs
+            echo "::endgroup::"
+          done
         env:
           SITE_URL: http://127.0.0.1:4173/bece
 

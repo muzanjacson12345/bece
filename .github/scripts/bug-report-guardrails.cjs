@@ -438,8 +438,8 @@ assert.match(responsiveAudit, /The phone editor should open with three compact c
 assert.match(responsiveAudit, /Selecting Crop from Focus & frame must keep the selected tool active/);
 assert.match(responsiveAudit, /Every one of the 14 editing tools must be reachable in the one editor/);
 assert.match(html, /id="bece-test-preview-banner"[^>]*data-bug-capture-ignore/);
-assert.match(html, /bece-screenshot-studio-action-icons-r95-2026-12-17/);
-assert.match(sw, /bece-v145/);
+assert.match(html, /bece-screenshot-studio-action-icons-r96-2026-12-17/);
+assert.match(sw, /bece-v146/);
 assert.match(styles, /\.bug-project-cloud-details\s*\{[\s\S]*background:var\(--surface-2\)/);
 assert.match(styles, /\.bug-project-thumb\s*\{[\s\S]*object-fit:cover/);
 assert.match(styles, /\.bug-project-row-menu\[hidden\]\s*\{ display:none !important; \}/);
@@ -684,5 +684,26 @@ assert.ok(staffPlayerControls.includes('Guided profile editor'));
 assert.ok(staffPlayerControls.includes('S.isOwner ? [btn(') && staffPlayerControls.includes('Advanced JSON editor'));
 const advancedEditor = section(app, 'async function editRecord(p)', 'async function setBagItem(p', 'Owner advanced record editor');
 assert.ok(advancedEditor.includes("if (!S.isOwner || !canAct(p))"), 'advanced JSON editor must be Owner-only');
+
+
+assert.match(capture, /resizeHeading\.prepend\(makeStudioIcon\('resize'\)\)/);
+assert.match(capture, /resizeWidthLabel\.prepend\(makeStudioIcon\('width'\)\)/);
+assert.match(capture, /resizeHeightLabel\.prepend\(makeStudioIcon\('height'\)\)/);
+assert.match(capture, /aspectLockLabel\.prepend\(makeStudioIcon\('aspect'\)\)/);
+assert.match(capture, /svg\.dataset\.studioIcon = key/);
+assert.match(styles, /button\.bug-studio-adjust-toggle\.bug-studio-icon-button/);
+assert.match(styles, /button\.bug-studio-history-more\.bug-studio-icon-button/);
+assert.match(app, /const bugUiMakeIcon = key =>/);
+assert.match(app, /bugUiDecorateAction\(attachBtn, 'upload'\)/);
+assert.match(app, /bugUiDecorateAction\(cameraBtn, 'camera'\)/);
+assert.match(app, /bugUiDecorateAction\(showAppBtn, 'capture'\)/);
+assert.match(app, /acts\.forEach\(action =>/);
+assert.match(app, /bug-board-filter/);
+assert.match(styles, /bug-board-filter-label/);
+assert.match(styles, /prefers-reduced-motion:reduce/);
+assert.match(responsiveAudit, /const EXPECTED_BUILD = 'bece-screenshot-studio-action-icons-r96-2026-12-17'/);
+assert.match(responsiveAudit, /missingImageIcons/);
+assert.match(responsiveAudit, /Mobile Adjust image shortcut is hidden/);
+assert.match(responsiveAudit, /process\.env\.UI_AUDIT_OUTPUT_DIR/);
 
 console.log('Performance and bug-report guardrails passed: exact-marker fail-closed sync, public/private data boundary, live staff sessions, migration paging, screenshot redaction, attachment access/cleanup, and Owner-only template publishing.');

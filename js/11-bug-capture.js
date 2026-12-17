@@ -1351,7 +1351,15 @@
         copy: ['M8 8h12v13H8z', 'M4 16H3V3h13v2'], check: ['m5 12 4 4 10-10'],
         adjust: ['M4 7h10', 'M18 7h2', 'M14 4v6', 'M4 17h2', 'M10 17h10', 'M7 14v6'],
         export: ['M12 3v12', 'm7 10 5 5 5-5', 'M4 18v3h16v-3'],
-        more: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01']
+        more: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
+        resize: ['M4 4h7v7H4z', 'M13 13h7v7h-7z', 'M13 4h7v7', 'M4 13v7h7'],
+        width: ['M3 12h18', 'm7 8-4 4 4 4', 'm17 8 4 4-4 4'],
+        height: ['M12 3v18', 'm8 7 4-4 4 4', 'm8 17 4 4 4-4'],
+        aspect: ['M4 4h16v16H4z', 'm7 17 10-10'],
+        brightness: ['M12 3v2', 'M12 19v2', 'M3 12h2', 'M19 12h2', 'm5.6 5.6 1.4 1.4', 'm17 17 1.4 1.4', 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'],
+        contrast: ['M12 3a9 9 0 1 0 0 18z', 'M12 3v18'],
+        saturation: ['M12 3s-6.5 7-6.5 11a6.5 6.5 0 0 0 13 0c0-4-6.5-11-6.5-11z', 'M9 15a3 3 0 0 0 3 3'],
+        info: ['M12 11v5', 'M12 7h.01', 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z']
       });
       const makeStudioIcon = key => {
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -1363,6 +1371,7 @@
         svg.setAttribute('stroke-linejoin', 'round');
         svg.setAttribute('aria-hidden', 'true');
         svg.classList.add('bug-studio-tool-icon');
+        svg.dataset.studioIcon = key;
         (studioIconPaths[key] || []).forEach(d => {
           const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
           path.setAttribute('d', d);
@@ -1572,6 +1581,9 @@
       const filterRow = el('div', 'bug-studio-filter-row');
       const makeFilterControl = (labelText, min, max, value, ariaLabel) => {
         const label = el('label', 'bug-editor-control bug-studio-adjustment-control', labelText);
+        const adjustmentIcon = ariaLabel === 'Image brightness' ? 'brightness'
+          : (ariaLabel === 'Image contrast' ? 'contrast' : 'saturation');
+        label.prepend(makeStudioIcon(adjustmentIcon));
         const input = document.createElement('input');
         input.type = 'range';
         input.min = String(min);
@@ -1601,8 +1613,10 @@
       });
 
       const resizeRow = el('div', 'bug-studio-resize-row');
-      const resizeHeading = el('strong', '', 'Export size');
+      const resizeHeading = el('strong', 'bug-studio-resize-heading', 'Export size');
+      resizeHeading.prepend(makeStudioIcon('resize'));
       const resizeWidthLabel = el('label', 'bug-editor-control bug-studio-resize-control', 'Width');
+      resizeWidthLabel.prepend(makeStudioIcon('width'));
       const resizeWidth = document.createElement('input');
       resizeWidth.type = 'number';
       resizeWidth.min = '1';
@@ -1613,6 +1627,7 @@
       resizeWidth.setAttribute('aria-label', 'Export image width');
       resizeWidthLabel.append(resizeWidth);
       const resizeHeightLabel = el('label', 'bug-editor-control bug-studio-resize-control', 'Height');
+      resizeHeightLabel.prepend(makeStudioIcon('height'));
       const resizeHeight = document.createElement('input');
       resizeHeight.type = 'number';
       resizeHeight.min = '1';
@@ -1623,20 +1638,22 @@
       resizeHeight.setAttribute('aria-label', 'Export image height');
       resizeHeightLabel.append(resizeHeight);
       const aspectLockLabel = el('label', 'bug-studio-aspect-lock');
+      aspectLockLabel.prepend(makeStudioIcon('aspect'));
       const aspectLock = document.createElement('input');
       aspectLock.type = 'checkbox';
       aspectLock.checked = true;
       aspectLock.setAttribute('aria-label', 'Lock export aspect ratio');
       aspectLockLabel.append(aspectLock, document.createTextNode('Lock aspect ratio'));
       const resizeHint = el('span', 'bug-studio-resize-hint', 'Blank width and height keeps the cropped image size.');
+      resizeHint.prepend(makeStudioIcon('info'));
       resizeRow.append(resizeHeading, resizeWidthLabel, resizeHeightLabel, aspectLockLabel, resizeHint);
       imageControls.append(orientationRow, filterRow, resizeRow);
 
       const history = el('div', 'bug-studio-history');
       const undo = setStudioButtonFace(el('button', 'bug-tool-button'), 'undo', 'Undo');
       const redo = setStudioButtonFace(el('button', 'bug-tool-button'), 'redo', 'Redo');
-      const clear = setStudioButtonFace(el('button', 'bug-tool-button'), 'clear', 'Clear');
-      const resetCrop = setStudioButtonFace(el('button', 'bug-tool-button'), 'reset', 'Reset crop');
+      const clear = setStudioButtonFace(el('button', 'bug-tool-button bug-studio-history-clear'), 'clear', 'Clear');
+      const resetCrop = setStudioButtonFace(el('button', 'bug-tool-button bug-studio-history-reset-crop'), 'reset', 'Reset crop');
       const adjustImage = setStudioButtonFace(el('button', 'bug-tool-button bug-studio-adjust-toggle'), 'adjust', 'Adjust image');
       [undo, redo, clear, resetCrop, adjustImage].forEach(button => { button.type = 'button'; });
       if (mobileEditor) {

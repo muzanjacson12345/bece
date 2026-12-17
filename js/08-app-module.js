@@ -2545,6 +2545,111 @@ Object.assign(S, { roster: new Map(), rosterData: new Map(), noAuto: false, auto
 const ADMIN_MS = 2 * 3600 * 1000, OWNER_MS = 30 * 60 * 1000, OWNER_AWAY_MS = 5 * 60 * 1000;
 // o() only takes text, so the admin layer uses elx(), which also accepts child elements.
 const elx = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; kids.flat().forEach(k => { if (k === null || k === undefined || k === false) return; if (k && k.nodeType) n.append(k); else n.appendChild(document.createTextNode(String(k))); }); return n; };
+
+const BUG_UI_ICON_PATHS = Object.freeze({
+  bug: ['M9 7 7 4','M15 7l2-3','M7 10H4','M20 10h-3','M7 14H4','M20 14h-3','M12 6v14','M8 8c1-2 7-2 8 0l1 8c0 2-2 4-5 4s-5-2-5-4z'],
+  edit: ['m4 20 4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16z','m14.5 6.5 3 3','M4 20h6'],
+  upload: ['M12 16V3','m7 8 5-5 5 5','M4 15v5h16v-5'],
+  camera: ['M3 8h4l2-3h6l2 3h4v11H3z','M12 11a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z'],
+  capture: ['M4 9V4h5','M15 4h5v5','M20 15v5h-5','M9 20H4v-5','M9 12h6'],
+  updates: ['M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9','M10 21h4'],
+  send: ['M22 2 11 13','M22 2 15 22l-4-9-9-4z'],
+  close: ['M6 6l12 12','M18 6 6 18'],
+  check: ['m5 12 4 4 10-10'],
+  trash: ['M4 7h16','M9 7V4h6v3','m6 7 1 14h10l1-14','M10 11v6','M14 11v6'],
+  chat: ['M4 5h16v12H9l-5 4z','M8 9h8','M8 13h5'],
+  activity: ['M3 12h4l3-7 4 14 3-7h4'],
+  image: ['M4 4h16v16H4z','m5 16 5-5 4 4 2-2 4 4','M9 9h.01'],
+  refresh: ['M20 7v5h-5','M4 17v-5h5','M5 9a7.5 7.5 0 0 1 13-2l2 2','M4 15l2 2a7.5 7.5 0 0 0 13-2'],
+  sliders: ['M4 7h10','M18 7h2','M14 4v6','M4 17h2','M10 17h10','M7 14v6'],
+  note: ['M5 3h14v18H5z','M8 8h8','M8 12h8','M8 16h5'],
+  user: ['M16 20v-1a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v1','M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z','M19 8v6','M16 11h6'],
+  lock: ['M5 10h14v11H5z','M8 10V7a4 4 0 0 1 8 0v3'],
+  copy: ['M8 8h12v13H8z','M4 16H3V3h13v2'],
+  share: ['M12 16V3','m7 8 5-5 5 5','M4 13v7h16v-7'],
+  github: ['M9 19c-4 1-4-2-5-2','M15 21v-3.9c0-1 .1-1.5-.5-2.1 3.2-.4 6.5-1.6 6.5-7A5.4 5.4 0 0 0 19.5 4c.1-.4.6-1.9-.1-3-1.3-.3-3 .9-3.6 1.3a12 12 0 0 0-6 0C9.2 1.9 7.5.7 6.2 1 5.5 2.1 6 3.6 6.1 4A5.4 5.4 0 0 0 4.6 8c0 5.4 3.3 6.6 6.5 7-.6.6-.6 1.2-.6 2.1V21'],
+  search: ['M20 20l-4.5-4.5','M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z'],
+  tag: ['M3 12V4h8l10 10-7 7z','M7 8h.01'],
+  flag: ['M5 22V4','M5 5c5-4 9 4 14 0v10c-5 4-9-4-14 0'],
+  eye: ['M2.5 12s3.3-7 9.5-7 9.5 7 9.5 7-3.3 7-9.5 7-9.5-7-9.5-7z','M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'],
+  sort: ['M4 6h16','M7 12h10','M10 18h4'],
+  list: ['M9 6h12','M9 12h12','M9 18h12','M4 6h.01','M4 12h.01','M4 18h.01'],
+  link: ['M10 13a5 5 0 0 0 7.1 0l3-3A5 5 0 0 0 13 2.9l-1.7 1.7','M14 11a5 5 0 0 0-7.1 0l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7'],
+  download: ['M12 3v12','m7 10 5 5 5-5','M4 17v4h16v-4'],
+  clock: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z','M12 6v6l4 2'],
+  inbox: ['M4 4h16v16H4z','M4 13h4l2 3h4l2-3h4'],
+  chart: ['M4 19V5','M4 19h17','M8 16v-5','M13 16V7','M18 16v-9']
+});
+const bugUiMakeIcon = key => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.8');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('bug-ui-icon');
+  svg.dataset.bugUiIcon = key;
+  (BUG_UI_ICON_PATHS[key] || []).forEach(d => {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  });
+  return svg;
+};
+const bugUiLabel = (node, iconName) => {
+  if (!node) return node;
+  const label = node.textContent.trim();
+  node.replaceChildren(bugUiMakeIcon(iconName), elx('span', 'bug-ui-label-text', label));
+  node.classList.add('bug-ui-labeled');
+  return node;
+};
+const bugUiDecorateAction = (button, iconName) => {
+  if (!button || button.dataset.bugUiIcon) return button;
+  const label = button.textContent.trim();
+  if (!label || !iconName) return button;
+  const accessibleName = button.getAttribute('aria-label') || label;
+  button.replaceChildren(bugUiMakeIcon(iconName), elx('span', 'bug-ui-action-label', label));
+  button.classList.add('bug-ui-icon-button');
+  button.dataset.bugUiIcon = iconName;
+  button.setAttribute('aria-label', accessibleName);
+  if (!button.title) button.title = label;
+  button.addEventListener('click', () => {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    button.classList.remove('bug-ui-animating');
+    void button.offsetWidth;
+    button.classList.add('bug-ui-animating');
+  });
+  return button;
+};
+const bugUiActionIcon = label => {
+  const value = String(label || '').trim();
+  if (/^Upload screenshot/i.test(value)) return 'upload';
+  if (/^Take photo/i.test(value)) return 'camera';
+  if (/^Show on App/i.test(value)) return 'capture';
+  if (/^Report updates/i.test(value)) return 'updates';
+  if (/^(Close|Cancel)$/i.test(value) || /^Close report/i.test(value)) return 'close';
+  if (/^(Send report|Retry .*report|Post comment|Apply status)/i.test(value)) return 'send';
+  if (/^Uploaded$/i.test(value)) return 'check';
+  if (/^Remove$/i.test(value) || /^Delete/i.test(value)) return 'trash';
+  if (/^Discussion/i.test(value)) return 'chat';
+  if (/^Activity/i.test(value)) return 'activity';
+  if (/^Internal note/i.test(value)) return 'note';
+  if (/^Review reopen/i.test(value)) return 'check';
+  if (/^Reopen/i.test(value)) return 'refresh';
+  if (/^Change status|^Sync status/i.test(value)) return 'sliders';
+  if (/^Assign/i.test(value)) return 'user';
+  if (/Screenshot|^View image/i.test(value)) return 'image';
+  if (/^Revoke/i.test(value)) return 'lock';
+  if (/^Copy/i.test(value)) return 'copy';
+  if (/^Share/i.test(value)) return 'share';
+  if (/GitHub/i.test(value)) return 'github';
+  if (/^Sync/i.test(value)) return 'refresh';
+  if (/Download|Export/i.test(value)) return 'download';
+  if (/Preview|Review/i.test(value)) return 'eye';
+  return null;
+};
 const fsv = () => firebase.firestore;
 const fmtTime = t => { try { return new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }); } catch { return String(t); } };
 const banActive = b => !!b && (!b.until || b.until > Date.now());
@@ -3329,6 +3434,9 @@ const Bugs = (() => {
     const cameraBtn = elx('button', 'btn btn-ghost btn-sm', 'Take photo');
     const showAppBtn = elx('button', 'btn btn-primary btn-sm', 'Show on App');
     [attachBtn, cameraBtn, showAppBtn].forEach(button => { button.type = 'button'; });
+    bugUiDecorateAction(attachBtn, 'upload');
+    bugUiDecorateAction(cameraBtn, 'camera');
+    bugUiDecorateAction(showAppBtn, 'capture');
     const shotPreview = elx('div', 'bug-shot-preview'); shotPreview.hidden = true;
     const shotActions = elx('div', 'bug-attach-actions', attachBtn, cameraBtn, showAppBtn);
     const shotHint = elx('p', 'adm-info bug-shot-hint', 'Add up to 15 screenshots. Choose several images at once, take photos, or use Show on App to capture different BECE Hub screens.');
@@ -3346,6 +3454,7 @@ const Bugs = (() => {
         remove.type = 'button';
         remove.disabled = uploaded;
         remove.title = uploaded ? 'This screenshot is already saved to the report' : 'Remove this screenshot from the draft';
+        bugUiDecorateAction(remove, uploaded ? 'check' : 'trash');
         remove.onclick = () => { screenshots.splice(index, 1); showShot(); };
         item.append(preview, elx('div', 'bug-shot-preview-meta',
           elx('strong', '', 'Screenshot ' + (index + 1)),
@@ -3411,8 +3520,11 @@ const Bugs = (() => {
     const cnt = elx('span', 'adm-info', '0 / 600'); ta.oninput = () => { cnt.textContent = `${ta.value.length} / 600`; };
     const msg = elx('p', 'pin-msg'); msg.setAttribute('role', 'alert');
     const no = elx('button', 'btn btn-ghost', 'Close'), go = elx('button', 'btn btn-primary', 'Send report'); no.type = 'button'; go.type = 'submit';
+    bugUiDecorateAction(no, 'close');
+    bugUiDecorateAction(go, 'send');
     const updatesButton = elx('button', 'btn btn-ghost btn-sm', 'Report updates');
     updatesButton.type = 'button';
+    bugUiDecorateAction(updatesButton, 'updates');
     updatesButton.onclick = () => Bugs.openUpdates();
     S.db.collection('bugNotifications').doc(S.uid).collection('items')
       .where('read', '==', false).limit(50).get()
@@ -3431,8 +3543,10 @@ const Bugs = (() => {
     no.onclick = close; ov.addEventListener('click', e => { if (e.target === ov) close(); }); document.addEventListener('keydown', esc);
     const isMobileReportForm = !!(window.matchMedia && window.matchMedia('(max-width:700px)').matches);
     const reportHeader = elx('div', 'bug-form-head');
+    const reportTitle = elx('h3', '', '\u{1F41E} Report a bug');
+    bugUiLabel(reportTitle, 'bug');
     const reportIntro = elx('div', 'bug-form-intro',
-      elx('h3', '', '\u{1F41E} Report a bug'),
+      reportTitle,
       elx('p', 'muted', 'Tell us what went wrong. A real person reads every report.'));
     const reportHeaderActions = elx('div', 'bug-form-head-actions', updatesButton);
     reportHeader.append(reportIntro, reportHeaderActions);
@@ -3445,7 +3559,9 @@ const Bugs = (() => {
       elx('label', 'adm-lbl', 'Priority'), priority,
       elx('label', 'adm-lbl', 'What happened?'), ta, cnt
     );
-    problemSection.append(elx('div', 'bug-form-section-summary', 'Describe the problem'), problemBody);
+    const problemSummary = elx('div', 'bug-form-section-summary', 'Describe the problem');
+    bugUiLabel(problemSummary, 'edit');
+    problemSection.append(problemSummary, problemBody);
 
     const screenshotSection = elx('details', 'bug-form-section bug-form-section-screenshots');
     screenshotSection.open = !isMobileReportForm;
@@ -3454,7 +3570,9 @@ const Bugs = (() => {
       elx('p', 'bug-form-section-hint', 'Add screenshots only when they help explain the issue. You can edit and cover private details before attaching them.'),
       shotActions, filePicker, cameraPicker, shotHint, shotPreview
     );
-    screenshotSection.append(elx('summary', 'bug-form-section-summary', 'Screenshots · Optional'), screenshotBody);
+    const screenshotSummary = elx('summary', 'bug-form-section-summary', 'Screenshots · Optional');
+    bugUiLabel(screenshotSummary, 'image');
+    screenshotSection.append(screenshotSummary, screenshotBody);
 
     const visibilitySection = elx('details', 'bug-form-section bug-form-section-privacy');
     visibilitySection.open = !isMobileReportForm;
@@ -3463,7 +3581,9 @@ const Bugs = (() => {
       elx('label', 'adm-lbl', 'Report visibility'), visibility, visibilityHint, privacyConfirmLabel,
       ...(tagPanel.childElementCount ? [elx('label', 'adm-lbl', 'Tags · Optional'), tagPanel] : [])
     );
-    visibilitySection.append(elx('summary', 'bug-form-section-summary', 'Visibility & tags'), visibilityBody);
+    const visibilitySummary = elx('summary', 'bug-form-section-summary', 'Visibility & tags');
+    bugUiLabel(visibilitySummary, 'eye');
+    visibilitySection.append(visibilitySummary, visibilityBody);
 
     const deviceNotice = elx('p', 'adm-info bug-form-device-note',
       `We also record your app section and device details (${deviceInfo()}). Private reports remain visible only to you and authorised staff. Public report text is visible to BECE Hub users; screenshots stay private unless separately approved for sharing.`);
@@ -3475,7 +3595,9 @@ const Bugs = (() => {
     if (mine.length) {
       const recentReports = elx('details', 'bug-form-section bug-form-recent');
       recentReports.open = !isMobileReportForm;
-      recentReports.append(elx('summary', 'bug-form-section-summary', 'Your recent reports · ' + mine.length));
+      const recentSummary = elx('summary', 'bug-form-section-summary', 'Your recent reports · ' + mine.length);
+      bugUiLabel(recentSummary, 'clock');
+      recentReports.append(recentSummary);
       const box = elx('div', 'bug-mine');
       mine.forEach(b => {
         const s0 = bugStatusKey(b.status || 'open');
@@ -3489,6 +3611,8 @@ const Bugs = (() => {
         const discuss = elx('button', 'btn btn-ghost btn-sm', 'Discussion');
         const activity = elx('button', 'btn btn-ghost btn-sm', 'Activity');
         discuss.type = activity.type = 'button';
+        bugUiDecorateAction(discuss, 'chat');
+        bugUiDecorateAction(activity, 'activity');
         discuss.onclick = () => Bugs.openDiscussion(b);
         activity.onclick = () => Bugs.openActivity(b);
         actions.append(discuss, activity);
@@ -5316,12 +5440,15 @@ const Adm = (() => {
   function bugsTab() {
     const w = elx('div', 'bug-board');
     const heading = elx('div', 'bug-board-hero');
+    const boardTitle = elx('h3', 'bug-board-title', 'Bug report centre');
+    bugUiLabel(boardTitle, 'bug');
     heading.append(elx('div', 'bug-board-kicker', 'SUPPORT WORKSPACE'),
-      elx('h3', '', 'Bug report centre'),
+      boardTitle,
       elx('p', 'adm-info', 'Triage reports, inspect private screenshots, track GitHub links and safely share temporary AI review previews.'));
     const metrics = elx('div', 'bug-board-metrics');
     const charts = elx('div', 'bug-board-charts');
     const q = document.createElement('input'); q.type = 'search'; q.placeholder = 'Search title, player, report, device or screen…'; q.value = st.bq; q.className = 'adm-search'; q.setAttribute('aria-label', 'Search reports');
+    const searchField = elx('label', 'bug-board-search-wrap', bugUiMakeIcon('search'), q);
     const priorityFilter = document.createElement('select');
     priorityFilter.className = 'adm-sel bug-priority-filter';
     [['all', 'All priorities'], ['low', 'Low priority'], ['medium', 'Medium priority'], ['high', 'High priority'], ['critical', 'Critical priority']].forEach(([value, label]) => priorityFilter.append(new Option(label, value)));
@@ -5355,6 +5482,7 @@ const Adm = (() => {
     sortFilter.value = st.bsort || 'newest';
     sortFilter.setAttribute('aria-label', 'Sort reports');
     sortFilter.onchange = () => { st.bsort = sortFilter.value; fill(); };
+    const filterField = (select, label, icon) => elx('label', 'bug-board-filter', bugUiMakeIcon(icon), elx('span', 'bug-board-filter-label', label), select);
     const chips = elx('div', 'adm-chips'), info = elx('p', 'adm-info'), list = elx('div', 'adm-list');
     const selectedIds = new Set();
     const bulkBar = elx('section', 'adm-card bug-bulk-actions');
@@ -5371,6 +5499,8 @@ const Adm = (() => {
     const bulkApply = elx('button', 'btn btn-primary btn-sm', 'Apply status');
     const bulkClear = elx('button', 'btn btn-ghost btn-sm', 'Clear selection');
     bulkApply.type = bulkClear.type = 'button';
+    bugUiDecorateAction(bulkApply, 'send');
+    bugUiDecorateAction(bulkClear, 'close');
     const updateBulkBar = () => {
       bulkSummary.textContent = selectedIds.size + ' report(s) selected · maximum 30';
       bulkBar.hidden = selectedIds.size === 0;
@@ -5470,6 +5600,7 @@ const Adm = (() => {
       const button = elx('button', 'adm-chip bug-board-quick-chip', label);
       button.type = 'button';
       button.dataset.quick = key;
+      bugUiDecorateAction(button, ({ all: 'list', screenshots: 'image', unlinked: 'link', shared: 'share' })[key] || 'list');
       button.setAttribute('aria-pressed', String(st.bx === key));
       button.onclick = () => { st.bx = key; fill(); };
       quick.append(button);
@@ -5513,7 +5644,10 @@ const Adm = (() => {
       ];
       metrics.replaceChildren(...statData.map(([label, value]) => {
         const tile = elx('div', 'bug-board-metric');
-        tile.append(elx('strong', '', String(value)), elx('span', '', label));
+        const metricIcon = ({ Received: 'inbox', 'In progress': 'activity', Screenshots: 'image', 'GitHub linked': 'github' })[label] || 'chart';
+        const metricLabel = elx('span', 'bug-board-metric-label', label);
+        metricLabel.prepend(bugUiMakeIcon(metricIcon));
+        tile.append(elx('strong', '', String(value)), metricLabel);
         return tile;
       }));
       const priorityCounts = ['critical', 'high', 'medium', 'low'].map(priority => ({
@@ -5663,6 +5797,10 @@ const Adm = (() => {
             App.toast(error && error.message ? error.message : 'GitHub sync is not ready.', 'warn');
           }
         }));
+        acts.forEach(action => {
+          const icon = bugUiActionIcon(action.textContent);
+          if (icon) bugUiDecorateAction(action, icon);
+        });
         const issueInfo = b.githubIssueUrl
           ? elx('p', 'adm-info bug-github-link', 'GitHub issue #' + (b.githubIssueNumber || '') + ' · synced')
           : (isPublicReport
@@ -5687,8 +5825,13 @@ const Adm = (() => {
         return card;
       }) : [elx('p', 'muted', S.bugs.length ? 'No reports match.' : 'No bug reports yet. When players send one it shows up here.')]));
     }
-    const filterControls = elx('div', 'bug-board-filters', categoryFilter, priorityFilter, visibilityFilter, assignmentFilter, sortFilter);
-    fill(); w.append(heading, metrics, charts, q, filterControls, chips, quick, info, bulkBar, list);
+    const filterControls = elx('div', 'bug-board-filters',
+      filterField(categoryFilter, 'Category', 'tag'),
+      filterField(priorityFilter, 'Priority', 'flag'),
+      filterField(visibilityFilter, 'Visibility', 'eye'),
+      filterField(assignmentFilter, 'Assignment', 'user'),
+      filterField(sortFilter, 'Sort by', 'sort'));
+    fill(); w.append(heading, metrics, charts, searchField, filterControls, chips, quick, info, bulkBar, list);
     if (S.isOwner) {
       const migrate = btn('Preview & migrate existing reports', 'btn-primary btn-sm', async () => {
         migrate.disabled = true; migrate.textContent = 'Previewing…';

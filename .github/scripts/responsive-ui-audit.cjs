@@ -6,7 +6,8 @@ const { chromium } = require('playwright');
 
 const BASE = (process.env.SITE_URL || 'https://muzanjacson12345.github.io/bece').replace(/\/+$/, '');
 const EXPECTED_VIEWPORT = 'content="width=device-width, initial-scale=1, viewport-fit=cover"';
-const EXPECTED_BUILD = 'bece-screenshot-studio-one-mode-r90-2026-12-17';
+const EXPECTED_BUILD = 'bece-screenshot-studio-action-icons-r96-2026-12-17';
+const OUTPUT_DIR = process.env.UI_AUDIT_OUTPUT_DIR || 'artifacts/ui-audit';
 const ROUTES = [
   { name: 'home', hash: '#/', screen: 'home' },
   { name: 'practice', hash: '#/practice', screen: 'setup' },
@@ -54,7 +55,7 @@ async function waitForLatestDeployment() {
 }
 
 async function main() {
-  fs.mkdirSync('artifacts/ui-audit/screenshots', { recursive: true });
+  fs.mkdirSync(path.join(OUTPUT_DIR, 'screenshots'), { recursive: true });
   await waitForLatestDeployment();
 
   const htmlSource = fs.readFileSync(path.join(process.cwd(), 'index.html'), 'utf8');
@@ -680,7 +681,7 @@ async function main() {
             report.failures.push(`${key}: Achievements content host is missing`);
           }
 
-          const screenshot = path.join('artifacts/ui-audit/screenshots', viewport.name, `${route.name}.png`);
+          const screenshot = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, `${route.name}.png`);
           fs.mkdirSync(path.dirname(screenshot), { recursive: true });
           await page.screenshot({ path: screenshot, fullPage: true, animations: 'disabled' });
           report.screenshots.push(screenshot);
@@ -733,7 +734,7 @@ async function main() {
                 await page.locator('#setup-start').isDisabled()) {
               report.failures.push(`${viewport.name}/practice: Multiple must allow any selection of at least two subjects`);
             }
-            const subjectShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'practice-multi-subject.png');
+            const subjectShot = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, 'practice-multi-subject.png');
             await page.screenshot({ path: subjectShot, fullPage: true, animations: 'disabled' });
             report.screenshots.push(subjectShot);
           }
@@ -770,7 +771,7 @@ async function main() {
                 await createDuel.isDisabled()) {
               report.failures.push(`${viewport.name}/duels: Multiple must allow any two or more subjects`);
             }
-            const duelShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'duels-subject-picker.png');
+            const duelShot = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, 'duels-subject-picker.png');
             await page.screenshot({ path: duelShot, fullPage: true, animations: 'disabled' });
             report.screenshots.push(duelShot);
           }
@@ -844,7 +845,7 @@ async function main() {
               if (tabDiagnostics.width - tabDiagnostics.viewport > 2) {
                 report.failures.push(`${viewport.name}/friends-${keyName}: horizontal overflow ${tabDiagnostics.width - tabDiagnostics.viewport}px`);
               }
-              const tabShot = path.join('artifacts/ui-audit/screenshots', viewport.name, `friends-${keyName}.png`);
+              const tabShot = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, `friends-${keyName}.png`);
               await page.screenshot({ path: tabShot, fullPage: true, animations: 'disabled' });
               report.screenshots.push(tabShot);
             }
@@ -949,7 +950,7 @@ async function main() {
                     report.failures.push(`${viewport.name}/friends-me: name or status-line editor is missing`);
                   }
                 }
-                const profileShot = path.join('artifacts/ui-audit/screenshots', viewport.name, `friends-me-${tabId}.png`);
+                const profileShot = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, `friends-me-${tabId}.png`);
                 await page.screenshot({ path: profileShot, fullPage: true, animations: 'disabled' });
                 report.screenshots.push(profileShot);
               }
@@ -966,7 +967,7 @@ async function main() {
                   report.failures.push(`${viewport.name}/friends-me: Dark mode control did not apply`);
                 }
                 if (['phone-390', 'desktop-1366'].includes(viewport.name)) {
-                  const darkShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'friends-me-theme-dark.png');
+                  const darkShot = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, 'friends-me-theme-dark.png');
                   await page.screenshot({ path: darkShot, fullPage: true, animations: 'disabled' });
                   report.screenshots.push(darkShot);
                 }
@@ -976,7 +977,7 @@ async function main() {
                   report.failures.push(`${viewport.name}/friends-me: Light mode control did not apply`);
                 }
                 if (['phone-390', 'desktop-1366'].includes(viewport.name)) {
-                  const lightShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'friends-me-theme-light.png');
+                  const lightShot = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, 'friends-me-theme-light.png');
                   await page.screenshot({ path: lightShot, fullPage: true, animations: 'disabled' });
                   report.screenshots.push(lightShot);
                 }
@@ -1001,7 +1002,7 @@ async function main() {
                 if (await staffButton.getAttribute('aria-selected') !== 'true') {
                   report.failures.push(`${viewport.name}/staff: failed to select ${staffKey}`);
                 }
-                const staffShot = path.join('artifacts/ui-audit/screenshots', viewport.name, `staff-${staffKey}.png`);
+                const staffShot = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, `staff-${staffKey}.png`);
                 await page.screenshot({ path: staffShot, fullPage: true, animations: 'disabled' });
                 report.screenshots.push(staffShot);
               }
@@ -1035,6 +1036,11 @@ async function main() {
                 const visibilitySection = reportDialog.locator('.bug-form-section-privacy');
                 const closeButton = reportDialog.getByRole('button', { name: 'Close', exact: true });
                 const sendButton = reportDialog.getByRole('button', { name: 'Send report', exact: true });
+                for (const [field, iconName] of [[closeButton, 'close'], [sendButton, 'send']]) {
+                  if (await field.locator('svg.bug-ui-icon[data-bug-ui-icon="' + iconName + '"]').count() !== 1) {
+                    report.failures.push(`${viewport.name}/bug-form: ${iconName} action icon is missing.`);
+                  }
+                }
                 for (const [fieldName, field] of [
                   ['category', category], ['title', title], ['priority', priority], ['description', description]
                 ]) {
@@ -1072,17 +1078,20 @@ async function main() {
                     + JSON.stringify(formGeometry));
                 }
                 if (['phone-320', 'phone-390'].includes(viewport.name)) {
-                  const formShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'bug-report-form-default.png');
+                  const formShot = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, 'bug-report-form-default.png');
                   fs.mkdirSync(path.dirname(formShot), { recursive: true });
                   await page.screenshot({ path: formShot, fullPage: false, animations: 'disabled' });
                   report.screenshots.push(formShot);
                 }
                 await screenshotsSection.locator('summary').click({ timeout: 5000 });
-                if (!(await reportDialog.getByRole('button', { name: 'Upload screenshot', exact: true }).isVisible())) {
-                  report.failures.push(`${viewport.name}/bug-form: screenshot controls did not expand.`);
+                for (const [label, iconName] of [['Upload screenshot', 'upload'], ['Take photo', 'camera'], ['Show on App', 'capture']]) {
+                  const action = reportDialog.getByRole('button', { name: label, exact: true });
+                  if (!(await action.isVisible()) || await action.locator('svg.bug-ui-icon[data-bug-ui-icon="' + iconName + '"]').count() !== 1) {
+                    report.failures.push(`${viewport.name}/bug-form: ${label} is missing its visible ${iconName} icon.`);
+                  }
                 }
                 if (['phone-320', 'phone-390'].includes(viewport.name)) {
-                  const screenshotShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'bug-report-form-screenshots.png');
+                  const screenshotShot = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, 'bug-report-form-screenshots.png');
                   await page.screenshot({ path: screenshotShot, fullPage: false, animations: 'disabled' });
                   report.screenshots.push(screenshotShot);
                 }
@@ -1136,7 +1145,7 @@ async function main() {
                     + JSON.stringify(expandedFormGeometry));
                 }
                 if (['phone-320', 'phone-390'].includes(viewport.name)) {
-                  const visibilityShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'bug-report-form-visibility.png');
+                  const visibilityShot = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, 'bug-report-form-visibility.png');
                   await page.screenshot({ path: visibilityShot, fullPage: false, animations: 'disabled' });
                   report.screenshots.push(visibilityShot);
                 }
@@ -1148,7 +1157,7 @@ async function main() {
 
         } catch (error) {
           report.failures.push(`${viewport.name}/${route.name}: ${String(error)}`);
-          const fallback = path.join('artifacts/ui-audit/screenshots', viewport.name, `${route.name}-error.png`);
+          const fallback = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, `${route.name}-error.png`);
           try {
             fs.mkdirSync(path.dirname(fallback), { recursive: true });
             await page.screenshot({ path: fallback, fullPage: true, animations: 'disabled' });
@@ -1194,7 +1203,7 @@ async function main() {
             throw new Error(realCapture.panelText || 'The real screenshot capture did not open the editor.');
           }
           if (['phone-320', 'phone-390'].includes(viewport.name)) {
-            const editorScreenshot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-default.png');
+            const editorScreenshot = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, 'screenshot-studio-default.png');
             fs.mkdirSync(path.dirname(editorScreenshot), { recursive: true });
             await page.screenshot({ path: editorScreenshot, fullPage: false, animations: 'disabled' });
             report.screenshots.push(editorScreenshot);
@@ -1338,7 +1347,7 @@ async function main() {
             }
           }
           if (['phone-320', 'phone-390'].includes(viewport.name)) {
-            const shot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-r92-default.png');
+            const shot = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, 'screenshot-studio-r92-default.png');
             fs.mkdirSync(path.dirname(shot), { recursive: true });
             await page.screenshot({ path: shot, fullPage: false, animations: 'disabled' });
             report.screenshots.push(shot);
@@ -1359,7 +1368,7 @@ async function main() {
           }
           await penTool.click({ timeout: 5000 });
           if (['phone-320', 'phone-390'].includes(viewport.name)) {
-            const shot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-r92-categories.png');
+            const shot = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, 'screenshot-studio-r92-categories.png');
             fs.mkdirSync(path.dirname(shot), { recursive: true });
             await page.screenshot({ path: shot, fullPage: false, animations: 'disabled' });
             report.screenshots.push(shot);
@@ -1525,9 +1534,19 @@ async function main() {
         }
 
         bugCaptureStage = 'image rotate, flip, adjustments and resize';
-        await page.getByRole('button', { name: 'Adjust image', exact: true }).click({ timeout: 5000 });
+        const adjustImageButton = page.getByRole('button', { name: 'Adjust image', exact: true });
+        if (mobileStudio) {
+          if (!(await adjustImageButton.isVisible())) throw new Error('Mobile Adjust image shortcut is hidden.');
+          const historyMoreButton = page.getByRole('button', { name: 'More', exact: true });
+          if (!(await historyMoreButton.isVisible())) throw new Error('Mobile editor More shortcut is hidden.');
+        }
+        await adjustImageButton.click({ timeout: 5000 });
         const imageControls = page.locator('.bug-studio-adjustments');
         if (!(await imageControls.isVisible())) throw new Error('Image adjustment controls did not open.');
+        const expectedImageIcons = ['rotateLeft','rotateRight','flipHorizontal','flipVertical','resize','width','height','aspect','brightness','contrast','saturation'];
+        const availableImageIcons = await imageControls.locator('svg[data-studio-icon]').evaluateAll(nodes => nodes.map(node => node.dataset.studioIcon));
+        const missingImageIcons = expectedImageIcons.filter(icon => !availableImageIcons.includes(icon));
+        if (missingImageIcons.length) throw new Error('Image tools are missing SVG icons: ' + missingImageIcons.join(', '));
         const rotateRightButton = imageControls.getByRole('button', { name: 'Rotate +90°', exact: true });
         await rotateRightButton.click({ timeout: 5000 });
         const rotateMotion = await rotateRightButton.locator('.bug-studio-tool-icon').evaluate(node => getComputedStyle(node).animationName);
@@ -4878,7 +4897,7 @@ async function main() {
     } catch {}
   }
   for (const timeout of report.loadingTimeouts) report.failures.push(timeout);
-  fs.writeFileSync('artifacts/ui-audit/report.json', JSON.stringify(report, null, 2));
+  fs.writeFileSync(path.join(OUTPUT_DIR, 'report.json'), JSON.stringify(report, null, 2));
   console.log(`Saved ${report.screenshots.length} screenshots.`);
   console.log(`Page errors: ${report.pageErrors.length}; console errors: ${report.consoleErrors.length}; failed requests: ${report.failedRequests.length}`);
   console.log(`Audit failures: ${report.failures.length}`);
