@@ -1372,6 +1372,12 @@
           });
           toolbar.dataset.expandedGroup = groupKey;
           shell.dataset.activeToolGroup = groupKey;
+          // Keep a visible, useful tool selected whenever the active category changes.
+          if (!keys.includes(currentTool)) {
+            const defaultTool = keys[0];
+            const defaultButton = toolButtons.get(defaultTool);
+            if (defaultButton) defaultButton.click();
+          }
         });
         const buttons = el('div', 'bug-studio-tool-buttons');
         tools.filter(item => keys.includes(item[0])).forEach(([key, label, description]) => {
