@@ -6740,6 +6740,14 @@ body:has(.bug-project-share-accept-overlay) #bece-test-preview-banner {
   .bug-studio-history::-webkit-scrollbar{display:none!important}
   .bug-studio-history .bug-studio-quick-history{display:none!important}
   .bug-studio-history .bug-tool-button{flex:1 0 auto!important;min-width:58px!important;min-height:34px!important;padding:4px 7px!important;font-size:10px!important;white-space:nowrap!important}
+   /* Undo/Redo are in the header, leaving Clear, Reset crop, Adjust image and More here. */
+   .bug-studio-history .bug-tool-button:nth-child(1),
+   .bug-studio-history .bug-tool-button:nth-child(2){display:none!important}
+   .bug-studio-history .bug-tool-button:nth-child(3),
+   .bug-studio-history .bug-tool-button:nth-child(4){display:inline-flex!important}
+   .bug-studio-history[data-mobile-expanded="true"] .bug-tool-button:nth-child(1),
+   .bug-studio-history[data-mobile-expanded="true"] .bug-tool-button:nth-child(2){display:inline-flex!important}
+
   .bug-studio-history-more{display:inline-flex!important}
   .bug-studio-adjustments{display:grid!important;grid-template-columns:minmax(0,1fr)!important;width:100%!important;min-width:0!important;max-height:152px!important;margin:0!important;padding:7px!important;overflow:auto!important;overscroll-behavior:contain!important;border-radius:9px!important}
   .bug-studio-adjustments[hidden]{display:none!important}
