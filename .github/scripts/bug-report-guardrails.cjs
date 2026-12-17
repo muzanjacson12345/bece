@@ -447,6 +447,7 @@ assert.match(responsiveAudit, /expanded screenshot options overflow horizontally
 assert.match(styles, /\.adm-bug \.adm-btns \{[\s\S]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 assert.match(styles, /\.adm-btns > \.btn \{[\s\S]*overflow-wrap:anywhere/);
 assert.doesNotMatch(styles, /\.bug-studio-mode-toggle/);
+assert.doesNotMatch(styles, /data-editor-mode/);
 assert.doesNotMatch(capture, /\.bug-studio-mode-toggle/);
 assert.match(styles, /\.bug-studio-tools \[hidden\] \{ display:none !important; \}/);
 assert.match(styles, /height:100%;[\s\S]*max-height:100%;[\s\S]*min-height:0;/);
