@@ -1207,6 +1207,7 @@ async function main() {
         const toolDock = page.locator('.bug-studio-tools');
         const toolGroupToggle = key => page.locator('.bug-studio-tool-group[data-group="' + key + '"] .bug-studio-tool-group-toggle');
         const drawGroupToggle = toolGroupToggle('essentials');
+        const privacyGroupToggle = toolGroupToggle('privacy');
         const frameGroupToggle = toolGroupToggle('focus-frame');
         if (mobileStudio) {
           const dockBounds = await toolDock.boundingBox();
@@ -1312,13 +1313,21 @@ async function main() {
             }
           }
           await frameGroupToggle.click({ timeout: 5000 });
-          if (!(await cropTool.isVisible()) || await penTool.isVisible()) {
-            throw new Error('Focus & frame should show Crop and keep the other category collapsed.');
+          const spotlightTool = toolDock.locator('.bug-tool-button[data-tool="spotlight"]');
+          if (!(await cropTool.isVisible()) || await penTool.isVisible()
+            || await spotlightTool.getAttribute('aria-pressed') !== 'true') {
+            throw new Error('Focus & frame should show its tools and automatically select Spotlight.');
+          }
+          await privacyGroupToggle.click({ timeout: 5000 });
+          const blurTool = toolDock.locator('.bug-tool-button[data-tool="blur"]');
+          if (!(await blurTool.isVisible()) || await blurTool.getAttribute('aria-pressed') !== 'true') {
+            throw new Error('Privacy should open with Blur selected so the active tool is always visible.');
           }
           await drawGroupToggle.click({ timeout: 5000 });
           const moveTool = toolDock.locator('.bug-tool-button[data-tool="move"]');
-          if (!(await penTool.isVisible()) || !(await moveTool.isVisible()) || await cropTool.isVisible()) {
-            throw new Error('Essentials should reveal Move and drawing tools when selected.');
+          if (!(await penTool.isVisible()) || !(await moveTool.isVisible()) || await cropTool.isVisible()
+            || await moveTool.getAttribute('aria-pressed') !== 'true') {
+            throw new Error('Essentials should return to its default Move tool when selected.');
           }
           await frameGroupToggle.click({ timeout: 5000 });
         }
