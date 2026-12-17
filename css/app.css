@@ -6798,6 +6798,38 @@ body:has(.bug-project-share-accept-overlay) #bece-test-preview-banner {
     background:var(--primary-soft,rgba(80,140,88,.2)) !important;
     border-color:var(--primary,#77b87e) !important;
   }
+
+  .bug-studio-primary-tool {
+    flex-direction:column !important;
+    gap:2px !important;
+    padding:2px 1px !important;
+  }
+  .bug-studio-primary-tool::before {
+    display:block;
+    flex:0 0 auto;
+    font-size:14px;
+    line-height:1;
+  }
+  .bug-studio-primary-tool[data-tool='move']::before { content:'↔'; }
+  .bug-studio-primary-tool[data-tool='pen']::before { content:'✎'; }
+  .bug-studio-primary-tool[data-tool='arrow']::before { content:'➤'; }
+  .bug-studio-primary-tool[data-tool='text']::before { content:'T'; font-weight:900; }
+  .bug-studio-primary-tool[data-tool='blur']::before { content:'▦'; }
+  .bug-studio-primary-tool[data-tool='eraser']::before { content:'▱'; }
+  .bug-studio-tools > .bug-studio-more-toggle {
+    display:flex !important;
+    flex-direction:column !important;
+    align-items:center !important;
+    justify-content:center !important;
+    gap:1px !important;
+  }
+  .bug-studio-tools > .bug-studio-more-toggle::before {
+    content:'⋯';
+    display:block;
+    font-size:16px;
+    line-height:.9;
+  }
+
   .bug-studio-options {
     display:grid !important; grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important;
     align-items:center !important; gap:5px 8px !important; width:100% !important;
