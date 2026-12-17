@@ -1313,10 +1313,12 @@
       const resolution = el('span', 'bug-studio-resolution', image.naturalWidth + ' × ' + image.naturalHeight);
       const projectLibraryButton = el('button', 'bug-studio-projects-button', 'Projects');
       projectLibraryButton.type = 'button';
-      projectLibraryButton.setAttribute('aria-label', 'Open local screenshot project library');
+      projectLibraryButton.setAttribute('aria-label', 'Open saved screenshots');
+      projectLibraryButton.title = 'Saved screenshots';
       const templatesButton = el('button', 'bug-studio-templates-button', 'Templates');
       templatesButton.type = 'button';
       templatesButton.setAttribute('aria-label', 'Open screenshot templates');
+      templatesButton.title = 'Screenshot templates';
       const mobileEditor = !!(window.matchMedia && window.matchMedia('(max-width:700px)').matches);
       const primaryMobileTools = new Set(['move', 'pen', 'arrow', 'text', 'blur', 'eraser']);
       let mobileMorePanel = null;
