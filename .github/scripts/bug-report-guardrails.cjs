@@ -257,6 +257,8 @@ assert.match(capture, /const imageControls = el\('section', 'bug-studio-adjustme
 assert.match(capture, /const rotateRight = setStudioButtonFace\(el\('button', 'bug-tool-button'\), 'rotateRight', 'Rotate \+90°'\)/);
 assert.match(capture, /const setStudioButtonFace = \(button, iconName, label\) =>/);
 assert.match(capture, /const animateStudioButton = \(button, motionName\) =>/);
+assert.match(capture, /close\.setAttribute\('aria-label', 'Close screenshot editor'\)/);
+assert.match(capture, /editLayerButton\.setAttribute\('aria-label', 'Edit selected layer properties'\)/);
 assert.match(capture, /rotateLeft: \[/);
 assert.match(capture, /rotateRight: \[/);
 assert.match(capture, /flipHorizontal: \[/);
@@ -436,8 +438,8 @@ assert.match(responsiveAudit, /The phone editor should open with three compact c
 assert.match(responsiveAudit, /Selecting Crop from Focus & frame must keep the selected tool active/);
 assert.match(responsiveAudit, /Every one of the 14 editing tools must be reachable in the one editor/);
 assert.match(html, /id="bece-test-preview-banner"[^>]*data-bug-capture-ignore/);
-assert.match(html, /bece-screenshot-studio-action-icons-r94-2026-12-17/);
-assert.match(sw, /bece-v144/);
+assert.match(html, /bece-screenshot-studio-action-icons-r95-2026-12-17/);
+assert.match(sw, /bece-v145/);
 assert.match(styles, /\.bug-project-cloud-details\s*\{[\s\S]*background:var\(--surface-2\)/);
 assert.match(styles, /\.bug-project-thumb\s*\{[\s\S]*object-fit:cover/);
 assert.match(styles, /\.bug-project-row-menu\[hidden\]\s*\{ display:none !important; \}/);

@@ -1407,6 +1407,8 @@
       const mobileEditor = !!(window.matchMedia && window.matchMedia('(max-width:700px)').matches);
       const close = setStudioButtonFace(el('button', 'bug-editor-close'), 'close', 'Close');
       close.type = 'button';
+      close.setAttribute('aria-label', 'Close screenshot editor');
+      close.title = 'Close screenshot editor';
       close.addEventListener('click', () => animateStudioButton(close, 'tap'));
       headerActions.append(resolution, projectLibraryButton, templatesButton, close);
       header.append(brand, headerActions);
@@ -2517,6 +2519,7 @@
         }
         editLayerButton.setAttribute('aria-expanded', String(shouldOpen));
         updateStudioButtonLabel(editLayerButton, shouldOpen ? 'Done' : 'Edit');
+        editLayerButton.setAttribute('aria-label', 'Edit selected layer properties');
       };
       const refreshLayerProperties = () => {
         const selected = findSelectedLayer();
@@ -2552,6 +2555,7 @@
         if (document.activeElement !== propertyText) propertyText.value = isText ? String(selected.text || '').slice(0, 120) : '';
         propertyFont.value = String(Math.max(10, Math.min(200, Math.round(Number(selected.fontSize) || 28))));
         updateStudioButtonLabel(editLayerButton, layerProperties.hidden ? 'Edit' : 'Done');
+        editLayerButton.setAttribute('aria-label', 'Edit selected layer properties');
         editLayerButton.setAttribute('aria-expanded', String(!layerProperties.hidden));
       };
       editLayerButton.addEventListener('click', () => setLayerPropertiesOpen(layerProperties.hidden));

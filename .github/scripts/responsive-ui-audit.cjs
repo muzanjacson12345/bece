@@ -245,14 +245,14 @@ async function main() {
     ['Screenshot Studio eraser clears annotation marks without erasing the screenshot base', captureScriptSource.includes("const markLayer = document.createElement('canvas')") && captureScriptSource.includes('annotationLayers.forEach(stroke => drawStroke(markContext, stroke, image))') && captureScriptSource.includes('out.drawImage(markLayer, 0, 0)') && captureScriptSource.includes("ctx.globalCompositeOperation = 'destination-out'")],
     ['Locked privacy effects render above ordinary annotations and eraser strokes', captureScriptSource.includes("strokes.filter(stroke => stroke.tool !== 'crop' && !isPrivacyLayer(stroke) && stroke.visible !== false)") && captureScriptSource.includes('strokes.filter(isPrivacyLayer)') && captureScriptSource.includes('annotationLayers.forEach(stroke => drawStroke(markContext, stroke, image))')],
     ['Screenshot Studio uses SVG icons for image transforms, zoom, layers, privacy and export actions', ['rotateLeft','rotateRight','flipHorizontal','flipVertical','reset','zoomOut','zoomIn','fit','layers','edit','eye','eyeOff','lock','chevronUp','chevronDown','download','copy','check'].every(icon => captureScriptSource.includes(icon + ':')) && captureScriptSource.includes('setStudioButtonFace') && captureScriptSource.includes('setStudioButtonFace(el(\'button\', \'btn btn-primary\'), \'check\', \'Use screenshot\')')],
-    ['Screenshot Studio action icons animate, including directional undo/redo and rotate/flip', captureScriptSource.includes('function animateStudioButton') && source.includes('@keyframes bug-studio-history-undo') && source.includes('@keyframes bug-studio-history-redo') && source.includes('@keyframes bug-studio-rotate-left') && source.includes('@keyframes bug-studio-rotate-right') && source.includes('@keyframes bug-studio-flip-horizontal') && source.includes('@keyframes bug-studio-flip-vertical') && source.includes('@media (prefers-reduced-motion:reduce)')],
+    ['Screenshot Studio action icons animate, including directional undo/redo and rotate/flip', captureScriptSource.includes('const animateStudioButton = (button, motionName) =>') && source.includes('@keyframes bug-studio-history-undo') && source.includes('@keyframes bug-studio-history-redo') && source.includes('@keyframes bug-studio-rotate-left') && source.includes('@keyframes bug-studio-rotate-right') && source.includes('@keyframes bug-studio-flip-horizontal') && source.includes('@keyframes bug-studio-flip-vertical') && source.includes('@media (prefers-reduced-motion:reduce)')],
     ['Screenshot Studio avoids rebuilding the layer list during every pointer redraw', captureScriptSource.includes('let lastLayerListSignature = null') && captureScriptSource.includes('if (layerListSignature === lastLayerListSignature) return;')],
     ['Annotation editor supports undo, redo, clear, slider zoom and zoom buttons', captureScriptSource.includes("const undoAction = () =>") && captureScriptSource.includes("const redoAction = () =>") && captureScriptSource.includes("const clearAction = () =>") && captureScriptSource.includes("controls.slider.addEventListener('input'") && captureScriptSource.includes('controls.zoomIn') && captureScriptSource.includes('controls.zoomOut')],
     ['Image upload and camera fallback are available', source.includes("filePicker.accept = 'image/*'") && source.includes("cameraPicker.setAttribute('capture', 'environment')")],
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
     ['Bug capture feature has responsive phone and desktop styling', source.includes('.bug-capture-bubble') && source.includes('.bug-editor-overlay') && source.includes('@media (max-width:700px)') && source.includes('@media (max-width:380px)')],
-    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v144')],
+    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v145')],
     ['Public GitHub issues are anonymous tracking references; private notes and unapproved screenshots stay out', gemsWorkerSource.includes('The author deliberately published this report in BECE Hub.') && gemsWorkerSource.includes('This GitHub issue is an anonymous tracking reference') && !gemsWorkerSource.includes("bugStringField(report, 'text')")],
     ['GitHub issue lookup includes the required issue qualifier and remains idempotent', gemsWorkerSource.includes('is:issue in:body') && gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
     ['GitHub Issues preserve and update the BECE report status', gemsWorkerSource.includes("action === 'syncStatus'") && gemsWorkerSource.includes('githubStateForBugStatus') && source.includes('Bugs.syncStatus(b.id)')],
@@ -2371,6 +2371,9 @@ async function main() {
         }
         await projectsButton.click({ timeout: 5000 });
         await projectPage.locator('.bug-project-library-overlay').waitFor({ state: 'visible', timeout: 5000 });
+        // Dismiss the reopened library before drawing on the canvas.
+        await projectPage.getByRole('button', { name: 'Close saved screenshots' }).click({ timeout: 5000 });
+        await projectPage.locator('.bug-project-library-overlay').waitFor({ state: 'detached', timeout: 5000 });
         const pen = projectPage.locator('.bug-tool-button[data-tool="pen"]');
         await pen.click({ timeout: 5000 });
         const drawOnCanvas = async (offset = 0) => {
@@ -2636,6 +2639,8 @@ async function main() {
         const lockedMaskCount = await privacyPage.locator('.bug-studio-layer-action[title="Privacy layers are locked on"]').count();
         if (lockedMaskCount !== 1) throw new Error('Privacy cover should remain locked on as a protected editable layer.');
 
+        // On phones, image tools are intentionally tucked under the compact History > More drawer.
+        await privacyPage.locator('.bug-studio-history-more').click({ timeout: 5000 });
         await privacyPage.getByRole('button', { name: 'Adjust image', exact: true }).click({ timeout: 5000 });
         await privacyPage.getByRole('button', { name: 'Rotate +90°', exact: true }).click({ timeout: 5000 });
         await privacyPage.locator('input[aria-label="Image brightness"]').evaluate(input => {
