@@ -708,6 +708,14 @@ assert.match(responsiveAudit, /missingImageIcons/);
 assert.match(responsiveAudit, /Mobile Export shortcut is hidden/);
 assert.match(responsiveAudit, /bug-studio-export-toggle/);
 assert.match(responsiveAudit, /Mobile Adjust image shortcut is hidden/);
+const mobileCopyPenStart = responsiveAudit.indexOf("bugCaptureStage = 'copy edited image'");
+const mobileCopyPenEnd = responsiveAudit.indexOf("bugCaptureStage = 'pan and pinch navigation'", mobileCopyPenStart);
+const mobileCopyPenFlow = responsiveAudit.slice(mobileCopyPenStart, mobileCopyPenEnd);
+assert.ok(
+  mobileCopyPenFlow.indexOf('await essentialsToggle.click') >= 0
+    && mobileCopyPenFlow.indexOf('await essentialsToggle.click') < mobileCopyPenFlow.indexOf('await penTool.click'),
+  'mobile copy-image verification must reopen Essentials before selecting Pen'
+);
 assert.match(responsiveAudit, /process\.env\.UI_AUDIT_OUTPUT_DIR/);
 
 console.log('Performance and bug-report guardrails passed: exact-marker fail-closed sync, public/private data boundary, live staff sessions, migration paging, screenshot redaction, attachment access/cleanup, and Owner-only template publishing.');

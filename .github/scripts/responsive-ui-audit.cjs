@@ -1686,6 +1686,12 @@ async function main() {
         if (missingTools.length) throw new Error('Annotation tools missing: ' + missingTools.join(', '));
         const actionIconCount = await studioShell.locator('.bug-studio-icon-button svg.bug-studio-tool-icon').count();
         if (actionIconCount < 20) throw new Error('Screenshot Studio is missing action icons: ' + actionIconCount);
+        if (mobileStudio) {
+          await essentialsToggle.click({ timeout: 5000 });
+          if ((await essentialsToggle.getAttribute('aria-expanded')) !== 'true' || !(await penTool.isVisible())) {
+            throw new Error('Reopening Essentials must make Pen visible before testing its action animation.');
+          }
+        }
         await penTool.click({ timeout: 5000 });
         const penMotion = await penTool.locator('svg.bug-studio-tool-icon').evaluate(node => getComputedStyle(node).animationName);
         if (penMotion !== 'bug-studio-action-tap') throw new Error('Tool selection did not animate its icon: ' + penMotion);
