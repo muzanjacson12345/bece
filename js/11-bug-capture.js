@@ -1310,13 +1310,55 @@
       );
       brand.append(brandIcon, heading);
       const headerActions = el('div', 'bug-studio-header-actions');
+      const studioIconPaths = Object.freeze({
+        projects: ['M3 5.5h18v15H3z', 'M7 5.5V3h10v2.5', 'M7 10h10', 'M7 14h7'],
+        templates: ['M4 4h7v7H4z', 'M13 4h7v7h-7z', 'M4 13h7v7H4z', 'M13 13h7v7h-7z'],
+        undo: ['M9 14 4 9l5-5', 'M4 9h9a7 7 0 0 1 7 7v3'],
+        redo: ['m15 14 5-5-5-5', 'M20 9h-9a7 7 0 0 0-7 7v3'],
+        essentials: ['M4 18.5 5.5 14 16 3.5a2.1 2.1 0 0 1 3 3L8.5 17z', 'm14.5 5 4.5 4.5', 'M4 21h16'],
+        privacy: ['M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z', 'm9 12 2 2 4-4'],
+        focus: ['M4 9V4h5', 'M15 4h5v5', 'M20 15v5h-5', 'M9 20H4v-5', 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'],
+        move: ['M12 2v20', 'M2 12h20', 'm8 6 4-4 4 4', 'm8 18 4 4 4-4', 'm6 8-4 4 4 4', 'm18 8 4 4-4 4'],
+        pen: ['m4 20 4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11z', 'm14.5 6.5 3 3', 'M4 20h6'],
+        highlight: ['m5 16 9-9 5 5-9 9H5z', 'm12 9 5 5', 'M4 20h15'],
+        arrow: ['M4 18 19 5', 'm10 5 9 0 0 9'],
+        line: ['M4 20 20 4', 'M4 16v4h4', 'M16 4h4v4'],
+        rect: ['M4 5h16v14H4z'],
+        ellipse: ['M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z'],
+        text: ['M4 5h16', 'M12 5v14', 'M8 19h8'],
+        blur: ['M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z', 'M12 10v4', 'M10 12h4'],
+        pixelate: ['M4 4h7v7H4z', 'M13 4h7v7h-7z', 'M4 13h7v7H4z', 'M13 13h7v7h-7z'],
+        cover: ['M12 3 20 6v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z', 'M8 12h8'],
+        eraser: ['m4 15 9-10a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3l-7 7H8z', 'm11 9 7 7', 'M13 19h7'],
+        crop: ['M7 3v14a3 3 0 0 0 3 3h11', 'M3 7h14a3 3 0 0 1 3 3v11'],
+        spotlight: ['M12 3v3', 'M12 18v3', 'M3 12h3', 'M18 12h3', 'M7 7l2 2', 'm15 15 2 2', 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z']
+      });
+      const makeStudioIcon = key => {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '1.8');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.classList.add('bug-studio-tool-icon');
+        (studioIconPaths[key] || []).forEach(d => {
+          const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          path.setAttribute('d', d);
+          svg.append(path);
+        });
+        return svg;
+      };
       const resolution = el('span', 'bug-studio-resolution', image.naturalWidth + ' × ' + image.naturalHeight);
       const projectLibraryButton = el('button', 'bug-studio-projects-button', 'Projects');
+      projectLibraryButton.replaceChildren(makeStudioIcon('projects'), el('span', 'bug-studio-header-label', 'Projects'));
       projectLibraryButton.type = 'button';
       projectLibraryButton.setAttribute('aria-label', 'Open saved screenshots');
       projectLibraryButton.title = 'Saved screenshots';
       const templatesButton = el('button', 'bug-studio-templates-button', 'Templates');
       templatesButton.type = 'button';
+      templatesButton.replaceChildren(makeStudioIcon('templates'), el('span', 'bug-studio-header-label', 'Templates'));
       templatesButton.setAttribute('aria-label', 'Open screenshot templates');
       templatesButton.title = 'Screenshot templates';
       const mobileEditor = !!(window.matchMedia && window.matchMedia('(max-width:700px)').matches);
@@ -1358,7 +1400,11 @@
         group.dataset.group = groupKey;
         group.dataset.expanded = groupName === 'Essentials' ? 'true' : 'false';
         group.append(el('span', 'bug-studio-tool-group-title', groupName));
-        const groupToggle = el('button', 'bug-studio-tool-group-toggle', groupName);
+        const groupToggle = el('button', 'bug-studio-tool-group-toggle');
+        const groupLabel = el('span', 'bug-studio-group-label', groupName);
+        const groupIcon = makeStudioIcon(groupKey === 'essentials' ? 'essentials'
+          : groupKey === 'privacy' ? 'privacy' : 'focus');
+        groupToggle.replaceChildren(groupIcon, groupLabel);
         groupToggle.type = 'button';
         groupToggle.setAttribute('aria-expanded', String(group.dataset.expanded === 'true'));
         groupToggle.setAttribute('aria-label', (group.dataset.expanded === 'true' ? 'Selected ' : 'Show ') + groupName + ' tools');
@@ -1383,7 +1429,8 @@
         });
         const buttons = el('div', 'bug-studio-tool-buttons');
         tools.filter(item => keys.includes(item[0])).forEach(([key, label, description]) => {
-          const button = el('button', 'bug-tool-button bug-studio-tool-button', label);
+          const button = el('button', 'bug-tool-button bug-studio-tool-button');
+          button.replaceChildren(makeStudioIcon(key), el('span', 'bug-studio-tool-label', label));
           button.type = 'button';
           button.dataset.tool = key;
           button.title = description;
@@ -1391,7 +1438,7 @@
           button.setAttribute('aria-pressed', String(key === currentTool));
           button.addEventListener('click', () => {
             currentTool = key;
-            groupToggle.textContent = groupName;
+            groupLabel.textContent = groupName;
             groupToggle.setAttribute('aria-label', 'Selected ' + groupName + ' tools');
             toolButtons.forEach((node, name) => node.setAttribute('aria-pressed', String(name === key)));
             viewport.dataset.navigationMode = key;
@@ -1541,6 +1588,10 @@
       const resetCrop = el('button', 'bug-tool-button', 'Reset crop');
       const adjustImage = el('button', 'bug-tool-button bug-studio-adjust-toggle', 'Adjust image');
       [undo, redo, clear, resetCrop, adjustImage].forEach(button => { button.type = 'button'; });
+      if (mobileEditor) {
+        undo.replaceChildren(makeStudioIcon('undo'), el('span', 'bug-studio-quick-label', 'Undo'));
+        redo.replaceChildren(makeStudioIcon('redo'), el('span', 'bug-studio-quick-label', 'Redo'));
+      }
       adjustImage.setAttribute('aria-expanded', 'false');
       adjustImage.addEventListener('click', () => {
         imageControls.hidden = !imageControls.hidden;
