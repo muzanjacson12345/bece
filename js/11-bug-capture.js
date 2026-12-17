@@ -1317,18 +1317,9 @@
       const templatesButton = el('button', 'bug-studio-templates-button', 'Templates');
       templatesButton.type = 'button';
       templatesButton.setAttribute('aria-label', 'Open screenshot templates');
-      let editorMode = 'simple';
-      try {
-        editorMode = window.localStorage.getItem('bece-screenshot-studio-mode') === 'advanced'
-          ? 'advanced' : 'simple';
-      } catch {}
-      const modeButton = el('button', 'bug-studio-mode-toggle',
-        editorMode === 'simple' ? 'Advanced mode' : 'Simple mode');
-      modeButton.type = 'button';
-      modeButton.setAttribute('aria-label', editorMode === 'simple' ? 'Switch to Advanced mode' : 'Switch to Simple mode');
       const close = el('button', 'bug-editor-close', 'Close');
       close.type = 'button';
-      headerActions.append(resolution, projectLibraryButton, templatesButton, modeButton, close);
+      headerActions.append(resolution, projectLibraryButton, templatesButton, close);
       header.append(brand, headerActions);
 
       const tools = [
@@ -1353,20 +1344,17 @@
       const toolButtons = new Map();
       // Simple mode keeps the common annotation and privacy controls visible.
       // Less frequently used editing tools remain available in Advanced mode.
-      const simpleTools = new Set(['move', 'pen', 'highlight', 'arrow', 'rect', 'ellipse', 'text', 'blur', 'cover']);
       const toolbar = el('div', 'bug-editor-toolbar bug-studio-tools');
       const toolGroups = [
-        ['Navigate', ['move']],
-        ['Draw', ['pen', 'highlight', 'arrow', 'line', 'rect', 'ellipse', 'text']],
-        ['Focus', ['spotlight']],
+        ['Essentials', ['move', 'pen', 'highlight', 'arrow', 'line', 'rect', 'ellipse', 'text']],
         ['Privacy', ['blur', 'pixelate', 'cover', 'eraser']],
-        ['Frame', ['crop']]
+        ['Focus & frame', ['spotlight', 'crop']]
       ];
       toolGroups.forEach(([groupName, keys]) => {
         const group = el('div', 'bug-studio-tool-group');
-        const groupKey = groupName.toLowerCase();
+        const groupKey = groupName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
         group.dataset.group = groupKey;
-        group.dataset.expanded = groupName === 'Navigate' ? 'true' : 'false';
+        group.dataset.expanded = groupName === 'Essentials' ? 'true' : 'false';
         group.append(el('span', 'bug-studio-tool-group-title', groupName));
         const groupToggle = el('button', 'bug-studio-tool-group-toggle', groupName);
         groupToggle.type = 'button';
@@ -1374,25 +1362,23 @@
         groupToggle.setAttribute('aria-label', 'Expand ' + groupName + ' tools');
         groupToggle.addEventListener('click', () => {
           if (!window.matchMedia || !window.matchMedia('(max-width:700px)').matches) return;
-          const open = group.dataset.expanded !== 'true';
           toolbar.querySelectorAll('.bug-studio-tool-group').forEach(other => {
-            other.dataset.expanded = String(other === group && open);
+            const selected = other === group;
+            other.dataset.expanded = String(selected);
             const toggle = other.querySelector('.bug-studio-tool-group-toggle');
             if (toggle) {
-              toggle.setAttribute('aria-expanded', String(other.dataset.expanded === 'true'));
-              toggle.setAttribute('aria-label', (other.dataset.expanded === 'true' ? 'Collapse ' : 'Expand ')
+              toggle.setAttribute('aria-expanded', String(selected));
+              toggle.setAttribute('aria-label', (selected ? 'Selected ' : 'Show ')
                 + (other.dataset.group || 'tool') + ' tools');
             }
           });
-          toolbar.dataset.expandedGroup = open ? groupKey : '';
-          shell.dataset.activeToolGroup = toolbar.dataset.expandedGroup;
+          toolbar.dataset.expandedGroup = groupKey;
+          shell.dataset.activeToolGroup = groupKey;
         });
         const buttons = el('div', 'bug-studio-tool-buttons');
-        group.hidden = editorMode === 'simple' && !keys.some(key => simpleTools.has(key));
         tools.filter(item => keys.includes(item[0])).forEach(([key, label, description]) => {
           const button = el('button', 'bug-tool-button bug-studio-tool-button', label);
           button.type = 'button';
-          button.hidden = editorMode === 'simple' && !simpleTools.has(key);
           button.dataset.tool = key;
           button.title = description;
           button.setAttribute('aria-label', label + ': ' + description);
@@ -1687,49 +1673,9 @@
       const help = el('div', 'bug-editor-help bug-studio-help',
         'Move mode: tap a mark to select it, drag a mark to move it, or drag empty space to pan. Pinch to zoom.');
 
-      const applyEditorMode = () => {
-        const simple = editorMode === 'simple';
-        toolbar.dataset.mode = editorMode;
-        modeButton.textContent = simple ? 'Advanced mode' : 'Simple mode';
-        modeButton.setAttribute('aria-label', simple ? 'Switch to Advanced mode' : 'Switch to Simple mode');
-        toolButtons.forEach((button, key) => { button.hidden = simple && !simpleTools.has(key); });
-        toolbar.querySelectorAll('.bug-studio-tool-group').forEach(group => {
-          group.hidden = !Array.from(group.querySelectorAll('.bug-studio-tool-button')).some(button => !button.hidden);
-        });
-        if (simple && !simpleTools.has(currentTool)) {
-          currentTool = 'move';
-          viewport.dataset.navigationMode = 'move';
-          toolButtons.forEach((button, key) => button.setAttribute('aria-pressed', String(key === 'move')));
-          options.hidden = true;
-          textInput.disabled = true;
-          fontSize.disabled = true;
-          help.textContent = 'Move mode: tap a mark to select it; drag a selected mark to move it. Drag empty space to pan; pinch to zoom.';
-        }
-        // Keep the selected tool's group open after mode changes. For example,
-        // switching from Advanced Crop back to Simple resets to Move, so Navigate
-        // must reopen rather than leaving every visible group collapsed.
-        const selectedToolButton = toolButtons.get(currentTool);
-        const selectedGroup = selectedToolButton && selectedToolButton.closest('.bug-studio-tool-group');
-        toolbar.querySelectorAll('.bug-studio-tool-group').forEach(group => {
-          const expanded = group === selectedGroup;
-          group.dataset.expanded = String(expanded);
-          const toggle = group.querySelector('.bug-studio-tool-group-toggle');
-          if (toggle) {
-            toggle.setAttribute('aria-expanded', String(expanded));
-            toggle.setAttribute('aria-label', (expanded ? 'Collapse ' : 'Expand ')
-              + (group.dataset.group || 'tool') + ' tools');
-          }
-        });
-        toolbar.dataset.expandedGroup = selectedGroup && selectedGroup.dataset.group || '';
-        shell.dataset.activeToolGroup = toolbar.dataset.expandedGroup;
-        shell.dataset.editorMode = editorMode;
-      };
-      modeButton.addEventListener('click', () => {
-        editorMode = editorMode === 'simple' ? 'advanced' : 'simple';
-        try { window.localStorage.setItem('bece-screenshot-studio-mode', editorMode); } catch {}
-        applyEditorMode();
-      });
-      applyEditorMode();
+      const initialToolGroup = toolbar.querySelector('.bug-studio-tool-group');
+      toolbar.dataset.expandedGroup = initialToolGroup ? initialToolGroup.dataset.group : '';
+      shell.dataset.activeToolGroup = toolbar.dataset.expandedGroup;
 
       const footer = el('footer', 'bug-editor-footer bug-studio-footer');
       const note = el('p', 'bug-editor-note bug-studio-note',
@@ -2942,46 +2888,57 @@
         overlayLibrary.setAttribute('aria-modal', 'true');
         overlayLibrary.setAttribute('aria-label', 'Screenshot project library');
         overlayLibrary.setAttribute('data-bug-capture-ignore', '');
-        const card = el('div', 'bug-project-library-card');
+        const card = el('div', 'bug-project-library-card bug-project-workspace-card');
         const head = el('header', 'bug-project-library-head');
         const title = el('div', 'bug-project-library-title');
-        title.append(el('strong', '', 'Your projects'), el('span', '', 'Local drafts work offline · private cloud backups, direct invites and revocable share links'));
+        title.append(el('strong', '', 'Your projects'), el('span', '', 'Pick up where you left off.'));
         const closeLibrary = el('button', 'bug-editor-close', 'Close');
         closeLibrary.type = 'button';
         closeLibrary.addEventListener('click', () => overlayLibrary.remove());
         head.append(title, closeLibrary);
         const notice = el('p', 'bug-project-library-notice',
-          'Project files contain the original screenshot and editable layers. Keep exports private.');
-        notice.setAttribute('role', 'note');
+          'Your projects stay on this device. Cloud backup is optional.');
+        notice.setAttribute('role', 'status');
+        const projectNameLabel = el('label', 'bug-project-name-field', 'Project name');
+        const projectNameInput = document.createElement('input');
+        projectNameInput.type = 'text';
+        projectNameInput.maxLength = 80;
+        projectNameInput.autocomplete = 'off';
+        projectNameInput.placeholder = 'Give this screenshot a name';
+        projectNameInput.value = projectName === 'Untitled screenshot project' ? '' : projectName;
+        projectNameInput.setAttribute('aria-label', 'Project name');
+        projectNameLabel.append(projectNameInput);
         const actions = el('div', 'bug-project-library-actions');
         const saveCurrent = el('button', 'bug-tool-button', 'Save project');
-        const exportCurrent = el('button', 'bug-tool-button', 'Export editable file');
+        const exportCurrent = el('button', 'bug-tool-button', 'Export project');
         const importProject = el('button', 'bug-tool-button', 'Import project');
-        const cloudBackup = el('button', 'bug-tool-button', cloudSyncEnabled ? 'Sync private cloud backup' : 'Enable private cloud backup');
+        const cloudBackup = el('button', 'bug-tool-button', cloudSyncEnabled ? 'Sync backup' : 'Back up to cloud');
         cloudBackup.type = 'button';
         cloudBackup.disabled = !cloudAccount.db || !cloudAccount.uid || cloudRole === 'view';
-        if (cloudRole === 'view') cloudBackup.title = 'This shared project is view-only. Local edits cannot be synced to the shared cloud project.';
-        else if (!cloudAccount.db || !cloudAccount.uid) cloudBackup.title = 'Sign in to back up projects to your private account.';
+        if (cloudRole === 'view') cloudBackup.title = 'This shared project is view-only.';
+        else if (!cloudAccount.db || !cloudAccount.uid) cloudBackup.title = 'Sign in to enable private cloud backup.';
         [saveCurrent, exportCurrent, importProject].forEach(button => { button.type = 'button'; });
         const cloudInfo = el('p', 'bug-project-library-notice',
           !cloudAccount.db || !cloudAccount.uid
-            ? 'Sign in to your BECE Hub account to use private cloud backups, project invitations and revocable share links. Your local projects stay on this device and are not uploaded or shared.'
-            : 'Cloud backups are private by default. Owners can invite players directly or create revocable share links with view or edit access for up to 30 days. Link recipients must sign in and accept before they can open a project. Each project has a 4 MiB combined image limit and a 450,000-character editable-state limit. Local copies remain available offline.');
-        const inviteHeading = el('strong', 'bug-project-library-cloud-heading', 'Project invitations');
+            ? 'Sign in to back up projects and access them on another device. Your local projects are not uploaded automatically.'
+            : 'Backups are private to your account. You can invite someone or create a share link later.');
+        const inviteHeading = el('summary', 'bug-project-library-cloud-heading', 'Invitations');
         const inviteList = el('div', 'bug-project-library-list');
-        const invitePanel = el('section', 'bug-project-invitation-panel');
+        const invitePanel = el('details', 'bug-project-invitation-panel');
         invitePanel.append(inviteHeading, inviteList);
         const cloudList = el('div', 'bug-project-library-list');
-        const cloudHeading = el('strong', 'bug-project-library-cloud-heading', 'Private and shared cloud projects');
+        const cloudHeading = el('strong', 'bug-project-library-cloud-heading', 'Backed up projects');
         const cloudPanel = el('section', 'bug-project-cloud-panel');
         cloudPanel.append(cloudHeading, cloudInfo, invitePanel, cloudBackup, cloudList);
+        const cloudDisclosure = el('details', 'bug-project-cloud-disclosure');
+        cloudDisclosure.append(el('summary', '', 'Cloud backup & sharing'), cloudPanel);
         const importInput = document.createElement('input');
         importInput.type = 'file';
         importInput.accept = '.beceproject,application/json';
         importInput.hidden = true;
         actions.append(saveCurrent, exportCurrent, importProject, importInput);
         const list = el('div', 'bug-project-library-list bug-project-local-list');
-        card.append(head, notice, actions, cloudPanel, list);
+        card.append(head, notice, projectNameLabel, actions, list, cloudDisclosure);
         overlayLibrary.append(card);
         document.body.append(overlayLibrary);
         const playerName = uid => {
@@ -3326,18 +3283,19 @@
               return;
             }
             cloudProjects.forEach(remote => {
-              const row = el('article', 'bug-project-library-row');
+              const row = el('article', 'bug-project-library-row bug-project-cloud-row');
               row.dataset.cloudProjectId = remote.id;
               const details = el('div', 'bug-project-library-details');
               const savedDate = remote.updatedAt && typeof remote.updatedAt.toDate === 'function'
-                ? remote.updatedAt.toDate().toLocaleString() : 'Cloud draft';
+                ? remote.updatedAt.toDate().toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'Saved online';
               details.append(
                 el('strong', '', String(remote.name || 'Untitled cloud project').slice(0, 80)),
                 el('span', '', (remote.sharedWithMe
                   ? 'Shared by ' + playerName(remote.ownerUid) + ' · ' + (remote.collaboratorRole === 'edit' ? 'Can edit' : 'View only')
-                  : 'Private cloud backup · Owner') + ' · revision ' + String(remote.revision || 0) + ' · ' + savedDate)
+                  : 'Private backup') + ' · ' + savedDate)
               );
-              const restore = el('button', 'bug-tool-button', 'Restore');
+              const cloudActions = el('div', 'bug-project-card-actions');
+              const restore = el('button', 'bug-tool-button', 'Open');
               restore.type = 'button';
               restore.addEventListener('click', async () => {
                 restore.disabled = true;
@@ -3355,11 +3313,11 @@
                   restore.disabled = false;
                 }
               });
-              const manageAccess = el('button', 'bug-tool-button', 'Manage access');
+              const manageAccess = el('button', 'bug-tool-button', 'Sharing');
               manageAccess.type = 'button';
               manageAccess.hidden = remote.ownerUid !== cloudAccount.uid;
               manageAccess.addEventListener('click', () => openCollaboratorManager(remote));
-              const removeCloud = el('button', 'bug-tool-button bug-project-delete', 'Delete cloud backup');
+              const removeCloud = el('button', 'bug-tool-button bug-project-delete', 'Delete');
               removeCloud.type = 'button';
               removeCloud.hidden = remote.ownerUid !== cloudAccount.uid;
               removeCloud.addEventListener('click', async () => {
@@ -3380,8 +3338,9 @@
                   removeCloud.disabled = false;
                 }
               });
-              row.append(details, restore);
-              if (remote.ownerUid === cloudAccount.uid) row.append(manageAccess, removeCloud);
+              cloudActions.append(restore);
+              if (remote.ownerUid === cloudAccount.uid) cloudActions.append(manageAccess, removeCloud);
+              row.append(details, cloudActions);
               cloudList.append(row);
             });
           } catch (error) {
@@ -3394,23 +3353,29 @@
           try {
             const projects = await getScreenshotProjects();
             if (!projects.length) {
-              list.append(el('p', 'bug-project-library-empty', 'No saved projects yet. Make an edit to create an automatic draft, or save this project manually.'));
+              list.append(el('p', 'bug-project-library-empty', 'Your saved screenshots will appear here. Make an edit, add a name above and save your first project.'));
               return;
             }
             projects.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
             projects.forEach(project => {
-              const row = el('article', 'bug-project-library-row');
+              const row = el('article', 'bug-project-local-card');
               row.dataset.projectId = project.id;
               row.dataset.projectGroupId = project.projectId || project.id;
+              const preview = el('img', 'bug-project-thumbnail');
+              preview.alt = '';
+              preview.loading = 'lazy';
+              preview.decoding = 'async';
+              if (typeof project.imageData === 'string') preview.src = project.imageData;
               const details = el('div', 'bug-project-library-details');
               const name = el('strong', '', String(project.name || 'Untitled project').slice(0, 80));
               const savedAt = Number.isFinite(project.updatedAt)
-                ? new Date(project.updatedAt).toLocaleString()
+                ? new Date(project.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
                 : 'Saved on this device';
               const versionLabel = project.manualSaved
-                ? 'Version ' + Math.max(1, Number(project.version) || 1)
-                : 'Automatic draft';
-              details.append(name, el('span', '', versionLabel + ' · ' + savedAt));
+                ? 'Saved · v' + Math.max(1, Number(project.version) || 1)
+                : 'Auto-saved draft';
+              details.append(name, el('span', 'bug-project-local-meta', versionLabel + ' · ' + savedAt));
+              const cardActions = el('div', 'bug-project-card-actions');
               const open = el('button', 'bug-tool-button', 'Open');
               open.type = 'button';
               open.addEventListener('click', async () => {
@@ -3432,6 +3397,7 @@
               });
               const remove = el('button', 'bug-tool-button bug-project-delete', 'Delete');
               remove.type = 'button';
+              remove.setAttribute('aria-label', 'Delete ' + String(project.name || 'this project').slice(0, 80));
               remove.addEventListener('click', async () => {
                 if (!window.confirm('Delete this project from this device? This cannot be undone.')) return;
                 try {
@@ -3441,7 +3407,8 @@
                   notice.textContent = 'Could not delete this project from this device.';
                 }
               });
-              row.append(details, open, remove);
+              cardActions.append(open, remove);
+              row.append(preview, details, cardActions);
               list.append(row);
             });
           } catch (error) {
@@ -3450,14 +3417,14 @@
           }
         };
         saveCurrent.addEventListener('click', async () => {
-          const entered = window.prompt('Name this screenshot project', projectName);
-          if (entered === null) return;
-          const cleanName = entered.trim().slice(0, 80);
+          const cleanName = projectNameInput.value.trim().slice(0, 80);
           if (!cleanName) {
-            notice.textContent = 'Enter a project name before saving.';
+            notice.textContent = 'Add a name for this project before saving.';
+            projectNameInput.focus();
             return;
           }
           projectName = cleanName;
+          projectNameInput.value = cleanName;
           let latestVersion = 0;
           try {
             const savedProjects = await getScreenshotProjects();
@@ -3510,24 +3477,25 @@
         });
         cloudBackup.addEventListener('click', async () => {
           if (!cloudAccount.db || !cloudAccount.uid) {
-            cloudInfo.textContent = 'Sign in to the same BECE Hub account to enable private cloud backup.';
+            cloudInfo.textContent = 'Sign in to enable private cloud backup. Your local project is still safe on this device.';
             return;
           }
+          const cleanName = projectNameInput.value.trim().slice(0, 80);
+          if (!cleanName) {
+            cloudInfo.textContent = 'Add a project name above before backing it up.';
+            projectNameInput.focus();
+            return;
+          }
+          projectName = cleanName;
+          projectNameInput.value = cleanName;
           cloudBackup.disabled = true;
           try {
             const savedLocally = await flushProjectAutosave();
             if (!savedLocally) throw new Error('Your latest local draft could not be saved. Fix the local save before starting cloud backup.');
-            if (!projectName || projectName === 'Untitled screenshot project') {
-              const entered = window.prompt('Name this private cloud project', 'My screenshot project');
-              if (entered === null) return;
-              const clean = entered.trim().slice(0, 80);
-              if (!clean) throw new Error('Enter a project name before backing up.');
-              projectName = clean;
-            }
             const synced = await syncProjectCloudNow(false);
             if (!synced) throw new Error('Cloud sync is already running. Try again after it finishes.');
             cloudBackup.textContent = 'Sync private cloud backup';
-            cloudInfo.textContent = 'Private cloud backup saved. Future edits will sync automatically when you are online. The local offline copy is preserved.';
+            cloudInfo.textContent = 'Backup updated. Your offline copy is still available on this device.';
             await renderCloudProjects();
           } catch (error) {
             cloudInfo.textContent = error && error.message ? error.message : 'Cloud backup could not be saved. Your local copy remains available.';
@@ -3595,16 +3563,16 @@
         const card = el('div', 'bug-project-library-card bug-template-library-card');
         const head = el('header', 'bug-project-library-head');
         const title = el('div', 'bug-project-library-title');
-        title.append(el('strong', '', 'Screenshot templates'), el('span', '', 'Built-ins work offline · published Owner templates are shared'));
+        title.append(el('strong', '', 'Screenshot templates'), el('span', '', 'Ready-made layouts and shared ideas.'));
         const closeTemplates = el('button', 'bug-editor-close', 'Close');
         closeTemplates.type = 'button';
         closeTemplates.addEventListener('click', () => overlayTemplates.remove());
         head.append(title, closeTemplates);
         const notice = el('p', 'bug-project-library-notice',
-          'Choose a template to add editable annotations. Published Owner templates are visible to signed-in players; screenshots and privacy masks are never shared.');
+          'Choose a layout to add editable markings. Your screenshot and privacy masks stay private.');
         notice.setAttribute('role', 'status');
         const actions = el('div', 'bug-project-library-actions bug-template-library-actions');
-        const saveTemplateButton = el('button', 'bug-tool-button bug-template-save-button', 'Publish as Owner template');
+        const saveTemplateButton = el('button', 'bug-tool-button bug-template-save-button', 'Share template with players');
         saveTemplateButton.type = 'button';
         saveTemplateButton.hidden = !account.isOwner;
         saveTemplateButton.disabled = !account.db || !account.uid;
@@ -3699,7 +3667,7 @@
             const name = el('strong', '', String(template.name).slice(0, 50));
             const description = el('span', '', String(template.description || 'Reusable annotation layout').slice(0, 240));
             const metadata = el('span', '', template.source === 'builtin'
-              ? 'Built-in template' : (template.active ? 'Owner template' : 'Unpublished Owner template'));
+              ? 'Built-in layout' : (template.active ? 'Shared layout' : 'Only visible to you'));
             details.append(name, description, metadata);
             const apply = el('button', 'bug-tool-button bug-template-apply-button', 'Apply');
             apply.type = 'button';
