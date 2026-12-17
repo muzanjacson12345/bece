@@ -2325,7 +2325,7 @@ async function main() {
         const emptyLibrary = await projectPage.locator('.bug-project-library-card > .bug-project-library-list .bug-project-library-empty').textContent();
         // Verify the current signed-out privacy promise now that revocable links are implemented.
         const signedOutCloudInfo = await projectPage.locator('.bug-project-cloud-panel .bug-project-library-notice').textContent();
-        if (!emptyLibrary || !emptyLibrary.includes('No saved projects yet')) {
+        if (!emptyLibrary || !emptyLibrary.includes('Nothing saved here yet')) {
           throw new Error('A fresh local project library should start empty: ' + String(emptyLibrary));
         }
         if (!signedOutCloudInfo
@@ -2429,7 +2429,7 @@ async function main() {
         await otherPlayerLocalLibrary.locator('.bug-project-library-empty').waitFor({ state: 'visible', timeout: 5000 });
         const otherPlayerLibrary = await otherPlayerLocalLibrary.locator('.bug-project-library-empty').textContent();
         const otherPlayerProjectCount = await otherPlayerLocalLibrary.locator('.bug-project-library-row').count();
-        if (!otherPlayerLibrary || !otherPlayerLibrary.includes('No saved projects yet') || otherPlayerProjectCount !== 0) {
+        if (!otherPlayerLibrary || !otherPlayerLibrary.includes('Nothing saved here yet') || otherPlayerProjectCount !== 0) {
           throw new Error('A different player UID could see another player’s local screenshot projects.');
         }
         await projectPage.locator('.bug-project-library-head button').click();
@@ -2482,10 +2482,8 @@ async function main() {
           (document.querySelector('.bug-studio-note')?.textContent || '').includes('changed in another tab'),
           null, { timeout: 8000 });
         await projectsButton.click({ timeout: 5000 });
-        projectPage.on('dialog', dialog => {
-          if (dialog.type() === 'prompt') dialog.accept('QA conflict recovery');
-          else dialog.accept();
-        });
+        projectPage.on('dialog', dialog => dialog.accept());
+        await projectPage.locator('.bug-project-save-row input[aria-label="Project name"]').fill('QA conflict recovery');
         await projectPage.getByRole('button', { name: 'Save project', exact: true }).click({ timeout: 5000 });
         await projectPage.waitForFunction(() =>
           Array.from(document.querySelectorAll('.bug-project-library-details span'))
@@ -2628,14 +2626,14 @@ async function main() {
           throw new Error('Image adjustment controls did not update the preview before saving: ' + JSON.stringify(beforeSaveAdjustments));
         }
         await privacyPage.locator('.bug-studio-projects-button').click({ timeout: 5000 });
-        await privacyPage.once('dialog', dialog => dialog.accept('Privacy and adjustments QA'));
+        await privacyPage.locator('.bug-project-save-row input[aria-label="Project name"]').fill('Privacy and adjustments QA');
         await privacyPage.getByRole('button', { name: 'Save project', exact: true }).click({ timeout: 5000 });
         await privacyPage.waitForFunction(() =>
           Array.from(document.querySelectorAll('.bug-project-library-details span'))
             .some(node => node.textContent.includes('Version 1')),
           null, { timeout: 8000 });
         await privacyPage.locator('.bug-project-library-head button').click();
-        await privacyPage.getByRole('button', { name: 'Close', exact: true }).click({ timeout: 5000 });
+        await privacyPage.getByRole('button', { name: 'Close screenshot editor', exact: true }).click({ timeout: 5000 });
         await privacyPage.locator('.bug-editor-overlay').waitFor({ state: 'detached', timeout: 8000 });
 
         await privacyPage.evaluate(() => {
