@@ -1357,7 +1357,7 @@
         const groupToggle = el('button', 'bug-studio-tool-group-toggle', groupName);
         groupToggle.type = 'button';
         groupToggle.setAttribute('aria-expanded', String(group.dataset.expanded === 'true'));
-        groupToggle.setAttribute('aria-label', 'Expand ' + groupName + ' tools');
+        groupToggle.setAttribute('aria-label', (group.dataset.expanded === 'true' ? 'Selected ' : 'Show ') + groupName + ' tools');
         groupToggle.addEventListener('click', () => {
           if (!window.matchMedia || !window.matchMedia('(max-width:700px)').matches) return;
           toolbar.querySelectorAll('.bug-studio-tool-group').forEach(other => {
@@ -1390,7 +1390,7 @@
           button.addEventListener('click', () => {
             currentTool = key;
             groupToggle.textContent = groupName;
-            groupToggle.setAttribute('aria-label', groupName + ' tools');
+            groupToggle.setAttribute('aria-label', 'Selected ' + groupName + ' tools');
             toolButtons.forEach((node, name) => node.setAttribute('aria-pressed', String(name === key)));
             viewport.dataset.navigationMode = key;
             help.textContent = description + (key === 'move'
