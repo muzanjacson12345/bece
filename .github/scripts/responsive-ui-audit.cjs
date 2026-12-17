@@ -1209,6 +1209,9 @@ async function main() {
         const drawGroupToggle = toolGroupToggle('essentials');
         const privacyGroupToggle = toolGroupToggle('privacy');
         const frameGroupToggle = toolGroupToggle('focus-frame');
+        if (mobileStudio && (await drawGroupToggle.getAttribute('aria-expanded')) !== 'true') {
+          throw new Error('The default Essentials category must be announced as selected.');
+        }
         if (mobileStudio) {
           const dockBounds = await toolDock.boundingBox();
           const footerBounds = await page.locator('.bug-studio-footer').boundingBox();
