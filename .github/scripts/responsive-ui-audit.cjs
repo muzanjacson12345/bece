@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 
 const BASE = (process.env.SITE_URL || 'https://muzanjacson12345.github.io/bece').replace(/\/+$/, '');
 const EXPECTED_VIEWPORT = 'content="width=device-width, initial-scale=1, viewport-fit=cover"';
-const EXPECTED_BUILD = 'bece-screenshot-studio-action-icons-r96-2026-12-17';
+const EXPECTED_BUILD = 'bece-screenshot-studio-action-icons-r97-2026-12-17';
 const OUTPUT_DIR = process.env.UI_AUDIT_OUTPUT_DIR || 'artifacts/ui-audit';
 const ROUTES = [
   { name: 'home', hash: '#/', screen: 'home' },
@@ -253,7 +253,7 @@ async function main() {
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
     ['Bug capture feature has responsive phone and desktop styling', source.includes('.bug-capture-bubble') && source.includes('.bug-editor-overlay') && source.includes('@media (max-width:700px)') && source.includes('@media (max-width:380px)')],
-    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v145')],
+    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v147')],
     ['Public GitHub issues are anonymous tracking references; private notes and unapproved screenshots stay out', gemsWorkerSource.includes('The author deliberately published this report in BECE Hub.') && gemsWorkerSource.includes('This GitHub issue is an anonymous tracking reference') && !gemsWorkerSource.includes("bugStringField(report, 'text')")],
     ['GitHub issue lookup includes the required issue qualifier and remains idempotent', gemsWorkerSource.includes('is:issue in:body') && gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
     ['GitHub Issues preserve and update the BECE report status', gemsWorkerSource.includes("action === 'syncStatus'") && gemsWorkerSource.includes('githubStateForBugStatus') && source.includes('Bugs.syncStatus(b.id)')],
@@ -1588,7 +1588,14 @@ async function main() {
 
                 bugCaptureStage = 'PNG and JPEG export';
         if (mobileStudio) {
-          await page.getByRole('button', { name: 'More options', exact: true }).click({ timeout: 5000 });
+          const exportToggle = page.locator('.bug-studio-export-toggle');
+          if (!(await exportToggle.isVisible())) throw new Error('Mobile Export shortcut is hidden.');
+          if ((await exportToggle.getAttribute('aria-expanded')) !== 'false') throw new Error('Mobile export options should start collapsed.');
+          await exportToggle.click({ timeout: 5000 });
+          if ((await exportToggle.getAttribute('aria-expanded')) !== 'true'
+            || !(await page.locator('.bug-studio-secondary-actions[data-expanded="true"]').isVisible())) {
+            throw new Error('Mobile Export shortcut did not reveal the format, download and copy actions.');
+          }
         }
         const exportFormat = page.locator('.bug-studio-export-format select');
         if (!(await exportFormat.isVisible())) throw new Error('Screenshot export format picker is not visible.');

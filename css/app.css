@@ -7754,3 +7754,26 @@ body:has(.bug-project-share-accept-overlay) #bece-test-preview-banner {
     animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; scroll-behavior:auto!important;
   }
 }
+
+/* r97 — image adjustment labels use a deliberate two-line phone layout. */
+@media (max-width:700px) {
+  .bug-studio-adjustment-control {
+    grid-template-columns:16px minmax(0,1fr) auto!important;
+    grid-template-rows:auto auto!important;
+    align-items:center!important;
+    gap:4px 6px!important;
+    padding:3px 2px!important;
+  }
+  .bug-studio-adjustment-control .bug-studio-adjustment-label-text {
+    min-width:0!important; overflow:hidden!important;
+    text-overflow:ellipsis!important; white-space:nowrap!important;
+  }
+  .bug-studio-adjustment-control .bug-studio-adjustment-value {
+    grid-column:3!important; grid-row:1!important;
+    font-size:9px!important; font-variant-numeric:tabular-nums;
+  }
+  .bug-studio-adjustment-control input {
+    grid-column:1/-1!important; grid-row:2!important;
+    width:100%!important; min-height:20px!important; margin:0!important;
+  }
+}

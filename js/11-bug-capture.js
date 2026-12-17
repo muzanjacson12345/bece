@@ -1580,7 +1580,7 @@
 
       const filterRow = el('div', 'bug-studio-filter-row');
       const makeFilterControl = (labelText, min, max, value, ariaLabel) => {
-        const label = el('label', 'bug-editor-control bug-studio-adjustment-control', labelText);
+        const label = el('label', 'bug-editor-control bug-studio-adjustment-control', el('span', 'bug-studio-adjustment-label-text', labelText));
         const adjustmentIcon = ariaLabel === 'Image brightness' ? 'brightness'
           : (ariaLabel === 'Image contrast' ? 'contrast' : 'saturation');
         label.prepend(makeStudioIcon(adjustmentIcon));
@@ -1592,7 +1592,7 @@
         input.value = String(value);
         input.setAttribute('aria-label', ariaLabel);
         const readout = el('output', 'bug-studio-adjustment-value', value + '%');
-        label.append(input, readout);
+        label.append(readout, input);
         input.addEventListener('input', () => {
           if (!suppressInspectorHistory) beginInspectorHistory();
           readout.textContent = input.value + '%';

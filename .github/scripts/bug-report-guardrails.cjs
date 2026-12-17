@@ -438,8 +438,8 @@ assert.match(responsiveAudit, /The phone editor should open with three compact c
 assert.match(responsiveAudit, /Selecting Crop from Focus & frame must keep the selected tool active/);
 assert.match(responsiveAudit, /Every one of the 14 editing tools must be reachable in the one editor/);
 assert.match(html, /id="bece-test-preview-banner"[^>]*data-bug-capture-ignore/);
-assert.match(html, /bece-screenshot-studio-action-icons-r96-2026-12-17/);
-assert.match(sw, /bece-v146/);
+assert.match(html, /bece-screenshot-studio-action-icons-r97-2026-12-17/);
+assert.match(sw, /bece-v147/);
 assert.match(styles, /\.bug-project-cloud-details\s*\{[\s\S]*background:var\(--surface-2\)/);
 assert.match(styles, /\.bug-project-thumb\s*\{[\s\S]*object-fit:cover/);
 assert.match(styles, /\.bug-project-row-menu\[hidden\]\s*\{ display:none !important; \}/);
@@ -701,8 +701,10 @@ assert.match(app, /acts\.forEach\(action =>/);
 assert.match(app, /bug-board-filter/);
 assert.match(styles, /bug-board-filter-label/);
 assert.match(styles, /prefers-reduced-motion:reduce/);
-assert.match(responsiveAudit, /const EXPECTED_BUILD = 'bece-screenshot-studio-action-icons-r96-2026-12-17'/);
+assert.match(responsiveAudit, /const EXPECTED_BUILD = 'bece-screenshot-studio-action-icons-r97-2026-12-17'/);
 assert.match(responsiveAudit, /missingImageIcons/);
+assert.match(responsiveAudit, /Mobile Export shortcut is hidden/);
+assert.match(responsiveAudit, /bug-studio-export-toggle/);
 assert.match(responsiveAudit, /Mobile Adjust image shortcut is hidden/);
 assert.match(responsiveAudit, /process\.env\.UI_AUDIT_OUTPUT_DIR/);
 
