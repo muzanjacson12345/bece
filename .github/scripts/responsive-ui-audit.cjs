@@ -242,12 +242,17 @@ async function main() {
     ['Screen capture preserves the app section and route that was captured', captureScriptSource.includes('sourceMeta.screen') && captureScriptSource.includes('sourceMeta.route')],
     ['Screen capture reports its failing stage and safe error detail', captureScriptSource.includes('[BECE bug capture] Failed during') && captureScriptSource.includes('Capture failed during')],
     ['Privacy cover, blur and pixelation are baked into the privacy-safe original', captureScriptSource.includes("const isPrivacyLayer = stroke => ['cover', 'blur', 'pixelate'].includes(stroke.tool)") && captureScriptSource.includes('const privacyStrokes = strokes.filter(stroke => isPrivacyLayer(stroke))') && captureScriptSource.includes('privacyStrokes.forEach(stroke => drawStroke(originalContext, { ...stroke, visible: true }, privacyBase))')],
+    ['Screenshot Studio eraser clears annotation marks without erasing the screenshot base', captureScriptSource.includes("const markLayer = document.createElement('canvas')") && captureScriptSource.includes('annotationLayers.forEach(stroke => drawStroke(markContext, stroke, image))') && captureScriptSource.includes('out.drawImage(markLayer, 0, 0)') && captureScriptSource.includes("ctx.globalCompositeOperation = 'destination-out'")],
+    ['Locked privacy effects render above ordinary annotations and eraser strokes', captureScriptSource.includes("strokes.filter(stroke => stroke.tool !== 'crop' && !isPrivacyLayer(stroke) && stroke.visible !== false)") && captureScriptSource.includes('strokes.filter(isPrivacyLayer)') && captureScriptSource.includes('annotationLayers.forEach(stroke => drawStroke(markContext, stroke, image))')],
+    ['Screenshot Studio uses SVG icons for image transforms, zoom, layers, privacy and export actions', ['rotateLeft','rotateRight','flipHorizontal','flipVertical','reset','zoomOut','zoomIn','fit','layers','edit','eye','eyeOff','lock','chevronUp','chevronDown','download','copy','check'].every(icon => captureScriptSource.includes(icon + ':')) && captureScriptSource.includes('setStudioButtonFace') && captureScriptSource.includes('setStudioButtonFace(el(\'button\', \'btn btn-primary\'), \'check\', \'Use screenshot\')')],
+    ['Screenshot Studio action icons animate, including directional undo/redo and rotate/flip', captureScriptSource.includes('function animateStudioButton') && source.includes('@keyframes bug-studio-history-undo') && source.includes('@keyframes bug-studio-history-redo') && source.includes('@keyframes bug-studio-rotate-left') && source.includes('@keyframes bug-studio-rotate-right') && source.includes('@keyframes bug-studio-flip-horizontal') && source.includes('@keyframes bug-studio-flip-vertical') && source.includes('@media (prefers-reduced-motion:reduce)')],
+    ['Screenshot Studio avoids rebuilding the layer list during every pointer redraw', captureScriptSource.includes('let lastLayerListSignature = null') && captureScriptSource.includes('if (layerListSignature === lastLayerListSignature) return;')],
     ['Annotation editor supports undo, redo, clear, slider zoom and zoom buttons', captureScriptSource.includes("const undoAction = () =>") && captureScriptSource.includes("const redoAction = () =>") && captureScriptSource.includes("const clearAction = () =>") && captureScriptSource.includes("controls.slider.addEventListener('input'") && captureScriptSource.includes('controls.zoomIn') && captureScriptSource.includes('controls.zoomOut')],
     ['Image upload and camera fallback are available', source.includes("filePicker.accept = 'image/*'") && source.includes("cameraPicker.setAttribute('capture', 'environment')")],
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
     ['Bug capture feature has responsive phone and desktop styling', source.includes('.bug-capture-bubble') && source.includes('.bug-editor-overlay') && source.includes('@media (max-width:700px)') && source.includes('@media (max-width:380px)')],
-    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v142')],
+    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v143')],
     ['Public GitHub issues are anonymous tracking references; private notes and unapproved screenshots stay out', gemsWorkerSource.includes('The author deliberately published this report in BECE Hub.') && gemsWorkerSource.includes('This GitHub issue is an anonymous tracking reference') && !gemsWorkerSource.includes("bugStringField(report, 'text')")],
     ['GitHub issue lookup includes the required issue qualifier and remains idempotent', gemsWorkerSource.includes('is:issue in:body') && gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
     ['GitHub Issues preserve and update the BECE report status', gemsWorkerSource.includes("action === 'syncStatus'") && gemsWorkerSource.includes('githubStateForBugStatus') && source.includes('Bugs.syncStatus(b.id)')],
@@ -1248,6 +1253,7 @@ async function main() {
         await page.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 12000 });
 
         const studioShell = page.locator('.bug-studio-shell');
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
         const mobileStudio = viewport.width <= 700;
         const toolDock = page.locator('.bug-studio-tools');
         const toolGroupToggle = key => page.locator('.bug-studio-tool-group[data-group="' + key + '"] .bug-studio-tool-group-toggle');
@@ -1522,8 +1528,14 @@ async function main() {
         await page.getByRole('button', { name: 'Adjust image', exact: true }).click({ timeout: 5000 });
         const imageControls = page.locator('.bug-studio-adjustments');
         if (!(await imageControls.isVisible())) throw new Error('Image adjustment controls did not open.');
-        await imageControls.getByRole('button', { name: 'Rotate +90°', exact: true }).click({ timeout: 5000 });
-        await imageControls.getByRole('button', { name: 'Flip horizontal', exact: true }).click({ timeout: 5000 });
+        const rotateRightButton = imageControls.getByRole('button', { name: 'Rotate +90°', exact: true });
+        await rotateRightButton.click({ timeout: 5000 });
+        const rotateMotion = await rotateRightButton.locator('.bug-studio-tool-icon').evaluate(node => getComputedStyle(node).animationName);
+        if (rotateMotion !== 'bug-studio-rotate-right') throw new Error('Rotate action did not animate its directional icon: ' + rotateMotion);
+        const flipHorizontalButton = imageControls.getByRole('button', { name: 'Flip horizontal', exact: true });
+        await flipHorizontalButton.click({ timeout: 5000 });
+        const flipMotion = await flipHorizontalButton.locator('.bug-studio-tool-icon').evaluate(node => getComputedStyle(node).animationName);
+        if (flipMotion !== 'bug-studio-flip-horizontal') throw new Error('Flip action did not animate its icon: ' + flipMotion);
         await imageControls.getByLabel('Image brightness').evaluate(node => {
           node.value = '125';
           node.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1646,6 +1658,11 @@ async function main() {
         const requiredTools = ['Move', 'Pen', 'Highlight', 'Arrow', 'Circle', 'Spotlight', 'Cover', 'Undo', 'Redo', 'Clear'];
         const missingTools = requiredTools.filter(label => !toolLabels.includes(label));
         if (missingTools.length) throw new Error('Annotation tools missing: ' + missingTools.join(', '));
+        const actionIconCount = await studioShell.locator('.bug-studio-icon-button svg.bug-studio-tool-icon').count();
+        if (actionIconCount < 20) throw new Error('Screenshot Studio is missing action icons: ' + actionIconCount);
+        await penTool.click({ timeout: 5000 });
+        const penMotion = await penTool.locator('svg.bug-studio-tool-icon').evaluate(node => getComputedStyle(node).animationName);
+        if (penMotion !== 'bug-studio-action-tap') throw new Error('Tool selection did not animate its icon: ' + penMotion);
 
         if (mobileStudio) {
           const mobileToolIcons = await toolDock.locator('.bug-studio-tool-button[data-tool] svg.bug-studio-tool-icon').count();
