@@ -869,9 +869,20 @@
 
       const redraw = () => {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        strokes.filter(stroke => stroke.tool !== 'crop' && stroke.visible !== false)
+
+        // Eraser acts on annotation marks only. Locked privacy masks are drawn
+        // after ordinary marks so an eraser stroke can never uncover them.
+        strokes.filter(stroke => stroke.tool !== 'crop' && !isPrivacyLayer(stroke) && stroke.visible !== false)
           .forEach(stroke => drawStroke(ctx, stroke, image));
-        if (activeStroke && activeStroke.tool !== 'crop') drawStroke(ctx, activeStroke, image);
+        if (activeStroke && activeStroke.tool !== 'crop' && !isPrivacyLayer(activeStroke)) {
+          drawStroke(ctx, activeStroke, image);
+        }
+        strokes.filter(isPrivacyLayer)
+          .forEach(stroke => drawStroke(ctx, { ...stroke, visible: true }, image));
+        if (activeStroke && isPrivacyLayer(activeStroke)) {
+          drawStroke(ctx, activeStroke, image);
+        }
+
         redrawCrop();
         undo.disabled = strokes.length === 0;
         redo.disabled = redoStack.length === 0;
@@ -1035,10 +1046,24 @@
         out.fillStyle = '#ffffff';
         out.fillRect(0, 0, result.width, result.height);
         out.drawImage(image, 0, 0);
-        const selectedStrokes = includePrivacyOnly
-          ? strokes.filter(stroke => isPrivacyLayer(stroke))
-          : strokes.filter(stroke => stroke.tool !== 'crop' && stroke.visible !== false);
-        selectedStrokes.forEach(stroke => drawStroke(out, { ...stroke, visible: true }, image));
+
+        // Render annotations to a transparent layer first. destination-out on
+        // the eraser must clear marks, never pixels from the screenshot itself.
+        const markLayer = document.createElement('canvas');
+        markLayer.width = result.width;
+        markLayer.height = result.height;
+        const markContext = markLayer.getContext('2d');
+        if (!markContext) throw new Error('Image editing is unavailable in this browser.');
+        const annotationLayers = includePrivacyOnly
+          ? []
+          : strokes.filter(stroke => stroke.tool !== 'crop' && !isPrivacyLayer(stroke) && stroke.visible !== false);
+        annotationLayers.forEach(stroke => drawStroke(markContext, stroke, image));
+
+        // Privacy layers are locked on and always rendered last, above marks
+        // and eraser strokes, in both the visible editor and exported image.
+        strokes.filter(isPrivacyLayer)
+          .forEach(stroke => drawStroke(markContext, { ...stroke, visible: true }, image));
+        out.drawImage(markLayer, 0, 0);
         return result;
       };
 
