@@ -1256,7 +1256,7 @@ async function main() {
         const toolDock = page.locator('.bug-studio-tools');
 
         if (mobileStudio) {
-          const projectShortcut = studioShell.getByRole('button', { name: 'Open local screenshot project library' });
+          const projectShortcut = studioShell.getByRole('button', { name: 'Open saved screenshots' });
           const templateShortcut = studioShell.getByRole('button', { name: 'Open screenshot templates' });
           if (!(await projectShortcut.isVisible()) || !(await templateShortcut.isVisible())) {
             throw new Error('Projects and Templates must be reachable from the one-editor header.');
@@ -2319,7 +2319,7 @@ async function main() {
           window.BeceBugCapture.editFile(file, () => {}, () => {});
         });
         await projectPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
-        const projectsButton = projectPage.getByRole('button', { name: 'Open local screenshot project library' });
+        const projectsButton = projectPage.getByRole('button', { name: 'Open saved screenshots' });
         await projectsButton.click({ timeout: 5000 });
         await projectPage.locator('.bug-project-library-overlay').waitFor({ state: 'visible', timeout: 5000 });
         const emptyLibrary = await projectPage.locator('.bug-project-library-card > .bug-project-library-list .bug-project-library-empty').textContent();
