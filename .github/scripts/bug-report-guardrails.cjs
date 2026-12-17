@@ -362,6 +362,8 @@ assert.match(capture, /const mobileEditor = !!\(window\.matchMedia/);
 assert.match(capture, /const primaryMobileTools = new Set\(\['move', 'pen', 'arrow', 'text', 'blur', 'eraser'\]\)/);
 assert.match(capture, /const mobileMoreToolsPanel = el\('div', 'bug-studio-more-tools-panel'\)/);
 assert.match(capture, /const mobileMoreToggle = el\('button', 'bug-tool-button bug-studio-more-toggle'/);
+assert.match(capture, /projectLibraryButton\.title = 'Saved screenshots'/);
+assert.match(capture, /templatesButton\.title = 'Screenshot templates'/);
 assert.match(capture, /mobileMoreToggle\.addEventListener\('click'/);
 assert.match(capture, /headerActions\.insertBefore\(undo, projectLibraryButton\)/);
 assert.match(capture, /headerActions\.insertBefore\(redo, projectLibraryButton\)/);
@@ -397,6 +399,8 @@ assert.match(responsiveAudit, /The expanded More tools tray overflows the phone 
 assert.match(capture, /let currentTool = mobileEditor \? 'pen' : 'move'/);
 assert.match(styles, /Mobile-first Screenshot Studio r90[\s\S]*one editor, a canvas-first layout/);
 assert.match(styles, /grid-template-columns:repeat\(7,minmax\(0,1fr\)\)/);
+assert.match(styles, /\.bug-studio-primary-tool\[data-tool='pen'\]::before \{ content:'✎'; \}/);
+assert.match(styles, /\.bug-studio-tools > \.bug-studio-more-toggle::before/);
 assert.match(styles, /grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
 
 // Touch editing: shapes must have two live corners and handles must have a
