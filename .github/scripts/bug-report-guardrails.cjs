@@ -514,9 +514,11 @@ assert.ok(
 );
 
 // Keep the signed-out project-library privacy promise and its browser audit in sync.
-assert.match(capture, /Sign in to your BECE Hub account to use private cloud backups, project invitations and revocable share links/);
-assert.match(capture, /Your local projects stay on this device and are not uploaded or shared/);
-assert.match(responsiveAudit, /signedOutCloudInfo\.includes\('revocable share links'\)/);
+assert.match(capture, /Sign in to back up projects and access them on another device/);
+assert.match(capture, /Your local projects are not uploaded automatically/);
+assert.match(responsiveAudit, /signedOutCloudInfo\.includes\('not uploaded automatically'\)/);
+assert.match(capture, /bug-project-cloud-disclosure/);
+assert.match(capture, /Project name/);
 
 // Direct Screenshot Studio collaboration requires invite acceptance and owner-controlled grants.
 assert.match(rules, /match \/collaborators\/\{collaboratorUid\}/);
