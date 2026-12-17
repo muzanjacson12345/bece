@@ -3654,7 +3654,7 @@
                 });
               });
             } catch {
-              notice.textContent = 'Built-in templates are available. Shared Owner templates could not load right now.';
+              notice.textContent = 'Built-in layouts are available. Shared templates could not load right now.';
             }
           }
           templates.sort((a, b) => {
@@ -3694,20 +3694,20 @@
                     : 'Template published to all players.';
                 } catch (error) {
                   notice.textContent = error && error.message
-                    ? error.message : 'Could not update this Owner template.';
+                    ? error.message : 'Could not update this shared template.';
                 }
               });
               const remove = el('button', 'bug-tool-button bug-template-delete-button', 'Delete');
               remove.type = 'button';
               remove.addEventListener('click', async () => {
-                if (!window.confirm('Delete this Owner template permanently? Players will no longer be able to use it.')) return;
+                if (!window.confirm('Delete this shared template? It will no longer be available to players.')) return;
                 try {
                   await account.db.collection('screenshotTemplates').doc(template.id).delete();
                   await renderTemplates();
-                  notice.textContent = 'Owner template deleted.';
+                  notice.textContent = 'Shared template deleted.';
                 } catch (error) {
                   notice.textContent = error && error.message
-                    ? error.message : 'Could not delete this Owner template.';
+                    ? error.message : 'Could not delete this shared template.';
                 }
               });
               row.append(archive, remove);
@@ -3778,11 +3778,11 @@
               createdAt: stamp,
               updatedAt: stamp
             });
-            notice.textContent = 'Owner template published and shared with all signed-in players.';
+            notice.textContent = 'Template shared with all signed-in players.';
             await renderTemplates();
           } catch (error) {
             notice.textContent = error && error.message
-              ? error.message : 'Could not publish this Owner template. Check that the Firestore rules are updated.';
+              ? error.message : 'Could not share this template. Check that cloud settings are ready.';
           } finally {
             saveTemplateButton.disabled = false;
           }
