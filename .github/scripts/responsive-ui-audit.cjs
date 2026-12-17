@@ -247,7 +247,7 @@ async function main() {
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
     ['Bug capture feature has responsive phone and desktop styling', source.includes('.bug-capture-bubble') && source.includes('.bug-editor-overlay') && source.includes('@media (max-width:700px)') && source.includes('@media (max-width:380px)')],
-    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v141')],
+    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v142')],
     ['Public GitHub issues are anonymous tracking references; private notes and unapproved screenshots stay out', gemsWorkerSource.includes('The author deliberately published this report in BECE Hub.') && gemsWorkerSource.includes('This GitHub issue is an anonymous tracking reference') && !gemsWorkerSource.includes("bugStringField(report, 'text')")],
     ['GitHub issue lookup includes the required issue qualifier and remains idempotent', gemsWorkerSource.includes('is:issue in:body') && gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
     ['GitHub Issues preserve and update the BECE report status', gemsWorkerSource.includes("action === 'syncStatus'") && gemsWorkerSource.includes('githubStateForBugStatus') && source.includes('Bugs.syncStatus(b.id)')],
@@ -1332,7 +1332,7 @@ async function main() {
             }
           }
           if (['phone-320', 'phone-390'].includes(viewport.name)) {
-            const shot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-r91-default.png');
+            const shot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-r92-default.png');
             fs.mkdirSync(path.dirname(shot), { recursive: true });
             await page.screenshot({ path: shot, fullPage: false, animations: 'disabled' });
             report.screenshots.push(shot);
@@ -1353,7 +1353,7 @@ async function main() {
           }
           await penTool.click({ timeout: 5000 });
           if (['phone-320', 'phone-390'].includes(viewport.name)) {
-            const shot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-r91-categories.png');
+            const shot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-r92-categories.png');
             fs.mkdirSync(path.dirname(shot), { recursive: true });
             await page.screenshot({ path: shot, fullPage: false, animations: 'disabled' });
             report.screenshots.push(shot);
@@ -1647,7 +1647,22 @@ async function main() {
         const missingTools = requiredTools.filter(label => !toolLabels.includes(label));
         if (missingTools.length) throw new Error('Annotation tools missing: ' + missingTools.join(', '));
 
+        if (mobileStudio) {
+          const mobileToolIcons = await toolDock.locator('.bug-studio-tool-button[data-tool] svg.bug-studio-tool-icon').count();
+          const categoryIcons = await toolDock.locator('.bug-studio-tool-group-toggle svg.bug-studio-tool-icon').count();
+          const headerIcons = await studioShell.locator('.bug-studio-header-actions svg.bug-studio-tool-icon').count();
+          if (mobileToolIcons !== 14 || categoryIcons !== 3 || headerIcons < 4) {
+            throw new Error('Mobile editor icons are incomplete: ' + JSON.stringify({ mobileToolIcons, categoryIcons, headerIcons }));
+          }
+          const canvasHeight = await page.locator('.bug-studio-viewport').evaluate(node => node.getBoundingClientRect().height);
+          const minimumCanvasHeight = await page.evaluate(() => Math.max(150, window.innerHeight * 0.3));
+          if (canvasHeight < minimumCanvasHeight) {
+            throw new Error('The mobile canvas is being squeezed by its controls: ' + JSON.stringify({ canvasHeight, minimumCanvasHeight }));
+          }
+        }
+
         bugCaptureStage = 'pan and pinch navigation';
+        if (mobileStudio) await essentialsToggle.click({ timeout: 5000 });
         const moveButton = page.locator('.bug-tool-button[data-tool="move"]');
         await moveButton.click({ timeout: 5000 });
         const editorViewport = page.locator('.bug-editor-viewport');
@@ -2305,6 +2320,8 @@ async function main() {
         }
         await cloudDetails.locator('summary').click();
         const projectNameField = projectPage.locator('.bug-project-save-row input[aria-label="Project name"]');
+        await projectNameField.waitFor({ state: 'visible', timeout: 3000 });
+        await projectNameField.focus();
         await projectPage.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Project name',
           null, { timeout: 3000 });
         const libraryClose = projectPage.getByRole('button', { name: 'Close saved screenshots' });
