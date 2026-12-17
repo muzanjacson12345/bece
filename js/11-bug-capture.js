@@ -663,6 +663,9 @@
       fontSize.disabled = true;
       fontLabel.append(fontSize);
       options.append(colourLabel, widthLabel, textLabel, fontLabel);
+      options.hidden = true;
+      textLabel.hidden = true;
+      fontLabel.hidden = true;
 
       const history = el('div', 'bug-studio-history');
       const undo = setButtonFace(el('button', 'bug-tool-button'), 'undo', 'Undo');
@@ -1311,26 +1314,26 @@
       const card = el('div', 'bug-image-viewer-card');
       const head = el('header', 'bug-image-viewer-head');
       const title = el('strong', '', 'Bug report screenshots');
-      const close = el('button', 'btn btn-ghost', 'Close');
+      const close = setButtonFace(el('button', 'btn btn-ghost'), 'close', 'Close');
       close.type = 'button';
       head.append(title, close);
 
       const toolbar = el('div', 'bug-viewer-toolbar');
-      const originalButton = el('button', 'bug-tool-button', attachment.redactedOriginal ? 'Original · covered' : 'Original');
-      const markedButton = el('button', 'bug-tool-button', 'Marked-up');
+      const originalButton = setButtonFace(el('button', 'bug-tool-button'), 'eye', attachment.redactedOriginal ? 'Original covered' : 'Original');
+      const markedButton = setButtonFace(el('button', 'bug-tool-button'), 'pen', 'Marked-up');
       originalButton.type = markedButton.type = 'button';
       const hint = el('span', 'bug-viewer-hint', 'Drag to move · pinch or scroll to zoom');
       toolbar.append(originalButton, markedButton, hint);
 
       const zoomBar = el('div', 'bug-editor-zoombar bug-viewer-zoombar');
       const zoomLabel = el('label', 'bug-editor-zoom', 'Zoom');
-      const zoomOut = el('button', 'bug-zoom-button', '−');
+      const zoomOut = setButtonFace(el('button', 'bug-zoom-button'), 'minus', 'Zoom out');
       const slider = document.createElement('input');
       slider.type = 'range';
       slider.setAttribute('aria-label', 'Screenshot zoom');
       const readout = el('output', 'bug-zoom-readout', '100%');
-      const zoomIn = el('button', 'bug-zoom-button', '+');
-      const fitButton = el('button', 'bug-zoom-button bug-zoom-fit', 'Fit');
+      const zoomIn = setButtonFace(el('button', 'bug-zoom-button'), 'plus', 'Zoom in');
+      const fitButton = setButtonFace(el('button', 'bug-zoom-button bug-zoom-fit'), 'maximize', 'Fit');
       [zoomOut, zoomIn, fitButton].forEach(button => { button.type = 'button'; });
       zoomLabel.append(slider);
       zoomBar.append(zoomLabel, zoomOut, readout, zoomIn, fitButton);
