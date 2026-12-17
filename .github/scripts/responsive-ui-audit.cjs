@@ -1249,234 +1249,149 @@ async function main() {
         await page.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 12000 });
 
         const studioShell = page.locator('.bug-studio-shell');
-        const modeToggle = page.locator('.bug-studio-mode-toggle');
+        const moreToolsToggle = page.locator('.bug-studio-more-toggle');
+        const moreToolsPanel = page.locator('.bug-studio-mobile-more-panel');
         const cropTool = page.locator('.bug-tool-button[data-tool="crop"]');
         const penTool = page.locator('.bug-tool-button[data-tool="pen"]');
         const mobileStudio = viewport.width <= 700;
         const toolDock = page.locator('.bug-studio-tools');
-        const initialMode = await studioShell.getAttribute('data-editor-mode');
-        let simpleCanvasHeight = 0;
+
         if (mobileStudio) {
-          const dockBounds = await toolDock.boundingBox();
-          const footerBounds = await page.locator('.bug-studio-footer').boundingBox();
-          const canvasBounds = await page.locator('.bug-studio-viewport').boundingBox();
-          const shellBounds = await studioShell.boundingBox();
-          if (!dockBounds || !footerBounds || !canvasBounds || !shellBounds
-            || dockBounds.y < canvasBounds.bottom - 1
-            || dockBounds.bottom > footerBounds.y + 1
-            || dockBounds.bottom > shellBounds.bottom + 1) {
-            throw new Error('The simple mobile Paint toolbar must sit below the canvas and above the Save actions.');
+          const projectShortcut = studioShell.getByRole('button', { name: 'Open local screenshot project library' });
+          const templateShortcut = studioShell.getByRole('button', { name: 'Open screenshot templates' });
+          if (!(await projectShortcut.isVisible()) || !(await templateShortcut.isVisible())) {
+            throw new Error('Projects and Templates must be reachable from the one-editor header.');
           }
-          if (!(await studioShell.getByRole('button', { name: 'Close', exact: true }).isVisible())
+          if (!(await studioShell.getByRole('button', { name: 'Close screenshot editor' }).isVisible())
             || !(await studioShell.getByRole('button', { name: 'Use screenshot', exact: true }).isVisible())) {
             throw new Error('Mobile Screenshot Studio must keep Close and Use screenshot visible.');
           }
           if ((await penTool.getAttribute('aria-pressed')) !== 'true') {
-            throw new Error('Screenshot Studio should start in Pen mode on phones.');
+            throw new Error('Screenshot Studio should open with Pen selected on phones.');
           }
-          if (await studioShell.locator('.bug-studio-layers').isVisible()) {
-            throw new Error('The simple mobile Paint workspace should not show the advanced layer panel.');
+          if (await studioShell.locator('[data-editor-mode]').count()
+            || await studioShell.locator('.bug-studio-mode-toggle').count()) {
+            throw new Error('Screenshot Studio must have one editor mode and no Simple/Advanced switch.');
           }
-          if (mobileStudio) {
-            const projectsShortcut = studioShell.getByRole('button', { name: 'Open local screenshot project library' });
-            const templatesShortcut = studioShell.getByRole('button', { name: 'Open screenshot templates' });
-            if (await projectsShortcut.isVisible() || await templatesShortcut.isVisible()) {
-              throw new Error('Simple mode must keep Projects and Templates inside More tools.');
-            }
+          const primaryButtons = toolDock.locator(':scope > .bug-studio-primary-tool:visible');
+          if (await primaryButtons.count() !== 6 || !(await moreToolsToggle.isVisible())
+            || (await moreToolsToggle.getAttribute('aria-expanded')) !== 'false') {
+            throw new Error('The main phone toolbar must show six everyday tools and a closed More tools tray.');
           }
-          if (mobileStudio) {
-            const dockGeometry = await toolDock.evaluate(dock => {
-              const dockRect = dock.getBoundingClientRect();
-              const buttons = [...dock.querySelectorAll('.bug-studio-tool-button')]
-                .filter(button => button.getClientRects().length)
-                .map(button => {
-                  const rect = button.getBoundingClientRect();
-                  return { label: button.textContent.trim(), top: rect.top, bottom: rect.bottom };
-                });
-              const panel = dock.querySelector('.bug-studio-tool-group[data-expanded="true"] .bug-studio-tool-buttons');
-              const panelRect = panel?.getBoundingClientRect();
-              const shell = dock.closest('.bug-studio-shell');
-              const dockStyle = getComputedStyle(dock);
-              const shellStyle = shell ? getComputedStyle(shell) : null;
-              return {
-                expandedGroup: dock.dataset.expandedGroup || '',
-                shellActiveToolGroup: shell?.dataset.activeToolGroup || '',
-                shell: shell && shellStyle ? {
-                  display: shellStyle.display,
-                  height: shell.getBoundingClientRect().height,
-                  scrollHeight: shell.scrollHeight,
-                  clientHeight: shell.clientHeight,
-                  gridTemplateRows: shellStyle.gridTemplateRows
-                } : null,
-                dock: {
-                  top: dockRect.top, bottom: dockRect.bottom, height: dockRect.height,
-                  minHeight: dockStyle.minHeight, maxHeight: dockStyle.maxHeight,
-                  gridTemplateRows: dockStyle.gridTemplateRows
-                },
-                panel: panelRect ? {
-                  top: panelRect.top, bottom: panelRect.bottom, height: panelRect.height,
-                  scrollHeight: panel.scrollHeight, clientHeight: panel.clientHeight,
-                  scrollTop: panel.scrollTop
-                } : null,
-                buttons
-              };
+          if (await cropTool.isVisible()) {
+            throw new Error('Less-used tools should start inside the closed More tools tray.');
+          }
+          const shellBounds = await studioShell.boundingBox();
+          const canvasBounds = await page.locator('.bug-studio-viewport').boundingBox();
+          const controlsBounds = await page.locator('.bug-studio-mobile-drawer').boundingBox();
+          const footerBounds = await page.locator('.bug-studio-footer').boundingBox();
+          const toolbarBounds = await toolDock.boundingBox();
+          if (!shellBounds || !canvasBounds || !controlsBounds || !footerBounds || !toolbarBounds
+            || canvasBounds.width < viewport.width - 24
+            || canvasBounds.bottom > controlsBounds.top + 2
+            || controlsBounds.bottom > footerBounds.top + 2
+            || toolbarBounds.left < -1 || toolbarBounds.right > viewport.width + 1) {
+            throw new Error('The one-mode phone layout must keep the canvas, compact toolbar and Save actions inside the viewport: '
+              + JSON.stringify({ shellBounds, canvasBounds, controlsBounds, footerBounds, toolbarBounds }));
+          }
+          const initialOverflow = await page.evaluate(() => ({
+            documentWidth: document.documentElement.scrollWidth,
+            viewportWidth: document.documentElement.clientWidth,
+            shellWidth: document.querySelector('.bug-studio-shell')?.scrollWidth || 0,
+            shellClientWidth: document.querySelector('.bug-studio-shell')?.clientWidth || 0,
+            toolbarWidth: document.querySelector('.bug-studio-tools')?.scrollWidth || 0,
+            toolbarClientWidth: document.querySelector('.bug-studio-tools')?.clientWidth || 0,
+          }));
+          if (initialOverflow.documentWidth > initialOverflow.viewportWidth + 1
+            || initialOverflow.shellWidth > initialOverflow.shellClientWidth + 2
+            || initialOverflow.toolbarWidth > initialOverflow.toolbarClientWidth + 2) {
+            throw new Error('The closed phone editor has horizontal overflow: ' + JSON.stringify(initialOverflow));
+          }
+          const primaryGeometry = await primaryButtons.evaluateAll(nodes => {
+            const bounds = document.querySelector('.bug-studio-tools').getBoundingClientRect();
+            return nodes.map(node => {
+              const rect = node.getBoundingClientRect();
+              return { label: node.textContent.trim(), left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
+                fits: rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1
+                  && rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1 };
             });
-            if (['phone-320', 'phone-360'].includes(viewport.name)) {
-              const diagnosticShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-dock-diagnostic.png');
-              fs.mkdirSync(path.dirname(diagnosticShot), { recursive: true });
-              await page.screenshot({ path: diagnosticShot, fullPage: false, animations: 'disabled' });
-              report.screenshots.push(diagnosticShot);
-            }
-            const clipped = dockGeometry.buttons.filter(button =>
-              button.top < dockGeometry.dock.top - 1 || button.bottom > dockGeometry.dock.bottom + 1
-            );
-            if (clipped.length) throw new Error('Mobile Draw tools are clipped by the dock: ' + JSON.stringify({
-              ...dockGeometry, clipped
-            }));
+          });
+          if (primaryGeometry.some(item => !item.fits)) {
+            throw new Error('A primary Paint tool is clipped at this phone width: ' + JSON.stringify(primaryGeometry));
+          }
+          const canvasHeightClosed = Math.round(canvasBounds.height);
+          if (canvasHeightClosed < 150) {
+            throw new Error('The closed mobile editor leaves too little room for the screenshot canvas: ' + canvasHeightClosed + 'px.');
           }
           if (['phone-320', 'phone-390'].includes(viewport.name)) {
-            const drawScreenshot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-draw-tools.png');
-            fs.mkdirSync(path.dirname(drawScreenshot), { recursive: true });
-            await page.screenshot({ path: drawScreenshot, fullPage: false, animations: 'disabled' });
-            report.screenshots.push(drawScreenshot);
+            const defaultShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-one-mode-default.png');
+            fs.mkdirSync(path.dirname(defaultShot), { recursive: true });
+            await page.screenshot({ path: defaultShot, fullPage: false, animations: 'disabled' });
+            report.screenshots.push(defaultShot);
           }
-        }
-        if (initialMode !== 'simple') throw new Error('Screenshot Studio must open in Simple mode by default.');
-        if (!(await penTool.isVisible()) || await cropTool.isVisible()) {
-          throw new Error('Simple mode must show essential tools and hide advanced tools.');
-        }
-        if (mobileStudio) {
-          const simpleCategoryCount = await toolDock.locator('.bug-studio-tool-group-toggle:visible').count();
-          if (simpleCategoryCount !== 0) {
-            throw new Error('Simple mobile Paint mode should show one flat tool row, not nested categories; found ' + simpleCategoryCount + '.');
+
+          await moreToolsToggle.click({ timeout: 5000 });
+          await moreToolsPanel.waitFor({ state: 'visible', timeout: 3000 });
+          const extraTools = moreToolsPanel.locator('.bug-studio-more-tools-panel > .bug-studio-tool-button:visible');
+          if (await extraTools.count() !== 8 || !(await cropTool.isVisible())) {
+            throw new Error('More tools must reveal all eight additional editing tools without changing editor modes.');
           }
-          const simpleToolCount = await toolDock.locator('.bug-studio-tool-button:visible').count();
-          const simpleGrid = await toolDock.evaluate(node => {
-            const style = getComputedStyle(node), bounds = node.getBoundingClientRect();
-            const buttons = [...node.querySelectorAll('.bug-studio-tool-button')]
-              .filter(button=>button.getClientRects().length)
-              .map(button=>{
-                const r=button.getBoundingClientRect();
-                return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};
+          const morePanelMetrics = await moreToolsPanel.evaluate(node => {
+            const rect = node.getBoundingClientRect();
+            const toolDock = node.querySelector('.bug-studio-more-tools-panel');
+            const buttons = [...(toolDock?.querySelectorAll('.bug-studio-tool-button') || [])]
+              .filter(button => button.getClientRects().length)
+              .map(button => {
+                const r = button.getBoundingClientRect();
+                return { label: button.textContent.trim(), left: r.left, right: r.right, top: r.top, bottom: r.bottom };
               });
-            const rows = [...new Set(buttons.map(button=>Math.round(button.top)))];
             return {
-              display:style.display,
-              columns:rows.map(top=>buttons.filter(button=>Math.round(button.top)===top).length),
-              rows:rows.length,
-              width:bounds.width,
-              scrollWidth:node.scrollWidth,
-              clipped:buttons.filter(button=>button.left<bounds.left-1||button.right>bounds.right+1||button.top<bounds.top-1||button.bottom>bounds.bottom+1)
+              left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
+              width: rect.width, height: rect.height, scrollWidth: node.scrollWidth, clientWidth: node.clientWidth,
+              buttons
             };
           });
-          const directSimpleToolCount = await toolDock.locator(':scope > .bug-studio-tool-button:visible').count();
-          if (simpleToolCount !== 6 || directSimpleToolCount !== 6
-            || simpleGrid.display !== 'grid' || simpleGrid.rows !== 1
-            || simpleGrid.columns.some(count=>count!==6) || simpleGrid.scrollWidth>simpleGrid.width+2
-            || simpleGrid.clipped.length) {
-            throw new Error('Simple mobile mode must show six essential Paint tools in one complete row: '
-              + JSON.stringify({simpleToolCount,simpleGrid}));
+          if (morePanelMetrics.left < -1 || morePanelMetrics.right > viewport.width + 1
+            || morePanelMetrics.scrollWidth > morePanelMetrics.clientWidth + 2
+            || morePanelMetrics.buttons.some(item => item.left < -1 || item.right > viewport.width + 1)) {
+            throw new Error('The expanded More tools tray overflows the phone width: ' + JSON.stringify(morePanelMetrics));
           }
-          const canvasHeight = await page.locator('.bug-studio-viewport').evaluate(node => Math.round(node.getBoundingClientRect().height));
-          simpleCanvasHeight = canvasHeight;
-          if (canvasHeight < 280) throw new Error('The mobile Screenshot Studio canvas should remain usable above the fixed controls: ' + canvasHeight + 'px.');
-        }
-        const expectedMoreLabel = mobileStudio ? 'More tools' : 'Advanced mode';
-        if ((await modeToggle.textContent()).trim() !== expectedMoreLabel) {
-          throw new Error('Simple mode must offer a clear switch to its advanced tools.');
-        }
-        await modeToggle.click({ timeout: 5000 });
-        if (await studioShell.getAttribute('data-editor-mode') !== 'advanced' || !(await cropTool.isVisible())) {
-          throw new Error('Advanced mode did not reveal the full Screenshot Studio toolset.');
-        }
-        if (mobileStudio) {
-          const projectsShortcut = studioShell.getByRole('button', { name: 'Open local screenshot project library' });
-          const templatesShortcut = studioShell.getByRole('button', { name: 'Open screenshot templates' });
-          if (!(await projectsShortcut.isVisible()) || !(await templatesShortcut.isVisible())) {
-            throw new Error('More tools must reveal Projects and Templates on phones.');
+          const moreCanvasBounds = await page.locator('.bug-studio-viewport').boundingBox();
+          const mobileMoreLayerPanel = moreToolsPanel.locator('.bug-studio-layers');
+          const layerPanelBounds = await mobileMoreLayerPanel.boundingBox();
+          if (!moreCanvasBounds || !layerPanelBounds || moreCanvasBounds.height < 120
+            || layerPanelBounds.left < -1 || layerPanelBounds.right > viewport.width + 1) {
+            throw new Error('Opening More tools must leave a usable canvas and keep Layers inside the phone screen: '
+              + JSON.stringify({ moreCanvasBounds, layerPanelBounds, morePanelMetrics }));
           }
-        }
-        if (mobileStudio) {
-          const advancedCanvasBounds = await page.locator('.bug-studio-viewport').boundingBox();
-          const dockBounds = await toolDock.boundingBox();
-          const advancedFooterBounds = await page.locator('.bug-studio-footer').boundingBox();
-          const workspaceBounds = await page.locator('.bug-studio-workspace').boundingBox();
-          const advancedCanvasHeight = advancedCanvasBounds ? Math.round(advancedCanvasBounds.height) : 0;
-          const dockMetrics = await toolDock.evaluate(node => {
-            const bounds=node.getBoundingClientRect(), style=getComputedStyle(node);
-            const buttons=[...node.querySelectorAll('.bug-studio-tool-button')]
-              .filter(button=>button.getClientRects().length)
-              .map(button=>{
-                const rect=button.getBoundingClientRect();
-                return {label:button.textContent.trim(),left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom};
-              });
-            const rowTops=[...new Set(buttons.map(button=>Math.round(button.top)))];
-            return {
-              display:style.display,
-              overflowX:style.overflowX,
-              overflowY:style.overflowY,
-              width:bounds.width,
-              height:bounds.height,
-              scrollWidth:node.scrollWidth,
-              rows:rowTops.length,
-              rowCounts:rowTops.map(top=>buttons.filter(button=>Math.round(button.top)===top).length),
-              buttons,
-              clipped:buttons.filter(button=>button.left<bounds.left-1||button.right>bounds.right+1
-                ||button.top<bounds.top-1||button.bottom>bounds.bottom+1)
-            };
-          });
-          const visibleGroupMenus = await toolDock.locator('.bug-studio-tool-group-toggle:visible').count();
-          const advancedToolCount = await toolDock.locator('.bug-studio-tool-button:visible').count();
-          const layerPanel = page.locator('.bug-studio-layers');
-          const layerPanelBounds = await layerPanel.boundingBox();
-          const layerCountVisible = await layerPanel.locator('.bug-studio-layer-count').isVisible();
-          const drawerDisplay = await page.locator('.bug-studio-mobile-drawer').evaluate(node => getComputedStyle(node).display);
-          if (!advancedCanvasBounds || !dockBounds || !advancedFooterBounds || !workspaceBounds
-            || advancedCanvasHeight < Math.min(280, simpleCanvasHeight - 130)
-            || dockMetrics.display !== 'grid'
-            || dockMetrics.rows !== 3
-            || dockMetrics.rowCounts.some(count=>count>5)
-            || dockMetrics.overflowX !== 'visible'
-            || dockMetrics.scrollWidth > dockMetrics.width + 2
-            || dockMetrics.clipped.length
-            || visibleGroupMenus !== 0
-            || advancedToolCount !== 14
-            || await toolDock.locator(':scope > .bug-studio-tool-button:visible').count() !== 14
-            || drawerDisplay !== 'contents'
-            || !layerPanelBounds
-            || layerPanelBounds.left < -1
-            || layerPanelBounds.right > viewport.width + 1
-            || layerPanelBounds.top < workspaceBounds.bottom - 1
-            || dockBounds.top < layerPanelBounds.bottom - 1
-            || dockBounds.bottom > advancedFooterBounds.top + 1
-            || !layerCountVisible) {
-            throw new Error('Advanced mobile mode must keep the full canvas visible and arrange all 14 tools and Layers in a reachable grid: '
-              + JSON.stringify({
-                simpleCanvasHeight,advancedCanvasHeight,advancedCanvasBounds,workspaceBounds,
-                dockBounds,advancedFooterBounds,dockMetrics,visibleGroupMenus,advancedToolCount,
-                drawerDisplay,layerPanelBounds,layerCountVisible
-              }));
-          }
-          const cropBounds = await cropTool.boundingBox();
-          if (!cropBounds || cropBounds.left < dockBounds.x - 1
-            || cropBounds.right > dockBounds.x + dockBounds.width + 1
-            || cropBounds.top < dockBounds.y - 1
-            || cropBounds.bottom > dockBounds.y + dockBounds.height + 1) {
-            throw new Error('The final Advanced tool (Crop) must be fully visible in the third grid row.');
-          }
-          const showLayers = layerPanel.getByRole('button', { name: 'Show screenshot layers' });
-          if (!(await showLayers.isVisible())) throw new Error('Advanced mode must keep the compact Layers control reachable.');
+          const showLayers = mobileMoreLayerPanel.getByRole('button', { name: 'Show screenshot layers' });
+          if (!(await showLayers.isVisible())) throw new Error('The Layers control must be reachable from More tools.');
           await showLayers.click({ timeout: 5000 });
-          if (!(await layerPanel.locator('.bug-studio-layer-list').isVisible())) {
-            throw new Error('The Advanced Layers control did not expand its layer list.');
+          if (!(await mobileMoreLayerPanel.locator('.bug-studio-layer-list').isVisible())) {
+            throw new Error('The Layers list did not open from the mobile More tools tray.');
           }
-          if (['phone-320','phone-390'].includes(viewport.name)) {
-            const advancedShot=path.join('artifacts/ui-audit/screenshots',viewport.name,'screenshot-studio-advanced-grid.png');
-            fs.mkdirSync(path.dirname(advancedShot),{recursive:true});
-            await page.screenshot({path:advancedShot,fullPage:false,animations:'disabled'});
-            report.screenshots.push(advancedShot);
+          await mobileMoreLayerPanel.getByRole('button', { name: 'Hide screenshot layers' }).click({ timeout: 5000 });
+          if (['phone-320', 'phone-390'].includes(viewport.name)) {
+            const moreShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-more-tools.png');
+            fs.mkdirSync(path.dirname(moreShot), { recursive: true });
+            await page.screenshot({ path: moreShot, fullPage: false, animations: 'disabled' });
+            report.screenshots.push(moreShot);
           }
-          await layerPanel.getByRole('button', { name: 'Hide screenshot layers' }).click({ timeout: 5000 });
+        } else {
+          if (!(await penTool.isVisible()) || !(await cropTool.isVisible())) {
+            throw new Error('Desktop Screenshot Studio must keep the complete toolset available in its single editor.');
+          }
+        }
+        if (!(await penTool.isVisible()) || !(await cropTool.isVisible())) {
+          throw new Error('The complete Screenshot Studio toolset must be reachable after opening More tools on phones.');
+        }
+        if (mobileStudio && (await moreToolsToggle.getAttribute('aria-expanded')) !== 'true') {
+          throw new Error('The More tools tray should remain open for the editing interaction tests.');
+        }
+        const allToolCount = await page.locator('.bug-studio-tool-button[data-tool]:visible').count();
+        if (allToolCount !== 14) {
+          throw new Error('Every one of the 14 editing tools must be reachable in the one editor; found ' + allToolCount + '.');
+        }
           // Measure the real Admin/Bug Reports menu, filters and report actions against
           // synthetic content at the exact phone width without requiring a staff login.
           const bugReportsMobileLayout = await page.evaluate(width => {
@@ -1622,22 +1537,10 @@ async function main() {
           });
           if (!resizeGesture.ok) throw new Error('Touching and dragging a visible resize handle did not resize the new shape: '
             + JSON.stringify(resizeGesture));
-          // Switching from a tool available only in Advanced mode back to Simple
-          // must reopen the group containing the fallback Move tool.
           await cropTool.click({ timeout: 5000 });
-          await modeToggle.click({ timeout: 5000 });
-          const moveToolAfterModeSwitch = toolDock.locator('.bug-tool-button[data-tool="move"]');
-          if (await studioShell.getAttribute('data-editor-mode') !== 'simple'
-            || !(await moveToolAfterModeSwitch.isVisible())
-            || (await moveToolAfterModeSwitch.getAttribute('aria-pressed')) !== 'true') {
-            throw new Error('Switching Advanced Crop back to Simple did not restore the directly accessible Move tool.');
+          if ((await cropTool.getAttribute('aria-pressed')) !== 'true') {
+            throw new Error('Selecting Crop from More tools must keep the selected tool active.');
           }
-          if (await toolDock.locator('.bug-tool-button[data-tool="crop"]:visible').count()
-            || await toolDock.locator('.bug-tool-button[data-tool="spotlight"]:visible').count()
-            || await toolDock.locator('.bug-tool-button[data-tool="pixelate"]:visible').count()) {
-            throw new Error('Simple mode did not hide the Advanced-only tools.');
-          }
-          await modeToggle.click({ timeout: 5000 });
         }
 
         bugCaptureStage = 'image rotate, flip, adjustments and resize';
@@ -2416,12 +2319,6 @@ async function main() {
           window.BeceBugCapture.editFile(file, () => {}, () => {});
         });
         await projectPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
-        // Project library and template management are deliberately advanced tools
-        // on phones. Open the tools drawer before testing those entry points.
-        const projectModeButton = projectPage.locator('.bug-studio-mode-toggle');
-        if ((await projectModeButton.textContent()).trim() === 'More tools') {
-          await projectModeButton.click({ timeout: 5000 });
-        }
         const projectsButton = projectPage.getByRole('button', { name: 'Open local screenshot project library' });
         await projectsButton.click({ timeout: 5000 });
         await projectPage.locator('.bug-project-library-overlay').waitFor({ state: 'visible', timeout: 5000 });
@@ -2484,16 +2381,13 @@ async function main() {
         });
         if (!firstLayerInk) throw new Error('Reopening the automatic draft did not restore its editable drawing.');
         await projectsButton.click({ timeout: 5000 });
-        projectPage.once('dialog', dialog => dialog.accept('QA local project'));
+        await projectPage.locator('.bug-project-save-row input[aria-label="Project name"]').fill('QA local project');
         await projectPage.getByRole('button', { name: 'Save project', exact: true }).click({ timeout: 5000 });
         await projectPage.waitForFunction(() =>
           Array.from(document.querySelectorAll('.bug-project-library-details span'))
             .some(node => node.textContent.includes('Version 1')),
           null, { timeout: 8000 });
         await projectPage.locator('.bug-project-library-head button').click();
-        if ((await drawGroup.getAttribute('aria-expanded')) !== 'true') {
-          await drawGroup.click({ timeout: 5000 });
-        }
         await pen.click({ timeout: 5000 });
         await drawOnCanvas(24);
         await projectsButton.click({ timeout: 5000 });
@@ -2505,6 +2399,7 @@ async function main() {
           throw new Error('Editing a saved project must preserve its manual version and create a separate draft: ' + JSON.stringify(versionedRows));
         }
         const downloadPromise = projectPage.waitForEvent('download', { timeout: 8000 });
+        await projectPage.locator('.bug-project-file-details > summary').click({ timeout: 5000 });
         await projectPage.getByRole('button', { name: 'Export editable file', exact: true }).click({ timeout: 5000 });
         const projectDownload = await downloadPromise;
         const projectFilePath = await projectDownload.path();
@@ -2581,9 +2476,6 @@ async function main() {
             database.close();
           }
         }, staleDraftId);
-        if ((await drawGroup.getAttribute('aria-expanded')) !== 'true') {
-          await drawGroup.click({ timeout: 5000 });
-        }
         await pen.click({ timeout: 5000 });
         await drawOnCanvas(52);
         await projectPage.waitForFunction(() =>
@@ -2685,9 +2577,9 @@ async function main() {
           }, () => {});
         });
         await privacyPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
-        const privacyModeButton = privacyPage.locator('.bug-studio-mode-toggle');
-        if ((await privacyModeButton.textContent()).trim() === 'More tools') {
-          await privacyModeButton.click({ timeout: 5000 });
+        const privacyMoreButton = privacyPage.locator('.bug-studio-more-toggle');
+        if ((await privacyMoreButton.getAttribute('aria-expanded')) !== 'true') {
+          await privacyMoreButton.click({ timeout: 5000 });
         }
         await privacyPage.locator('.bug-tool-button[data-tool="cover"]').click({ timeout: 5000 });
         const coverArea = await privacyPage.evaluate(() => {
@@ -2865,10 +2757,6 @@ async function main() {
           window.BeceBugCapture.editFile(file, () => {}, () => {});
         });
         await templatePage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
-        const templateModeButton = templatePage.locator('.bug-studio-mode-toggle');
-        if ((await templateModeButton.textContent()).trim() === 'More tools') {
-          await templateModeButton.click({ timeout: 5000 });
-        }
         const templatesButton = templatePage.getByRole('button', { name: 'Open screenshot templates' });
         await templatesButton.click({ timeout: 5000 });
         await templatePage.locator('.bug-template-library-row').first().waitFor({ state: 'visible', timeout: 5000 });
@@ -2954,10 +2842,6 @@ async function main() {
           window.BeceBugCapture.editFile(file, () => {}, () => {});
         });
         await ownerTemplatePage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
-        const ownerTemplateMode = ownerTemplatePage.locator('.bug-studio-mode-toggle');
-        if ((await ownerTemplateMode.textContent()).trim() === 'More tools') {
-          await ownerTemplateMode.click({ timeout: 5000 });
-        }
         await ownerTemplatePage.getByRole('button', { name: 'Open screenshot templates' }).click({ timeout: 5000 });
         await ownerTemplatePage.locator('.bug-template-library-row').first().waitFor({ state: 'visible', timeout: 5000 });
         const firstBuiltIn = ownerTemplatePage.locator('.bug-template-library-row').filter({ hasText: 'Highlight a problem' });
@@ -3123,10 +3007,7 @@ async function main() {
           window.BeceBugCapture.editFile(file, () => {}, () => {});
         });
         await propertyPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
-        const propertyMode = propertyPage.locator('.bug-studio-mode-toggle');
-        if ((await propertyMode.textContent()).trim() === 'More tools') {
-          await propertyMode.click({ timeout: 5000 });
-        }
+        await propertyPage.locator('.bug-studio-more-toggle').click({ timeout: 5000 });
         await propertyPage.locator('.bug-tool-button[data-tool="pen"]').click({ timeout: 5000 });
         const drawPoint = async (drag = true) => {
           const point = await propertyPage.evaluate(() => {
