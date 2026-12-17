@@ -2324,6 +2324,11 @@ async function main() {
         await projectPage.locator('.bug-project-library-overlay').waitFor({ state: 'visible', timeout: 5000 });
         const emptyLibrary = await projectPage.locator('.bug-project-library-card > .bug-project-library-list .bug-project-library-empty').textContent();
         // Verify the current signed-out privacy promise now that revocable links are implemented.
+        const cloudDetails = projectPage.locator('.bug-project-cloud-details');
+        if (await cloudDetails.getAttribute('open') !== null) {
+          throw new Error('Backup and sharing options should stay closed until a player asks for them.');
+        }
+        await cloudDetails.locator('summary').click();
         const signedOutCloudInfo = await projectPage.locator('.bug-project-cloud-panel .bug-project-library-notice').textContent();
         if (!emptyLibrary || !emptyLibrary.includes('Nothing saved here yet')) {
           throw new Error('A fresh local project library should start empty: ' + String(emptyLibrary));
