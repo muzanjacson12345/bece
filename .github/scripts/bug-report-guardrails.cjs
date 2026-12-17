@@ -363,6 +363,7 @@ assert.match(capture, /const primaryMobileTools = new Set\(\['move', 'pen', 'arr
 assert.match(capture, /const mobileMoreToolsPanel = el\('div', 'bug-studio-more-tools-panel'\)/);
 assert.match(capture, /const mobileMoreToggle = el\('button', 'bug-tool-button bug-studio-more-toggle'/);
 assert.match(capture, /projectLibraryButton\.title = 'Saved screenshots'/);
+assert.match(capture, /projectLibraryButton\.setAttribute\('aria-label', 'Open saved screenshots'\)/);
 assert.match(capture, /templatesButton\.title = 'Screenshot templates'/);
 assert.match(capture, /mobileMoreToggle\.addEventListener\('click'/);
 assert.match(capture, /headerActions\.insertBefore\(undo, projectLibraryButton\)/);
