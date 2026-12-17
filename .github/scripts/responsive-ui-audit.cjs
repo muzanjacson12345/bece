@@ -247,7 +247,7 @@ async function main() {
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
     ['Bug capture feature has responsive phone and desktop styling', source.includes('.bug-capture-bubble') && source.includes('.bug-editor-overlay') && source.includes('@media (max-width:700px)') && source.includes('@media (max-width:380px)')],
-    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v138')],
+    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v141')],
     ['Public GitHub issues are anonymous tracking references; private notes and unapproved screenshots stay out', gemsWorkerSource.includes('The author deliberately published this report in BECE Hub.') && gemsWorkerSource.includes('This GitHub issue is an anonymous tracking reference') && !gemsWorkerSource.includes("bugStringField(report, 'text')")],
     ['GitHub issue lookup includes the required issue qualifier and remains idempotent', gemsWorkerSource.includes('is:issue in:body') && gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
     ['GitHub Issues preserve and update the BECE report status', gemsWorkerSource.includes("action === 'syncStatus'") && gemsWorkerSource.includes('githubStateForBugStatus') && source.includes('Bugs.syncStatus(b.id)')],
@@ -2321,7 +2321,7 @@ async function main() {
           throw new Error('Tab from the final library control did not wrap to the Close button.');
         }
         const signedOutCloudInfo = await projectPage.locator('.bug-project-cloud-panel .bug-project-library-notice').textContent();
-        if (!emptyLibrary || !emptyLibrary.includes('Nothing saved here yet')) {
+        if (!emptyLibrary || !emptyLibrary.includes('Your saved screenshots will appear here')) {
           throw new Error('A fresh local project library should start empty: ' + String(emptyLibrary));
         }
         if (!signedOutCloudInfo
@@ -2366,7 +2366,7 @@ async function main() {
         await projectPage.locator('.bug-project-library-row').first().waitFor({ state: 'visible', timeout: 8000 });
         let projectRows = projectPage.locator('.bug-project-library-row');
         if (await projectRows.count() !== 1
-          || !(await projectRows.first().textContent()).includes('Automatic draft')) {
+          || !(await projectRows.first().textContent()).includes('Auto-saved draft')) {
           throw new Error('The edited screenshot was not saved as a private automatic draft.');
         }
         await projectRows.first().getByRole('button', { name: 'Open', exact: true }).click();
@@ -2386,7 +2386,7 @@ async function main() {
         await projectPage.getByRole('button', { name: 'Save project', exact: true }).click({ timeout: 5000 });
         await projectPage.waitForFunction(() =>
           Array.from(document.querySelectorAll('.bug-project-library-details span'))
-            .some(node => node.textContent.includes('Version 1')),
+            .some(node => node.textContent.includes('Saved · v1')),
           null, { timeout: 8000 });
         await projectPage.locator('.bug-project-library-head button').click();
         await pen.click({ timeout: 5000 });
@@ -2395,13 +2395,13 @@ async function main() {
         await projectPage.waitForFunction(() => document.querySelectorAll('.bug-project-library-row').length === 2,
           null, { timeout: 8000 });
         const versionedRows = await projectPage.locator('.bug-project-library-details').allTextContents();
-        if (!versionedRows.some(text => text.includes('Version 1'))
-          || !versionedRows.some(text => text.includes('Automatic draft'))) {
+        if (!versionedRows.some(text => text.includes('Saved · v1'))
+          || !versionedRows.some(text => text.includes('Auto-saved draft'))) {
           throw new Error('Editing a saved project must preserve its manual version and create a separate draft: ' + JSON.stringify(versionedRows));
         }
         const downloadPromise = projectPage.waitForEvent('download', { timeout: 8000 });
         await projectPage.locator('.bug-project-file-details > summary').click({ timeout: 5000 });
-        await projectPage.getByRole('button', { name: 'Export editable file', exact: true }).click({ timeout: 5000 });
+        await projectPage.getByRole('button', { name: 'Export project', exact: true }).click({ timeout: 5000 });
         const projectDownload = await downloadPromise;
         const projectFilePath = await projectDownload.path();
         if (!projectDownload.suggestedFilename().endsWith('.beceproject') || !projectFilePath) {
@@ -2416,7 +2416,7 @@ async function main() {
           document.querySelectorAll('.bug-project-library-row').length === 3,
           null, { timeout: 8000 });
         projectRows = projectPage.locator('.bug-project-library-row');
-        if (!(await projectRows.allTextContents()).some(text => text.includes('Version 1'))) {
+        if (!(await projectRows.allTextContents()).some(text => text.includes('Saved · v1'))) {
           throw new Error('The imported editable project did not appear in the current device library.');
         }
 
@@ -2430,7 +2430,7 @@ async function main() {
         await otherPlayerLocalLibrary.locator('.bug-project-library-empty').waitFor({ state: 'visible', timeout: 5000 });
         const otherPlayerLibrary = await otherPlayerLocalLibrary.locator('.bug-project-library-empty').textContent();
         const otherPlayerProjectCount = await otherPlayerLocalLibrary.locator('.bug-project-library-row').count();
-        if (!otherPlayerLibrary || !otherPlayerLibrary.includes('Nothing saved here yet') || otherPlayerProjectCount !== 0) {
+        if (!otherPlayerLibrary || !otherPlayerLibrary.includes('Your saved screenshots will appear here') || otherPlayerProjectCount !== 0) {
           throw new Error('A different player UID could see another player’s local screenshot projects.');
         }
         await projectPage.locator('.bug-project-library-head button').click();
@@ -2441,7 +2441,7 @@ async function main() {
         projectRows = projectPage.locator('.bug-project-library-row');
 
         // Simulate a second tab committing a newer revision of the autosaved draft.
-        const draftRow = projectRows.filter({ hasText: 'Automatic draft' }).first();
+        const draftRow = projectRows.filter({ hasText: 'Auto-saved draft' }).first();
         if (await draftRow.count() !== 1) throw new Error('The local draft required for conflict testing is missing.');
         const staleDraftId = await draftRow.getAttribute('data-project-id');
         if (!staleDraftId) throw new Error('The saved draft does not expose its project-record ID to the test.');
@@ -2488,7 +2488,7 @@ async function main() {
         await projectPage.getByRole('button', { name: 'Save project', exact: true }).click({ timeout: 5000 });
         await projectPage.waitForFunction(() =>
           Array.from(document.querySelectorAll('.bug-project-library-details span'))
-            .some(node => node.textContent.includes('Version 2')),
+            .some(node => node.textContent.includes('Saved · v2')),
           null, { timeout: 8000 });
         const secondTabStillWon = await projectPage.evaluate(async id => {
           const database = await new Promise((resolve, reject) => {
@@ -2628,7 +2628,7 @@ async function main() {
         await privacyPage.getByRole('button', { name: 'Save project', exact: true }).click({ timeout: 5000 });
         await privacyPage.waitForFunction(() =>
           Array.from(document.querySelectorAll('.bug-project-library-details span'))
-            .some(node => node.textContent.includes('Version 1')),
+            .some(node => node.textContent.includes('Saved · v1')),
           null, { timeout: 8000 });
         await privacyPage.locator('.bug-project-library-head button').click();
         await privacyPage.getByRole('button', { name: 'Close screenshot editor', exact: true }).click({ timeout: 5000 });
@@ -2895,7 +2895,7 @@ async function main() {
           };
         });
         await ownerTemplatePage.getByRole('button', { name: 'Open screenshot templates' }).click({ timeout: 5000 });
-        const saveOwnerTemplate = ownerTemplatePage.getByRole('button', { name: 'Publish as Owner template', exact: true });
+        const saveOwnerTemplate = ownerTemplatePage.getByRole('button', { name: 'Share template with players', exact: true });
         await saveOwnerTemplate.waitFor({ state: 'visible', timeout: 5000 });
         if (await saveOwnerTemplate.isDisabled()) throw new Error('An active isolated Owner fixture should be able to publish a template.');
         const promptValues = ['QA reusable template', 'Reusable annotation data only.'];
@@ -3094,6 +3094,7 @@ async function main() {
         // Move the text layer directly on the screenshot, not from the layer list.
         // On mobile, choosing another tool group collapses Navigate. Reopen it before using Move.
         const activateMoveTool = async () => {
+          await propertyPage.locator('.bug-studio-tool-group[data-group="essentials"] .bug-studio-tool-group-toggle').click({ timeout: 5000 });
           await propertyPage.locator('.bug-tool-button[data-tool="move"]').click({ timeout: 5000 });
         };
         await propertyPage.getByRole('button', { name: 'Close layer properties' }).click();
