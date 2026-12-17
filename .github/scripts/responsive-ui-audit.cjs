@@ -1227,6 +1227,28 @@ async function main() {
         if (redoIconAnimation !== 'bug-studio-redo-turn') throw new Error('Redo icon did not rotate to confirm the action.');
         if (!inkAfterRedo) throw new Error('Redo did not restore the annotation.');
 
+        bugCaptureStage = 'erase annotations without erasing the screenshot';
+        await page.locator('.bug-tool-button[data-tool="eraser"]').click({ timeout: 5000 });
+        await page.mouse.move(x1, y1);
+        await page.mouse.down();
+        await page.mouse.move(x2, y2, { steps: 5 });
+        await page.mouse.up();
+        const inkAfterErase = await countInk();
+        if (inkAfterErase > Math.max(20, inkAfterRedo * .15)) {
+          throw new Error('Eraser did not clear annotation marks cleanly: ' + JSON.stringify({ inkAfterRedo, inkAfterErase }));
+        }
+
+        bugCaptureStage = 'inspect compact layer controls';
+        const studioLayerToggle = page.locator('.bug-studio-layer-toggle');
+        await studioLayerToggle.click({ timeout: 5000 });
+        const layerRows = page.locator('.bug-studio-layer-row');
+        const layerRowCount = await layerRows.count();
+        const layerActionIcons = await page.locator('.bug-studio-layer-row .bug-studio-layer-action .bug-studio-icon').count();
+        if (layerRowCount < 2 || layerActionIcons < 8) {
+          throw new Error('Layer rows are missing their compact action icons: ' + JSON.stringify({ layerRowCount, layerActionIcons }));
+        }
+        await studioLayerToggle.click({ timeout: 5000 });
+
         bugCaptureStage = 'draw privacy cover';
         await page.locator('.bug-tool-button[data-tool="cover"]').click({ timeout: 5000 });
         await page.mouse.move(x1, y1);
@@ -1306,6 +1328,8 @@ async function main() {
           viewerPinchZoom: viewerZoomBefore !== viewerZoomAfter,
           realCurrentScreenCapture: realCapturePassed,
           undo: inkAfterUndo === 0, redo: inkAfterRedo > 0,
+          eraserClearsMarks: inkAfterErase <= Math.max(20, inkAfterRedo * .15),
+          layerActionIcons,
           privacyCoverAppliedToOriginal: redactionPixel,
           imagePayload: {
             screen: outcome.payload.screen,
