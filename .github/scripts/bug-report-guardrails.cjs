@@ -450,7 +450,7 @@ assert.match(responsiveAudit, /const drawShapeWithTouch = async/);
 assert.match(responsiveAudit, /Touching and dragging a visible resize handle did not resize the new shape/);
 assert.match(styles, /#screen-admin \.adm \.adm-subs\s*\{[\s\S]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 assert.match(styles, /#screen-admin \.bug-board-filters\s*\{[\s\S]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
-assert.match(responsiveAudit, /The mobile Bug Reports menu, filters and report actions must stay inside the phone width/);
+assert.match(responsiveAudit, /Mobile Bug Reports has overlapping or clipped navigation, filters, metrics, charts, cards or actions/);
 assert.match(responsiveAudit, /route\.screen === 'me' && viewport\.width <= 430/);
 assert.match(capture, /layerPanel\.dataset\.mobileExpanded = 'true'/);
 assert.match(capture, /saveNameInput\.value/);
