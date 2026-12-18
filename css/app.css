@@ -8154,3 +8154,11 @@ body:has(.bug-project-share-accept-overlay) #bece-test-preview-banner {
     max-height:min(300px,50dvh)!important;
   }
 }
+
+
+/* r101 — the test notice must not occupy the first row of reporting or staff screens. */
+body:has(.bug-ov) #bece-test-preview-banner,
+body:has(.bug-public-ov) #bece-test-preview-banner,
+body:has(#screen-admin:not([hidden])) #bece-test-preview-banner {
+  display:none!important;
+}
