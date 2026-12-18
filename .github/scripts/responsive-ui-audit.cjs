@@ -1408,6 +1408,33 @@ async function main() {
             throw new Error('Screenshot Studio header/footer controls overlap or overflow on mobile: '
               + JSON.stringify(editorChromeGeometry));
           }
+          // The last history row must be reachable within the controls drawer,
+          // not stranded underneath the fixed Cancel/Use screenshot footer.
+          const historyRow = studioShell.locator('.bug-studio-history');
+          await historyRow.scrollIntoViewIfNeeded();
+          const historyGeometry = await page.evaluate(() => {
+            const drawer=document.querySelector('.bug-studio-mobile-drawer');
+            const history=document.querySelector('.bug-studio-history');
+            const footer=document.querySelector('.bug-studio-footer');
+            const rect=node=>{const r=node.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
+            const d=drawer&&rect(drawer), h=history&&rect(history), f=footer&&rect(footer);
+            const controls=[...document.querySelectorAll('.bug-studio-history .bug-tool-button')]
+              .filter(node=>{const r=node.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(node).display!=='none';})
+              .map(rect);
+            return {
+              drawer:d,history:h,footer:f,
+              scrollHeight:drawer?.scrollHeight||0,clientHeight:drawer?.clientHeight||0,
+              historyFullyInsideDrawer:!!(d&&h&&h.left>=d.left-1&&h.right<=d.right+1&&h.top>=d.top-1&&h.bottom<=d.bottom+1),
+              historyOverlapsFooter:!!(h&&f&&h.left<f.right-1.5&&h.right>f.left+1.5&&h.top<f.bottom-1.5&&h.bottom>f.top+1.5),
+              hiddenControlCount:controls.filter(r=>r.top<d.top-1||r.bottom>d.bottom+1).length
+            };
+          });
+          if (!historyGeometry.drawer || !historyGeometry.history || !historyGeometry.footer
+            || !historyGeometry.historyFullyInsideDrawer || historyGeometry.historyOverlapsFooter
+            || historyGeometry.hiddenControlCount) {
+            throw new Error('Mobile Screenshot Studio history/adjust/export controls are clipped or hidden behind the action footer: '
+              + JSON.stringify(historyGeometry));
+          }
           const overflow = await page.evaluate(() => ({
             documentWidth: document.documentElement.scrollWidth,
             viewportWidth: document.documentElement.clientWidth,
