@@ -1390,8 +1390,8 @@ async function main() {
             const pairs=[];
             if(brand&&headerActions&&intersects(rect(brand),rect(headerActions))) pairs.push('header brand/actions');
             if(note&&actions&&intersects(rect(note),rect(actions))) pairs.push('footer note/actions');
-            const headerButtons=headerActions?[...headerActions.querySelectorAll('button:visible')]:[];
-            const footerButtons=actions?[...actions.querySelectorAll('button:visible')]:[];
+            const headerButtons=headerActions?[...headerActions.querySelectorAll('button')].filter(node=>{const r=node.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(node).display!=='none'}):[];
+            const footerButtons=actions?[...actions.querySelectorAll('button')].filter(node=>{const r=node.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(node).display!=='none'}):[];
             const collisionCount=nodes=>{
               const boxes=nodes.map(rect); let count=0;
               for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++)if(intersects(boxes[i],boxes[j]))count++;
