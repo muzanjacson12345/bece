@@ -866,6 +866,39 @@ async function main() {
                     || !(await studioLauncher.getByRole('button', { name: 'Upload an image' }).count())) {
                   report.failures.push(`${viewport.name}/friends-me: Screenshot Studio launcher is missing capture or upload options`);
                 }
+                const launcherGeometry = await studioLauncher.evaluate(root => {
+                  const card = root.querySelector('.bug-studio-entry-card');
+                  const header = card?.querySelector('.bug-project-library-head');
+                  const notice = card?.querySelector('.bug-project-library-notice');
+                  const actions = card?.querySelector('.bug-studio-entry-actions');
+                  const capture = actions?.querySelector('button.btn-primary');
+                  const upload = actions?.querySelector('button.btn-ghost');
+                  const rect = node => {
+                    const r = node.getBoundingClientRect();
+                    return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};
+                  };
+                  const intersects = (one,two) => one.left < two.right-1.5 && one.right > two.left+1.5
+                    && one.top < two.bottom-1.5 && one.bottom > two.top+1.5;
+                  const cardChildren = [header,notice,actions].filter(Boolean).map(rect);
+                  const actionRects = [capture,upload].filter(Boolean).map(rect);
+                  let cardOverlaps = 0, actionOverlaps = 0;
+                  for(let i=0;i<cardChildren.length;i++) for(let j=i+1;j<cardChildren.length;j++) if(intersects(cardChildren[i],cardChildren[j])) cardOverlaps++;
+                  for(let i=0;i<actionRects.length;i++) for(let j=i+1;j<actionRects.length;j++) if(intersects(actionRects[i],actionRects[j])) actionOverlaps++;
+                  const c=card&&rect(card), a=actions&&rect(actions);
+                  return {
+                    card:c,cardScrollWidth:card?.scrollWidth||0,cardClientWidth:card?.clientWidth||0,
+                    cardOverlaps,actionOverlaps,
+                    buttonsInside:!!(a&&actionRects.every(item=>item.left>=a.left-1&&item.right<=a.right+1)),
+                    cardInsideViewport:!!(c&&c.left>=-1&&c.right<=window.innerWidth+1)
+                  };
+                });
+                if (!launcherGeometry.card || !launcherGeometry.cardInsideViewport
+                  || launcherGeometry.cardScrollWidth > launcherGeometry.cardClientWidth + 2
+                  || launcherGeometry.cardOverlaps || launcherGeometry.actionOverlaps
+                  || !launcherGeometry.buttonsInside) {
+                  report.failures.push(`${viewport.name}/friends-me: Screenshot Studio pre-editor card or actions overlap/overflow: `
+                    + JSON.stringify(launcherGeometry));
+                }
                 await studioLauncher.getByRole('button', { name: 'Close' }).click();
               }
               const profileTabs = page.locator('#cz-panel > .cz-tabs > button');
@@ -1076,6 +1109,39 @@ async function main() {
                   || formGeometry.actions.bottom > formGeometry.card.bottom + 1) {
                   report.failures.push(`${viewport.name}/bug-form: scrollable fields and footer overlap or escape the form card: `
                     + JSON.stringify(formGeometry));
+                }
+                const formInternalGeometry = await reportDialog.evaluate(dialog => {
+                  const header = dialog.querySelector('.bug-form-head');
+                  const intro = header?.querySelector('.bug-form-intro');
+                  const headerActions = header?.querySelector('.bug-form-head-actions');
+                  const footer = dialog.querySelector('.bug-form-actions');
+                  const buttons = footer ? [...footer.querySelectorAll(':scope > .btn')] : [];
+                  const rect = node => {
+                    const r = node.getBoundingClientRect();
+                    return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};
+                  };
+                  const intersects = (one,two) => one.left < two.right-1.5 && one.right > two.left+1.5
+                    && one.top < two.bottom-1.5 && one.bottom > two.top+1.5;
+                  const headerOverlap = !!(intro&&headerActions&&intersects(rect(intro),rect(headerActions)));
+                  const buttonRects = buttons.map(rect);
+                  let footerButtonOverlaps = 0;
+                  for(let i=0;i<buttonRects.length;i++) for(let j=i+1;j<buttonRects.length;j++) if(intersects(buttonRects[i],buttonRects[j])) footerButtonOverlaps++;
+                  const card=dialog.querySelector('.bug-card');
+                  const bounds=card&&rect(card);
+                  return {
+                    headerOverlap,footerButtonOverlaps,
+                    buttonsInside:!!(bounds&&buttonRects.every(item=>item.left>=bounds.left-1&&item.right<=bounds.right+1)),
+                    footerScrollWidth:footer?.scrollWidth||0,
+                    footerClientWidth:footer?.clientWidth||0,
+                    headerHeight:header?.getBoundingClientRect().height||0,
+                    introHeight:intro?.getBoundingClientRect().height||0
+                  };
+                });
+                if (formInternalGeometry.headerOverlap || formInternalGeometry.footerButtonOverlaps
+                  || !formInternalGeometry.buttonsInside
+                  || formInternalGeometry.footerScrollWidth > formInternalGeometry.footerClientWidth + 2) {
+                  report.failures.push(`${viewport.name}/bug-form: header text or footer actions overlap/overflow: `
+                    + JSON.stringify(formInternalGeometry));
                 }
                 if (['phone-320', 'phone-390'].includes(viewport.name)) {
                   const formShot = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, 'bug-report-form-default.png');
@@ -1308,6 +1374,39 @@ async function main() {
             || toolbarBounds.left < -1 || toolbarBounds.right > viewport.width + 1) {
             throw new Error('The compact editor must keep its canvas, category dock and Save actions inside the phone viewport: '
               + JSON.stringify({ shellBounds, canvasBounds, controlsBounds, footerBounds, toolbarBounds }));
+          }
+          const editorChromeGeometry = await page.evaluate(() => {
+            const header=document.querySelector('.bug-studio-header');
+            const brand=header?.querySelector('.bug-studio-brand');
+            const headerActions=header?.querySelector('.bug-studio-header-actions');
+            const footer=document.querySelector('.bug-studio-footer');
+            const note=footer?.querySelector('.bug-studio-note');
+            const actions=footer?.querySelector('.bug-studio-actions');
+            const rect=node => {
+              const r=node.getBoundingClientRect();
+              return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};
+            };
+            const intersects=(one,two)=>one.left<two.right-1.5&&one.right>two.left+1.5&&one.top<two.bottom-1.5&&one.bottom>two.top+1.5;
+            const pairs=[];
+            if(brand&&headerActions&&intersects(rect(brand),rect(headerActions))) pairs.push('header brand/actions');
+            if(note&&actions&&intersects(rect(note),rect(actions))) pairs.push('footer note/actions');
+            const headerButtons=headerActions?[...headerActions.querySelectorAll('button:visible')]:[];
+            const footerButtons=actions?[...actions.querySelectorAll('button:visible')]:[];
+            const collisionCount=nodes=>{
+              const boxes=nodes.map(rect); let count=0;
+              for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++)if(intersects(boxes[i],boxes[j]))count++;
+              return count;
+            };
+            return {pairs,headerButtonOverlaps:collisionCount(headerButtons),footerButtonOverlaps:collisionCount(footerButtons),
+              headerActionsWidth:headerActions?.scrollWidth||0,headerActionsClientWidth:headerActions?.clientWidth||0,
+              footerActionsWidth:actions?.scrollWidth||0,footerActionsClientWidth:actions?.clientWidth||0};
+          });
+          if (editorChromeGeometry.pairs.length || editorChromeGeometry.headerButtonOverlaps
+            || editorChromeGeometry.footerButtonOverlaps
+            || editorChromeGeometry.headerActionsWidth > editorChromeGeometry.headerActionsClientWidth + 2
+            || editorChromeGeometry.footerActionsWidth > editorChromeGeometry.footerActionsClientWidth + 2) {
+            throw new Error('Screenshot Studio header/footer controls overlap or overflow on mobile: '
+              + JSON.stringify(editorChromeGeometry));
           }
           const overflow = await page.evaluate(() => ({
             documentWidth: document.documentElement.scrollWidth,
