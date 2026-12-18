@@ -1394,80 +1394,273 @@ async function main() {
             ['Overview','Players','Stats','Bans','Announce','Bugs','Tools','Owner commands','Audit'].forEach(label => {
               const button = document.createElement('button');
               button.className = 'adm-tab';
-              const icon = document.createElement('span');
-              icon.textContent = '•';
+              const icon = document.createElementNS('http://www.w3.org/2000/svg','svg');
+              icon.setAttribute('width','18');
+              icon.setAttribute('height','18');
+              icon.classList.add('icon');
               const text = document.createElement('span');
               text.textContent = label;
               button.append(icon,text);
               menu.append(button);
             });
+
+            const board = document.createElement('div');
+            board.className = 'bug-board';
+            const hero = document.createElement('header');
+            hero.className = 'bug-board-hero';
+            const kicker = document.createElement('div');
+            kicker.className = 'bug-board-kicker';
+            kicker.textContent = 'SUPPORT WORKSPACE';
+            const title = document.createElement('h3');
+            title.textContent = 'Bug report centre';
+            const intro = document.createElement('p');
+            intro.textContent = 'Review incoming reports, investigate screenshots and follow their progress.';
+            hero.append(kicker,title,intro);
+
+            const metrics = document.createElement('div');
+            metrics.className = 'bug-board-metrics';
+            ['Received','In progress','Screenshots','GitHub linked'].forEach((label,index) => {
+              const tile = document.createElement('div');
+              tile.className = 'bug-board-metric';
+              const value = document.createElement('strong');
+              value.textContent = String(28 + index);
+              const caption = document.createElement('span');
+              caption.className = 'bug-board-metric-label';
+              caption.textContent = label;
+              tile.append(value,caption);
+              metrics.append(tile);
+            });
+
+            const charts = document.createElement('div');
+            charts.className = 'bug-board-charts';
+            ['Reports by priority','Reports by workflow stage','Reports by category'].forEach((label,index) => {
+              const chart = document.createElement('section');
+              chart.className = 'bug-board-chart';
+              const heading = document.createElement('h4');
+              heading.textContent = label;
+              const row = document.createElement('div');
+              row.className = 'bug-board-chart-row';
+              const text = document.createElement('span');
+              text.className = 'bug-board-chart-label';
+              text.textContent = ['Critical','In progress','Device & display'][index];
+              const track = document.createElement('div');
+              track.className = 'bug-board-chart-track';
+              const fill = document.createElement('span');
+              fill.className = 'bug-board-chart-fill';
+              fill.style.width = '65%';
+              track.append(fill);
+              const count = document.createElement('strong');
+              count.className = 'bug-board-chart-value';
+              count.textContent = '12';
+              row.append(text,track,count);
+              chart.append(heading,row);
+              charts.append(chart);
+            });
+
+            const search = document.createElement('label');
+            search.className = 'bug-board-search-wrap';
+            const searchIcon = document.createElement('span');
+            searchIcon.textContent = '⌕';
+            const searchInput = document.createElement('input');
+            searchInput.className = 'adm-search';
+            searchInput.type = 'search';
+            searchInput.placeholder = 'Search title, player, report, device or screen…';
+            search.append(searchIcon,searchInput);
+
             const filters = document.createElement('div');
             filters.className = 'bug-board-filters';
-            ['Category','Priority','Visibility','Assignment','Sort'].forEach(label => {
+            ['Category','Priority','Visibility','Assignment','Sort by'].forEach(label => {
+              const field = document.createElement('label');
+              field.className = 'bug-board-filter';
+              const icon = document.createElement('span');
+              icon.className = 'bug-ui-icon';
+              icon.textContent = '•';
+              const caption = document.createElement('span');
+              caption.className = 'bug-board-filter-label';
+              caption.textContent = label;
               const select = document.createElement('select');
+              select.className = 'adm-sel';
               select.setAttribute('aria-label',label);
-              const option = document.createElement('option');
-              option.textContent = label;
-              select.append(option);
-              filters.append(select);
+              ['All ' + label.toLowerCase(),'A long filter option','Another option'].forEach(value => {
+                const option = document.createElement('option');
+                option.textContent = value;
+                select.append(option);
+              });
+              field.append(icon,caption,select);
+              filters.append(field);
             });
+
+            const quick = document.createElement('div');
+            quick.className = 'bug-board-quick';
+            ['All reports','Has screenshot','Needs GitHub link','AI preview shared'].forEach(label => {
+              const button = document.createElement('button');
+              button.className = 'adm-chip bug-board-quick-chip';
+              button.textContent = label;
+              quick.append(button);
+            });
+            const statusChips = document.createElement('div');
+            statusChips.className = 'adm-chips';
+            ['All 28','Received 4','In progress 8','Resolved 10'].forEach(label => {
+              const button = document.createElement('button');
+              button.className = 'adm-chip';
+              button.textContent = label;
+              statusChips.append(button);
+            });
+            const info = document.createElement('p');
+            info.className = 'adm-info';
+            info.textContent = '28 reports shown · latest 200 reports are kept in view';
+
+            const bulk = document.createElement('section');
+            bulk.className = 'adm-card bug-bulk-actions';
+            const bulkHeading = document.createElement('strong');
+            bulkHeading.className = 'bug-bulk-head';
+            bulkHeading.textContent = '2 reports selected · maximum 30';
+            const bulkSelect = document.createElement('select');
+            bulkSelect.className = 'adm-sel';
+            bulkSelect.setAttribute('aria-label','Bulk status');
+            const bulkButtons = document.createElement('div');
+            bulkButtons.className = 'adm-btns';
+            ['Apply status','Clear selection'].forEach(label => {
+              const button = document.createElement('button');
+              button.className = 'btn';
+              button.textContent = label;
+              bulkButtons.append(button);
+            });
+            bulk.append(bulkHeading,bulkSelect,bulkButtons);
+
+            const list = document.createElement('div');
+            list.className = 'adm-list';
             const card = document.createElement('article');
-            card.className = 'adm-bug';
+            card.className = 'adm-row adm-bug';
+            const selectReport = document.createElement('label');
+            selectReport.className = 'bug-bulk-select';
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.checked = true;
+            const selectCaption = document.createElement('span');
+            selectCaption.textContent = 'Select';
+            selectReport.append(checkbox,selectCaption);
+            const who = document.createElement('div');
+            who.className = 'adm-who';
+            const reportTitle = document.createElement('strong');
+            reportTitle.textContent = 'Screenshot editor controls overlap on smaller mobile screens';
+            const metadata = document.createElement('span');
+            metadata.className = 'adm-sub';
+            metadata.textContent = 'Test account · Device & display · 18 Dec 2026 · screen: Screenshot Studio · Assigned to: Team member';
+            who.append(reportTitle,metadata);
+            const status = document.createElement('span');
+            status.className = 'bug-chip';
+            status.textContent = 'Under review';
+            const priority = document.createElement('span');
+            priority.className = 'bug-chip';
+            priority.textContent = 'Priority: high';
+            const description = document.createElement('p');
+            description.className = 'adm-bug-text';
+            description.textContent = 'The mobile layout should keep each control readable and separated. Long descriptions must wrap within the report card rather than sit underneath adjacent controls.';
+            const device = document.createElement('p');
+            device.className = 'adm-info';
+            device.textContent = 'Android phone · Chrome mobile · portrait layout';
+            const issue = document.createElement('p');
+            issue.className = 'adm-info bug-github-pending';
+            issue.textContent = 'Public report · GitHub issue sync pending';
+            const share = document.createElement('p');
+            share.className = 'adm-info';
+            share.textContent = 'Private screenshot attached · AI preview not shared';
             const actions = document.createElement('div');
             actions.className = 'adm-btns';
-            ['View report','Change status','Assign report','Add internal note'].forEach(label => {
+            ['View report','Change status','Close report','Discussion','Activity','Internal note','Review reopen','Assign','View screenshot','Sync status'].forEach(label => {
               const button = document.createElement('button');
               button.className = 'btn';
               button.textContent = label;
               actions.append(button);
             });
-            card.append(actions);
-            admin.append(menu,filters,card);
+            card.append(selectReport,who,status,priority,description,device,issue,share,actions);
+            list.append(card);
+
+            board.append(hero,metrics,charts,search,filters,quick,statusChips,info,bulk,list);
+            admin.append(menu,board);
             screen.append(admin);
             document.body.append(screen);
-            const screenRect=screen.getBoundingClientRect();
-            const relative=node=>{
-              const rect=node.getBoundingClientRect();
-              return {left:rect.left-screenRect.left,right:rect.right-screenRect.left,width:rect.width};
+
+            const rect = node => {
+              const box = node.getBoundingClientRect();
+              return {left:box.left, right:box.right, top:box.top, bottom:box.bottom, width:box.width, height:box.height};
             };
-            const menuRect=relative(menu);
-            const menuStyle=getComputedStyle(menu);
-            const buttonRects=[...menu.querySelectorAll('button')].map(relative);
-            const filterRect=relative(filters);
-            const filterStyle=getComputedStyle(filters);
-            const cardRect=relative(card);
-            const actionsRect=relative(actions);
+            const overlaps = nodes => {
+              const conflicts = [];
+              for (let i=0;i<nodes.length;i++) for (let j=i+1;j<nodes.length;j++) {
+                const one=rect(nodes[i]), two=rect(nodes[j]);
+                if (one.width>0 && one.height>0 && two.width>0 && two.height>0
+                  && one.left < two.right-1.5 && one.right > two.left+1.5
+                  && one.top < two.bottom-1.5 && one.bottom > two.top+1.5) {
+                  conflicts.push({one:nodes[i].className || nodes[i].tagName,two:nodes[j].className || nodes[j].tagName});
+                }
+              }
+              return conflicts;
+            };
+            const inside = (nodes,parent) => {
+              const boundary=rect(parent);
+              return nodes.every(node => {
+                const item=rect(node);
+                return item.left>=boundary.left-1 && item.right<=boundary.right+1;
+              });
+            };
+            const menuButtons=[...menu.querySelectorAll('button')];
+            const menuIcons=menuButtons.map(button=>[...button.children]);
+            const filterItems=[...filters.children];
+            const metricItems=[...metrics.children];
+            const chartItems=[...charts.children];
+            const boardChildren=[...board.children];
+            const cardChildren=[...card.children];
+            const actionItems=[...actions.children];
             const result={
-              menuDisplay:menuStyle.display,
-              menuColumns:menuStyle.gridTemplateColumns.split(' ').length,
-              menuWidth:menuRect.width,
-              menuClientWidth:menu.clientWidth,
+              menuDisplay:getComputedStyle(menu).display,
+              menuColumns:getComputedStyle(menu).gridTemplateColumns.split(' ').length,
               menuScrollWidth:menu.scrollWidth,
-              buttonsFit:buttonRects.every(rect=>rect.left>=menuRect.left-1&&rect.right<=menuRect.right+1),
-              filterColumns:filterStyle.gridTemplateColumns.split(' ').length,
-              filterWidth:filterRect.width,
-              filterClientWidth:filters.clientWidth,
+              menuClientWidth:menu.clientWidth,
+              menuButtonsFit:inside(menuButtons,menu),
+              menuButtonOverlaps:overlaps(menuButtons),
+              menuIconTextOverlaps:menuIcons.flatMap(children=>overlaps(children)),
+              filterColumns:getComputedStyle(filters).gridTemplateColumns.split(' ').length,
               filterScrollWidth:filters.scrollWidth,
-              cardLeft:cardRect.left,
-              cardRight:cardRect.right,
-              actionsLeft:actionsRect.left,
-              actionsRight:actionsRect.right,
-              viewportWidth:width
+              filterClientWidth:filters.clientWidth,
+              filterOverlaps:overlaps(filterItems),
+              metricOverlaps:overlaps(metricItems),
+              chartOverlaps:overlaps(chartItems),
+              boardOverlaps:overlaps(boardChildren),
+              cardOverlaps:overlaps(cardChildren),
+              actionOverlaps:overlaps(actionItems),
+              cardFits:inside([card],admin),
+              actionsFit:inside(actionItems,actions),
+              boardScrollWidth:board.scrollWidth,
+              boardClientWidth:board.clientWidth,
+              width
             };
             screen.remove();
             return result;
           }, viewport.width);
+          const expectedFilterColumns = viewport.width <= 430 ? 1 : 2;
+          const overlapGroups = [
+            bugReportsMobileLayout.menuButtonOverlaps,
+            bugReportsMobileLayout.menuIconTextOverlaps,
+            bugReportsMobileLayout.filterOverlaps,
+            bugReportsMobileLayout.metricOverlaps,
+            bugReportsMobileLayout.chartOverlaps,
+            bugReportsMobileLayout.boardOverlaps,
+            bugReportsMobileLayout.cardOverlaps,
+            bugReportsMobileLayout.actionOverlaps
+          ];
           if (bugReportsMobileLayout.menuDisplay !== 'grid'
             || bugReportsMobileLayout.menuColumns !== 2
             || bugReportsMobileLayout.menuScrollWidth > bugReportsMobileLayout.menuClientWidth + 1
-            || !bugReportsMobileLayout.buttonsFit
-            || bugReportsMobileLayout.filterColumns > 2
+            || !bugReportsMobileLayout.menuButtonsFit
+            || bugReportsMobileLayout.filterColumns !== expectedFilterColumns
             || bugReportsMobileLayout.filterScrollWidth > bugReportsMobileLayout.filterClientWidth + 1
-            || bugReportsMobileLayout.cardLeft < -1
-            || bugReportsMobileLayout.cardRight > bugReportsMobileLayout.viewportWidth + 1
-            || bugReportsMobileLayout.actionsLeft < -1
-            || bugReportsMobileLayout.actionsRight > bugReportsMobileLayout.viewportWidth + 1) {
-            throw new Error('The mobile Bug Reports menu, filters and report actions must stay inside the phone width: '
+            || bugReportsMobileLayout.boardScrollWidth > bugReportsMobileLayout.boardClientWidth + 1
+            || !bugReportsMobileLayout.cardFits
+            || !bugReportsMobileLayout.actionsFit
+            || overlapGroups.some(group => group.length)) {
+            throw new Error('Mobile Bug Reports has overlapping or clipped navigation, filters, metrics, charts, cards or actions: '
               + JSON.stringify(bugReportsMobileLayout));
           }
           // Test real touch-style pointer gestures for geometric tools. A shape must
