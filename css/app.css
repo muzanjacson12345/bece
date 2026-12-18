@@ -8126,3 +8126,31 @@ body:has(.bug-project-share-accept-overlay) #bece-test-preview-banner {
   .bug-studio-entry-card .bug-project-library-title span { font-size:11px!important; }
   .bug-studio-entry-card .bug-project-library-notice { padding:10px!important; font-size:11px!important; }
 }
+
+
+/* r100 — keep the mobile editor's last control row above the fixed action bar.
+   The drawer gets a little more of the phone height, but remains independently
+   scrollable when extra settings or Layers are expanded. */
+@media (max-width:700px) {
+  .bug-studio-shell {
+    grid-template-rows:40px minmax(160px,1fr) minmax(0,min(360px,46dvh)) 48px!important;
+  }
+  .bug-studio-mobile-drawer {
+    max-height:min(360px,46dvh)!important;
+    padding-bottom:max(8px,env(safe-area-inset-bottom))!important;
+    scroll-padding-bottom:10px!important;
+  }
+  /* The header already contains an SVG close icon; do not paint a second X. */
+  .bug-studio-header-actions > .bug-editor-close::before {
+    content:none!important;
+    display:none!important;
+  }
+}
+@media (max-width:700px) and (max-height:620px) {
+  .bug-studio-shell {
+    grid-template-rows:36px minmax(135px,1fr) minmax(0,min(300px,50dvh)) 46px!important;
+  }
+  .bug-studio-mobile-drawer {
+    max-height:min(300px,50dvh)!important;
+  }
+}
