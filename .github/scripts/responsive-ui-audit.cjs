@@ -233,7 +233,6 @@ async function main() {
   const serviceWorkerSource = fs.readFileSync(path.join(process.cwd(), 'sw.js'), 'utf8');
   const captureScriptSource = fs.readFileSync(path.join(process.cwd(), 'js/11-bug-capture.js'), 'utf8');
   const appModuleSource = fs.readFileSync(path.join(process.cwd(), 'js/08-app-module.js'), 'utf8');
-  const appModuleSource = fs.readFileSync(path.join(process.cwd(), 'js/08-app-module.js'), 'utf8');
   const bugCaptureFeatures = [
     ['Bug capture module loads before the app module', htmlSource.indexOf('js/11-bug-capture.js') >= 0 && htmlSource.indexOf('js/11-bug-capture.js') < htmlSource.indexOf('js/08-app-module.js')],
     ['Show on App keeps a floating bubble and opens current-screen capture', source.includes("'Show on App'") && source.includes('window.BeceBugCapture.start') && source.includes('bug-capture-bubble') && source.includes('Capture this screen')],
