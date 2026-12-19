@@ -584,7 +584,7 @@ for (const [source, required] of [
   [capture, 'function buildScreenshotShareUrl(projectId, token)'],
   [capture, 'async function handleShareLink()'],
   [capture, 'shareRef.get()'],
-  [capture, "requestAnimationFrame"],
+  [capture, "const shareMatch = !earlyLink"],
   [capture, 'async function hashScreenshotShareToken(token)'],
   [capture, 'const bytes = new Uint8Array(32)'],
   [capture, 'window.crypto.getRandomValues(bytes)'],
