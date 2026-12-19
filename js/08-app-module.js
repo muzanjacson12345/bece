@@ -1288,13 +1288,16 @@ function buildProfileCard() {
   const toggle = o('button', 'btn btn-sm'); toggle.type = 'button'; toggle.setAttribute('aria-controls', 'cz-panel');
   act.append(toggle); head.append(av, who, act);
   const tiles = o('div', 'stat-tiles'), meter = o('progress', 'meter');
-  main.append(head, tiles, meter);
+  main.append(head);
   {
-    const bugRow = o('div', 'pc-bug');
+    const bugRow = o('div', 'pc-bug pc-bug-actions');
     const bb = o('button', 'btn btn-ghost btn-sm', '\u{1F41E} Report a bug');
     const studioButton = o('button', 'btn btn-ghost btn-sm', '\u{1F3A8} Screenshot Studio');
     const publicButton = o('button', 'btn btn-ghost btn-sm', 'Public reports');
     bb.type = studioButton.type = publicButton.type = 'button';
+    bugUiDecorateAction(bb, 'bug');
+    bugUiDecorateAction(studioButton, 'image');
+    bugUiDecorateAction(publicButton, 'eye');
     bb.onclick = () => Bugs.open();
     studioButton.onclick = () => {
       if (window.BeceBugCapture && typeof window.BeceBugCapture.openStudio === 'function') {
@@ -1305,9 +1308,9 @@ function buildProfileCard() {
     };
     publicButton.onclick = () => Bugs.openPublic();
     bugRow.append(o('span', 'muted', 'Report a problem, edit a screenshot, or browse public reports.'), bb, studioButton, publicButton);
-    main.append(bugRow);
+    main.append(bugRow, tiles, meter);
   }
-  { const assigned = o('div', 'pc-bug'), title = o('strong', '', 'Bug Team assignments'), note = o('span', 'muted', 'Reports assigned to you'), button = o('button', 'btn btn-ghost btn-sm', 'View assigned'); button.type = 'button'; button.onclick = () => Bugs.openAssigned(); assigned.append(title, note, button); main.append(assigned); }
+  { const assigned = o('div', 'pc-bug'), title = o('strong', '', 'Bug Team assignments'), note = o('span', 'muted', 'Reports assigned to you'), button = o('button', 'btn btn-ghost btn-sm', 'View assigned'); button.type = 'button'; bugUiDecorateAction(button, 'inbox'); button.onclick = () => Bugs.openAssigned(); assigned.append(title, note, button); main.append(assigned); }
   el.append(banner, main);
 
   const paintDoodles = ch => doodles.replaceChildren(...DOODLES.map(([x, y, r]) => {
