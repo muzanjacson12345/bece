@@ -723,4 +723,14 @@ assert.match(responsiveAudit, /fingerprintBeforeDraw/);
 assert.match(responsiveAudit, /fingerprintAfterUndo !== fingerprintBeforeDraw/);
 assert.match(responsiveAudit, /fingerprintAfterRedo !== fingerprintAfterDraw/);
 
+// Phone-first Me shortcuts and editor Fit control must remain independently accessible.
+assert.match(app, /bugUiDecorateAction\(bb, 'bug'\)/);
+assert.match(app, /bugUiDecorateAction\(studioButton, 'image'\)/);
+assert.match(app, /bugUiDecorateAction\(publicButton, 'eye'\)/);
+assert.match(app, /main\.append\(bugRow, tiles, meter\)/);
+assert.match(styles, /#screen-me \.profile-card \.pc-main \.pc-bug-actions/);
+assert.match(styles, /\.bug-studio-zoom \.bug-zoom-fit \.bug-studio-action-label \{[\s\S]*display:none!important/);
+assert.match(responsiveAudit, /shortcuts are missing icons, overflow, sit below the profile stats, or are covered by the fixed navigation/);
+assert.match(responsiveAudit, /Phone Fit control is not an icon-only control inside the zoom row/);
+
 console.log('Performance and bug-report guardrails passed: exact-marker fail-closed sync, public/private data boundary, live staff sessions, migration paging, screenshot redaction, attachment access/cleanup, and Owner-only template publishing.');
