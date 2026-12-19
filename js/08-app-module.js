@@ -2545,6 +2545,60 @@ Object.assign(S, { roster: new Map(), rosterData: new Map(), noAuto: false, auto
 const ADMIN_MS = 2 * 3600 * 1000, OWNER_MS = 30 * 60 * 1000, OWNER_AWAY_MS = 5 * 60 * 1000;
 // o() only takes text, so the admin layer uses elx(), which also accepts child elements.
 const elx = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; kids.flat().forEach(k => { if (k === null || k === undefined || k === false) return; if (k && k.nodeType) n.append(k); else n.appendChild(document.createTextNode(String(k))); }); return n; };
+
+const BUG_UI_ICON_PATHS = Object.freeze({
+  bug: 'M8 8h8a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-4a4 4 0 0 1 4-4ZM9 8V6a3 3 0 0 1 6 0v2M3 11h4m10 0h4M3 17h4m10 0h4',
+  search: 'm20 20-4.5-4.5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',
+  upload: 'M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4',
+  camera: 'M4 7h3l1.5-2h7L17 7h3v12H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z',
+  monitor: 'M3 4h18v13H3zM8 21h8m-4-4v4',
+  send: 'm22 2-7 20-4-9-9-4Z M22 2 11 13',
+  close: 'M6 6l12 12M18 6 6 18',
+  trash: 'M4 7h16M9 7V4h6v3m-9 0 1 14h10l1-14M10 11v6m4-6v6',
+  check: 'm5 12 4 4L19 6',
+  message: 'M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 21l2.1-5.4A8.5 8.5 0 1 1 21 11.5Z',
+  history: 'M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2',
+  image: 'M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M9 8h.1',
+  eyeOff: 'm3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.8 10.8 0 0 1 12 5c5.2 0 8.5 4.2 9.5 7-.4 1.1-1.2 2.4-2.4 3.6',
+  copy: 'M8 8h12v13H8zM4 16V3h12',
+  share: 'M12 16V3m-5 5 5-5 5 5M5 13v7h14v-7',
+  external: 'M14 3h7v7m-1-6-9 9M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6',
+  link: 'M10 13a5 5 0 0 0 7.1 0l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7M14 11a5 5 0 0 0-7.1 0l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7',
+  wrench: 'M14.7 6.3a5 5 0 0 0-6.4 6.4L3 18l3 3 5.3-5.3a5 5 0 0 0 6.4-6.4L15 12l-3-3 2.7-2.7Z',
+  refresh: 'M20 7v5h-5M4 17v-5h5M5 9a7.5 7.5 0 0 1 13-2l2 2M4 15l2 2a7.5 7.5 0 0 0 13-2',
+  sliders: 'M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M2 14h4m4-6h4m4 8h4',
+  user: 'M20 21a8 8 0 0 0-16 0m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
+  note: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Zm0 0v6h6M8 13h8M8 17h8',
+  shield: 'M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z',
+  bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4',
+  folder: 'M3 6h7l2 2h9v11H3z',
+  tag: 'M20 13 11 22l-9-9V2h11l7 7a3 3 0 0 1 0 4Z M7 7h.01',
+  alert: 'M12 3 2 21h20L12 3Zm0 6v5m0 3h.01'
+});
+const bugUiIcon = name => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '16'); svg.setAttribute('height', '16');
+  svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.8'); svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round'); svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('bug-ui-icon');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', BUG_UI_ICON_PATHS[name] || BUG_UI_ICON_PATHS.bug);
+  svg.append(path);
+  return svg;
+};
+const bugUiAddIcon = (node, name) => {
+  node.prepend(bugUiIcon(name));
+  node.classList.add('bug-ui-icon-button');
+  return node;
+};
+const bugUiLabel = (label, name) => {
+  const node = elx('label', 'adm-lbl bug-ui-field-label', label);
+  node.prepend(bugUiIcon(name));
+  return node;
+};
+
 const fsv = () => firebase.firestore;
 const fmtTime = t => { try { return new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }); } catch { return String(t); } };
 const banActive = b => !!b && (!b.until || b.until > Date.now());
