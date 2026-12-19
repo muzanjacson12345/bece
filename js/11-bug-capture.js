@@ -4362,16 +4362,27 @@
           const pixel = colourContext.getImageData(0, 0, 1, 1).data;
           safeBackground = 'rgba(' + pixel[0] + ', ' + pixel[1] + ', ' + pixel[2] + ', ' + (pixel[3] / 255) + ')';
         }
+        // Capture the same slice of the document that is visible in the
+        // user's viewport. x/y crop the full document at its live scroll
+        // coordinates; scrollX/scrollY keep fixed and sticky elements aligned
+        // in html2canvas's cloned viewport. A negative scrollY sends the clone
+        // back to the top, which makes lower-page screenshots look incorrect.
+        const captureScrollX = Math.max(0, window.scrollX || window.pageXOffset || document.documentElement.scrollLeft || 0);
+        const captureScrollY = Math.max(0, window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
+        const viewportWidth = Math.max(1, window.innerWidth);
+        const viewportHeight = Math.max(1, window.innerHeight);
         const screenshot = await html2canvas(document.body, {
           backgroundColor: safeBackground,
           foreignObjectRendering: true,
           scale,
-          width: window.innerWidth,
-          height: window.innerHeight,
-          windowWidth: window.innerWidth,
-          windowHeight: window.innerHeight,
-          scrollX: 0,
-          scrollY: -window.scrollY,
+          x: captureScrollX,
+          y: captureScrollY,
+          width: viewportWidth,
+          height: viewportHeight,
+          windowWidth: viewportWidth,
+          windowHeight: viewportHeight,
+          scrollX: captureScrollX,
+          scrollY: captureScrollY,
           useCORS: true,
           allowTaint: false,
           logging: false,
