@@ -3379,9 +3379,9 @@ const Bugs = (() => {
     filePicker.type = 'file'; filePicker.accept = 'image/*'; filePicker.multiple = true; filePicker.hidden = true;
     const cameraPicker = document.createElement('input');
     cameraPicker.type = 'file'; cameraPicker.accept = 'image/*'; cameraPicker.setAttribute('capture', 'environment'); cameraPicker.hidden = true;
-    const attachBtn = elx('button', 'btn btn-ghost btn-sm', 'Upload screenshot');
-    const cameraBtn = elx('button', 'btn btn-ghost btn-sm', 'Take photo');
-    const showAppBtn = elx('button', 'btn btn-primary btn-sm', 'Show on App');
+    const attachBtn = bugUiAddIcon(elx('button', 'btn btn-ghost btn-sm', 'Upload screenshot'), 'upload');
+    const cameraBtn = bugUiAddIcon(elx('button', 'btn btn-ghost btn-sm', 'Take photo'), 'camera');
+    const showAppBtn = bugUiAddIcon(elx('button', 'btn btn-primary btn-sm', 'Show on App'), 'monitor');
     [attachBtn, cameraBtn, showAppBtn].forEach(button => { button.type = 'button'; });
     const shotPreview = elx('div', 'bug-shot-preview'); shotPreview.hidden = true;
     const shotActions = elx('div', 'bug-attach-actions', attachBtn, cameraBtn, showAppBtn);
@@ -3396,7 +3396,7 @@ const Bugs = (() => {
         preview.src = shot.annotatedData;
         preview.alt = 'Annotated screenshot ' + (index + 1);
         const uploaded = uploadedScreenshotIds.has(shot.attachmentId);
-        const remove = elx('button', 'btn btn-ghost btn-sm', uploaded ? 'Uploaded' : 'Remove');
+        const remove = bugUiAddIcon(elx('button', 'btn btn-ghost btn-sm', uploaded ? 'Uploaded' : 'Remove'), uploaded ? 'check' : 'trash');
         remove.type = 'button';
         remove.disabled = uploaded;
         remove.title = uploaded ? 'This screenshot is already saved to the report' : 'Remove this screenshot from the draft';
@@ -3464,14 +3464,17 @@ const Bugs = (() => {
     ta.className = 'adm-ta'; ta.rows = 5; ta.maxLength = 600; ta.placeholder = 'What happened? What were you doing when it went wrong?'; ta.setAttribute('aria-label', 'Describe the problem');
     const cnt = elx('span', 'adm-info', '0 / 600'); ta.oninput = () => { cnt.textContent = `${ta.value.length} / 600`; };
     const msg = elx('p', 'pin-msg'); msg.setAttribute('role', 'alert');
-    const no = elx('button', 'btn btn-ghost', 'Close'), go = elx('button', 'btn btn-primary', 'Send report'); no.type = 'button'; go.type = 'submit';
-    const updatesButton = elx('button', 'btn btn-ghost btn-sm', 'Report updates');
+    const no = bugUiAddIcon(elx('button', 'btn btn-ghost', 'Close'), 'close');
+    const go = bugUiAddIcon(elx('button', 'btn btn-primary', 'Send report'), 'send');
+    no.type = 'button'; go.type = 'submit';
+    const updatesButtonLabel = elx('span', '', 'Report updates');
+    const updatesButton = bugUiAddIcon(elx('button', 'btn btn-ghost btn-sm', updatesButtonLabel), 'bell');
     updatesButton.type = 'button';
     updatesButton.onclick = () => Bugs.openUpdates();
     S.db.collection('bugNotifications').doc(S.uid).collection('items')
       .where('read', '==', false).limit(50).get()
       .then(snapshot => {
-        if (updatesButton.isConnected) updatesButton.textContent = 'Report updates' + (snapshot.size ? ' · ' + snapshot.size : '');
+        if (updatesButton.isConnected) updatesButtonLabel.textContent = 'Report updates' + (snapshot.size ? ' · ' + snapshot.size : '');
       }).catch(() => {});
     const close = () => {
       const hasPendingScreenshots = savedReportRef && screenshots.some(shot => !uploadedScreenshotIds.has(shot.attachmentId));
@@ -3485,8 +3488,9 @@ const Bugs = (() => {
     no.onclick = close; ov.addEventListener('click', e => { if (e.target === ov) close(); }); document.addEventListener('keydown', esc);
     const isMobileReportForm = !!(window.matchMedia && window.matchMedia('(max-width:700px)').matches);
     const reportHeader = elx('div', 'bug-form-head');
+    const reportTitle = elx('h3', '', 'Report a bug'); reportTitle.prepend(bugUiIcon('bug'));
     const reportIntro = elx('div', 'bug-form-intro',
-      elx('h3', '', '\u{1F41E} Report a bug'),
+      reportTitle,
       elx('p', 'muted', 'Tell us what went wrong. A real person reads every report.'));
     const reportHeaderActions = elx('div', 'bug-form-head-actions', updatesButton);
     reportHeader.append(reportIntro, reportHeaderActions);
@@ -3494,12 +3498,13 @@ const Bugs = (() => {
     const problemSection = elx('div', 'bug-form-section bug-form-section-primary');
     const problemBody = elx('div', 'bug-form-section-body');
     problemBody.append(
-      elx('label', 'adm-lbl', 'What kind of problem?'), cat,
-      elx('label', 'adm-lbl', 'Report title'), titleInput,
-      elx('label', 'adm-lbl', 'Priority'), priority,
-      elx('label', 'adm-lbl', 'What happened?'), ta, cnt
+      bugUiLabel('What kind of problem?', 'bug'), cat,
+      bugUiLabel('Report title', 'text'), titleInput,
+      bugUiLabel('Priority', 'alert'), priority,
+      bugUiLabel('What happened?', 'message'), ta, cnt
     );
-    problemSection.append(elx('div', 'bug-form-section-summary', 'Describe the problem'), problemBody);
+    const problemSummary = elx('div', 'bug-form-section-summary', 'Describe the problem'); problemSummary.prepend(bugUiIcon('message'));
+    problemSection.append(problemSummary, problemBody);
 
     const screenshotSection = elx('details', 'bug-form-section bug-form-section-screenshots');
     screenshotSection.open = !isMobileReportForm;
@@ -3508,16 +3513,18 @@ const Bugs = (() => {
       elx('p', 'bug-form-section-hint', 'Add screenshots only when they help explain the issue. You can edit and cover private details before attaching them.'),
       shotActions, filePicker, cameraPicker, shotHint, shotPreview
     );
-    screenshotSection.append(elx('summary', 'bug-form-section-summary', 'Screenshots · Optional'), screenshotBody);
+    const screenshotSummary = elx('summary', 'bug-form-section-summary', 'Screenshots · Optional'); screenshotSummary.prepend(bugUiIcon('image'));
+    screenshotSection.append(screenshotSummary, screenshotBody);
 
     const visibilitySection = elx('details', 'bug-form-section bug-form-section-privacy');
     visibilitySection.open = !isMobileReportForm;
     const visibilityBody = elx('div', 'bug-form-section-body');
     visibilityBody.append(
-      elx('label', 'adm-lbl', 'Report visibility'), visibility, visibilityHint, privacyConfirmLabel,
-      ...(tagPanel.childElementCount ? [elx('label', 'adm-lbl', 'Tags · Optional'), tagPanel] : [])
+      bugUiLabel('Report visibility', 'eyeOff'), visibility, visibilityHint, privacyConfirmLabel,
+      ...(tagPanel.childElementCount ? [bugUiLabel('Tags · Optional', 'tag'), tagPanel] : [])
     );
-    visibilitySection.append(elx('summary', 'bug-form-section-summary', 'Visibility & tags'), visibilityBody);
+    const visibilitySummary = elx('summary', 'bug-form-section-summary', 'Visibility & tags'); visibilitySummary.prepend(bugUiIcon('shield'));
+    visibilitySection.append(visibilitySummary, visibilityBody);
 
     const deviceNotice = elx('p', 'adm-info bug-form-device-note',
       `We also record your app section and device details (${deviceInfo()}). Private reports remain visible only to you and authorised staff. Public report text is visible to BECE Hub users; screenshots stay private unless separately approved for sharing.`);
@@ -3540,20 +3547,20 @@ const Bugs = (() => {
           elx('span', '', String(b.text || '').slice(0, 140) + (String(b.text || '').length > 140 ? '\\u2026' : '')),
           b.reply ? elx('div', 'bug-reply', `${b.replyBy || 'Staff'}: ${b.reply}`) : null);
         const actions = elx('div', 'bug-item-actions');
-        const discuss = elx('button', 'btn btn-ghost btn-sm', 'Discussion');
-        const activity = elx('button', 'btn btn-ghost btn-sm', 'Activity');
+        const discuss = bugUiAddIcon(elx('button', 'btn btn-ghost btn-sm', 'Discussion'), 'message');
+        const activity = bugUiAddIcon(elx('button', 'btn btn-ghost btn-sm', 'Activity'), 'history');
         discuss.type = activity.type = 'button';
         discuss.onclick = () => Bugs.openDiscussion(b);
         activity.onclick = () => Bugs.openActivity(b);
         actions.append(discuss, activity);
         if (b.hasScreenshot) {
-          const view = elx('button', 'btn btn-ghost btn-sm', 'Screenshots');
+          const view = bugUiAddIcon(elx('button', 'btn btn-ghost btn-sm', 'Screenshots'), 'image');
           view.type = 'button';
           view.onclick = () => Bugs.viewScreenshot(b);
           actions.append(view);
         }
         if (BUG_TERMINAL.has(s0)) {
-          const reopen = elx('button', 'btn btn-ghost btn-sm', 'Request reopen');
+          const reopen = bugUiAddIcon(elx('button', 'btn btn-ghost btn-sm', 'Request reopen'), 'refresh');
           reopen.type = 'button';
           reopen.onclick = async () => {
             const reason = window.prompt('Why should this report be reopened?');
