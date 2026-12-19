@@ -49,7 +49,7 @@
     check: 'm5 12 4 4L19 6',
     palette: 'M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1.5-3.3c-.8-1.1 0-2.7 1.3-2.7H18a3 3 0 0 0 3-3C21 7.5 17 3 12 3Z M7.5 10h.1M11 7h.1M16 8h.1',
     brush: 'm14 5 5 5M4 20c3 0 4-1 5-4L20 5a2.1 2.1 0 0 0-3-3L6 13c-3 1-4 4-2 7Z',
-    spinner: 'M12 3a9 9 1 0 9 9',
+    spinner: 'M12 3a9 9 0 1 0 9 9',
     rotateLeft: 'M4 8V3m0 5h5M4.8 7.2A8 8 0 1 1 4 14',
     rotateRight: 'M20 8V3m0 5h-5m4.2-.8A8 8 0 1 0 20 14',
     resize: 'M4 4h16v16H4zM8 16l8-8M9 8h7v7',
@@ -1552,6 +1552,8 @@
   window.BeceBugCapture = Object.freeze({
     start,
     editFile,
-    viewAttachment
+    viewAttachment,
+    icon: makeIcon,
+    setButtonFace
   });
 })();
