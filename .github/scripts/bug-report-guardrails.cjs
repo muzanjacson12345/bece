@@ -83,7 +83,7 @@ assert.match(worker, /return \['resolved', 'closed', 'duplicate', 'wont_fix'\]\.
 assert.match(rules, /request\.resource\.data\.status != 'duplicate'/);
 assert.match(rules, /request\.resource\.data\.status != 'wont_fix'/);
 assert.match(app, /status === 'reopened'\) return App\.toast/);
-assert.match(app, /if \(S\.isAdmin \|\| S\.isOwner\) \{\s*acts\.push\(btn\('Review reopen'/);
+assert.match(app, /if \(S\.isAdmin \|\| S\.isOwner\) \{\s*acts\.push\(staffAction\('Review reopen', 'refresh'/);
 assert.match(app, /Your request to reopen the report was approved/);
 assert.match(rules, /getAfter\(\/databases\/\$\(database\)\/documents\/bugReports\/\$\(id\)\/reopenRequests\/\$\(resource\.data\.uid\)\)/);
 assert.match(rules, /get\(parentReportPath\(\)\)\.data\.get\('status', ''\) in \[/);
@@ -399,7 +399,7 @@ assert.match(responsiveAudit, /Screenshot canvas overlaps or intercepts the Use 
 assert.match(responsiveAudit, /'Circle', 'Spotlight', 'Cover'/);
 assert.match(responsiveAudit, /bugCaptureStage = 'draw spotlight focus'/);
 assert.match(responsiveAudit, /Spotlight did not create an editable annotation layer/);
-const reportSyncButton = section(app, "acts.push(btn('Sync to GitHub'", "const issueInfo", 'report sync button');
+const reportSyncButton = section(app, "acts.push(staffAction('Sync to GitHub'", "const issueInfo", 'report sync button');
 assert.ok(reportSyncButton.includes('Number.isSafeInteger(issueNumber)'));
 assert.ok(reportSyncButton.includes('b.githubIssueNumber = issueNumber'));
 assert.ok(reportSyncButton.includes('b.githubIssueUrl = issueUrl.href'));
