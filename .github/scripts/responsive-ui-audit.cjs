@@ -1364,6 +1364,7 @@ async function main() {
         report.failures.push(viewport.name + '/bug-capture [' + bugCaptureStage + ']: ' + String(error));
       }
 
+      try {
         const studioShell = page.locator('.bug-studio-shell');
         await page.emulateMedia({ reducedMotion: 'no-preference' });
         const mobileStudio = viewport.width <= 700;
