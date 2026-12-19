@@ -856,6 +856,34 @@ async function main() {
             if (await meButton.count()) {
               await meButton.click();
               await page.waitForTimeout(200);
+              if (viewport.width <= 430) {
+                const meActionLayout = await page.evaluate(() => {
+                  const main = document.querySelector('#me-body .profile-card .pc-main');
+                  const actions = main?.querySelector('.pc-bug-actions');
+                  const stats = main?.querySelector('.stat-tiles');
+                  const nav = document.querySelector('.tab-bar');
+                  if (!main || !actions || !stats || !nav) return null;
+                  const actionRect = actions.getBoundingClientRect();
+                  const navRect = nav.getBoundingClientRect();
+                  return {
+                    actionButtonCount: actions.querySelectorAll('button').length,
+                    iconCount: actions.querySelectorAll('button .bug-ui-icon').length,
+                    labels: [...actions.querySelectorAll('button')].map(button => button.getAttribute('aria-label') || ''),
+                    actionBeforeStats: [...main.children].indexOf(actions) < [...main.children].indexOf(stats),
+                    actionBottom: actionRect.bottom,
+                    navTop: navRect.top,
+                    actionWidth: actions.clientWidth,
+                    actionScrollWidth: actions.scrollWidth
+                  };
+                });
+                if (!meActionLayout || meActionLayout.actionButtonCount !== 3
+                  || meActionLayout.iconCount !== 3 || !meActionLayout.actionBeforeStats
+                  || meActionLayout.actionBottom > meActionLayout.navTop - 4
+                  || meActionLayout.actionScrollWidth > meActionLayout.actionWidth + 1) {
+                  report.failures.push(`${viewport.name}/friends-me: report and Screenshot Studio shortcuts are missing icons, overflow, sit below the profile stats, or are covered by the fixed navigation: `
+                    + JSON.stringify(meActionLayout));
+                }
+              }
               const studioEntryButton = page.getByRole('button', { name: /Screenshot Studio/ }).first();
               if (!(await studioEntryButton.count())) {
                 report.failures.push(`${viewport.name}/friends-me: separate Screenshot Studio entry is missing`);
@@ -2158,6 +2186,28 @@ async function main() {
           });
           if (!rowGeometry || rowGeometry.zoom.bottom > rowGeometry.history.top + 1) {
             throw new Error('The mobile Zoom row overlaps the History row: ' + JSON.stringify(rowGeometry));
+          }
+        }
+        if (mobileStudio) {
+          const fitLayout = await page.evaluate(() => {
+            const row = document.querySelector('.bug-studio-zoom');
+            const fit = row?.querySelector('.bug-zoom-fit');
+            const label = fit?.querySelector('.bug-studio-action-label');
+            if (!row || !fit) return null;
+            const rowRect = row.getBoundingClientRect();
+            const fitRect = fit.getBoundingClientRect();
+            return {
+              fitWidth: fitRect.width,
+              fitLeft: fitRect.left,
+              fitRight: fitRect.right,
+              rowLeft: rowRect.left,
+              rowRight: rowRect.right,
+              labelDisplay: label ? getComputedStyle(label).display : 'missing'
+            };
+          });
+          if (!fitLayout || fitLayout.fitWidth < 30 || fitLayout.fitLeft < fitLayout.rowLeft - 1
+            || fitLayout.fitRight > fitLayout.rowRight + 1 || fitLayout.labelDisplay !== 'none') {
+            throw new Error('Phone Fit control is not an icon-only control inside the zoom row: ' + JSON.stringify(fitLayout));
           }
         }
         await page.locator('.bug-editor-zoombar .bug-zoom-fit').click({ timeout: 5000 });
