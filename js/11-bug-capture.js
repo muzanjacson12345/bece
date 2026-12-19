@@ -4426,205 +4426,10 @@
     if (current.onCancel) current.onCancel();
   }
 
-  function start(options = {}) {
-    if (session) return;
-    const root = el('div', 'bug-capture-layer');
-    root.setAttribute('data-bug-capture-ignore', '');
-    const bubble = el('button', 'bug-capture-bubble');
-    const bubbleIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    bubbleIcon.setAttribute('viewBox', '0 0 24 24');
-    bubbleIcon.setAttribute('width', '25');
-    bubbleIcon.setAttribute('height', '25');
-    bubbleIcon.setAttribute('aria-hidden', 'true');
-    const bubbleBody = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    bubbleBody.setAttribute('d', 'M4 7.5h3l1.5-2h7l1.5 2h3A1.5 1.5 0 0 1 21.5 9v9A1.5 1.5 0 0 1 20 19.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5Z');
-    bubbleBody.setAttribute('fill', 'none');
-    bubbleBody.setAttribute('stroke', 'currentColor');
-    bubbleBody.setAttribute('stroke-width', '1.8');
-    const bubbleLens = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    bubbleLens.setAttribute('cx', '12');
-    bubbleLens.setAttribute('cy', '13.5');
-    bubbleLens.setAttribute('r', '3.3');
-    bubbleLens.setAttribute('fill', 'none');
-    bubbleLens.setAttribute('stroke', 'currentColor');
-    bubbleLens.setAttribute('stroke-width', '1.8');
-    bubbleIcon.append(bubbleBody, bubbleLens);
-    bubble.append(bubbleIcon);
-    bubble.type = 'button';
-    bubble.setAttribute('aria-label', 'Open bug screenshot capture controls');
-    bubble.title = 'Bug screenshot capture';
-    const panel = el('div', 'bug-capture-panel');
-    panel.hidden = true;
-    const panelTitle = el('strong', '', 'Bug capture');
-    const panelCopy = el('p', '', 'Move around BECE Hub, then capture the screen where the problem appears.');
-    const capture = el('button', 'btn btn-primary', 'Capture this screen');
-    const exit = el('button', 'btn btn-ghost', 'Exit capture mode');
-    capture.type = exit.type = 'button';
-    panel.append(panelTitle, panelCopy, capture, exit);
-    root.append(panel, bubble);
-    document.body.append(root);
-    session = { root, bubble, panel, onDone: options.onDone, onCancel: options.onCancel };
-
-    const showPanel = () => { panel.hidden = !panel.hidden; };
-    bubble.addEventListener('click', showPanel);
-    let drag = null;
-    bubble.addEventListener('pointerdown', event => {
-      if (event.button !== undefined && event.button !== 0) return;
-      const rect = bubble.getBoundingClientRect();
-      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: rect.left, top: rect.top, moved: false };
-      bubble.setPointerCapture(event.pointerId);
-    });
-    bubble.addEventListener('pointermove', event => {
-      if (!drag || drag.id !== event.pointerId) return;
-      const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
-      if (Math.abs(dx) + Math.abs(dy) > 7) drag.moved = true;
-      if (!drag.moved) return;
-      event.preventDefault();
-      bubble.style.left = Math.max(4, Math.min(innerWidth - 58, drag.left + dx)) + 'px';
-      bubble.style.top = Math.max(4, Math.min(innerHeight - 58, drag.top + dy)) + 'px';
-      bubble.style.right = 'auto';
-      bubble.style.bottom = 'auto';
-    });
-    const finishDrag = event => {
-      if (!drag || drag.id !== event.pointerId) return;
-      const moved = drag.moved;
-      drag = null;
-      if (moved) {
-        bubble.dataset.moved = 'true';
-        setTimeout(() => { delete bubble.dataset.moved; }, 80);
-      }
-    };
-    bubble.addEventListener('pointerup', finishDrag);
-    bubble.addEventListener('pointercancel', finishDrag);
-    bubble.addEventListener('click', event => {
-      if (bubble.dataset.moved === 'true') {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
-    }, true);
-
-    exit.addEventListener('click', () => {
-      const current = session;
-      if (!current) return;
-      session = null;
-      root.remove();
-      current.onCancel && current.onCancel();
-    });
-    capture.addEventListener('click', async () => {
-      if (!session) return;
-      capture.disabled = true;
-      capture.textContent = 'Capturing…';
-      panel.hidden = true;
-      bubble.hidden = true;
-      let captureStage = 'load-library';
-      try {
-        const html2canvas = await loadCaptureLibrary();
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        captureStage = 'render-page';
-        const scale = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
-        // html2canvas 1.4.x cannot parse every CSS Color 4 value (for example
-        // computed color(srgb ...) values from color-mix()). Resolve the page's
-        // actual body background with the browser canvas parser so the library
-        // receives a compatible rgba() colour instead of the unsupported value.
-        const bodyColour = getComputedStyle(document.body).backgroundColor
-          || getComputedStyle(document.documentElement).backgroundColor
-          || '#ffffff';
-        const colourCanvas = document.createElement('canvas');
-        colourCanvas.width = colourCanvas.height = 1;
-        const colourContext = colourCanvas.getContext('2d', { willReadFrequently: true });
-        let safeBackground = '#ffffff';
-        if (colourContext) {
-          colourContext.fillStyle = '#ffffff';
-          colourContext.fillRect(0, 0, 1, 1);
-          colourContext.fillStyle = bodyColour;
-          colourContext.fillRect(0, 0, 1, 1);
-          const pixel = colourContext.getImageData(0, 0, 1, 1).data;
-          safeBackground = 'rgba(' + pixel[0] + ', ' + pixel[1] + ', ' + pixel[2] + ', ' + (pixel[3] / 255) + ')';
-        }
-        // Crop the body at the exact document coordinates currently visible
-        // in the user's viewport. html2canvas x/y select the crop inside the
-        // target element; scrollX/scrollY separately set the cloned window's
-        // scroll state so fixed and sticky elements retain their viewport pose.
-        const captureScrollX = Math.max(0, window.scrollX || window.pageXOffset || document.documentElement.scrollLeft || 0);
-        const captureScrollY = Math.max(0, window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
-        const viewportWidth = Math.max(1, window.innerWidth);
-        const viewportHeight = Math.max(1, window.innerHeight);
-        const screenshot = await html2canvas(document.body, {
-          backgroundColor: safeBackground,
-          // html2canvas 1.4.x cannot parse modern CSS Color 4 color(srgb ...)
-          // values. Convert them to rgba() on the cloned DOM before rendering;
-          // the running app and its original theme styles are never changed.
-          onclone: clonedDocument => normaliseCaptureCssColours(clonedDocument),
-          foreignObjectRendering: false,
-          scale,
-          x: captureScrollX,
-          y: captureScrollY,
-          width: viewportWidth,
-          height: viewportHeight,
-          windowWidth: viewportWidth,
-          windowHeight: viewportHeight,
-          scrollX: captureScrollX,
-          scrollY: captureScrollY,
-          useCORS: true,
-          allowTaint: false,
-          logging: false,
-          imageTimeout: 10000,
-          ignoreElements: element => element.hasAttribute('data-bug-capture-ignore')
-            || !!element.closest('[data-bug-capture-ignore]')
-        });
-        captureStage = 'encode-image';
-        if (!screenshot || screenshot.width < 2 || screenshot.height < 2) {
-          throw new Error('SCREEN_CAPTURE_RENDERED_BLANK');
-        }
-        const sampleCanvas = document.createElement('canvas');
-        sampleCanvas.width = Math.min(36, screenshot.width);
-        sampleCanvas.height = Math.min(36, screenshot.height);
-        const sampleContext = sampleCanvas.getContext('2d', { willReadFrequently: true });
-        if (!sampleContext) throw new Error('SCREEN_CAPTURE_RENDERED_BLANK');
-        sampleContext.drawImage(screenshot, 0, 0, sampleCanvas.width, sampleCanvas.height);
-        const sample = sampleContext.getImageData(0, 0, sampleCanvas.width, sampleCanvas.height);
-        const sampledColours = new Set();
-        for (let offset = 0; offset < sample.data.length; offset += 4) {
-          if (sample.data[offset + 3] < 16) continue;
-          sampledColours.add(
-            ((sample.data[offset] >> 4) << 8)
-            | ((sample.data[offset + 1] >> 4) << 4)
-            | (sample.data[offset + 2] >> 4)
-          );
-          if (sampledColours.size >= 2) break;
-        }
-        if (sampledColours.size < 2) throw new Error('SCREEN_CAPTURE_RENDERED_BLANK');
-        const source = screenshot.toDataURL('image/jpeg', 0.82);
-        const current = session;
-        if (!current) return;
-        root.remove();
-        session = null;
-        const sourceMeta = {
-          screen: String(document.body && document.body.dataset && document.body.dataset.screen || ''),
-          route: String(window.location.hash || '')
-        };
-        captureStage = 'open-editor';
-        openEditor(source, payload => current.onDone && current.onDone(payload), () => current.onCancel && current.onCancel(), sourceMeta);
-      } catch (error) {
-        bubble.hidden = false;
-        panel.hidden = false;
-        capture.disabled = false;
-        capture.textContent = 'Try capture again';
-        const detail = String(error && error.message ? error.message : error || 'Unknown capture error')
-          .replace(/[\\r\\n]+/g, ' ')
-          .slice(0, 140);
-        console.warn('[BECE bug capture] Failed during ' + captureStage + ': ' + detail);
-        panelCopy.textContent = detail === 'SCREEN_CAPTURE_LIBRARY_UNAVAILABLE'
-          ? 'The screenshot library could not load. Check your connection, then try again or upload an image.'
-          : (detail === 'SCREEN_CAPTURE_RENDERED_BLANK'
-            ? 'The browser returned a blank screenshot, so it was not opened. Try again or upload an image.'
-            : (detail === 'SCREEN_CAPTURE_COLOUR_NORMALISATION_FAILED'
-              || detail === 'SCREEN_CAPTURE_COLOUR_NORMALISATION_UNAVAILABLE'
-              ? 'This browser returned colours the screenshot renderer could not convert. Try again or upload an image.'
-              : 'Capture failed during ' + captureStage + ': ' + detail +
-                '. Try again or use Add screenshot to upload an image.'));
-      }
-    });
+  // Live on-screen capture is temporarily disabled while this feature is rebuilt.
+  // Keep a safe API stub so older callers cannot create a floating capture bubble.
+  function start() {
+    return false;
   }
 
   function openStudio() {
@@ -4639,17 +4444,20 @@
     const heading = el('div', 'bug-project-library-title');
     heading.append(
       el('strong', '', 'Screenshot Studio'),
-      el('span', '', 'Create or edit a screenshot without submitting a bug report.')
+      el('span', '', 'Upload and edit screenshots. Capturing the live app screen is coming soon.')
     );
     const close = el('button', 'bug-editor-close', 'Close');
     close.type = 'button';
     close.addEventListener('click', () => overlay.remove());
     header.append(heading, close);
     const message = el('p', 'bug-project-library-notice',
-      'Your editable work stays in your private project library on this device unless you choose to back it up to your signed-in cloud account.');
-    const captureButton = el('button', 'btn btn-primary', 'Capture this app screen');
+      'Upload a screenshot or photo to edit it. Live capture of the current BECE Hub screen is temporarily unavailable.');
+    const captureButton = el('button', 'btn btn-primary bug-coming-soon', 'Capture this app screen · Coming soon');
     const uploadButton = el('button', 'btn btn-ghost', 'Upload an image');
     captureButton.type = uploadButton.type = 'button';
+    captureButton.disabled = true;
+    captureButton.title = 'Live screen capture is temporarily disabled. Use Upload an image instead.';
+    captureButton.setAttribute('aria-label', 'Capture this app screen — Coming soon');
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
     fileInput.accept = 'image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif';
@@ -4664,10 +4472,7 @@
     const finish = () => {
       window.dispatchEvent(new CustomEvent('bece:screenshot-studio-finished'));
     };
-    captureButton.addEventListener('click', () => {
-      overlay.remove();
-      start({ onDone: finish });
-    });
+    // Live capture is paused; manual uploads and the full editor remain available.
     uploadButton.addEventListener('click', () => fileInput.click());
     fileInput.addEventListener('change', () => {
       const file = fileInput.files && fileInput.files[0];

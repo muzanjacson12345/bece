@@ -8461,3 +8461,17 @@ body:has(#screen-admin:not([hidden])) #bece-test-preview-banner {
   }
   .bug-studio-transform-mode-hint { font-size:10px; }
 }
+
+
+/* Live on-screen screenshot capture is paused; manual image upload remains active. */
+.bug-coming-soon:disabled {
+  opacity:.68!important;
+  cursor:not-allowed!important;
+  filter:saturate(.65);
+}
+.bug-attach-actions .bug-coming-soon {
+  font-size:10px!important;
+  line-height:1.2!important;
+  white-space:normal!important;
+  overflow-wrap:anywhere!important;
+}

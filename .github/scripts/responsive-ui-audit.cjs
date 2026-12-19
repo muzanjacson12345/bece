@@ -235,16 +235,20 @@ async function main() {
   const captureScriptSource = fs.readFileSync(path.join(process.cwd(), 'js/11-bug-capture.js'), 'utf8');
   const bugCaptureFeatures = [
     ['Bug capture module loads before the app module', htmlSource.indexOf('js/11-bug-capture.js') >= 0 && htmlSource.indexOf('js/11-bug-capture.js') < htmlSource.indexOf('js/08-app-module.js')],
-    ['Show on App keeps a floating bubble and opens current-screen capture', source.includes("'Show on App'") && source.includes('window.BeceBugCapture.start') && source.includes('bug-capture-bubble') && source.includes('Capture this screen')],
-    ['Screen capture is limited to the current BECE Hub page and excludes capture controls', source.includes('html2canvas(document.body') && source.includes('ignoreElements: element =>') && source.includes('data-bug-capture-ignore')],
-    ['Screenshot crop follows the real document scroll coordinates and cloned fixed-element scroll state', captureScriptSource.includes('foreignObjectRendering: false') && captureScriptSource.includes('x: captureScrollX') && captureScriptSource.includes('y: captureScrollY') && captureScriptSource.includes('scrollX: captureScrollX') && captureScriptSource.includes('scrollY: captureScrollY') && !captureScriptSource.includes('foreignObjectRendering: true')],
-    ['Modern CSS Color 4 values are converted in the cloned document before rendering', captureScriptSource.includes('function normaliseCaptureCssColours(clonedDocument)') && captureScriptSource.includes('onclone: clonedDocument => normaliseCaptureCssColours(clonedDocument)') && captureScriptSource.includes("node.style.setProperty(property, converted, 'important')") && captureScriptSource.includes('data-bece-capture-colour-node')],
-    ['Blank screenshot output is rejected before the editor opens', captureScriptSource.includes('SCREEN_CAPTURE_RENDERED_BLANK') && captureScriptSource.includes('sampledColours.size < 2')],
+
+
+
+
+
+    ['Live on-screen capture is disabled and cannot create a floating capture bubble', captureScriptSource.includes('function start()') && captureScriptSource.includes('return false;') && !captureScriptSource.includes("const bubble = el('button', 'bug-capture-bubble')")],
+    ['Screenshot Studio keeps manual image upload and image editing available', captureScriptSource.includes("const uploadButton = el('button', 'btn btn-ghost', 'Upload an image')") && captureScriptSource.includes("uploadButton.addEventListener('click', () => fileInput.click())") && captureScriptSource.includes('function editFile(file, onDone, onCancel)') && captureScriptSource.includes('Capture this app screen · Coming soon')],
+    ['Bug form disables Show on App but keeps file upload and camera options', source.includes("const showAppBtn = elx('button', 'btn btn-primary btn-sm bug-coming-soon', 'Show on App · Coming soon')") && source.includes('showAppBtn.disabled = true') && source.includes("const attachBtn = elx('button', 'btn btn-ghost btn-sm', 'Upload screenshot')") && source.includes("const cameraBtn = elx('button', 'btn btn-ghost btn-sm', 'Take photo')")],
+    ['Bug reports can be sent without screenshots', source.includes('attachmentCount: 0') && source.includes('hasScreenshot: false') && source.includes('for (const shot of screenshots)')],
     ['Screenshot annotation supports mouse, touch panning and two-finger pinch navigation', source.includes("viewport.addEventListener('pointerdown'") && source.includes("viewport.addEventListener('pointermove'") && source.includes('function beginGesture()') && source.includes('function updateGesture()') && source.includes('setPointerCapture') && source.includes("addEventListener('wheel'")],
     ['Annotation editor includes pen, highlighter, arrows, rectangles, ellipses and privacy cover', ['pen', 'highlight', 'arrow', 'rect', 'ellipse', 'cover'].every(tool => captureScriptSource.includes("['" + tool + "'"))],
     ['Screenshot editor exposes PNG/JPEG download and activation-safe clipboard-copy actions', captureScriptSource.includes('secondaryActions.append(exportFormatLabel, download, copyImageButton)') && captureScriptSource.includes('actions.append(cancel, save, exportToggle, secondaryActions)') && captureScriptSource.includes("new Option('PNG', 'image/png')") && captureScriptSource.includes("new Option('JPEG', 'image/jpeg')") && captureScriptSource.includes("new ClipboardItemClass({ 'image/png': blobPromise })") && captureScriptSource.includes('clipboard.write([item])')],
-    ['Screen capture preserves the app section and route that was captured', captureScriptSource.includes('sourceMeta.screen') && captureScriptSource.includes('sourceMeta.route')],
-    ['Screen capture reports its failing stage and safe error detail', captureScriptSource.includes('[BECE bug capture] Failed during') && captureScriptSource.includes('Capture failed during')],
+
+
     ['Privacy cover, blur and pixelation are baked into the privacy-safe original', captureScriptSource.includes("const isPrivacyLayer = stroke => ['cover', 'blur', 'pixelate'].includes(stroke.tool)") && captureScriptSource.includes('const privacyStrokes = strokes.filter(stroke => isPrivacyLayer(stroke))') && captureScriptSource.includes('privacyStrokes.forEach(stroke => drawStroke(originalContext, { ...stroke, visible: true }, privacyBase))')],
     ['Screenshot Studio eraser clears annotation marks without erasing the screenshot base', captureScriptSource.includes("const markLayer = document.createElement('canvas')") && captureScriptSource.includes('annotationLayers.forEach(stroke => drawStroke(markContext, stroke, image))') && captureScriptSource.includes('out.drawImage(markLayer, 0, 0)') && captureScriptSource.includes("ctx.globalCompositeOperation = 'destination-out'")],
     ['Locked privacy effects render above ordinary annotations and eraser strokes', captureScriptSource.includes("strokes.filter(stroke => stroke.tool !== 'crop' && !isPrivacyLayer(stroke) && stroke.visible !== false)") && captureScriptSource.includes('strokes.filter(isPrivacyLayer)') && captureScriptSource.includes('annotationLayers.forEach(stroke => drawStroke(markContext, stroke, image))')],
@@ -255,11 +259,11 @@ async function main() {
     ['Resize mode uses round corner grips and Rotate mode uses a separate purple handle', captureScriptSource.includes('selectionCtx.arc(point.x, point.y, radius * 0.76') && captureScriptSource.includes("selectionCtx.fillText('↻'") && captureScriptSource.includes("activeTransformMode === 'resize'") && captureScriptSource.includes("activeTransformMode === 'rotate'")],
     ['Screenshot Studio avoids rebuilding the layer list during every pointer redraw', captureScriptSource.includes('let lastLayerListSignature = null') && captureScriptSource.includes('if (layerListSignature === lastLayerListSignature) return;')],
     ['Annotation editor supports undo, redo, clear, slider zoom and zoom buttons', captureScriptSource.includes("const undoAction = () =>") && captureScriptSource.includes("const redoAction = () =>") && captureScriptSource.includes("const clearAction = () =>") && captureScriptSource.includes("controls.slider.addEventListener('input'") && captureScriptSource.includes('controls.zoomIn') && captureScriptSource.includes('controls.zoomOut')],
-    ['Image upload and camera fallback are available', source.includes("filePicker.accept = 'image/*'") && source.includes("cameraPicker.setAttribute('capture', 'environment')")],
+    ['Image upload and camera fallback remain available while live capture is paused', source.includes("filePicker.accept = 'image/*'") && source.includes("cameraPicker.setAttribute('capture', 'environment')") && captureScriptSource.includes('function editFile(file, onDone, onCancel)')],
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
-    ['Bug capture feature has responsive phone and desktop styling', source.includes('.bug-capture-bubble') && source.includes('.bug-editor-overlay') && source.includes('@media (max-width:700px)') && source.includes('@media (max-width:380px)')],
-    ['PWA cache includes the updated screenshot capture and editor UI', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes("'./css/app.css'") && serviceWorkerSource.includes('bece-v157')],
+
+    ['PWA cache includes the updated screenshot capture and editor UI', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes("'./css/app.css'") && serviceWorkerSource.includes('bece-v158')],
     ['Test preview notice stays out of bug-report and staff screens', source.includes('body:has(.bug-ov) #bece-test-preview-banner') && source.includes('body:has(#screen-admin:not([hidden])) #bece-test-preview-banner')],
     ['Public GitHub issues are anonymous tracking references; private notes and unapproved screenshots stay out', gemsWorkerSource.includes('The author deliberately published this report in BECE Hub.') && gemsWorkerSource.includes('This GitHub issue is an anonymous tracking reference') && !gemsWorkerSource.includes("bugStringField(report, 'text')")],
     ['GitHub issue lookup includes the required issue qualifier and remains idempotent', gemsWorkerSource.includes('is:issue in:body') && gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
@@ -897,9 +901,11 @@ async function main() {
                 await studioEntryButton.click();
                 const studioLauncher = page.locator('[aria-label="Open Screenshot Studio"]');
                 await studioLauncher.waitFor({ state: 'visible', timeout: 5000 });
-                if (!(await studioLauncher.getByRole('button', { name: 'Capture this app screen' }).count())
-                    || !(await studioLauncher.getByRole('button', { name: 'Upload an image' }).count())) {
-                  report.failures.push(`${viewport.name}/friends-me: Screenshot Studio launcher is missing capture or upload options`);
+                const comingSoonCapture = studioLauncher.getByRole('button', { name: 'Capture this app screen · Coming soon', exact: true });
+                const manualUpload = studioLauncher.getByRole('button', { name: 'Upload an image', exact: true });
+                if (!(await comingSoonCapture.count()) || !(await comingSoonCapture.isDisabled())
+                    || !(await manualUpload.count()) || !(await manualUpload.isEnabled())) {
+                  report.failures.push(`${viewport.name}/friends-me: live capture should be disabled as Coming soon while manual image upload remains enabled`);
                 }
                 const launcherGeometry = await studioLauncher.evaluate(root => {
                   const card = root.querySelector('.bug-studio-entry-card');
@@ -1190,11 +1196,21 @@ async function main() {
                   report.screenshots.push(formShot);
                 }
                 await screenshotsSection.locator('summary').click({ timeout: 5000 });
-                for (const [label, iconName] of [['Upload screenshot', 'upload'], ['Take photo', 'camera'], ['Show on App', 'capture']]) {
+                for (const [label, iconName, disabled] of [
+                  ['Upload screenshot', 'upload', false],
+                  ['Take photo', 'camera', false],
+                  ['Show on App · Coming soon', 'capture', true]
+                ]) {
                   const action = reportDialog.getByRole('button', { name: label, exact: true });
-                  if (!(await action.isVisible()) || await action.locator('svg.bug-ui-icon[data-bug-ui-icon="' + iconName + '"]').count() !== 1) {
-                    report.failures.push(`${viewport.name}/bug-form: ${label} is missing its visible ${iconName} icon.`);
+                  if (!(await action.isVisible())
+                    || await action.locator('svg.bug-ui-icon[data-bug-ui-icon="' + iconName + '"]').count() !== 1
+                    || (await action.isDisabled()) !== disabled) {
+                    report.failures.push(`${viewport.name}/bug-form: ${label} availability or ${iconName} icon is incorrect.`);
                   }
+                }
+                const sendWithoutImage = reportDialog.getByRole('button', { name: 'Send report', exact: true });
+                if (!(await sendWithoutImage.isEnabled())) {
+                  report.failures.push(`${viewport.name}/bug-form: Send report must remain enabled when no screenshot is attached.`);
                 }
                 if (['phone-320', 'phone-390'].includes(viewport.name)) {
                   const screenshotShot = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, 'bug-report-form-screenshots.png');
@@ -1291,210 +1307,62 @@ async function main() {
           } catch {}
         }
       }
-      // Exercise the actual floating-bubble -> current page -> editor -> annotation
-      // pipeline at every viewport. html2canvas is stubbed so the test does not
-      // depend on third-party CDN availability or capture CI chrome.
-      let bugCaptureStage = 'setup';
-      let realCapturePassed = null;
+      // Live on-screen capture is paused. Continue testing manual image upload,
+      // the annotation editor, privacy masks, project saving and screenshot viewing.
+      let bugCaptureStage = 'verify live capture is disabled';
+      let liveCaptureDisabledPassed = false;
+      let bubblePersisted = false;
       try {
-        // Exercise the real CDN-backed html2canvas flow on one phone and one
-        // desktop viewport. The deterministic stub below still tests editor
-        // drawing, privacy masking, saving and viewer behavior at every size.
-        if (['phone-390', 'desktop-1366'].includes(viewport.name)) {
-          bugCaptureStage = 'real current-screen capture';
-          await page.evaluate(async () => {
-            const spacer = document.createElement('div');
-            spacer.id = 'bece-capture-scroll-audit-spacer';
-            spacer.style.cssText = 'height:1800px;pointer-events:none;';
-            document.body.append(spacer);
-            window.scrollTo(0, 680);
-            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-
-            const marker = document.createElement('div');
-            marker.id = 'bece-capture-scroll-audit-marker';
-            const markerTop = Math.max(170, Math.min(330, Math.round(window.innerHeight * .52)));
-            const markerLeft = Math.max(24, Math.min(72, Math.round(window.innerWidth * .12)));
-            marker.style.cssText = 'position:absolute;left:' + markerLeft + 'px;top:' + (window.scrollY + markerTop)
-              + 'px;width:64px;height:64px;background:rgb(255,0,204);z-index:2147483000;pointer-events:none;';
-            document.body.append(marker);
-            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-            const markerBounds = marker.getBoundingClientRect();
-            window.__beceRealCaptureTest = {
-              editorOpened: false,
-              expectedScrollX: window.scrollX,
-              expectedScrollY: window.scrollY,
-              markerLeft: markerBounds.left,
-              markerTop: markerBounds.top
-            };
-            window.BeceBugCapture.start({
-              onDone: () => { window.__beceRealCaptureTest.editorOpened = true; },
-              onCancel: () => {}
-            });
-          });
-          const realBubble = page.locator('.bug-capture-bubble');
-          await realBubble.waitFor({ state: 'visible', timeout: 8000 });
-          await realBubble.click({ timeout: 5000 });
-          await page.getByRole('button', { name: 'Capture this screen' }).click({ timeout: 5000 });
-          await page.waitForFunction(() => {
-            const panelText = document.querySelector('.bug-capture-panel p')?.textContent || '';
-            return !!document.querySelector('.bug-editor-overlay') ||
-              panelText.includes('Capture failed during') ||
-              panelText.includes('could not load');
-          }, null, { timeout: 30000 });
-          const realCapture = await page.evaluate(() => ({
-            editor: !!document.querySelector('.bug-editor-overlay'),
-            panelText: document.querySelector('.bug-capture-panel p')?.textContent || ''
-          }));
-          if (!realCapture.editor) {
-            const exit = page.getByRole('button', { name: 'Exit capture mode' });
-            if (await exit.isVisible().catch(() => false)) await exit.click();
-            throw new Error(realCapture.panelText || 'The real screenshot capture did not open the editor.');
-          }
-          await page.locator('.bug-studio-artboard .bug-editor-image').evaluate(image => image.decode());
-          const visibleMarkerCheck = await page.evaluate(() => {
-            const image = document.querySelector('.bug-studio-artboard .bug-editor-image');
-            const expected = window.__beceRealCaptureTest || {};
-            if (!image || !image.naturalWidth || !image.naturalHeight) return { passed: false, reason: 'Screenshot image was not ready.' };
-            const sample = document.createElement('canvas');
-            sample.width = image.naturalWidth;
-            sample.height = image.naturalHeight;
-            const context = sample.getContext('2d', { willReadFrequently: true });
-            context.drawImage(image, 0, 0);
-            const scaleX = image.naturalWidth / window.innerWidth;
-            const scaleY = image.naturalHeight / window.innerHeight;
-            const x = Math.max(0, Math.min(image.naturalWidth - 1, Math.round((expected.markerLeft + 30) * scaleX)));
-            const y = Math.max(0, Math.min(image.naturalHeight - 1, Math.round((expected.markerTop + 30) * scaleY)));
-            const pixel = context.getImageData(x, y, 1, 1).data;
-            return {
-              passed: pixel[0] > 215 && pixel[1] < 45 && pixel[2] > 155,
-              pixel: [pixel[0], pixel[1], pixel[2]],
-              expectedScrollY: expected.expectedScrollY,
-              markerTop: expected.markerTop,
-              imageWidth: image.naturalWidth,
-              imageHeight: image.naturalHeight
-            };
-          });
-          if (!visibleMarkerCheck.passed || visibleMarkerCheck.expectedScrollY < 100) {
-            throw new Error('Scrolled viewport screenshot did not contain the visible test marker: ' + JSON.stringify(visibleMarkerCheck));
-          }
-          if (['phone-320', 'phone-390'].includes(viewport.name)) {
-            const editorScreenshot = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, 'screenshot-studio-default.png');
-            fs.mkdirSync(path.dirname(editorScreenshot), { recursive: true });
-            await page.screenshot({ path: editorScreenshot, fullPage: false, animations: 'disabled' });
-            report.screenshots.push(editorScreenshot);
-          }
-          await page.locator('.bug-editor-overlay').getByRole('button', { name: 'Cancel' }).click();
-          await page.evaluate(() => {
-            document.getElementById('bece-capture-scroll-audit-marker')?.remove();
-            document.getElementById('bece-capture-scroll-audit-spacer')?.remove();
-            window.scrollTo(0, 0);
-          });
-          realCapturePassed = true;
-        }
-
-        await page.evaluate(() => {
-          // Keep this test deterministic: Screenshot Studio always opens in its single editor.
-          window.__beceBugCaptureTest = { done: false, canceled: false, error: '' };
-          window.html2canvas = async (node, options = {}) => {
-            window.__beceBugCaptureTest.captureTargetIsBody = node === document.body;
-            window.__beceBugCaptureTest.hasIgnoreFilter = typeof options.ignoreElements === 'function';
-            window.__beceBugCaptureTest.captureViewport = {
-              x: options.x,
-              y: options.y,
-              scrollX: options.scrollX,
-              scrollY: options.scrollY,
-              liveScrollX: window.scrollX,
-              liveScrollY: window.scrollY
-            };
-            const colourFrame = document.createElement('iframe');
-            colourFrame.setAttribute('aria-hidden', 'true');
-            colourFrame.style.display = 'none';
-            document.body.append(colourFrame);
-            const colourDocument = colourFrame.contentDocument;
-            const colourProbe = colourDocument.createElement('div');
-            colourProbe.style.setProperty('color', 'color(srgb 0.2 0.4 0.6)');
-            colourProbe.style.setProperty('background-color', 'color(srgb 0.7 0.3 0.1 / 0.8)');
-            colourDocument.body.append(colourProbe);
-            window.__beceBugCaptureTest.hasColourNormaliser = typeof options.onclone === 'function';
-            if (typeof options.onclone === 'function') options.onclone(colourDocument);
-            window.__beceBugCaptureTest.normalisedColour = colourProbe.style.getPropertyValue('color');
-            window.__beceBugCaptureTest.normalisedBackground = colourProbe.style.getPropertyValue('background-color');
-            colourFrame.remove();
-            const canvas = document.createElement('canvas');
-            canvas.width = 640;
-            canvas.height = 400;
-            const ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#f5f7fb';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            ctx.fillStyle = '#4b7bec';
-            ctx.fillRect(24, 24, 150, 70);
-            return canvas;
-          };
-          if (!window.BeceBugCapture || typeof window.BeceBugCapture.start !== 'function') {
-            throw new Error('Bug capture module is not loaded.');
-          }
-          window.BeceBugCapture.start({
-            onDone: payload => {
-              window.__beceBugCaptureTest.done = true;
-              window.__beceBugCaptureTest.payload = {
-                original: !!payload.originalData && payload.originalData.startsWith('data:image/jpeg;base64,'),
-                annotated: !!payload.annotatedData && payload.annotatedData.startsWith('data:image/jpeg;base64,'),
-                annotatedData: payload.annotatedData,
-                width: payload.width,
-                height: payload.height,
-                screen: payload.screen,
-                route: payload.route,
-                redactedOriginal: payload.redactedOriginal === true,
-                originalData: payload.originalData,
-              };
-            },
-            onCancel: () => { window.__beceBugCaptureTest.canceled = true; },
-          });
-        });
-        const bubble = page.locator('.bug-capture-bubble');
-        await bubble.waitFor({ state: 'visible', timeout: 8000 });
-        await page.evaluate(() => { window.location.hash = '#/shop'; });
-        await page.waitForFunction(() => document.body.dataset.screen === 'shop', null, { timeout: 10000 });
-        const bubblePersisted = await bubble.isVisible();
-        if (!bubblePersisted) throw new Error('Floating bubble did not persist after internal tab navigation.');
-        await page.evaluate(async () => {
-          const spacer = document.createElement('div');
-          spacer.id = 'bece-capture-scroll-stub-spacer';
-          spacer.style.cssText = 'height:1800px;pointer-events:none;';
-          document.body.append(spacer);
-          window.scrollTo(0, 640);
-          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        });
-        bugCaptureStage = 'open floating bubble';
-        await bubble.click({ timeout: 5000 });
-        bugCaptureStage = 'capture current screen';
-        await page.getByRole('button', { name: 'Capture this screen' }).click({ timeout: 5000 });
-        await page.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 12000 });
-        const capturedOffsets = await page.evaluate(() => window.__beceBugCaptureTest.captureViewport || null);
-        if (!capturedOffsets || capturedOffsets.liveScrollY < 100
-          || capturedOffsets.x !== capturedOffsets.liveScrollX
-          || capturedOffsets.y !== capturedOffsets.liveScrollY
-          || capturedOffsets.scrollY !== capturedOffsets.liveScrollY
-          || capturedOffsets.scrollX !== capturedOffsets.liveScrollX) {
-          throw new Error('Screenshot renderer did not receive the visible viewport crop and scroll offsets: '
-            + JSON.stringify(capturedOffsets));
-        }
-        const colourCheck = await page.evaluate(() => ({
-          supported: window.__beceBugCaptureTest.hasColourNormaliser,
-          foreground: window.__beceBugCaptureTest.normalisedColour,
-          background: window.__beceBugCaptureTest.normalisedBackground
+        const disabledCapture = await page.evaluate(() => ({
+          result: window.BeceBugCapture && window.BeceBugCapture.start(),
+          bubble: !!document.querySelector('.bug-capture-bubble'),
+          panel: !!document.querySelector('.bug-capture-panel')
         }));
-        if (!colourCheck.supported || /\bcolor\(/i.test(colourCheck.foreground)
-          || /\bcolor\(/i.test(colourCheck.background)
-          || !/rgba?\(/i.test(colourCheck.foreground)
-          || !/rgba?\(/i.test(colourCheck.background)) {
-          throw new Error('Modern CSS colours were not converted in the cloned document: '
-            + JSON.stringify(colourCheck));
+        if (!disabledCapture || disabledCapture.result !== false
+          || disabledCapture.bubble || disabledCapture.panel) {
+          throw new Error('Live screen capture must return false and must not create capture controls: '
+            + JSON.stringify(disabledCapture));
         }
-        await page.evaluate(() => {
-          document.getElementById('bece-capture-scroll-stub-spacer')?.remove();
-          window.scrollTo(0, 0);
+        liveCaptureDisabledPassed = true;
+        bugCaptureStage = 'prepare manual image upload';
+        await page.evaluate(async () => {
+          window.__beceBugCaptureTest = { done: false, canceled: false, error: '' };
+          if (!window.BeceBugCapture || typeof window.BeceBugCapture.editFile !== 'function') {
+            throw new Error('Manual Screenshot Studio image upload is unavailable.');
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = 640;
+          canvas.height = 400;
+          const context = canvas.getContext('2d');
+          if (!context) throw new Error('Could not create the manual-upload audit image.');
+          context.fillStyle = '#f5f7fb';
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.fillStyle = '#4b7bec';
+          context.fillRect(24, 24, 150, 70);
+          const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+          if (!blob) throw new Error('Could not encode the manual-upload audit image.');
+          const file = new File([blob], 'bece-manual-upload-audit.png', { type: 'image/png' });
+          window.BeceBugCapture.editFile(file, payload => {
+            window.__beceBugCaptureTest.done = true;
+            window.__beceBugCaptureTest.payload = {
+              original: !!payload.originalData && payload.originalData.startsWith('data:image/jpeg;base64,'),
+              annotated: !!payload.annotatedData && payload.annotatedData.startsWith('data:image/jpeg;base64,'),
+              annotatedData: payload.annotatedData,
+              width: payload.width,
+              height: payload.height,
+              screen: payload.screen,
+              route: payload.route,
+              redactedOriginal: payload.redactedOriginal === true,
+              originalData: payload.originalData
+            };
+          }, () => { window.__beceBugCaptureTest.canceled = true; });
         });
+        bugCaptureStage = 'open manual upload editor';
+        await page.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 12000 });
+        await page.locator('.bug-studio-artboard .bug-editor-image').evaluate(image => image.decode());
+      } catch (error) {
+        report.failures.push(viewport.name + '/bug-capture [' + bugCaptureStage + ']: ' + String(error));
+      }
 
         const studioShell = page.locator('.bug-studio-shell');
         await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -2889,7 +2757,7 @@ async function main() {
           pointerDrawing: true, pan: transformBeforePan !== transformAfterPan,
           pinchZoom: transformBeforePinch !== transformAfterPinch,
           viewerPinchZoom: viewerZoomBefore !== viewerZoomAfter,
-          realCurrentScreenCapture: realCapturePassed,
+          liveCurrentScreenCaptureDisabled: liveCaptureDisabledPassed,
           undo: inkAfterUndo === 0, redo: inkAfterRedo > 0,
           privacyCoverAppliedToOriginal: redactionPixel,
           imagePayload: {
@@ -2900,7 +2768,7 @@ async function main() {
             height: outcome.payload.height,
           },
         });
-        console.log('Bug capture interaction passed — ' + viewport.name);
+        console.log('Manual screenshot upload/editor interaction passed — ' + viewport.name);
       } catch (error) {
         report.failures.push(viewport.name + '/bug-capture [' + bugCaptureStage + ']: ' + String(error));
       }

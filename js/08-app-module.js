@@ -3435,14 +3435,17 @@ const Bugs = (() => {
     cameraPicker.type = 'file'; cameraPicker.accept = 'image/*'; cameraPicker.setAttribute('capture', 'environment'); cameraPicker.hidden = true;
     const attachBtn = elx('button', 'btn btn-ghost btn-sm', 'Upload screenshot');
     const cameraBtn = elx('button', 'btn btn-ghost btn-sm', 'Take photo');
-    const showAppBtn = elx('button', 'btn btn-primary btn-sm', 'Show on App');
+    const showAppBtn = elx('button', 'btn btn-primary btn-sm bug-coming-soon', 'Show on App · Coming soon');
     [attachBtn, cameraBtn, showAppBtn].forEach(button => { button.type = 'button'; });
+    showAppBtn.disabled = true;
+    showAppBtn.title = 'Live on-screen capture is temporarily disabled. Upload an image or take a photo instead.';
+    showAppBtn.setAttribute('aria-label', 'Show on App — Coming soon');
     bugUiDecorateAction(attachBtn, 'upload');
     bugUiDecorateAction(cameraBtn, 'camera');
     bugUiDecorateAction(showAppBtn, 'capture');
     const shotPreview = elx('div', 'bug-shot-preview'); shotPreview.hidden = true;
     const shotActions = elx('div', 'bug-attach-actions', attachBtn, cameraBtn, showAppBtn);
-    const shotHint = elx('p', 'adm-info bug-shot-hint', 'Add up to 15 screenshots. Choose several images at once, take photos, or use Show on App to capture different BECE Hub screens.');
+    const shotHint = elx('p', 'adm-info bug-shot-hint', 'Screenshots are optional. Upload an image or take a photo; on-screen capture is coming soon. You can still send your report without a screenshot.');
     const showShot = () => {
       shotPreview.replaceChildren();
       if (!screenshots.length) { shotPreview.hidden = true; return; }
@@ -3502,19 +3505,6 @@ const Bugs = (() => {
     });
     attachBtn.onclick = () => filePicker.click();
     cameraBtn.onclick = () => cameraPicker.click();
-    showAppBtn.onclick = () => {
-      if (!window.BeceBugCapture) return App.toast('App capture is not available. Reload and try again.', 'warn');
-      document.removeEventListener('keydown', esc);
-      ov.hidden = true;
-      const restoreReportForm = () => {
-        ov.hidden = false;
-        document.addEventListener('keydown', esc);
-      };
-      window.BeceBugCapture.start({
-        onDone: data => { setShot(data); restoreReportForm(); },
-        onCancel: restoreReportForm
-      });
-    };
     cat.className = 'adm-sel'; cat.setAttribute('aria-label', 'What kind of problem');
     const categoryOptions = (S.bugTaxonomy && S.bugTaxonomy.categories && S.bugTaxonomy.categories.length)
       ? S.bugTaxonomy.categories : defaultTaxonomy.categories;
