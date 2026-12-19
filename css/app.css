@@ -8162,3 +8162,72 @@ body:has(.bug-public-ov) #bece-test-preview-banner,
 body:has(#screen-admin:not([hidden])) #bece-test-preview-banner {
   display:none!important;
 }
+
+
+/* r102 — the main report fields must grow to their full content height.
+   Use a vertical, non-shrinking section stack inside the independently
+   scrollable form pane; opening optional panels must never squeeze the
+   required title, priority or description fields into a clipped card. */
+@media (max-width:700px) {
+  .bug-form-scroll {
+    display:flex!important;
+    flex-direction:column!important;
+    align-items:stretch!important;
+    justify-content:flex-start!important;
+    gap:9px!important;
+    min-width:0!important;
+    min-height:0!important;
+    width:100%!important;
+    height:100%!important;
+    max-height:100%!important;
+    overflow-x:hidden!important;
+    overflow-y:auto!important;
+    overscroll-behavior-y:contain!important;
+    -webkit-overflow-scrolling:touch!important;
+  }
+  .bug-form-scroll > .bug-form-section,
+  .bug-form-scroll > .bug-form-device-note,
+  .bug-form-scroll > .pin-msg,
+  .bug-form-scroll > .bug-form-recent {
+    flex:0 0 auto!important;
+    width:100%!important;
+    min-width:0!important;
+    max-width:100%!important;
+  }
+  .bug-form-scroll > .bug-form-section {
+    height:auto!important;
+    max-height:none!important;
+  }
+  .bug-form-section-primary {
+    display:block!important;
+    height:auto!important;
+    min-height:min-content!important;
+    max-height:none!important;
+    overflow:visible!important;
+    contain:none!important;
+  }
+  .bug-form-section-primary > .bug-form-section-body {
+    display:grid!important;
+    grid-auto-rows:max-content!important;
+    align-content:start!important;
+    height:auto!important;
+    min-height:min-content!important;
+    max-height:none!important;
+    overflow:visible!important;
+  }
+  .bug-form-section-primary .adm-lbl,
+  .bug-form-section-primary .adm-search,
+  .bug-form-section-primary .adm-sel,
+  .bug-form-section-primary .adm-ta,
+  .bug-form-section-primary .adm-info {
+    position:relative!important;
+    flex:none!important;
+    grid-column:1/-1!important;
+    min-width:0!important;
+    max-width:100%!important;
+  }
+  .bug-form-section-primary .adm-ta {
+    min-height:124px!important;
+    height:auto!important;
+  }
+}
