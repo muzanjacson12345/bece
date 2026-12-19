@@ -921,7 +921,7 @@ async function main() {
               await studioEntry.waitFor({ state: 'visible', timeout: 5000 });
               if (!(await studioEntry.getByRole('button', { name: 'Capture this app screen' }).count())
                   || !(await studioEntry.getByRole('button', { name: 'Upload an image' }).count())) {
-                report.failures.push(`${viewport.name}/profile: Screenshot Studio is missing capture or upload actions`);
+                report.failures.push(`${viewport.name}/profile: Screenshot Studio launcher is missing capture or upload options`);
               }
               await studioEntry.getByRole('button', { name: 'Close', exact: true }).click();
             }
@@ -1020,7 +1020,6 @@ async function main() {
             } else {
               report.staffPanelChecks.push({ viewport: viewport.name, available: false, note: 'No staff session is present in the audit browser context.' });
             }
-          }
         } catch (error) {
           report.failures.push(`${viewport.name}/${route.name}: ${String(error)}`);
           const fallback = path.join('artifacts/ui-audit/screenshots', viewport.name, `${route.name}-error.png`);
