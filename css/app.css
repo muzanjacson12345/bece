@@ -5539,3 +5539,228 @@ pre, code { overflow-wrap: anywhere; }
   .bug-project-local-card { grid-template-columns:68px minmax(0,1fr); }
   .bug-project-thumbnail { width:68px; height:62px; }
 }
+
+
+/* BECE Hub mobile icon and control polish — Screenshot Studio + bug reports */
+.bug-studio-icon,
+.bug-ui-icon {
+  display:inline-block;
+  flex:0 0 auto;
+  width:16px;
+  height:16px;
+  vertical-align:middle;
+  pointer-events:none;
+}
+.bug-studio-has-icon,
+.bug-ui-icon-button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+}
+.bug-studio-button-label { min-width:0; line-height:1.12; }
+.bug-studio-icon-only { width:36px; min-width:36px; padding:5px; }
+.bug-studio-brand-icon { display:grid; place-items:center; }
+.bug-studio-brand-icon .bug-studio-icon { width:21px; height:21px; }
+.bug-studio-tool-button .bug-studio-icon { width:15px; height:15px; }
+.bug-studio-tool-group-toggle {
+  display:inline-flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:7px;
+}
+.bug-studio-tool-group-toggle .bug-studio-icon { width:13px; height:13px; }
+.bug-studio-tool-group-toggle .bug-studio-icon { transition:transform .18s ease; }
+.bug-studio-tool-group[data-expanded='true'] .bug-studio-tool-group-toggle .bug-studio-icon {
+  transform:rotate(180deg);
+}
+.bug-studio-adjustment-row .bug-studio-has-icon { gap:5px; }
+.bug-studio-adjustment-row .bug-studio-has-icon .bug-studio-icon { width:14px; height:14px; }
+.bug-studio-adjustment-control > .bug-studio-icon {
+  width:14px; height:14px; flex:0 0 auto; color:var(--muted);
+}
+.bug-studio-resize-row > strong,
+.bug-studio-resize-control,
+.bug-studio-aspect-lock {
+  display:inline-flex; align-items:center; gap:6px;
+}
+.bug-studio-resize-row > strong > .bug-studio-icon,
+.bug-studio-resize-control > .bug-studio-icon,
+.bug-studio-aspect-lock > .bug-studio-icon {
+  width:14px; height:14px; flex:0 0 auto;
+}
+.bug-studio-zoom .bug-studio-icon { width:15px; height:15px; }
+.bug-studio-zoom .bug-studio-icon-only { width:36px; min-width:36px; min-height:36px; }
+.bug-studio-actions .bug-studio-icon,
+.bug-studio-secondary-actions .bug-studio-icon { width:15px; height:15px; }
+.bug-studio-header-actions .bug-studio-has-icon { min-width:0; }
+.bug-studio-header-actions .bug-studio-icon { width:14px; height:14px; }
+
+.bug-ui-icon { width:15px; height:15px; }
+.bug-ui-icon-button { white-space:nowrap; }
+.bug-ui-field-label { display:flex; align-items:center; gap:7px; }
+.bug-ui-field-label .bug-ui-icon { color:var(--muted); }
+.bug-form-intro h3 {
+  display:flex; align-items:center; gap:8px; min-width:0;
+}
+.bug-form-intro h3 .bug-ui-icon {
+  width:19px; height:19px; color:var(--primary,var(--accent));
+}
+.bug-form-section-summary {
+  display:flex; align-items:center; gap:8px; min-width:0;
+}
+.bug-form-section-summary .bug-ui-icon { color:var(--primary,var(--accent)); }
+.bug-form-head-actions .bug-ui-icon-button { min-height:38px; }
+.bug-form-actions .bug-ui-icon-button { justify-content:center; }
+.bug-attach-actions .bug-ui-icon-button { justify-content:center; }
+.bug-shot-preview-meta .bug-ui-icon-button { align-self:flex-start; }
+
+.bug-board-hero h3 { display:flex; align-items:center; gap:8px; min-width:0; }
+.bug-board-hero h3 .bug-ui-icon {
+  width:19px; height:19px; color:var(--primary,var(--accent));
+}
+.bug-board-search {
+  display:flex; align-items:center; gap:10px; min-width:0;
+  padding:0 12px; border:1px solid var(--line-strong,var(--line));
+  border-radius:12px; background:var(--surface,var(--surface-2));
+  color:var(--muted,var(--ink));
+}
+.bug-board-search > .bug-ui-icon { flex:0 0 auto; color:var(--muted); }
+.bug-board-search input {
+  flex:1 1 auto; min-width:0; width:100%; min-height:44px;
+  padding:8px 0; border:0; outline:0; background:transparent;
+  color:var(--ink); box-shadow:none; font-size:14px;
+}
+.bug-board-search input:focus { outline:0; box-shadow:none; }
+.bug-board-filter {
+  display:flex; align-items:center; gap:7px; min-width:0;
+}
+.bug-board-filter > .bug-ui-icon { flex:0 0 auto; color:var(--muted); }
+.bug-board-filter select { flex:1 1 auto; min-width:0; }
+.bug-board-metric {
+  display:grid; grid-template-columns:19px minmax(0,1fr);
+  align-items:center; column-gap:8px;
+}
+.bug-board-metric > .bug-ui-icon {
+  grid-row:span 2; width:17px; height:17px; color:var(--primary,var(--accent));
+}
+.bug-board-metric strong,
+.bug-board-metric span { min-width:0; }
+.bug-board-chart h4 { display:flex; align-items:center; gap:7px; }
+.bug-board-chart h4 > .bug-ui-icon { width:15px; height:15px; color:var(--muted); }
+.bug-board .adm-who { min-width:0; }
+.bug-board .adm-who > .bug-ui-icon { flex:0 0 auto; color:var(--muted); }
+.bug-board .adm-btns .bug-ui-icon-button { justify-content:center; }
+.bug-board .adm-btns .bug-ui-icon { width:14px; height:14px; }
+
+.bug-studio-has-icon,
+.bug-ui-icon-button,
+.bug-studio-tool-button,
+.bug-studio-layer-toggle {
+  transition:background-color .16s ease,border-color .16s ease,color .16s ease,transform .16s ease;
+}
+.bug-studio-has-icon:active,
+.bug-ui-icon-button:active { transform:scale(.97); }
+.bug-studio-shell button:focus-visible,
+.bug-studio-shell input:focus-visible,
+.bug-card button:focus-visible,
+.bug-card input:focus-visible,
+.bug-board button:focus-visible,
+.bug-board input:focus-visible,
+.bug-board select:focus-visible {
+  outline:2px solid var(--primary,var(--accent));
+  outline-offset:2px;
+}
+@media (max-width:700px) {
+  .bug-studio-header-actions { gap:4px; }
+  .bug-studio-header-actions > button { min-height:38px; padding:5px 7px; font-size:10px; }
+  .bug-studio-header-actions .bug-studio-icon { width:13px; height:13px; }
+  .bug-studio-tools { max-width:100%; }
+  .bug-studio-tool-group-toggle { min-height:35px; padding:5px 7px; }
+  .bug-studio-tool-button .bug-studio-button-label { font-size:9px; }
+  .bug-studio-history .bug-studio-has-icon { min-width:36px; width:36px; min-height:36px; padding:5px; }
+  .bug-studio-history .bug-studio-button-label { display:none; }
+  .bug-studio-history-more .bug-studio-button-label { display:inline; font-size:10px; }
+  .bug-studio-zoom { display:flex; flex-wrap:wrap; align-items:center; gap:5px; }
+  .bug-studio-zoom .bug-editor-zoom { flex:1 1 100px; min-width:0; }
+  .bug-studio-zoom .bug-zoom-button { width:34px; min-width:34px; min-height:34px; }
+  .bug-studio-adjustment-row .bug-tool-button { flex:1 1 30%; min-width:0; min-height:40px; padding:5px 6px; font-size:10px; }
+  .bug-studio-adjustment-row .bug-studio-button-label { white-space:normal; }
+  .bug-studio-adjustment-control { min-width:0; }
+  .bug-studio-resize-row { align-items:center; }
+  .bug-studio-resize-control { min-width:0; }
+  .bug-studio-resize-control input { width:clamp(58px,18vw,100px); min-width:0; }
+  .bug-studio-actions .bug-studio-has-icon { justify-content:center; min-width:0; }
+  .bug-studio-actions .bug-studio-button-label { white-space:normal; text-align:center; }
+
+  .bug-ov {
+    align-items:flex-end;
+    padding:8px max(8px,env(safe-area-inset-right)) max(0px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+  }
+  .bug-card {
+    width:100%; max-width:none; max-height:min(90dvh,820px);
+    border-radius:18px 18px 0 0;
+    padding:14px 12px max(14px,env(safe-area-inset-bottom));
+    gap:9px; overflow:auto; overscroll-behavior:contain;
+  }
+  .bug-form-head { gap:8px; align-items:center; }
+  .bug-form-intro h3 { font-size:17px; }
+  .bug-form-head-actions { flex:0 0 auto; }
+  .bug-form-section { min-width:0; }
+  .bug-form-section-summary { min-height:42px; font-size:12px; }
+  .bug-form-section-body { min-width:0; }
+  .bug-form-section-body .adm-lbl { margin-bottom:4px; }
+  .bug-card .adm-sel,
+  .bug-card .adm-ta,
+  .bug-card input:not([type='file']):not([type='checkbox']) {
+    width:100%; min-width:0; max-width:100%; box-sizing:border-box; font-size:16px;
+  }
+  .bug-card .adm-sel { min-height:44px; }
+  .bug-card .adm-ta { min-height:108px; resize:vertical; }
+  .bug-card .bug-attach-actions {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; width:100%;
+  }
+  .bug-card .bug-attach-actions .btn {
+    min-width:0; min-height:42px; padding:7px 6px; font-size:11px; white-space:normal;
+  }
+  .bug-card .bug-attach-actions .btn:last-child { grid-column:1 / -1; }
+  .bug-card .bug-shot-preview { align-items:flex-start; gap:8px; padding:8px; }
+  .bug-card .bug-shot-preview-item { min-width:0; }
+  .bug-card .bug-shot-preview-item > img { max-width:100%; height:auto; }
+  .bug-card .cz-row.pin-row,
+  .bug-card .bug-form-actions { display:grid; grid-template-columns:.8fr 1.2fr; gap:7px; }
+  .bug-card .bug-form-actions .btn { min-width:0; min-height:44px; padding:8px 6px; font-size:12px; }
+  .bug-board { gap:9px; }
+  .bug-board-hero { padding:12px; }
+  .bug-board-hero h3 { font-size:17px; }
+  .bug-board-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  .bug-board-metric { padding:8px 9px; }
+  .bug-board-metric strong { font-size:17px; }
+  .bug-board-search input { min-height:44px; }
+  .bug-board-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; min-width:0; }
+  .bug-board-filter { min-width:0; }
+  .bug-board-filter select { min-height:40px; font-size:11px; }
+  .bug-board-quick { flex-wrap:nowrap; overflow-x:auto; padding-bottom:3px; scrollbar-width:thin; }
+  .bug-board-quick-chip { flex:0 0 auto; white-space:nowrap; }
+  .bug-board .adm-btns {
+    display:flex; flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px;
+    overscroll-behavior-x:contain; scrollbar-width:thin;
+  }
+  .bug-board .adm-btns .btn { flex:0 0 auto; min-height:40px; white-space:nowrap; }
+  .bug-board .adm-btns .bug-ui-icon { width:14px; height:14px; }
+}
+@media (max-width:380px) {
+  .bug-card { padding-left:10px; padding-right:10px; }
+  .bug-card .bug-form-head { align-items:flex-start; }
+  .bug-form-intro h3 { font-size:15px; }
+  .bug-form-head-actions .btn { padding:6px 7px; font-size:10px; }
+  .bug-board-filters { grid-template-columns:minmax(0,1fr); }
+  .bug-board .adm-btns .btn { padding-inline:8px; font-size:10px; }
+  .bug-studio-resize-control input { width:58px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .bug-studio-has-icon,
+  .bug-ui-icon-button,
+  .bug-studio-tool-button,
+  .bug-studio-layer-toggle { transition:none !important; }
+}
