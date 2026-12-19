@@ -207,6 +207,9 @@ assert.match(capture, /y: 0/);
 assert.match(capture, /scrollX: captureScrollX/);
 assert.match(capture, /scrollY: captureScrollY/);
 assert.ok(capture.includes('SCREEN_CAPTURE_RENDERED_BLANK'));
+assert.ok(capture.includes('function normaliseCaptureCssColours(clonedDocument)'));
+assert.ok(capture.includes('onclone: clonedDocument => normaliseCaptureCssColours(clonedDocument)'));
+assert.ok(capture.includes('data-bece-capture-colour-node'));
 assert.match(capture, /safeBackground/);
 const imageNavigation = section(capture, 'function createImageNavigator', 'function openEditor', 'image navigation');
 assert.match(imageNavigation, /viewport\.style\.touchAction = 'none'/);
@@ -219,6 +222,9 @@ assert.match(imageNavigation, /addEventListener\('wheel'/);
 assert.match(imageNavigation, /state\.zoom = clamp\(nextZoom, 0\.25, 4\)/);
 assert.ok(capture.includes("['move', 'Move', 'Select, move, resize and rotate annotations']"), 'Screenshot Studio exposes the Move tool and its transform instructions');
 assert.ok(capture.includes('bug-studio-rotate-group') && capture.includes('bug-studio-flip-group') && capture.includes('bug-studio-transform-reset'), 'Screenshot Studio groups rotate, flip and reset controls');
+assert.ok(capture.includes("['move', 'move', 'Move'") && capture.includes("['resize', 'resize', 'Resize'")
+  && capture.includes("['rotate', 'rotateRight', 'Rotate'"), 'Screenshot Studio provides distinct layer movement, resize and rotation modes');
+assert.match(styles, /\.bug-studio-transform-mode-button\[aria-pressed="true"\]/);
 assert.match(capture, /function viewAttachment\(input\)/);
 assert.match(capture, /Array\.isArray\(input\)/);
 assert.match(capture, /previous\.addEventListener\('click'/);
@@ -445,7 +451,7 @@ assert.match(responsiveAudit, /Selecting Crop from Focus & frame must keep the s
 assert.match(responsiveAudit, /Every one of the 14 editing tools must be reachable in the one editor/);
 assert.match(html, /id="bece-test-preview-banner"[^>]*data-bug-capture-ignore/);
 assert.match(html, /bece-me-tools-mobile-r103-2026-12-19/);
-assert.match(sw, /bece-v155/);
+assert.match(sw, /bece-v156/);
 assert.match(styles, /\.bug-project-cloud-details\s*\{[\s\S]*background:var\(--surface-2\)/);
 assert.match(styles, /\.bug-project-thumb\s*\{[\s\S]*object-fit:cover/);
 assert.match(styles, /\.bug-project-row-menu\[hidden\]\s*\{ display:none !important; \}/);

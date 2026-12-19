@@ -238,6 +238,7 @@ async function main() {
     ['Show on App keeps a floating bubble and opens current-screen capture', source.includes("'Show on App'") && source.includes('window.BeceBugCapture.start') && source.includes('bug-capture-bubble') && source.includes('Capture this screen')],
     ['Screen capture is limited to the current BECE Hub page and excludes capture controls', source.includes('html2canvas(document.body') && source.includes('ignoreElements: element =>') && source.includes('data-bug-capture-ignore')],
     ['Screenshot crop uses viewport origin plus actual clone scroll offsets and the normal renderer', captureScriptSource.includes('foreignObjectRendering: false') && captureScriptSource.includes('x: 0') && captureScriptSource.includes('y: 0') && captureScriptSource.includes('scrollX: captureScrollX') && captureScriptSource.includes('scrollY: captureScrollY') && !captureScriptSource.includes('foreignObjectRendering: true')],
+    ['Modern CSS Color 4 values are converted in the cloned document before rendering', captureScriptSource.includes('function normaliseCaptureCssColours(clonedDocument)') && captureScriptSource.includes('onclone: clonedDocument => normaliseCaptureCssColours(clonedDocument)') && captureScriptSource.includes("node.style.setProperty(property, converted, 'important')") && captureScriptSource.includes('data-bece-capture-colour-node')],
     ['Blank screenshot output is rejected before the editor opens', captureScriptSource.includes('SCREEN_CAPTURE_RENDERED_BLANK') && captureScriptSource.includes('sampledColours.size < 2')],
     ['Screenshot annotation supports mouse, touch panning and two-finger pinch navigation', source.includes("viewport.addEventListener('pointerdown'") && source.includes("viewport.addEventListener('pointermove'") && source.includes('function beginGesture()') && source.includes('function updateGesture()') && source.includes('setPointerCapture') && source.includes("addEventListener('wheel'")],
     ['Annotation editor includes pen, highlighter, arrows, rectangles, ellipses and privacy cover', ['pen', 'highlight', 'arrow', 'rect', 'ellipse', 'cover'].every(tool => captureScriptSource.includes("['" + tool + "'"))],
@@ -250,15 +251,15 @@ async function main() {
     ['Screenshot Studio uses SVG icons for image transforms, zoom, layers, privacy and export actions', ['rotateLeft','rotateRight','flipHorizontal','flipVertical','reset','zoomOut','zoomIn','fit','layers','edit','eye','eyeOff','lock','chevronUp','chevronDown','download','copy','check'].every(icon => captureScriptSource.includes(icon + ':')) && captureScriptSource.includes('setStudioButtonFace') && captureScriptSource.includes('setStudioButtonFace(el(\'button\', \'btn btn-primary\'), \'check\', \'Use screenshot\')')],
     ['Screenshot Studio action icons animate, including directional undo/redo and rotate/flip', captureScriptSource.includes('const animateStudioButton = (button, motionName) =>') && source.includes('@keyframes bug-studio-history-undo') && source.includes('@keyframes bug-studio-history-redo') && source.includes('@keyframes bug-studio-rotate-left') && source.includes('@keyframes bug-studio-rotate-right') && source.includes('@keyframes bug-studio-flip-horizontal') && source.includes('@keyframes bug-studio-flip-vertical') && source.includes('@media (prefers-reduced-motion:reduce)')],
     ['Mobile image transforms are grouped under Rotate, Flip and Reset with phone-sized controls', captureScriptSource.includes('bug-studio-rotate-group') && captureScriptSource.includes('bug-studio-flip-group') && captureScriptSource.includes('bug-studio-transform-reset') && source.includes('.bug-studio-orientation-row') && source.includes('.bug-studio-transform-group .bug-tool-button')],
-    ['Move mode explains layer movement, corner resize and the purple rotation handle', captureScriptSource.includes('purple handle above it to rotate') && captureScriptSource.includes('Selected layer resize and rotation handles')],
-    ['Selection handles are round resize grips with a labelled purple rotate control', captureScriptSource.includes('selectionCtx.arc(point.x, point.y, radius * 0.78') && captureScriptSource.includes("selectionCtx.fillText('↻'")],
+    ['Selected marks expose distinct Move, Resize and Rotate modes with clear instructions', captureScriptSource.includes("['move', 'move', 'Move', 'Drag the selected mark itself to reposition it.'") && captureScriptSource.includes("['resize', 'resize', 'Resize', 'Choose Resize, then drag a corner dot.'") && captureScriptSource.includes("['rotate', 'rotateRight', 'Rotate', 'Choose Rotate, then drag the purple handle.'") && captureScriptSource.includes('bug-studio-transform-bar')],
+    ['Resize mode uses round corner grips and Rotate mode uses a separate purple handle', captureScriptSource.includes('selectionCtx.arc(point.x, point.y, radius * 0.76') && captureScriptSource.includes("selectionCtx.fillText('↻'") && captureScriptSource.includes("activeTransformMode === 'resize'") && captureScriptSource.includes("activeTransformMode === 'rotate'")],
     ['Screenshot Studio avoids rebuilding the layer list during every pointer redraw', captureScriptSource.includes('let lastLayerListSignature = null') && captureScriptSource.includes('if (layerListSignature === lastLayerListSignature) return;')],
     ['Annotation editor supports undo, redo, clear, slider zoom and zoom buttons', captureScriptSource.includes("const undoAction = () =>") && captureScriptSource.includes("const redoAction = () =>") && captureScriptSource.includes("const clearAction = () =>") && captureScriptSource.includes("controls.slider.addEventListener('input'") && captureScriptSource.includes('controls.zoomIn') && captureScriptSource.includes('controls.zoomOut')],
     ['Image upload and camera fallback are available', source.includes("filePicker.accept = 'image/*'") && source.includes("cameraPicker.setAttribute('capture', 'environment')")],
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
     ['Bug capture feature has responsive phone and desktop styling', source.includes('.bug-capture-bubble') && source.includes('.bug-editor-overlay') && source.includes('@media (max-width:700px)') && source.includes('@media (max-width:380px)')],
-    ['PWA cache includes the updated screenshot capture and editor UI', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes("'./css/app.css'") && serviceWorkerSource.includes('bece-v155')],
+    ['PWA cache includes the updated screenshot capture and editor UI', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes("'./css/app.css'") && serviceWorkerSource.includes('bece-v156')],
     ['Test preview notice stays out of bug-report and staff screens', source.includes('body:has(.bug-ov) #bece-test-preview-banner') && source.includes('body:has(#screen-admin:not([hidden])) #bece-test-preview-banner')],
     ['Public GitHub issues are anonymous tracking references; private notes and unapproved screenshots stay out', gemsWorkerSource.includes('The author deliberately published this report in BECE Hub.') && gemsWorkerSource.includes('This GitHub issue is an anonymous tracking reference') && !gemsWorkerSource.includes("bugStringField(report, 'text')")],
     ['GitHub issue lookup includes the required issue qualifier and remains idempotent', gemsWorkerSource.includes('is:issue in:body') && gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
@@ -1405,6 +1406,20 @@ async function main() {
               liveScrollX: window.scrollX,
               liveScrollY: window.scrollY
             };
+            const colourFrame = document.createElement('iframe');
+            colourFrame.setAttribute('aria-hidden', 'true');
+            colourFrame.style.display = 'none';
+            document.body.append(colourFrame);
+            const colourDocument = colourFrame.contentDocument;
+            const colourProbe = colourDocument.createElement('div');
+            colourProbe.style.setProperty('color', 'color(srgb 0.2 0.4 0.6)');
+            colourProbe.style.setProperty('background-color', 'color(srgb 0.7 0.3 0.1 / 0.8)');
+            colourDocument.body.append(colourProbe);
+            window.__beceBugCaptureTest.hasColourNormaliser = typeof options.onclone === 'function';
+            if (typeof options.onclone === 'function') options.onclone(colourDocument);
+            window.__beceBugCaptureTest.normalisedColour = colourProbe.style.getPropertyValue('color');
+            window.__beceBugCaptureTest.normalisedBackground = colourProbe.style.getPropertyValue('background-color');
+            colourFrame.remove();
             const canvas = document.createElement('canvas');
             canvas.width = 640;
             canvas.height = 400;
@@ -1463,6 +1478,18 @@ async function main() {
           || capturedOffsets.scrollX !== capturedOffsets.liveScrollX) {
           throw new Error('Screenshot renderer did not receive the visible viewport crop and scroll offsets: '
             + JSON.stringify(capturedOffsets));
+        }
+        const colourCheck = await page.evaluate(() => ({
+          supported: window.__beceBugCaptureTest.hasColourNormaliser,
+          foreground: window.__beceBugCaptureTest.normalisedColour,
+          background: window.__beceBugCaptureTest.normalisedBackground
+        }));
+        if (!colourCheck.supported || /\bcolor\(/i.test(colourCheck.foreground)
+          || /\bcolor\(/i.test(colourCheck.background)
+          || !/rgba?\(/i.test(colourCheck.foreground)
+          || !/rgba?\(/i.test(colourCheck.background)) {
+          throw new Error('Modern CSS colours were not converted in the cloned document: '
+            + JSON.stringify(colourCheck));
         }
         await page.evaluate(() => {
           document.getElementById('bece-capture-scroll-stub-spacer')?.remove();
@@ -1968,6 +1995,13 @@ async function main() {
             throw new Error('Rectangle and circle touch gestures did not create two editable layers.');
           }
           await page.locator('.bug-studio-tool-button[data-tool="move"]').click({ timeout: 5000 });
+          const modeButtons = page.locator('.bug-studio-transform-bar');
+          if (!(await modeButtons.isVisible())) throw new Error('Selecting a shape should reveal its Move, Resize and Rotate controls.');
+          const resizeMode = modeButtons.getByRole('button', { name: 'Resize selected mark', exact: true });
+          await resizeMode.click({ timeout: 5000 });
+          if ((await resizeMode.getAttribute('aria-pressed')) !== 'true') {
+            throw new Error('Resize mode should become visibly selected before showing corner handles.');
+          }
           const resizeGesture = await page.locator('.bug-studio-viewport').evaluate(viewport => {
             const overlay=document.querySelector('.bug-studio-selection-overlay');
             const handles=JSON.parse(overlay?.dataset.transformHandles || '{}');
@@ -1987,6 +2021,22 @@ async function main() {
           });
           if (!resizeGesture.ok) throw new Error('Touching and dragging a visible resize handle did not resize the new shape: '
             + JSON.stringify(resizeGesture));
+          const transformPanelBox = await modeButtons.boundingBox();
+          const layerPanelBox = await page.locator('.bug-studio-layers').boundingBox();
+          if (!transformPanelBox || !layerPanelBox || transformPanelBox.left < layerPanelBox.left - 1
+            || transformPanelBox.right > layerPanelBox.right + 1) {
+            throw new Error('Selected mark transform controls overflow the mobile Layers panel.');
+          }
+          const rotateMode = modeButtons.getByRole('button', { name: 'Rotate selected mark', exact: true });
+          await rotateMode.click({ timeout: 5000 });
+          const rotateHandles = await page.locator('.bug-studio-selection-overlay').evaluate(node => ({
+            mode: node.dataset.transformMode,
+            handles: JSON.parse(node.dataset.transformHandles || '{}')
+          }));
+          if (rotateHandles.mode !== 'rotate' || !rotateHandles.handles.rotate
+            || rotateHandles.handles.nw || rotateHandles.handles.se) {
+            throw new Error('Rotate mode must show only the purple rotation handle: ' + JSON.stringify(rotateHandles));
+          }
           if (mobileStudio) await focusToggle.click({ timeout: 5000 });
           await cropTool.click({ timeout: 5000 });
           if ((await cropTool.getAttribute('aria-pressed')) !== 'true') {
@@ -3788,6 +3838,9 @@ async function main() {
           return { x: rect.left + point.x * rect.width / node.width,
             y: rect.top + point.y * rect.height / node.height };
         }, name);
+        const transformBar = propertyPage.locator('.bug-studio-transform-bar');
+        const resizeModeButton = transformBar.getByRole('button', { name: 'Resize selected mark', exact: true });
+        await resizeModeButton.click({ timeout: 5000 });
         const initialFontSize = Number(await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-font-size'));
         const resizePoint = await selectionHandleClientPoint('se');
         const resizeViewport = await propertyPage.locator('.bug-editor-viewport').boundingBox();
@@ -3809,6 +3862,7 @@ async function main() {
             viewportMode: await propertyPage.locator('.bug-editor-viewport').getAttribute('data-navigation-mode')
           }));
         }
+        await transformBar.getByRole('button', { name: 'Rotate selected mark', exact: true }).click({ timeout: 5000 });
         const rotationTargets = await propertyPage.locator('.bug-studio-selection-overlay').evaluate(node => {
           const handles = JSON.parse(node.dataset.transformHandles || '{}');
           const point = handles.rotate, center = handles.center;

@@ -756,6 +756,75 @@
     return libraryPromise;
   }
 
+  function normaliseCaptureCssColours(clonedDocument) {
+    if (!clonedDocument || !clonedDocument.documentElement) return;
+    const view = clonedDocument.defaultView || window;
+    const colourCanvas = clonedDocument.createElement('canvas');
+    colourCanvas.width = 1;
+    colourCanvas.height = 1;
+    const colourContext = colourCanvas.getContext('2d', { willReadFrequently: true });
+    if (!colourContext) throw new Error('SCREEN_CAPTURE_COLOUR_NORMALISATION_UNAVAILABLE');
+
+    const colourToRgba = token => {
+      colourContext.fillStyle = '#ff00fe';
+      const sentinel = colourContext.fillStyle;
+      try {
+        colourContext.fillStyle = token;
+      } catch {
+        throw new Error('SCREEN_CAPTURE_COLOUR_NORMALISATION_FAILED');
+      }
+      if (colourContext.fillStyle === sentinel) {
+        throw new Error('SCREEN_CAPTURE_COLOUR_NORMALISATION_FAILED');
+      }
+      colourContext.clearRect(0, 0, 1, 1);
+      colourContext.fillStyle = token;
+      colourContext.fillRect(0, 0, 1, 1);
+      const pixel = colourContext.getImageData(0, 0, 1, 1).data;
+      return 'rgba(' + pixel[0] + ', ' + pixel[1] + ', ' + pixel[2] + ', '
+        + Number((pixel[3] / 255).toFixed(3)) + ')';
+    };
+    const convertValue = value => String(value).replace(/\bcolor\([^()]*\)/gi, colourToRgba);
+    const pseudoRules = [];
+    let pseudoIndex = 0;
+
+    clonedDocument.querySelectorAll('*').forEach(node => {
+      const computed = view.getComputedStyle(node);
+      for (let index = 0; index < computed.length; index += 1) {
+        const property = computed.item(index);
+        const value = computed.getPropertyValue(property);
+        if (!/\bcolor\(/i.test(value)) continue;
+        const converted = convertValue(value);
+        if (converted !== value) node.style.setProperty(property, converted, 'important');
+      }
+
+      ['::before', '::after'].forEach(pseudo => {
+        const pseudoStyle = view.getComputedStyle(node, pseudo);
+        if (!pseudoStyle || !pseudoStyle.length) return;
+        const declarations = [];
+        for (let index = 0; index < pseudoStyle.length; index += 1) {
+          const property = pseudoStyle.item(index);
+          const value = pseudoStyle.getPropertyValue(property);
+          if (!/\bcolor\(/i.test(value)) continue;
+          const converted = convertValue(value);
+          if (converted !== value) declarations.push(property + ':' + converted + ' !important');
+        }
+        if (!declarations.length) return;
+        const key = node.getAttribute('data-bece-capture-colour-node')
+          || ('capture-colour-' + (++pseudoIndex));
+        node.setAttribute('data-bece-capture-colour-node', key);
+        pseudoRules.push('[data-bece-capture-colour-node="' + key + '"]' + pseudo
+          + '{' + declarations.join(';') + '}');
+      });
+    });
+
+    if (pseudoRules.length) {
+      const style = clonedDocument.createElement('style');
+      style.setAttribute('data-bece-capture-colour-normaliser', '');
+      style.textContent = pseudoRules.join('\\n');
+      (clonedDocument.head || clonedDocument.documentElement).append(style);
+    }
+  }
+
   function readFile(file) {
     return new Promise((resolve, reject) => {
       if (!file || !/^image\/(jpeg|png|webp|gif|avif|heic|heif)$/i.test(file.type || '')) {
@@ -1142,7 +1211,7 @@
           : null;
         if (target && target.id !== undefined && target.id !== null) {
           interaction = {
-            type: target.locked ? 'select-layer' : 'move-layer',
+            type: target.locked || activeTransformMode !== 'move' ? 'select-layer' : 'move-layer',
             id: event.pointerId,
             layerId: target.id,
             startPoint: point,
@@ -1440,6 +1509,8 @@
       ];
       let currentTool = mobileEditor ? 'pen' : 'move';
       let selectedLayerId = null;
+      let activeTransformMode = 'move';
+      let redrawSelectionOverlay = () => {};
       let nextLayerId = 1;
       const toolButtons = new Map();
       const toolbar = el('div', 'bug-editor-toolbar bug-studio-tools');
@@ -1780,7 +1851,43 @@
         layerToggle.setAttribute('aria-label', expanded ? 'Hide screenshot layers' : 'Show screenshot layers');
       });
       layerHead.append(el('strong', '', 'Layers'), layerCount, layerToggle, editLayerButton);
-      const layerHint = el('p', 'bug-studio-layer-hint', 'Select a layer to edit its properties. Privacy effects remain locked on.');
+      const layerHint = el('p', 'bug-studio-layer-hint', 'Select a mark to move it, resize it or rotate it.');
+      const transformBar = el('section', 'bug-studio-transform-bar');
+      transformBar.hidden = true;
+      transformBar.setAttribute('aria-label', 'Selected mark movement and transform controls');
+      const transformBarTitle = el('strong', 'bug-studio-transform-bar-title', 'Selected mark');
+      const transformModeButtons = new Map();
+      const transformModeHint = el('p', 'bug-studio-transform-mode-hint',
+        'Drag the mark itself to move it.');
+      const transformModeRow = el('div', 'bug-studio-transform-mode-row');
+      [
+        ['move', 'move', 'Move', 'Drag the selected mark itself to reposition it.'],
+        ['resize', 'resize', 'Resize', 'Choose Resize, then drag a corner dot.'],
+        ['rotate', 'rotateRight', 'Rotate', 'Choose Rotate, then drag the purple handle.']
+      ].forEach(([mode, icon, label, hint]) => {
+        const button = setStudioButtonFace(
+          el('button', 'bug-tool-button bug-studio-transform-mode-button'),
+          icon,
+          label
+        );
+        button.type = 'button';
+        button.dataset.transformMode = mode;
+        button.setAttribute('aria-label', label + ' selected mark');
+        button.setAttribute('aria-pressed', String(mode === activeTransformMode));
+        button.addEventListener('click', () => {
+          activeTransformMode = mode;
+          transformBar.dataset.mode = mode;
+          transformModeButtons.forEach((item, key) => {
+            item.setAttribute('aria-pressed', String(key === mode));
+          });
+          transformModeHint.textContent = hint;
+          redrawSelectionOverlay();
+          animateStudioButton(button, 'tap');
+        });
+        transformModeButtons.set(mode, button);
+        transformModeRow.append(button);
+      });
+      transformBar.append(transformBarTitle, transformModeRow, transformModeHint);
       const layerList = el('div', 'bug-studio-layer-list');
       const layerProperties = el('section', 'bug-studio-layer-properties');
       layerProperties.hidden = true;
@@ -1825,12 +1932,12 @@
       propertyFontLabel.append(propertyFont);
       layerPropertiesGrid.append(propertyColourLabel, propertyWidthLabel, propertyTextLabel, propertyFontLabel);
       layerProperties.append(layerPropertiesHead, layerPropertiesHint, layerPropertiesGrid);
-      layerPanel.append(layerHead, layerHint, layerList, layerProperties);
+      layerPanel.append(layerHead, layerHint, transformBar, layerList, layerProperties);
       workspace.append(viewport);
       if (!mobileEditor) workspace.append(layerPanel);
 
       const help = el('div', 'bug-editor-help bug-studio-help',
-        'Move mode: tap a mark to select it. Drag inside to move, a corner handle to resize, or the purple handle above it to rotate. Drag empty space to pan; pinch to zoom.');
+        'Tap a mark to select it. Then choose Move, Resize or Rotate in the Selected mark controls. Drag empty space to pan; pinch to zoom.');
 
       // Every tool lives in one of the three always-accessible categories.
 
@@ -2452,19 +2559,21 @@
         if (!selected || isPrivacyLayer(selected) || selected.tool === 'crop') return null;
         const geometry = getLayerGeometry(selected, scale);
         if (!geometry) return null;
-        const radius = Math.max(22 / Math.max(0.05, scale), 12);
+        const radius = Math.max(26 / Math.max(0.05, scale), 14);
         const common = {
           id: selected.id, layerId: selected.id, center: geometry.center,
           startPoints: selected.points.map(item => ({ x: item.x, y: item.y })),
           startFontSize: Number(selected.fontSize) || 24,
           startWidth: Number(selected.width) || 1, moved: false
         };
-        if (Math.hypot(point.x - geometry.rotateHandle.x, point.y - geometry.rotateHandle.y) <= radius) {
+        if (activeTransformMode === 'rotate') {
+          if (Math.hypot(point.x - geometry.rotateHandle.x, point.y - geometry.rotateHandle.y) > radius) return null;
           return {
             ...common, type: 'rotate-layer', startRotation: geometry.rotation,
             startAngle: Math.atan2(point.y - geometry.center.y, point.x - geometry.center.x)
           };
         }
+        if (activeTransformMode !== 'resize') return null;
         const names = ['nw', 'ne', 'se', 'sw'];
         const rawCorners = [
           { x: geometry.bounds.left, y: geometry.bounds.top },
@@ -2484,7 +2593,7 @@
         }
         return null;
       };
-      const redrawSelectionOverlay = () => {
+      redrawSelectionOverlay = () => {
         if (!selectionCtx) return;
         selectionCtx.clearRect(0, 0, selectionCanvas.width, selectionCanvas.height);
         const selected = findSelectedLayer();
@@ -2497,11 +2606,14 @@
           ? getLayerGeometry(selected, scale) : null;
         selectionCanvas.dataset.selectedLayerCenter = geometry ? JSON.stringify(geometry.center) : '';
         const handles = {};
-        if (geometry && canTransform) {
+        selectionCanvas.dataset.transformMode = activeTransformMode;
+        if (geometry && canTransform && activeTransformMode === 'resize') {
           ['nw', 'ne', 'se', 'sw'].forEach((name, index) => { handles[name] = geometry.corners[index]; });
-          handles.rotate = geometry.rotateHandle;
-          handles.center = geometry.center;
         }
+        if (geometry && canTransform && activeTransformMode === 'rotate') {
+          handles.rotate = geometry.rotateHandle;
+        }
+        if (geometry && canTransform) handles.center = geometry.center;
         selectionCanvas.dataset.transformHandles = JSON.stringify(handles);
         if (!geometry) return;
         selectionCtx.save();
@@ -2515,41 +2627,44 @@
         for (let index = 1; index < geometry.corners.length; index++) selectionCtx.lineTo(geometry.corners[index].x, geometry.corners[index].y);
         selectionCtx.closePath(); selectionCtx.stroke();
         selectionCtx.restore();
-        if (!canTransform) return;
+        if (!canTransform || activeTransformMode === 'move') return;
         const radius = geometry.handleRadius;
         selectionCtx.save();
         selectionCtx.lineWidth = Math.max(1.5, image.naturalWidth / 1100);
         selectionCtx.setLineDash([]);
-        selectionCtx.strokeStyle = '#07566d';
-        selectionCtx.fillStyle = '#f4fcff';
-        geometry.corners.forEach(point => {
+        if (activeTransformMode === 'resize') {
+          selectionCtx.strokeStyle = '#07566d';
+          selectionCtx.fillStyle = '#f4fcff';
+          geometry.corners.forEach(point => {
+            selectionCtx.beginPath();
+            selectionCtx.arc(point.x, point.y, radius * 0.76, 0, Math.PI * 2);
+            selectionCtx.fill();
+            selectionCtx.stroke();
+            selectionCtx.beginPath();
+            selectionCtx.arc(point.x, point.y, Math.max(1.5, radius * 0.2), 0, Math.PI * 2);
+            selectionCtx.fillStyle = '#167d9a';
+            selectionCtx.fill();
+            selectionCtx.fillStyle = '#f4fcff';
+          });
+        } else if (activeTransformMode === 'rotate') {
           selectionCtx.beginPath();
-          selectionCtx.arc(point.x, point.y, radius * 0.78, 0, Math.PI * 2);
-          selectionCtx.fill();
+          selectionCtx.moveTo((geometry.corners[0].x + geometry.corners[1].x) / 2,
+            (geometry.corners[0].y + geometry.corners[1].y) / 2);
+          selectionCtx.lineTo(geometry.rotateHandle.x, geometry.rotateHandle.y);
+          selectionCtx.strokeStyle = '#d2a8ff';
           selectionCtx.stroke();
           selectionCtx.beginPath();
-          selectionCtx.arc(point.x, point.y, Math.max(1.5, radius * 0.2), 0, Math.PI * 2);
-          selectionCtx.fillStyle = '#167d9a';
+          selectionCtx.arc(geometry.rotateHandle.x, geometry.rotateHandle.y, radius * 0.96, 0, Math.PI * 2);
+          selectionCtx.fillStyle = '#a66be8';
           selectionCtx.fill();
-          selectionCtx.fillStyle = '#f4fcff';
-        });
-        selectionCtx.beginPath();
-        selectionCtx.moveTo((geometry.corners[0].x + geometry.corners[1].x) / 2,
-          (geometry.corners[0].y + geometry.corners[1].y) / 2);
-        selectionCtx.lineTo(geometry.rotateHandle.x, geometry.rotateHandle.y);
-        selectionCtx.strokeStyle = '#d2a8ff';
-        selectionCtx.stroke();
-        selectionCtx.beginPath();
-        selectionCtx.arc(geometry.rotateHandle.x, geometry.rotateHandle.y, radius * 0.92, 0, Math.PI * 2);
-        selectionCtx.fillStyle = '#a66be8';
-        selectionCtx.fill();
-        selectionCtx.strokeStyle = '#3d1f5c';
-        selectionCtx.stroke();
-        selectionCtx.fillStyle = '#ffffff';
-        selectionCtx.font = '700 ' + Math.max(13, radius * 1.35) + 'px system-ui,sans-serif';
-        selectionCtx.textAlign = 'center';
-        selectionCtx.textBaseline = 'middle';
-        selectionCtx.fillText('↻', geometry.rotateHandle.x, geometry.rotateHandle.y + radius * 0.03);
+          selectionCtx.strokeStyle = '#3d1f5c';
+          selectionCtx.stroke();
+          selectionCtx.fillStyle = '#ffffff';
+          selectionCtx.font = '700 ' + Math.max(13, radius * 1.35) + 'px system-ui,sans-serif';
+          selectionCtx.textAlign = 'center';
+          selectionCtx.textBaseline = 'middle';
+          selectionCtx.fillText('↻', geometry.rotateHandle.x, geometry.rotateHandle.y + radius * 0.03);
+        }
         selectionCtx.restore();
       };
       const setLayerPropertiesOpen = open => {
@@ -2647,6 +2762,10 @@
         canvas.dataset.selectedLayerRotation = selectedForData ? String(Number(selectedForData.rotation) || 0) : '';
         canvas.dataset.selectedLayerFontSize = selectedForData && selectedForData.tool === 'text'
           ? String(Number(selectedForData.fontSize) || 24) : '';
+        const canTransform = !!selectedForData && !isPrivacyLayer(selectedForData)
+          && selectedForData.tool !== 'crop' && selectedForData.visible !== false;
+        transformBar.hidden = !canTransform;
+        if (canTransform) transformBarTitle.textContent = strokeLabel(selectedForData) + ' selected';
         redrawSelectionOverlay();
         refreshLayerProperties();
         const layerListSignature = String(selectedLayerId === null ? '' : selectedLayerId) + '|' + strokes
@@ -2667,7 +2786,11 @@
           name.type = 'button';
           name.title = 'Select layer';
           name.setAttribute('aria-pressed', String(selectedLayerId === stroke.id));
-          name.onclick = () => { selectedLayerId = stroke.id; refreshLayers(); };
+          name.onclick = () => {
+            selectedLayerId = stroke.id;
+            showSelectedTransformTools(stroke);
+            refreshLayers();
+          };
           const privacy = isPrivacyLayer(stroke);
           const visibility = setStudioButtonFace(el('button', 'bug-studio-layer-action'),
             privacy ? 'lock' : (stroke.visible === false ? 'eyeOff' : 'eye'),
@@ -2848,22 +2971,46 @@
         }
         return null;
       };
+      const showSelectedTransformTools = (selected, resetMode = true) => {
+        const canTransform = !!selected && !isPrivacyLayer(selected)
+          && selected.tool !== 'crop' && selected.visible !== false;
+        transformBar.hidden = !canTransform;
+        if (!canTransform) return;
+        transformBarTitle.textContent = strokeLabel(selected) + ' selected';
+        if (resetMode) {
+          activeTransformMode = 'move';
+          transformBar.dataset.mode = activeTransformMode;
+          transformModeButtons.forEach((item, key) => {
+            item.setAttribute('aria-pressed', String(key === activeTransformMode));
+          });
+          transformModeHint.textContent = 'Drag the selected mark itself to reposition it.';
+        }
+        if (mobileEditor) {
+          layerPanel.dataset.mobileExpanded = 'true';
+          updateStudioButtonLabel(layerToggle, 'Hide layers');
+          layerToggle.setAttribute('aria-expanded', 'true');
+          layerToggle.setAttribute('aria-label', 'Hide screenshot layers');
+        }
+      };
       const selectLayerAtPoint = (event, point, scale) => {
         const target = hitTestLayer(point, scale);
         if (!target) return null;
+        const selectionChanged = selectedLayerId !== target.id;
         selectedLayerId = target.id;
-        refreshLayers();
         const selected = findSelectedLayer();
+        showSelectedTransformTools(selected, selectionChanged);
+        refreshLayers();
         if (target.locked) {
           note.textContent = 'This privacy layer is protected and cannot be moved on the canvas.';
         } else {
-          note.textContent = 'Selected ' + strokeLabel(selected) + '. Drag to reposition it; use Edit to change its properties.';
+          note.textContent = 'Selected ' + strokeLabel(selected) + '. Use Move, Resize or Rotate below the layer heading.';
         }
         return target;
       };
       const clearLayerSelection = () => {
         if (selectedLayerId === null) return;
         selectedLayerId = null;
+        transformBar.hidden = true;
         setLayerPropertiesOpen(false);
         refreshLayers();
       };
@@ -4402,8 +4549,10 @@
         const viewportHeight = Math.max(1, window.innerHeight);
         const screenshot = await html2canvas(document.body, {
           backgroundColor: safeBackground,
-          // The experimental foreignObject path can return a blank/black
-          // canvas in mobile Chromium. Use the normal DOM-to-canvas renderer.
+          // html2canvas 1.4.x cannot parse modern CSS Color 4 color(srgb ...)
+          // values. Convert them to rgba() on the cloned DOM before rendering;
+          // the running app and its original theme styles are never changed.
+          onclone: clonedDocument => normaliseCaptureCssColours(clonedDocument),
           foreignObjectRendering: false,
           scale,
           x: 0,
@@ -4467,8 +4616,11 @@
           ? 'The screenshot library could not load. Check your connection, then try again or upload an image.'
           : (detail === 'SCREEN_CAPTURE_RENDERED_BLANK'
             ? 'The browser returned a blank screenshot, so it was not opened. Try again or upload an image.'
-            : 'Capture failed during ' + captureStage + ': ' + detail +
-              '. Try again or use Add screenshot to upload an image.');
+            : (detail === 'SCREEN_CAPTURE_COLOUR_NORMALISATION_FAILED'
+              || detail === 'SCREEN_CAPTURE_COLOUR_NORMALISATION_UNAVAILABLE'
+              ? 'This browser returned colours the screenshot renderer could not convert. Try again or upload an image.'
+              : 'Capture failed during ' + captureStage + ': ' + detail +
+                '. Try again or use Add screenshot to upload an image.'));
       }
     });
   }
