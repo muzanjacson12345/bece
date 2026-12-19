@@ -1423,7 +1423,7 @@
       header.append(brand, headerActions);
 
       const tools = [
-        ['move', 'Move', 'Navigate the image'],
+        ['move', 'Move', 'Select, move, resize and rotate annotations'],
         ['pen', 'Pen', 'Freehand pen'],
         ['highlight', 'Highlight', 'Transparent highlighter'],
         ['arrow', 'Arrow', 'Point to a detail'],
@@ -1498,7 +1498,7 @@
             toolButtons.forEach((node, name) => node.setAttribute('aria-pressed', String(name === key)));
             viewport.dataset.navigationMode = key;
             help.textContent = description + (key === 'move'
-              ? '. Tap a mark to select it; drag a selected mark to move it. Drag empty space to pan; pinch to zoom.'
+              ? '. Tap a mark to select it. Drag inside to move, a corner handle to resize, or the purple handle above it to rotate. Drag empty space to pan; pinch to zoom.'
               : '. Draw on the image. Two fingers still pan and zoom.');
             textInput.disabled = key !== 'text';
             fontSize.disabled = key !== 'text';
@@ -1563,15 +1563,25 @@
       const imageControls = el('section', 'bug-studio-adjustments');
       imageControls.hidden = true;
       imageControls.setAttribute('aria-label', 'Image adjustment controls');
-      const orientationRow = el('div', 'bug-studio-adjustment-row');
+      const orientationRow = el('div', 'bug-studio-adjustment-row bug-studio-orientation-row');
+      orientationRow.setAttribute('aria-label', 'Rotate, flip and reset image');
+      const rotateGroup = el('div', 'bug-studio-transform-group bug-studio-rotate-group');
+      rotateGroup.append(el('span', 'bug-studio-transform-heading', 'Rotate'));
       const rotateLeft = setStudioButtonFace(el('button', 'bug-tool-button'), 'rotateLeft', 'Rotate −90°');
       const rotateRight = setStudioButtonFace(el('button', 'bug-tool-button'), 'rotateRight', 'Rotate +90°');
+      const flipGroup = el('div', 'bug-studio-transform-group bug-studio-flip-group');
+      flipGroup.append(el('span', 'bug-studio-transform-heading', 'Flip'));
       const flipHorizontal = setStudioButtonFace(el('button', 'bug-tool-button'), 'flipHorizontal', 'Flip horizontal');
       const flipVertical = setStudioButtonFace(el('button', 'bug-tool-button'), 'flipVertical', 'Flip vertical');
+      const resetGroup = el('div', 'bug-studio-transform-group bug-studio-transform-reset');
+      resetGroup.append(el('span', 'bug-studio-transform-heading', 'Reset'));
       const resetImageEdits = setStudioButtonFace(el('button', 'bug-tool-button'), 'reset', 'Reset image');
       [rotateLeft, rotateRight, flipHorizontal, flipVertical, resetImageEdits]
         .forEach(button => { button.type = 'button'; });
-      orientationRow.append(rotateLeft, rotateRight, flipHorizontal, flipVertical, resetImageEdits);
+      rotateGroup.append(rotateLeft, rotateRight);
+      flipGroup.append(flipHorizontal, flipVertical);
+      resetGroup.append(resetImageEdits);
+      orientationRow.append(rotateGroup, flipGroup, resetGroup);
       rotateLeft.addEventListener('click', () => animateStudioButton(rotateLeft, 'rotateLeft'));
       rotateRight.addEventListener('click', () => animateStudioButton(rotateRight, 'rotateRight'));
       flipHorizontal.addEventListener('click', () => animateStudioButton(flipHorizontal, 'flipHorizontal'));
@@ -1740,6 +1750,8 @@
       selectionCanvas.style.width = image.naturalWidth + 'px';
       selectionCanvas.style.height = image.naturalHeight + 'px';
       selectionCanvas.setAttribute('aria-hidden', 'true');
+      selectionCanvas.setAttribute('aria-label', 'Selected layer resize and rotation handles');
+      selectionCanvas.title = 'Drag a corner dot to resize. Drag the purple rotate handle above the selection to rotate. Drag inside the selected mark to move it.';
       artboard.style.width = image.naturalWidth + 'px';
       artboard.style.height = image.naturalHeight + 'px';
       artboard.append(baseImage, canvas, cropCanvas, selectionCanvas);
@@ -1818,7 +1830,7 @@
       if (!mobileEditor) workspace.append(layerPanel);
 
       const help = el('div', 'bug-editor-help bug-studio-help',
-        'Move mode: tap a mark to select it, drag a mark to move it, or drag empty space to pan. Pinch to zoom.');
+        'Move mode: tap a mark to select it. Drag inside to move, a corner handle to resize, or the purple handle above it to rotate. Drag empty space to pan; pinch to zoom.');
 
       // Every tool lives in one of the three always-accessible categories.
 
@@ -2508,19 +2520,36 @@
         selectionCtx.save();
         selectionCtx.lineWidth = Math.max(1.5, image.naturalWidth / 1100);
         selectionCtx.setLineDash([]);
-        selectionCtx.strokeStyle = '#08212b';
-        selectionCtx.fillStyle = '#e7f8ff';
+        selectionCtx.strokeStyle = '#07566d';
+        selectionCtx.fillStyle = '#f4fcff';
         geometry.corners.forEach(point => {
-          selectionCtx.beginPath(); selectionCtx.rect(point.x - radius, point.y - radius, radius * 2, radius * 2);
-          selectionCtx.fill(); selectionCtx.stroke();
+          selectionCtx.beginPath();
+          selectionCtx.arc(point.x, point.y, radius * 0.78, 0, Math.PI * 2);
+          selectionCtx.fill();
+          selectionCtx.stroke();
+          selectionCtx.beginPath();
+          selectionCtx.arc(point.x, point.y, Math.max(1.5, radius * 0.2), 0, Math.PI * 2);
+          selectionCtx.fillStyle = '#167d9a';
+          selectionCtx.fill();
+          selectionCtx.fillStyle = '#f4fcff';
         });
         selectionCtx.beginPath();
         selectionCtx.moveTo((geometry.corners[0].x + geometry.corners[1].x) / 2,
           (geometry.corners[0].y + geometry.corners[1].y) / 2);
         selectionCtx.lineTo(geometry.rotateHandle.x, geometry.rotateHandle.y);
-        selectionCtx.strokeStyle = '#d2a8ff'; selectionCtx.stroke();
-        selectionCtx.beginPath(); selectionCtx.arc(geometry.rotateHandle.x, geometry.rotateHandle.y, radius * 0.85, 0, Math.PI * 2);
-        selectionCtx.fillStyle = '#d2a8ff'; selectionCtx.fill(); selectionCtx.stroke();
+        selectionCtx.strokeStyle = '#d2a8ff';
+        selectionCtx.stroke();
+        selectionCtx.beginPath();
+        selectionCtx.arc(geometry.rotateHandle.x, geometry.rotateHandle.y, radius * 0.92, 0, Math.PI * 2);
+        selectionCtx.fillStyle = '#a66be8';
+        selectionCtx.fill();
+        selectionCtx.strokeStyle = '#3d1f5c';
+        selectionCtx.stroke();
+        selectionCtx.fillStyle = '#ffffff';
+        selectionCtx.font = '700 ' + Math.max(13, radius * 1.35) + 'px system-ui,sans-serif';
+        selectionCtx.textAlign = 'center';
+        selectionCtx.textBaseline = 'middle';
+        selectionCtx.fillText('↻', geometry.rotateHandle.x, geometry.rotateHandle.y + radius * 0.03);
         selectionCtx.restore();
       };
       const setLayerPropertiesOpen = open => {
@@ -4362,21 +4391,23 @@
           const pixel = colourContext.getImageData(0, 0, 1, 1).data;
           safeBackground = 'rgba(' + pixel[0] + ', ' + pixel[1] + ', ' + pixel[2] + ', ' + (pixel[3] / 255) + ')';
         }
-        // Capture the same slice of the document that is visible in the
-        // user's viewport. x/y crop the full document at its live scroll
-        // coordinates; scrollX/scrollY keep fixed and sticky elements aligned
-        // in html2canvas's cloned viewport. A negative scrollY sends the clone
-        // back to the top, which makes lower-page screenshots look incorrect.
+        // Recreate the user's live viewport in html2canvas's clone. The crop
+        // starts at the cloned viewport origin (0,0); the clone itself is
+        // scrolled to the actual page offsets so fixed/sticky elements and the
+        // visible document section line up. Supplying scroll in x/y as well
+        // would apply the offset twice and crop the wrong part of the page.
         const captureScrollX = Math.max(0, window.scrollX || window.pageXOffset || document.documentElement.scrollLeft || 0);
         const captureScrollY = Math.max(0, window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
         const viewportWidth = Math.max(1, window.innerWidth);
         const viewportHeight = Math.max(1, window.innerHeight);
         const screenshot = await html2canvas(document.body, {
           backgroundColor: safeBackground,
-          foreignObjectRendering: true,
+          // The experimental foreignObject path can return a blank/black
+          // canvas in mobile Chromium. Use the normal DOM-to-canvas renderer.
+          foreignObjectRendering: false,
           scale,
-          x: captureScrollX,
-          y: captureScrollY,
+          x: 0,
+          y: 0,
           width: viewportWidth,
           height: viewportHeight,
           windowWidth: viewportWidth,
@@ -4391,6 +4422,27 @@
             || !!element.closest('[data-bug-capture-ignore]')
         });
         captureStage = 'encode-image';
+        if (!screenshot || screenshot.width < 2 || screenshot.height < 2) {
+          throw new Error('SCREEN_CAPTURE_RENDERED_BLANK');
+        }
+        const sampleCanvas = document.createElement('canvas');
+        sampleCanvas.width = Math.min(36, screenshot.width);
+        sampleCanvas.height = Math.min(36, screenshot.height);
+        const sampleContext = sampleCanvas.getContext('2d', { willReadFrequently: true });
+        if (!sampleContext) throw new Error('SCREEN_CAPTURE_RENDERED_BLANK');
+        sampleContext.drawImage(screenshot, 0, 0, sampleCanvas.width, sampleCanvas.height);
+        const sample = sampleContext.getImageData(0, 0, sampleCanvas.width, sampleCanvas.height);
+        const sampledColours = new Set();
+        for (let offset = 0; offset < sample.data.length; offset += 4) {
+          if (sample.data[offset + 3] < 16) continue;
+          sampledColours.add(
+            ((sample.data[offset] >> 4) << 8)
+            | ((sample.data[offset + 1] >> 4) << 4)
+            | (sample.data[offset + 2] >> 4)
+          );
+          if (sampledColours.size >= 2) break;
+        }
+        if (sampledColours.size < 2) throw new Error('SCREEN_CAPTURE_RENDERED_BLANK');
         const source = screenshot.toDataURL('image/jpeg', 0.82);
         const current = session;
         if (!current) return;
@@ -4413,8 +4465,10 @@
         console.warn('[BECE bug capture] Failed during ' + captureStage + ': ' + detail);
         panelCopy.textContent = detail === 'SCREEN_CAPTURE_LIBRARY_UNAVAILABLE'
           ? 'The screenshot library could not load. Check your connection, then try again or upload an image.'
-          : 'Capture failed during ' + captureStage + ': ' + detail +
-            '. Try again or use Add screenshot to upload an image.';
+          : (detail === 'SCREEN_CAPTURE_RENDERED_BLANK'
+            ? 'The browser returned a blank screenshot, so it was not opened. Try again or upload an image.'
+            : 'Capture failed during ' + captureStage + ': ' + detail +
+              '. Try again or use Add screenshot to upload an image.');
       }
     });
   }

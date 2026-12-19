@@ -8288,3 +8288,85 @@ body:has(#screen-admin:not([hidden])) #bece-test-preview-banner {
     display:none!important;
   }
 }
+
+
+/* Screenshot Studio r104 — clear mobile rotate, flip, reset and layer handles. */
+.bug-studio-orientation-row {
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(92px,.72fr)!important;
+  align-items:stretch!important;
+  gap:8px!important;
+}
+.bug-studio-transform-group {
+  display:grid!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  align-content:start!important;
+  align-items:stretch!important;
+  gap:5px!important;
+  min-width:0!important;
+}
+.bug-studio-transform-heading {
+  grid-column:1/-1!important;
+  display:block!important;
+  margin:0 2px 1px!important;
+  color:var(--muted)!important;
+  font-size:10px!important;
+  line-height:1.2!important;
+  font-weight:800!important;
+  letter-spacing:.05em!important;
+  text-transform:uppercase!important;
+}
+.bug-studio-transform-group .bug-tool-button {
+  display:flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:5px!important;
+  width:100%!important;
+  min-width:0!important;
+  min-height:40px!important;
+  padding:6px 5px!important;
+  font-size:10px!important;
+  line-height:1.15!important;
+  white-space:normal!important;
+  text-align:center!important;
+  overflow-wrap:anywhere!important;
+}
+.bug-studio-transform-group .bug-studio-tool-icon {
+  display:block!important;
+  flex:0 0 16px!important;
+  width:16px!important;
+  height:16px!important;
+}
+.bug-studio-transform-group .bug-studio-action-label {
+  display:block!important;
+  min-width:0!important;
+  overflow-wrap:anywhere!important;
+}
+.bug-studio-transform-reset {
+  grid-template-columns:minmax(0,1fr)!important;
+}
+.bug-studio-transform-reset .bug-tool-button { grid-column:1/-1!important; }
+@media (max-width:700px) {
+  .bug-studio-orientation-row {
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    gap:7px!important;
+  }
+  .bug-studio-transform-group {
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    gap:5px!important;
+  }
+  .bug-studio-transform-group .bug-tool-button {
+    min-width:0!important;
+    width:100%!important;
+    min-height:42px!important;
+    padding:6px 4px!important;
+    font-size:10px!important;
+    white-space:normal!important;
+    line-height:1.12!important;
+  }
+  .bug-studio-transform-reset {
+    grid-column:1/-1!important;
+    grid-template-columns:minmax(0,1fr)!important;
+  }
+  .bug-studio-transform-reset .bug-tool-button { grid-column:1/-1!important; }
+}

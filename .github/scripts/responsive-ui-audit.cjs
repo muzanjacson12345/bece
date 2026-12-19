@@ -237,7 +237,8 @@ async function main() {
     ['Bug capture module loads before the app module', htmlSource.indexOf('js/11-bug-capture.js') >= 0 && htmlSource.indexOf('js/11-bug-capture.js') < htmlSource.indexOf('js/08-app-module.js')],
     ['Show on App keeps a floating bubble and opens current-screen capture', source.includes("'Show on App'") && source.includes('window.BeceBugCapture.start') && source.includes('bug-capture-bubble') && source.includes('Capture this screen')],
     ['Screen capture is limited to the current BECE Hub page and excludes capture controls', source.includes('html2canvas(document.body') && source.includes('ignoreElements: element =>') && source.includes('data-bug-capture-ignore')],
-    ['Screenshot crop follows the live viewport and keeps fixed elements aligned', captureScriptSource.includes('x: captureScrollX') && captureScriptSource.includes('y: captureScrollY') && captureScriptSource.includes('scrollX: captureScrollX') && captureScriptSource.includes('scrollY: captureScrollY') && !captureScriptSource.includes('scrollY: -window.scrollY')],
+    ['Screenshot crop uses viewport origin plus actual clone scroll offsets and the normal renderer', captureScriptSource.includes('foreignObjectRendering: false') && captureScriptSource.includes('x: 0') && captureScriptSource.includes('y: 0') && captureScriptSource.includes('scrollX: captureScrollX') && captureScriptSource.includes('scrollY: captureScrollY') && !captureScriptSource.includes('foreignObjectRendering: true')],
+    ['Blank screenshot output is rejected before the editor opens', captureScriptSource.includes('SCREEN_CAPTURE_RENDERED_BLANK') && captureScriptSource.includes('sampledColours.size < 2')],
     ['Screenshot annotation supports mouse, touch panning and two-finger pinch navigation', source.includes("viewport.addEventListener('pointerdown'") && source.includes("viewport.addEventListener('pointermove'") && source.includes('function beginGesture()') && source.includes('function updateGesture()') && source.includes('setPointerCapture') && source.includes("addEventListener('wheel'")],
     ['Annotation editor includes pen, highlighter, arrows, rectangles, ellipses and privacy cover', ['pen', 'highlight', 'arrow', 'rect', 'ellipse', 'cover'].every(tool => captureScriptSource.includes("['" + tool + "'"))],
     ['Screenshot editor exposes PNG/JPEG download and activation-safe clipboard-copy actions', captureScriptSource.includes('secondaryActions.append(exportFormatLabel, download, copyImageButton)') && captureScriptSource.includes('actions.append(cancel, save, exportToggle, secondaryActions)') && captureScriptSource.includes("new Option('PNG', 'image/png')") && captureScriptSource.includes("new Option('JPEG', 'image/jpeg')") && captureScriptSource.includes("new ClipboardItemClass({ 'image/png': blobPromise })") && captureScriptSource.includes('clipboard.write([item])')],
@@ -248,13 +249,16 @@ async function main() {
     ['Locked privacy effects render above ordinary annotations and eraser strokes', captureScriptSource.includes("strokes.filter(stroke => stroke.tool !== 'crop' && !isPrivacyLayer(stroke) && stroke.visible !== false)") && captureScriptSource.includes('strokes.filter(isPrivacyLayer)') && captureScriptSource.includes('annotationLayers.forEach(stroke => drawStroke(markContext, stroke, image))')],
     ['Screenshot Studio uses SVG icons for image transforms, zoom, layers, privacy and export actions', ['rotateLeft','rotateRight','flipHorizontal','flipVertical','reset','zoomOut','zoomIn','fit','layers','edit','eye','eyeOff','lock','chevronUp','chevronDown','download','copy','check'].every(icon => captureScriptSource.includes(icon + ':')) && captureScriptSource.includes('setStudioButtonFace') && captureScriptSource.includes('setStudioButtonFace(el(\'button\', \'btn btn-primary\'), \'check\', \'Use screenshot\')')],
     ['Screenshot Studio action icons animate, including directional undo/redo and rotate/flip', captureScriptSource.includes('const animateStudioButton = (button, motionName) =>') && source.includes('@keyframes bug-studio-history-undo') && source.includes('@keyframes bug-studio-history-redo') && source.includes('@keyframes bug-studio-rotate-left') && source.includes('@keyframes bug-studio-rotate-right') && source.includes('@keyframes bug-studio-flip-horizontal') && source.includes('@keyframes bug-studio-flip-vertical') && source.includes('@media (prefers-reduced-motion:reduce)')],
+    ['Mobile image transforms are grouped under Rotate, Flip and Reset with phone-sized controls', captureScriptSource.includes('bug-studio-rotate-group') && captureScriptSource.includes('bug-studio-flip-group') && captureScriptSource.includes('bug-studio-transform-reset') && source.includes('.bug-studio-orientation-row') && source.includes('.bug-studio-transform-group .bug-tool-button')],
+    ['Move mode explains layer movement, corner resize and the purple rotation handle', captureScriptSource.includes('purple handle above it to rotate') && captureScriptSource.includes('Selected layer resize and rotation handles')],
+    ['Selection handles are round resize grips with a labelled purple rotate control', captureScriptSource.includes('selectionCtx.arc(point.x, point.y, radius * 0.78') && captureScriptSource.includes("selectionCtx.fillText('↻'")],
     ['Screenshot Studio avoids rebuilding the layer list during every pointer redraw', captureScriptSource.includes('let lastLayerListSignature = null') && captureScriptSource.includes('if (layerListSignature === lastLayerListSignature) return;')],
     ['Annotation editor supports undo, redo, clear, slider zoom and zoom buttons', captureScriptSource.includes("const undoAction = () =>") && captureScriptSource.includes("const redoAction = () =>") && captureScriptSource.includes("const clearAction = () =>") && captureScriptSource.includes("controls.slider.addEventListener('input'") && captureScriptSource.includes('controls.zoomIn') && captureScriptSource.includes('controls.zoomOut')],
     ['Image upload and camera fallback are available', source.includes("filePicker.accept = 'image/*'") && source.includes("cameraPicker.setAttribute('capture', 'environment')")],
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
     ['Bug capture feature has responsive phone and desktop styling', source.includes('.bug-capture-bubble') && source.includes('.bug-editor-overlay') && source.includes('@media (max-width:700px)') && source.includes('@media (max-width:380px)')],
-    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v154')],
+    ['PWA cache includes the updated screenshot capture and editor UI', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes("'./css/app.css'") && serviceWorkerSource.includes('bece-v155')],
     ['Test preview notice stays out of bug-report and staff screens', source.includes('body:has(.bug-ov) #bece-test-preview-banner') && source.includes('body:has(#screen-admin:not([hidden])) #bece-test-preview-banner')],
     ['Public GitHub issues are anonymous tracking references; private notes and unapproved screenshots stay out', gemsWorkerSource.includes('The author deliberately published this report in BECE Hub.') && gemsWorkerSource.includes('This GitHub issue is an anonymous tracking reference') && !gemsWorkerSource.includes("bugStringField(report, 'text')")],
     ['GitHub issue lookup includes the required issue qualifier and remains idempotent', gemsWorkerSource.includes('is:issue in:body') && gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
@@ -1453,9 +1457,9 @@ async function main() {
         await page.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 12000 });
         const capturedOffsets = await page.evaluate(() => window.__beceBugCaptureTest.captureViewport || null);
         if (!capturedOffsets || capturedOffsets.liveScrollY < 100
-          || capturedOffsets.y !== capturedOffsets.liveScrollY
+          || capturedOffsets.x !== 0
+          || capturedOffsets.y !== 0
           || capturedOffsets.scrollY !== capturedOffsets.liveScrollY
-          || capturedOffsets.x !== capturedOffsets.liveScrollX
           || capturedOffsets.scrollX !== capturedOffsets.liveScrollX) {
           throw new Error('Screenshot renderer did not receive the visible viewport crop and scroll offsets: '
             + JSON.stringify(capturedOffsets));
@@ -2000,6 +2004,20 @@ async function main() {
         await adjustImageButton.click({ timeout: 5000 });
         const imageControls = page.locator('.bug-studio-adjustments');
         if (!(await imageControls.isVisible())) throw new Error('Image adjustment controls did not open.');
+        const transformLabels = await imageControls.locator('.bug-studio-transform-heading').allTextContents();
+        if (transformLabels.join('|') !== 'Rotate|Flip|Reset') {
+          throw new Error('Image transform controls should be grouped and labelled Rotate, Flip and Reset: '
+            + JSON.stringify(transformLabels));
+        }
+        for (const selector of ['.bug-studio-rotate-group', '.bug-studio-flip-group', '.bug-studio-transform-reset']) {
+          const group = imageControls.locator(selector);
+          if (!(await group.isVisible())) throw new Error('Image transform group is hidden: ' + selector);
+          const box = await group.boundingBox();
+          const panelBox = await imageControls.boundingBox();
+          if (!box || !panelBox || box.left < panelBox.left - 1 || box.right > panelBox.right + 1) {
+            throw new Error('Image transform group overflows its adjustment panel: ' + selector);
+          }
+        }
         const expectedImageIcons = ['rotateLeft','rotateRight','flipHorizontal','flipVertical','resize','width','height','aspect','brightness','contrast','saturation'];
         const availableImageIcons = await imageControls.locator('svg[data-studio-icon]').evaluateAll(nodes => nodes.map(node => node.dataset.studioIcon));
         const missingImageIcons = expectedImageIcons.filter(icon => !availableImageIcons.includes(icon));
