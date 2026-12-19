@@ -49,7 +49,23 @@
     check: 'm5 12 4 4L19 6',
     palette: 'M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1.5-3.3c-.8-1.1 0-2.7 1.3-2.7H18a3 3 0 0 0 3-3C21 7.5 17 3 12 3Z M7.5 10h.1M11 7h.1M16 8h.1',
     brush: 'm14 5 5 5M4 20c3 0 4-1 5-4L20 5a2.1 2.1 0 0 0-3-3L6 13c-3 1-4 4-2 7Z',
-    spinner: 'M12 3a9 9 0 1 0 9 9'
+    spinner: 'M12 3a9 9 1 0 9 9',
+    rotateLeft: 'M4 8V3m0 5h5M4.8 7.2A8 8 0 1 1 4 14',
+    rotateRight: 'M20 8V3m0 5h-5m4.2-.8A8 8 0 1 0 20 14',
+    resize: 'M4 4h16v16H4zM8 16l8-8M9 8h7v7',
+    upload: 'M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4',
+    camera: 'M4 7h3l1.5-2h7L17 7h3v12H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z',
+    monitor: 'M3 4h18v13H3zM8 21h8m-4-4v4',
+    send: 'm22 2-7 20-4-9-9-4Z M22 2 11 13',
+    bug: 'M8 8h8a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-4a4 4 0 0 1 4-4ZM9 8V6a3 3 0 0 1 6 0v2M3 11h4m10 0h4M3 17h4m10 0h4M8 3 6 1m10 2 2-2',
+    search: 'm20 20-4.5-4.5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',
+    wrench: 'M14.7 6.3a5 5 0 0 0-6.4 6.4L3 18l3 3 5.3-5.3a5 5 0 0 0 6.4-6.4L15 12l-3-3 2.7-2.7Z',
+    external: 'M14 3h7v7m-1-6-9 9M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6',
+    link: 'M10 13a5 5 0 0 0 7.1 0l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7M14 11a5 5 0 0 0-7.1 0l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7',
+    share: 'M12 16V3m-5 5 5-5 5 5M5 13v7h14v-7',
+    copy: 'M8 8h12v13H8zM4 16V3h12',
+    message: 'M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 21l2.1-5.4A8.5 8.5 0 1 1 21 11.5Z',
+    refresh: 'M20 7v5h-5M4 17v-5h5M5 9a7.5 7.5 0 0 1 13-2l2 2M4 15l2 2a7.5 7.5 0 0 0 13-2',
   });
 
   const makeIcon = (name, size = 17) => {
@@ -551,7 +567,12 @@
       );
       brand.append(brandIcon, heading);
       const headerActions = el('div', 'bug-studio-header-actions');
-      const resolution = el('span', 'bug-studio-resolution', image.naturalWidth + ' × ' + image.naturalHeight);
+      let workingImage = image;
+      let workingPrivacyImage = privacyBaseImage || image;
+      let resizePercent = 100;
+      let imageNavigator = null;
+      let transformBusy = false;
+      const resolution = el('span', 'bug-studio-resolution', workingImage.naturalWidth + ' × ' + workingImage.naturalHeight);
       const close = el('button', 'bug-editor-close');
       setButtonFace(close, 'close', 'Close');
       close.type = 'button';
@@ -676,6 +697,18 @@
       history.append(undo, redo, clear, resetCrop);
 
       const zoomBar = el('div', 'bug-editor-zoombar bug-studio-zoom');
+      const transformControls = el('div', 'bug-studio-transform-controls');
+      const rotateLeft = setButtonFace(el('button', 'bug-zoom-button bug-studio-transform-button'), 'rotateLeft', 'Rotate left');
+      const rotateRight = setButtonFace(el('button', 'bug-zoom-button bug-studio-transform-button'), 'rotateRight', 'Rotate right');
+      const resizeLabel = el('label', 'bug-studio-resize-label', 'Resize');
+      resizeLabel.prepend(makeIcon('resize', 14));
+      const resizeSlider = document.createElement('input');
+      resizeSlider.type = 'range'; resizeSlider.min = '30'; resizeSlider.max = '100'; resizeSlider.step = '5'; resizeSlider.value = '100';
+      resizeSlider.setAttribute('aria-label', 'Resize screenshot percentage');
+      const resizeReadout = el('output', 'bug-studio-resize-readout', '100%');
+      resizeLabel.append(resizeSlider, resizeReadout);
+      [rotateLeft, rotateRight].forEach(button => { button.type = 'button'; button.setAttribute('aria-label', button.title); });
+      transformControls.append(rotateLeft, rotateRight, resizeLabel);
       const zoomLabel = el('label', 'bug-editor-zoom', 'Zoom');
       const zoomOut = setButtonFace(el('button', 'bug-zoom-button'), 'minus', 'Zoom out');
       const zoom = document.createElement('input');
@@ -686,7 +719,7 @@
       const fitButton = setButtonFace(el('button', 'bug-zoom-button bug-zoom-fit'), 'maximize', 'Fit');
       [zoomOut, zoomIn, fitButton].forEach(button => { button.type = 'button'; });
       zoomLabel.append(zoom);
-      zoomBar.append(zoomLabel, zoomOut, zoomReadout, zoomIn, fitButton);
+      zoomBar.append(zoomLabel, zoomOut, zoomReadout, zoomIn, fitButton, transformControls);
 
       const workspace = el('div', 'bug-editor-workspace bug-studio-workspace');
       const viewport = el('div', 'bug-editor-viewport bug-studio-viewport');
@@ -698,17 +731,17 @@
       baseImage.draggable = false;
       const canvas = document.createElement('canvas');
       canvas.className = 'bug-editor-drawing';
-      canvas.width = image.naturalWidth;
-      canvas.height = image.naturalHeight;
+      canvas.width = workingImage.naturalWidth;
+      canvas.height = workingImage.naturalHeight;
       canvas.setAttribute('aria-label', 'Screenshot annotation surface');
-      canvas.style.width = image.naturalWidth + 'px';
-      canvas.style.height = image.naturalHeight + 'px';
+      canvas.style.width = workingImage.naturalWidth + 'px';
+      canvas.style.height = workingImage.naturalHeight + 'px';
       const cropCanvas = document.createElement('canvas');
       cropCanvas.className = 'bug-studio-crop-overlay';
-      cropCanvas.width = image.naturalWidth;
-      cropCanvas.height = image.naturalHeight;
-      cropCanvas.style.width = image.naturalWidth + 'px';
-      cropCanvas.style.height = image.naturalHeight + 'px';
+      cropCanvas.width = workingImage.naturalWidth;
+      cropCanvas.height = workingImage.naturalHeight;
+      cropCanvas.style.width = workingImage.naturalWidth + 'px';
+      cropCanvas.style.height = workingImage.naturalHeight + 'px';
       stage.append(baseImage, canvas, cropCanvas);
       viewport.append(stage);
 
@@ -861,7 +894,7 @@
         cropCtx.fillRect(0, 0, cropCanvas.width, cropCanvas.height);
         cropCtx.clearRect(x, y, w, h);
         cropCtx.strokeStyle = '#ffffff';
-        cropCtx.lineWidth = Math.max(2, image.naturalWidth / 700);
+        cropCtx.lineWidth = Math.max(2, workingImage.naturalWidth / 700);
         cropCtx.setLineDash([12, 8]);
         cropCtx.strokeRect(x, y, w, h);
         cropCtx.restore();
@@ -873,14 +906,14 @@
         // Eraser acts on annotation marks only. Locked privacy masks are drawn
         // after ordinary marks so an eraser stroke can never uncover them.
         strokes.filter(stroke => stroke.tool !== 'crop' && !isPrivacyLayer(stroke) && stroke.visible !== false)
-          .forEach(stroke => drawStroke(ctx, stroke, image));
+          .forEach(stroke => drawStroke(ctx, stroke, workingImage));
         if (activeStroke && activeStroke.tool !== 'crop' && !isPrivacyLayer(activeStroke)) {
-          drawStroke(ctx, activeStroke, image);
+          drawStroke(ctx, activeStroke, workingImage);
         }
         strokes.filter(isPrivacyLayer)
-          .forEach(stroke => drawStroke(ctx, { ...stroke, visible: true }, image));
+          .forEach(stroke => drawStroke(ctx, { ...stroke, visible: true }, workingImage));
         if (activeStroke && isPrivacyLayer(activeStroke)) {
-          drawStroke(ctx, activeStroke, image);
+          drawStroke(ctx, activeStroke, workingImage);
         }
 
         redrawCrop();
@@ -919,8 +952,8 @@
         redraw();
       };
 
-      const navigator = createImageNavigator(
-        viewport, stage, image.naturalWidth, image.naturalHeight,
+      imageNavigator = createImageNavigator(
+        viewport, stage, workingImage.naturalWidth, workingImage.naturalHeight,
         () => currentTool,
         (event, point, scale) => {
           if (currentTool === 'text') {
@@ -970,6 +1003,90 @@
         { slider: zoom, readout: zoomReadout, zoomIn, zoomOut, fit: fitButton }
       );
 
+      const transformImage = async (sourceImage, rotation, factor) => {
+        const sourceWidth = sourceImage.naturalWidth, sourceHeight = sourceImage.naturalHeight;
+        const normalized = ((rotation % 360) + 360) % 360;
+        const quarterTurn = normalized === 90 || normalized === 270;
+        const width = Math.max(1, Math.round((quarterTurn ? sourceHeight : sourceWidth) * factor));
+        const height = Math.max(1, Math.round((quarterTurn ? sourceWidth : sourceHeight) * factor));
+        const output = document.createElement('canvas');
+        output.width = width; output.height = height;
+        const context = output.getContext('2d', { alpha: false });
+        if (!context) throw new Error('Image transformation is unavailable in this browser.');
+        context.fillStyle = '#ffffff'; context.fillRect(0, 0, width, height);
+        context.translate(width / 2, height / 2);
+        context.rotate(normalized * Math.PI / 180);
+        context.scale(factor, factor);
+        context.drawImage(sourceImage, -sourceWidth / 2, -sourceHeight / 2);
+        return loadImage(output.toDataURL('image/png'));
+      };
+      const transformedPoint = (point, oldWidth, oldHeight, rotation, factor) => {
+        const normalized = ((rotation % 360) + 360) % 360;
+        let x = point.x, y = point.y;
+        if (normalized === 90) { x = oldHeight - point.y; y = point.x; }
+        else if (normalized === 180) { x = oldWidth - point.x; y = oldHeight - point.y; }
+        else if (normalized === 270) { x = point.y; y = oldWidth - point.x; }
+        return { ...point, x: x * factor, y: y * factor };
+      };
+      const applyImageTransform = async (rotation = 0, requestedPercent = resizePercent) => {
+        if (transformBusy) return;
+        if (activeStroke) finishStroke();
+        const nextPercent = Math.max(30, Math.min(100, Number(requestedPercent) || resizePercent));
+        const factor = nextPercent / resizePercent;
+        const normalized = ((rotation % 360) + 360) % 360;
+        if (!normalized && Math.abs(factor - 1) < 0.001) return;
+        transformBusy = true;
+        rotateLeft.disabled = rotateRight.disabled = resizeSlider.disabled = true;
+        const previousPercent = resizePercent;
+        const previousWidth = workingImage.naturalWidth, previousHeight = workingImage.naturalHeight;
+        note.textContent = 'Updating image… your marks and privacy masks are being kept in place.';
+        try {
+          const nextImage = await transformImage(workingImage, normalized, factor);
+          const nextPrivacy = workingPrivacyImage === workingImage
+            ? nextImage
+            : await transformImage(workingPrivacyImage, normalized, factor);
+          const mapStroke = stroke => ({
+            ...stroke,
+            points: (stroke.points || []).map(point => transformedPoint(point, previousWidth, previousHeight, normalized, factor)),
+            ...(Number.isFinite(Number(stroke.width)) ? { width: Number(stroke.width) * factor } : {}),
+            ...(Number.isFinite(Number(stroke.fontSize)) ? { fontSize: Number(stroke.fontSize) * factor } : {}),
+            ...(Number.isFinite(Number(stroke.pixelSize)) ? { pixelSize: Number(stroke.pixelSize) * factor } : {})
+          });
+          strokes = strokes.map(mapStroke);
+          redoStack = redoStack.map(mapStroke);
+          workingImage = nextImage;
+          workingPrivacyImage = nextPrivacy;
+          resizePercent = nextPercent;
+          baseImage.src = workingImage.src;
+          resolution.textContent = workingImage.naturalWidth + ' × ' + workingImage.naturalHeight;
+          canvas.width = workingImage.naturalWidth; canvas.height = workingImage.naturalHeight;
+          canvas.style.width = workingImage.naturalWidth + 'px'; canvas.style.height = workingImage.naturalHeight + 'px';
+          cropCanvas.width = workingImage.naturalWidth; cropCanvas.height = workingImage.naturalHeight;
+          cropCanvas.style.width = workingImage.naturalWidth + 'px'; cropCanvas.style.height = workingImage.naturalHeight + 'px';
+          resizeSlider.value = String(resizePercent);
+          resizeReadout.textContent = resizePercent + '%';
+          imageNavigator.setImage(workingImage.naturalWidth, workingImage.naturalHeight);
+          redraw();
+          note.textContent = normalized === 90
+            ? 'Rotated right 90°. Your marks and privacy masks moved with the image.'
+            : normalized === 270
+              ? 'Rotated left 90°. Your marks and privacy masks moved with the image.'
+              : 'Image resized to ' + resizePercent + '%. Your marks and privacy masks were kept.';
+        } catch (error) {
+          resizePercent = previousPercent;
+          resizeSlider.value = String(previousPercent);
+          resizeReadout.textContent = previousPercent + '%';
+          note.textContent = error && error.message ? error.message : 'Could not transform this image. Your current edit is unchanged.';
+        } finally {
+          transformBusy = false;
+          rotateLeft.disabled = rotateRight.disabled = resizeSlider.disabled = false;
+        }
+      };
+      rotateLeft.addEventListener('click', () => { animateIcon(rotateLeft); applyImageTransform(270); });
+      rotateRight.addEventListener('click', () => { animateIcon(rotateRight); applyImageTransform(90); });
+      resizeSlider.addEventListener('input', () => { resizeReadout.textContent = resizeSlider.value + '%'; });
+      resizeSlider.addEventListener('change', () => applyImageTransform(0, Number(resizeSlider.value)));
+
       const undoAction = () => {
         if (activeStroke) activeStroke = null;
         if (!strokes.length) return;
@@ -1009,7 +1126,7 @@
       const cleanup = () => {
         if (closed) return false;
         closed = true;
-        navigator.destroy();
+        imageNavigator && imageNavigator.destroy();
         overlay.remove();
         return true;
       };
@@ -1039,13 +1156,13 @@
 
       const composeCanvas = (includePrivacyOnly) => {
         const result = document.createElement('canvas');
-        result.width = image.naturalWidth;
-        result.height = image.naturalHeight;
+        result.width = workingImage.naturalWidth;
+        result.height = workingImage.naturalHeight;
         const out = result.getContext('2d', { alpha: false });
         if (!out) throw new Error('Image editing is unavailable in this browser.');
         out.fillStyle = '#ffffff';
         out.fillRect(0, 0, result.width, result.height);
-        out.drawImage(image, 0, 0);
+        out.drawImage(workingImage, 0, 0);
 
         // Render annotations to a transparent layer first. destination-out on
         // the eraser must clear marks, never pixels from the screenshot itself.
@@ -1057,12 +1174,12 @@
         const annotationLayers = includePrivacyOnly
           ? []
           : strokes.filter(stroke => stroke.tool !== 'crop' && !isPrivacyLayer(stroke) && stroke.visible !== false);
-        annotationLayers.forEach(stroke => drawStroke(markContext, stroke, image));
+        annotationLayers.forEach(stroke => drawStroke(markContext, stroke, workingImage));
 
         // Privacy layers are locked on and always rendered last, above marks
         // and eraser strokes, in both the visible editor and exported image.
         strokes.filter(isPrivacyLayer)
-          .forEach(stroke => drawStroke(markContext, { ...stroke, visible: true }, image));
+          .forEach(stroke => drawStroke(markContext, { ...stroke, visible: true }, workingImage));
         out.drawImage(markLayer, 0, 0);
         return result;
       };
@@ -1121,10 +1238,10 @@
         setButtonFace(save, 'spinner', 'Preparing…');
         try {
           const privacyStrokes = strokes.filter(stroke => isPrivacyLayer(stroke));
-          const privacyBase = privacyBaseImage || image;
+          const privacyBase = workingPrivacyImage || workingImage;
           const originalFull = document.createElement('canvas');
-          originalFull.width = image.naturalWidth;
-          originalFull.height = image.naturalHeight;
+          originalFull.width = workingImage.naturalWidth;
+          originalFull.height = workingImage.naturalHeight;
           const originalContext = originalFull.getContext('2d', { alpha: false });
           if (!originalContext) throw new Error('Image editing is unavailable in this browser.');
           originalContext.fillStyle = '#ffffff';
