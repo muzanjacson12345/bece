@@ -736,6 +736,79 @@
     return node;
   };
 
+  const STUDIO_ICON_PATHS = Object.freeze({
+    bug: 'M8 8h8a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-4a4 4 0 0 1 4-4ZM9 8V6a3 3 0 0 1 6 0v2M3 11h4m10 0h4M3 17h4m10 0h4',
+    move: 'M5 9 2 12l3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M12 2v20M2 12h20',
+    pen: 'm4 20 4.2-1 10.9-10.9a2.1 2.1 0 0 0-3-3L5.2 16l-1.2 4ZM14.8 6.2l3 3',
+    highlight: 'm4 15 8.8-8.8a2.1 2.1 0 0 1 3 3L7 18H4v-3ZM12 7l5 5M3 21h18',
+    arrow: 'M5 19 19 5M9 5h10v10',
+    line: 'M5 19 19 5',
+    rect: 'M4 4h16v16H4z',
+    ellipse: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z',
+    spotlight: 'M12 2v3m0 14v3M4.93 4.93l2.12 2.12m9.9 9.9 2.12 2.12M2 12h3m14 0h3M4.93 19.07l2.12-2.12m9.9-9.9 2.12-2.12M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z',
+    text: 'M4 7V4h16v3M12 4v16M8 20h8',
+    blur: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM8 12h8M12 8v8',
+    pixelate: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+    cover: 'M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z',
+    eraser: 'm7 20-4-4a2 2 0 0 1 0-2.8l8.2-8.2a2 2 0 0 1 2.8 0l6 6a2 2 0 0 1 0 2.8L14 20H7ZM11 7l7 7M14 20h6',
+    crop: 'M7 3v14a2 2 0 0 0 2 2h12M3 7h14a2 2 0 0 1 2 2v12',
+    chevronDown: 'm6 9 6 6 6-6',
+    undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-2',
+    redo: 'm15 14 5-5-5-5m5 5H10a6 6 0 0 0 0 12h2',
+    trash: 'M4 7h16M9 7V4h6v3m-9 0 1 14h10l1-14M10 11v6m4-6v6',
+    sliders: 'M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M2 14h4m4-6h4m4 8h4',
+    zoomOut: 'M5 12h14',
+    zoomIn: 'M12 5v14m-7-7h14',
+    fit: 'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',
+    rotateLeft: 'M4 8V3m0 5h5M4.8 7.2A8 8 0 1 1 4 14',
+    rotateRight: 'M20 8V3m0 5h-5m4.2-.8A8 8 0 1 0 20 14',
+    flipHorizontal: 'M12 3v18m-7-4 7-5-7-5v10Zm14-10-7 5 7 5V7Z',
+    flipVertical: 'M3 12h18m-4-7 5 7-5 7V5ZM7 5l-5 7 5 7V5Z',
+    reset: 'M20 7v5h-5M4 17v-5h5M5 9a7.5 7.5 0 0 1 13-2l2 2M4 15l2 2a7.5 7.5 0 0 0 13-2',
+    brightness: 'M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z',
+    contrast: 'M12 3a9 9 0 1 0 0 18V3Z',
+    saturation: 'M12 3a9 9 0 1 0 0 18c2.5 0 3.5-2 2-4-1.5-2 1-3 3-3 2 0 4-1 4-3 0-4-4-8-9-8Z',
+    resize: 'M4 4h16v16H4zM8 16l8-8M9 8h7v7',
+    lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3',
+    folder: 'M3 6h7l2 2h9v11H3z',
+    templates: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+    close: 'M6 6l12 12M18 6 6 18',
+    download: 'M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4',
+    copy: 'M8 8h12v13H8zM4 16V3h12',
+    check: 'm5 12 4 4L19 6',
+    more: 'M5 12h.01M12 12h.01M19 12h.01',
+    expand: 'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',
+    image: 'M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M9 8h.01'
+  });
+  const makeStudioIcon = name => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '16'); svg.setAttribute('height', '16');
+    svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.8'); svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round'); svg.setAttribute('aria-hidden', 'true');
+    svg.classList.add('bug-studio-icon');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', STUDIO_ICON_PATHS[name] || STUDIO_ICON_PATHS.image);
+    svg.append(path);
+    return svg;
+  };
+  const setStudioButtonFace = (button, name, label) => {
+    const text = label === undefined ? button.textContent.trim() : String(label);
+    button.replaceChildren(makeStudioIcon(name), el('span', 'bug-studio-button-label', text));
+    button.classList.add('bug-studio-has-icon');
+    if (text) button.setAttribute('aria-label', text);
+    button.title = text || button.title || name;
+    return button;
+  };
+  const setStudioIconOnly = (button, name, label) => {
+    button.replaceChildren(makeStudioIcon(name));
+    button.classList.add('bug-studio-has-icon', 'bug-studio-icon-only');
+    button.setAttribute('aria-label', label); button.title = label;
+    return button;
+  };
+
+
   function loadCaptureLibrary() {
     if (typeof window.html2canvas === 'function') return Promise.resolve(window.html2canvas);
     if (libraryPromise) return libraryPromise;
@@ -1302,7 +1375,8 @@
       const shell = el('div', 'bug-editor-shell bug-studio-shell');
       const header = el('header', 'bug-editor-header bug-studio-header');
       const brand = el('div', 'bug-studio-brand');
-      const brandIcon = el('span', 'bug-studio-brand-icon', '✦');
+      const brandIcon = el('span', 'bug-studio-brand-icon');
+      brandIcon.append(makeStudioIcon('image'));
       const heading = el('div', 'bug-editor-heading');
       heading.append(
         el('strong', '', 'Screenshot Studio'),
@@ -1312,12 +1386,14 @@
       const headerActions = el('div', 'bug-studio-header-actions');
       const resolution = el('span', 'bug-studio-resolution', image.naturalWidth + ' × ' + image.naturalHeight);
       const projectLibraryButton = el('button', 'bug-studio-projects-button', 'Projects');
+      setStudioButtonFace(projectLibraryButton, 'folder', 'Projects');
       projectLibraryButton.type = 'button';
       projectLibraryButton.setAttribute('aria-label', 'Open local screenshot project library');
       const templatesButton = el('button', 'bug-studio-templates-button', 'Templates');
+      setStudioButtonFace(templatesButton, 'templates', 'Templates');
       templatesButton.type = 'button';
       templatesButton.setAttribute('aria-label', 'Open screenshot templates');
-      const close = el('button', 'bug-editor-close', 'Close');
+      const close = setStudioButtonFace(el('button', 'bug-editor-close'), 'close', 'Close');
       close.type = 'button';
       headerActions.append(resolution, projectLibraryButton, templatesButton, close);
       header.append(brand, headerActions);
@@ -1354,7 +1430,9 @@
         group.dataset.group = groupKey;
         group.dataset.expanded = groupName === 'Essentials' ? 'true' : 'false';
         group.append(el('span', 'bug-studio-tool-group-title', groupName));
-        const groupToggle = el('button', 'bug-studio-tool-group-toggle', groupName);
+        const groupToggle = el('button', 'bug-studio-tool-group-toggle');
+        const groupToggleLabel = el('span', 'bug-studio-button-label', groupName);
+        groupToggle.append(groupToggleLabel, makeStudioIcon('chevronDown'));
         groupToggle.type = 'button';
         groupToggle.setAttribute('aria-expanded', String(group.dataset.expanded === 'true'));
         groupToggle.setAttribute('aria-label', (group.dataset.expanded === 'true' ? 'Selected ' : 'Show ') + groupName + ' tools');
@@ -1381,7 +1459,8 @@
         });
         const buttons = el('div', 'bug-studio-tool-buttons');
         tools.filter(item => keys.includes(item[0])).forEach(([key, label, description]) => {
-          const button = el('button', 'bug-tool-button bug-studio-tool-button', label);
+          const button = el('button', 'bug-tool-button bug-studio-tool-button');
+          setStudioButtonFace(button, ({ move:'move', pen:'pen', highlight:'highlight', arrow:'arrow', line:'line', rect:'rect', ellipse:'ellipse', spotlight:'spotlight', text:'text', blur:'blur', pixelate:'pixelate', cover:'cover', eraser:'eraser', crop:'crop' })[key], label);
           button.type = 'button';
           button.dataset.tool = key;
           button.title = description;
@@ -1389,7 +1468,7 @@
           button.setAttribute('aria-pressed', String(key === currentTool));
           button.addEventListener('click', () => {
             currentTool = key;
-            groupToggle.textContent = groupName;
+            groupToggleLabel.textContent = groupName;
             groupToggle.setAttribute('aria-label', 'Selected ' + groupName + ' tools');
             toolButtons.forEach((node, name) => node.setAttribute('aria-pressed', String(name === key)));
             viewport.dataset.navigationMode = key;
@@ -1458,11 +1537,11 @@
       imageControls.hidden = true;
       imageControls.setAttribute('aria-label', 'Image adjustment controls');
       const orientationRow = el('div', 'bug-studio-adjustment-row');
-      const rotateLeft = el('button', 'bug-tool-button', 'Rotate −90°');
-      const rotateRight = el('button', 'bug-tool-button', 'Rotate +90°');
-      const flipHorizontal = el('button', 'bug-tool-button', 'Flip horizontal');
-      const flipVertical = el('button', 'bug-tool-button', 'Flip vertical');
-      const resetImageEdits = el('button', 'bug-tool-button', 'Reset image');
+      const rotateLeft = setStudioButtonFace(el('button', 'bug-tool-button'), 'rotateLeft', 'Rotate −90°');
+      const rotateRight = setStudioButtonFace(el('button', 'bug-tool-button'), 'rotateRight', 'Rotate +90°');
+      const flipHorizontal = setStudioButtonFace(el('button', 'bug-tool-button'), 'flipHorizontal', 'Flip horizontal');
+      const flipVertical = setStudioButtonFace(el('button', 'bug-tool-button'), 'flipVertical', 'Flip vertical');
+      const resetImageEdits = setStudioButtonFace(el('button', 'bug-tool-button'), 'reset', 'Reset image');
       [rotateLeft, rotateRight, flipHorizontal, flipVertical, resetImageEdits]
         .forEach(button => { button.type = 'button'; });
       orientationRow.append(rotateLeft, rotateRight, flipHorizontal, flipVertical, resetImageEdits);
@@ -1470,6 +1549,8 @@
       const filterRow = el('div', 'bug-studio-filter-row');
       const makeFilterControl = (labelText, min, max, value, ariaLabel) => {
         const label = el('label', 'bug-editor-control bug-studio-adjustment-control', labelText);
+        const adjustmentIcon = ariaLabel === 'Image brightness' ? 'brightness' : ariaLabel === 'Image contrast' ? 'contrast' : 'saturation';
+        label.prepend(makeStudioIcon(adjustmentIcon));
         const input = document.createElement('input');
         input.type = 'range';
         input.min = String(min);
@@ -1500,7 +1581,9 @@
 
       const resizeRow = el('div', 'bug-studio-resize-row');
       const resizeHeading = el('strong', '', 'Export size');
+      resizeHeading.prepend(makeStudioIcon('resize'));
       const resizeWidthLabel = el('label', 'bug-editor-control bug-studio-resize-control', 'Width');
+      resizeWidthLabel.prepend(makeStudioIcon('expand'));
       const resizeWidth = document.createElement('input');
       resizeWidth.type = 'number';
       resizeWidth.min = '1';
@@ -1511,6 +1594,7 @@
       resizeWidth.setAttribute('aria-label', 'Export image width');
       resizeWidthLabel.append(resizeWidth);
       const resizeHeightLabel = el('label', 'bug-editor-control bug-studio-resize-control', 'Height');
+      resizeHeightLabel.prepend(makeStudioIcon('expand'));
       const resizeHeight = document.createElement('input');
       resizeHeight.type = 'number';
       resizeHeight.min = '1';
@@ -1521,6 +1605,7 @@
       resizeHeight.setAttribute('aria-label', 'Export image height');
       resizeHeightLabel.append(resizeHeight);
       const aspectLockLabel = el('label', 'bug-studio-aspect-lock');
+      aspectLockLabel.append(makeStudioIcon('lock'));
       const aspectLock = document.createElement('input');
       aspectLock.type = 'checkbox';
       aspectLock.checked = true;
@@ -1531,39 +1616,42 @@
       imageControls.append(orientationRow, filterRow, resizeRow);
 
       const history = el('div', 'bug-studio-history');
-      const undo = el('button', 'bug-tool-button', 'Undo');
-      const redo = el('button', 'bug-tool-button', 'Redo');
-      const clear = el('button', 'bug-tool-button', 'Clear');
-      const resetCrop = el('button', 'bug-tool-button', 'Reset crop');
-      const adjustImage = el('button', 'bug-tool-button bug-studio-adjust-toggle', 'Adjust image');
+      const undo = setStudioButtonFace(el('button', 'bug-tool-button'), 'undo', 'Undo');
+      const redo = setStudioButtonFace(el('button', 'bug-tool-button'), 'redo', 'Redo');
+      const clear = setStudioButtonFace(el('button', 'bug-tool-button'), 'trash', 'Clear');
+      const resetCrop = setStudioButtonFace(el('button', 'bug-tool-button'), 'crop', 'Reset crop');
+      const adjustImage = setStudioButtonFace(el('button', 'bug-tool-button bug-studio-adjust-toggle'), 'sliders', 'Adjust image');
       [undo, redo, clear, resetCrop, adjustImage].forEach(button => { button.type = 'button'; });
       adjustImage.setAttribute('aria-expanded', 'false');
       adjustImage.addEventListener('click', () => {
         imageControls.hidden = !imageControls.hidden;
         adjustImage.setAttribute('aria-expanded', String(!imageControls.hidden));
-        adjustImage.textContent = imageControls.hidden ? 'Adjust image' : 'Hide image tools';
+        adjustImage.querySelector('.bug-studio-button-label').textContent = imageControls.hidden ? 'Adjust image' : 'Hide image tools';
+        adjustImage.querySelector('.bug-studio-icon').replaceWith(makeStudioIcon(imageControls.hidden ? 'sliders' : 'chevronDown'));
       });
       history.dataset.mobileExpanded = 'false';
-      const historyMore = el('button', 'bug-tool-button bug-studio-history-more', 'More');
+      const historyMore = setStudioButtonFace(el('button', 'bug-tool-button bug-studio-history-more'), 'more', 'More');
+      const historyMoreLabel = historyMore.querySelector('.bug-studio-button-label');
       historyMore.type = 'button';
       historyMore.setAttribute('aria-expanded', 'false');
       historyMore.addEventListener('click', () => {
         const expanded = history.dataset.mobileExpanded !== 'true';
         history.dataset.mobileExpanded = String(expanded);
-        historyMore.textContent = expanded ? 'Less' : 'More';
+        historyMoreLabel.textContent = expanded ? 'Less' : 'More';
         historyMore.setAttribute('aria-expanded', String(expanded));
       });
       history.append(undo, redo, clear, resetCrop, adjustImage, historyMore);
 
       const zoomBar = el('div', 'bug-editor-zoombar bug-studio-zoom');
       const zoomLabel = el('label', 'bug-editor-zoom', 'Zoom');
-      const zoomOut = el('button', 'bug-zoom-button', '−');
+      zoomLabel.prepend(makeStudioIcon('move'));
+      const zoomOut = setStudioIconOnly(el('button', 'bug-zoom-button'), 'zoomOut', 'Zoom out');
       const zoom = document.createElement('input');
       zoom.type = 'range';
       zoom.setAttribute('aria-label', 'Screenshot zoom');
       const zoomReadout = el('output', 'bug-zoom-readout', '100%');
-      const zoomIn = el('button', 'bug-zoom-button', '+');
-      const fitButton = el('button', 'bug-zoom-button bug-zoom-fit', 'Fit');
+      const zoomIn = setStudioIconOnly(el('button', 'bug-zoom-button'), 'zoomIn', 'Zoom in');
+      const fitButton = setStudioButtonFace(el('button', 'bug-zoom-button bug-zoom-fit'), 'fit', 'Fit');
       [zoomOut, zoomIn, fitButton].forEach(button => { button.type = 'button'; });
       zoomLabel.append(zoom);
       zoomBar.append(zoomLabel, zoomOut, zoomReadout, zoomIn, fitButton);
@@ -1685,29 +1773,31 @@
       const note = el('p', 'bug-editor-note bug-studio-note',
         'Your private-safe copy and marked-up copy stay separate. Blur, pixelate and cover are baked into both copies.');
       note.setAttribute('aria-live', 'polite');
-      const cancel = el('button', 'btn btn-ghost', 'Cancel');
+      const cancel = setStudioButtonFace(el('button', 'btn btn-ghost'), 'close', 'Cancel');
       const exportFormatLabel = el('label', 'bug-studio-export-format');
       const exportFormatCaption = el('span', '', 'Export format');
+      exportFormatCaption.prepend(makeStudioIcon('image'));
       const exportFormat = document.createElement('select');
       exportFormat.className = 'adm-sel';
       exportFormat.setAttribute('aria-label', 'Download image format');
       exportFormat.append(new Option('PNG', 'image/png'), new Option('JPEG', 'image/jpeg'));
       exportFormatLabel.append(exportFormatCaption, exportFormat);
-      const download = el('button', 'btn btn-ghost bug-studio-download', 'Download image');
-      const copyImageButton = el('button', 'btn btn-ghost bug-studio-copy', 'Copy image');
-      const save = el('button', 'btn btn-primary', 'Use screenshot');
+      const download = setStudioButtonFace(el('button', 'btn btn-ghost bug-studio-download'), 'download', 'Download image');
+      const copyImageButton = setStudioButtonFace(el('button', 'btn btn-ghost bug-studio-copy'), 'copy', 'Copy image');
+      const save = setStudioButtonFace(el('button', 'btn btn-primary'), 'check', 'Use screenshot');
       [cancel, download, copyImageButton, save].forEach(button => { button.type = 'button'; });
       const actions = el('div', 'bug-editor-actions bug-studio-actions');
       const secondaryActions = el('div', 'bug-studio-secondary-actions');
       secondaryActions.dataset.expanded = 'false';
       secondaryActions.append(exportFormatLabel, download, copyImageButton);
-      const exportToggle = el('button', 'bug-tool-button bug-studio-export-toggle', 'More options');
+      const exportToggle = setStudioButtonFace(el('button', 'bug-tool-button bug-studio-export-toggle'), 'more', 'More options');
+      const exportToggleLabel = exportToggle.querySelector('.bug-studio-button-label');
       exportToggle.type = 'button';
       exportToggle.setAttribute('aria-expanded', 'false');
       exportToggle.addEventListener('click', () => {
         const expanded = secondaryActions.dataset.expanded !== 'true';
         secondaryActions.dataset.expanded = String(expanded);
-        exportToggle.textContent = expanded ? 'Hide options' : 'More options';
+        exportToggleLabel.textContent = expanded ? 'Hide options' : 'More options';
         exportToggle.setAttribute('aria-expanded', String(expanded));
       });
       actions.append(cancel, save, exportToggle, secondaryActions);
@@ -3026,7 +3116,7 @@
             el('strong', '', 'Manage collaborators'),
             el('span', '', String(remote.name || 'Screenshot project').slice(0, 80))
           );
-          const close = el('button', 'bug-editor-close', 'Close');
+          const close = setStudioButtonFace(el('button', 'bug-editor-close'), 'close', 'Close');
           close.type = 'button';
           close.addEventListener('click', () => overlay.remove());
           header.append(heading, close);
