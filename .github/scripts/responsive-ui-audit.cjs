@@ -237,7 +237,7 @@ async function main() {
     ['Bug capture module loads before the app module', htmlSource.indexOf('js/11-bug-capture.js') >= 0 && htmlSource.indexOf('js/11-bug-capture.js') < htmlSource.indexOf('js/08-app-module.js')],
     ['Show on App keeps a floating bubble and opens current-screen capture', source.includes("'Show on App'") && source.includes('window.BeceBugCapture.start') && source.includes('bug-capture-bubble') && source.includes('Capture this screen')],
     ['Screen capture is limited to the current BECE Hub page and excludes capture controls', source.includes('html2canvas(document.body') && source.includes('ignoreElements: element =>') && source.includes('data-bug-capture-ignore')],
-    ['Screenshot crop uses viewport origin plus actual clone scroll offsets and the normal renderer', captureScriptSource.includes('foreignObjectRendering: false') && captureScriptSource.includes('x: 0') && captureScriptSource.includes('y: 0') && captureScriptSource.includes('scrollX: captureScrollX') && captureScriptSource.includes('scrollY: captureScrollY') && !captureScriptSource.includes('foreignObjectRendering: true')],
+    ['Screenshot crop follows the real document scroll coordinates and cloned fixed-element scroll state', captureScriptSource.includes('foreignObjectRendering: false') && captureScriptSource.includes('x: captureScrollX') && captureScriptSource.includes('y: captureScrollY') && captureScriptSource.includes('scrollX: captureScrollX') && captureScriptSource.includes('scrollY: captureScrollY') && !captureScriptSource.includes('foreignObjectRendering: true')],
     ['Modern CSS Color 4 values are converted in the cloned document before rendering', captureScriptSource.includes('function normaliseCaptureCssColours(clonedDocument)') && captureScriptSource.includes('onclone: clonedDocument => normaliseCaptureCssColours(clonedDocument)') && captureScriptSource.includes("node.style.setProperty(property, converted, 'important')") && captureScriptSource.includes('data-bece-capture-colour-node')],
     ['Blank screenshot output is rejected before the editor opens', captureScriptSource.includes('SCREEN_CAPTURE_RENDERED_BLANK') && captureScriptSource.includes('sampledColours.size < 2')],
     ['Screenshot annotation supports mouse, touch panning and two-finger pinch navigation', source.includes("viewport.addEventListener('pointerdown'") && source.includes("viewport.addEventListener('pointermove'") && source.includes('function beginGesture()') && source.includes('function updateGesture()') && source.includes('setPointerCapture') && source.includes("addEventListener('wheel'")],
@@ -259,7 +259,7 @@ async function main() {
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
     ['Bug capture feature has responsive phone and desktop styling', source.includes('.bug-capture-bubble') && source.includes('.bug-editor-overlay') && source.includes('@media (max-width:700px)') && source.includes('@media (max-width:380px)')],
-    ['PWA cache includes the updated screenshot capture and editor UI', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes("'./css/app.css'") && serviceWorkerSource.includes('bece-v156')],
+    ['PWA cache includes the updated screenshot capture and editor UI', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes("'./css/app.css'") && serviceWorkerSource.includes('bece-v157')],
     ['Test preview notice stays out of bug-report and staff screens', source.includes('body:has(.bug-ov) #bece-test-preview-banner') && source.includes('body:has(#screen-admin:not([hidden])) #bece-test-preview-banner')],
     ['Public GitHub issues are anonymous tracking references; private notes and unapproved screenshots stay out', gemsWorkerSource.includes('The author deliberately published this report in BECE Hub.') && gemsWorkerSource.includes('This GitHub issue is an anonymous tracking reference') && !gemsWorkerSource.includes("bugStringField(report, 'text')")],
     ['GitHub issue lookup includes the required issue qualifier and remains idempotent', gemsWorkerSource.includes('is:issue in:body') && gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
@@ -1472,8 +1472,8 @@ async function main() {
         await page.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 12000 });
         const capturedOffsets = await page.evaluate(() => window.__beceBugCaptureTest.captureViewport || null);
         if (!capturedOffsets || capturedOffsets.liveScrollY < 100
-          || capturedOffsets.x !== 0
-          || capturedOffsets.y !== 0
+          || capturedOffsets.x !== capturedOffsets.liveScrollX
+          || capturedOffsets.y !== capturedOffsets.liveScrollY
           || capturedOffsets.scrollY !== capturedOffsets.liveScrollY
           || capturedOffsets.scrollX !== capturedOffsets.liveScrollX) {
           throw new Error('Screenshot renderer did not receive the visible viewport crop and scroll offsets: '

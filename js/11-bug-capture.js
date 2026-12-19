@@ -1211,7 +1211,9 @@
           : null;
         if (target && target.id !== undefined && target.id !== null) {
           interaction = {
-            type: target.locked || activeTransformMode !== 'move' ? 'select-layer' : 'move-layer',
+            type: target.locked
+              || (typeof controls.getTransformMode === 'function' && controls.getTransformMode() !== 'move')
+              ? 'select-layer' : 'move-layer',
             id: event.pointerId,
             layerId: target.id,
             startPoint: point,
@@ -3178,6 +3180,7 @@
         {
           slider: zoom, readout: zoomReadout, zoomIn, zoomOut, fit: fitButton,
           mapPoint: mapEditorPoint,
+          getTransformMode: () => activeTransformMode,
           pointBounds: () => ({ width: image.naturalWidth, height: image.naturalHeight }),
           selectLayerAtPoint,
           hitTestTransformHandle,
@@ -4538,11 +4541,10 @@
           const pixel = colourContext.getImageData(0, 0, 1, 1).data;
           safeBackground = 'rgba(' + pixel[0] + ', ' + pixel[1] + ', ' + pixel[2] + ', ' + (pixel[3] / 255) + ')';
         }
-        // Recreate the user's live viewport in html2canvas's clone. The crop
-        // starts at the cloned viewport origin (0,0); the clone itself is
-        // scrolled to the actual page offsets so fixed/sticky elements and the
-        // visible document section line up. Supplying scroll in x/y as well
-        // would apply the offset twice and crop the wrong part of the page.
+        // Crop the body at the exact document coordinates currently visible
+        // in the user's viewport. html2canvas x/y select the crop inside the
+        // target element; scrollX/scrollY separately set the cloned window's
+        // scroll state so fixed and sticky elements retain their viewport pose.
         const captureScrollX = Math.max(0, window.scrollX || window.pageXOffset || document.documentElement.scrollLeft || 0);
         const captureScrollY = Math.max(0, window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
         const viewportWidth = Math.max(1, window.innerWidth);
@@ -4555,8 +4557,8 @@
           onclone: clonedDocument => normaliseCaptureCssColours(clonedDocument),
           foreignObjectRendering: false,
           scale,
-          x: 0,
-          y: 0,
+          x: captureScrollX,
+          y: captureScrollY,
           width: viewportWidth,
           height: viewportHeight,
           windowWidth: viewportWidth,
