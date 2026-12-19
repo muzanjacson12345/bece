@@ -558,18 +558,19 @@ assert.match(responsiveAudit, /privacyCoverLocked/);
 
 assert.match(rules, /match \/\{path=\*\*\}\/collaborators\/\{collaboratorUid\}/);
 assert.match(rules, /resource\.data\.get\('uid', ''\) == request\.auth\.uid/);
-// A separate Screenshot Studio launcher is available outside the bug-report form.
-// It supports both capturing the current app screen and uploading an existing image.
+// Screenshot Studio remains available for manual uploads and editing. Live capture is paused.
 for (const [source, required] of [
   [capture, 'function openStudio()'],
-  [capture, 'start({ onDone: finish })'],
+  [capture, 'Capture this app screen · Coming soon'],
+  [capture, 'captureButton.disabled = true'],
   [capture, 'editFile(file, finish, () => {})'],
+  [capture, "uploadButton.addEventListener('click', () => fileInput.click())"],
   [capture, 'openStudio,'],
   [app, 'Screenshot Studio'],
   [app, 'window.BeceBugCapture.openStudio()'],
   [app, 'bece:screenshot-studio-finished'],
   [responsiveAudit, 'separate Screenshot Studio entry is missing'],
-  [responsiveAudit, 'Screenshot Studio launcher is missing capture or upload options']
+  [responsiveAudit, 'live capture should be disabled as Coming soon while manual image upload remains enabled']
 ]) assert.ok(source.includes(required), 'Standalone Screenshot Studio feature is missing: ' + required);
 
 // A player may share their own personal cloud project; this is not a platform-Owner-only feature.
