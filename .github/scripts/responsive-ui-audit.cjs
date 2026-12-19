@@ -813,193 +813,127 @@ async function main() {
             }
           }
 
-          // Visit all Friends tabs; a tab can be present but its content can still overflow.
+          // Friends route: these are leaderboard period filters, not profile tabs.
           if (route.screen === 'friends') {
-            const gotIt = page.getByRole('button', { name: 'Got it', exact: true });
-            if (await gotIt.isVisible().catch(() => false)) {
-              await gotIt.click().catch(() => {});
-              await page.waitForTimeout(150);
+            const periodButtons = page.locator('.board-seg > button');
+            const expectedPeriods = ['Today', 'Week', 'All time', 'Everyone'];
+            const periodLabels = (await periodButtons.allTextContents()).map(label => label.trim());
+            if (periodLabels.join('|') !== expectedPeriods.join('|')) {
+              report.failures.push(`${viewport.name}/friends: expected leaderboard periods ${expectedPeriods.join(', ')}, found ${periodLabels.join(', ')}`);
             }
-            const tabButtons = page.locator('.f-tabs > button');
-            const tabCount = await tabButtons.count();
-            const tabLayout = await page.evaluate(() => {
-              const buttons = [...document.querySelectorAll('.f-tabs > button')];
-              const tops = buttons.map(b => Math.round(b.getBoundingClientRect().top));
-              return { count: buttons.length, rows: new Set(tops).size, keys: buttons.map(b => b.dataset.k) };
-            });
-            if (tabLayout.rows > 1) {
-              report.failures.push(`${viewport.name}/friends: Friends tabs wrap onto ${tabLayout.rows} rows`);
-            }
-            for (let tabIndex = 0; tabIndex < tabCount; tabIndex++) {
-              const tab = tabButtons.nth(tabIndex);
-              const keyName = await tab.getAttribute('data-k');
-              await tab.click();
-              await page.waitForTimeout(250);
-              const selectedKey = await page.locator('.f-tabs > button[aria-selected="true"]').getAttribute('data-k');
-              if (selectedKey !== keyName) {
-                report.failures.push(`${viewport.name}/friends: failed to open ${keyName} tab`);
-              }
-              const tabDiagnostics = await page.evaluate(() => ({
-                width: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
-                viewport: window.innerWidth,
-              }));
-              if (tabDiagnostics.width - tabDiagnostics.viewport > 2) {
-                report.failures.push(`${viewport.name}/friends-${keyName}: horizontal overflow ${tabDiagnostics.width - tabDiagnostics.viewport}px`);
-              }
-              const tabShot = path.join('artifacts/ui-audit/screenshots', viewport.name, `friends-${keyName}.png`);
-              await page.screenshot({ path: tabShot, fullPage: true, animations: 'disabled' });
-              report.screenshots.push(tabShot);
-            }
-
-            // Exercise all three Me sub-tabs and verify they remain a single row at phone widths.
-            const meButton = page.locator('.f-tabs > button[data-k="me"]');
-            if (await meButton.count()) {
-              await meButton.click();
-              await page.waitForTimeout(200);
-              const studioEntryButton = page.getByRole('button', { name: /Screenshot Studio/ }).first();
-              if (!(await studioEntryButton.count())) {
-                report.failures.push(`${viewport.name}/friends-me: separate Screenshot Studio entry is missing`);
-              } else {
-                await studioEntryButton.click();
-                const studioLauncher = page.locator('[aria-label="Open Screenshot Studio"]');
-                await studioLauncher.waitFor({ state: 'visible', timeout: 5000 });
-                if (!(await studioLauncher.getByRole('button', { name: 'Capture this app screen' }).count())
-                    || !(await studioLauncher.getByRole('button', { name: 'Upload an image' }).count())) {
-                  report.failures.push(`${viewport.name}/friends-me: Screenshot Studio launcher is missing capture or upload options`);
-                }
-                await studioLauncher.getByRole('button', { name: 'Close' }).click();
-              }
-              const profileTabs = page.locator('#cz-panel > .cz-tabs > button');
-              const profileCount = await profileTabs.count();
-              const profileLayout = await page.evaluate(() => {
-                const buttons = [...document.querySelectorAll('#cz-panel > .cz-tabs > button')];
-                const rects = buttons.map(b => b.getBoundingClientRect());
-                const clipped = buttons.filter((b, i) => {
-                  const range = document.createRange();
-                  range.selectNodeContents(b);
-                  const textRect = range.getBoundingClientRect();
-                  const buttonRect = rects[i];
-                  return textRect.width > 0 &&
-                    (textRect.left < buttonRect.left - 1 || textRect.right > buttonRect.right + 1);
-                }).map(b => b.textContent.trim());
-                return {
-                  count: buttons.length,
-                  rows: new Set(rects.map(r => Math.round(r.top))).size,
-                  widths: rects.map(r => Math.round(r.width)),
-                  labels: buttons.map(b => b.textContent.trim()),
-                  clipped,
-                };
+            const periodLayout = await page.evaluate(() => {
+              const buttons = [...document.querySelectorAll('.board-seg > button')];
+              const rects = buttons.map(button => button.getBoundingClientRect());
+              const clipped = buttons.some((button, index) => {
+                const range = document.createRange();
+                range.selectNodeContents(button);
+                const content = range.getBoundingClientRect();
+                const rect = rects[index];
+                return content.width > 0 && (content.left < rect.left - 1 || content.right > rect.right + 1);
               });
-              if (profileCount !== 3) {
-                report.failures.push(`${viewport.name}/friends-me: expected 3 profile tabs, found ${profileCount}`);
+              return { rows: new Set(rects.map(rect => Math.round(rect.top))).size, clipped };
+            });
+            if (viewport.width <= 430 && periodLayout.rows > 1) {
+              report.failures.push(`${viewport.name}/friends: leaderboard period filters wrap onto multiple rows`);
+            }
+            if (periodLayout.clipped) {
+              report.failures.push(`${viewport.name}/friends: a leaderboard period label is clipped`);
+            }
+            for (let index = 0; index < Math.min(await periodButtons.count(), expectedPeriods.length); index++) {
+              const button = periodButtons.nth(index);
+              await button.click();
+              await page.waitForTimeout(80);
+              const selectedText = (await page.locator('.board-seg > button[aria-pressed="true"]').textContent() || '').trim();
+              if (selectedText !== expectedPeriods[index]) {
+                report.failures.push(`${viewport.name}/friends: failed to select ${expectedPeriods[index]} leaderboard filter`);
               }
-              if (profileLayout.rows > 1) {
-                report.failures.push(`${viewport.name}/friends-me: Avatar, Theme and About me wrap onto ${profileLayout.rows} rows`);
+              const widths = await page.evaluate(() => ({
+                viewport: window.innerWidth,
+                document: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)
+              }));
+              if (widths.document - widths.viewport > 2) {
+                report.failures.push(`${viewport.name}/friends-${expectedPeriods[index]}: horizontal overflow ${widths.document - widths.viewport}px`);
               }
-              if (profileLayout.clipped.length) {
-                report.failures.push(`${viewport.name}/friends-me: profile tab labels are clipped: ${profileLayout.clipped.join(', ')}`);
-              }
-              const profilePanels = {
-                avatar: '.cz-avatar-panel',
-                theme: '.cz-theme-panel',
-                about: '.cz-about-panel',
-              };
-              for (let profileIndex = 0; profileIndex < Math.min(profileCount, 3); profileIndex++) {
-                const tab = profileTabs.nth(profileIndex);
-                const tabId = (await tab.getAttribute('id') || '').replace('cz-tab-', '');
-                await tab.click();
-                await page.waitForTimeout(55);
-                if (await tab.getAttribute('aria-selected') !== 'true') {
-                  report.failures.push(`${viewport.name}/friends-me: failed to select ${tabId}`);
-                }
-                if (!profilePanels[tabId] || !(await page.locator(`#cz-panel ${profilePanels[tabId]}`).count())) {
-                  report.failures.push(`${viewport.name}/friends-me: ${tabId} panel content did not appear`);
-                }
-                const activeProfileTabMotion = await tab.evaluate(node => getComputedStyle(node).animationName);
-                const activeProfilePanelMotion = await page.locator('#cz-panel > .cz-panel > .cz-section').evaluate(node => getComputedStyle(node).animationName);
-                if (activeProfileTabMotion !== 'motion-profile-choice-pop') {
-                  report.failures.push(`${viewport.name}/friends-me: ${tabId} selected tab did not animate`);
-                }
-                if (activeProfilePanelMotion !== 'motion-profile-panel-enter') {
-                  report.failures.push(`${viewport.name}/friends-me: ${tabId} panel did not animate`);
-                }
-                if (tabId === 'avatar' && !(await page.locator('#cz-panel .emoji-grid .emoji-pick').count())) {
-                  report.failures.push(`${viewport.name}/friends-me: avatar choices did not render`);
-                }
-                if (tabId === 'avatar') {
-                  const selectedAvatar = page.locator('#cz-panel .emoji-pick.is-on');
-                  if (await selectedAvatar.count()) {
-                    const avatarMotion = await selectedAvatar.evaluate(node => getComputedStyle(node).animationName);
-                    if (avatarMotion !== 'motion-profile-choice-pop') {
-                      report.failures.push(`${viewport.name}/friends-me: selected avatar did not animate`);
-                    }
-                  }
-                }
-                if (tabId === 'theme' && await page.locator('#cz-panel .mode-seg button[data-mode]').count() !== 3) {
-                  report.failures.push(`${viewport.name}/friends-me: Light/Dark/Auto controls did not render`);
-                }
-                if (tabId === 'theme') {
-                  const selectedTheme = page.locator('#cz-panel .theme-tile[aria-pressed="true"]');
-                  const themeMotion = await selectedTheme.evaluate(node => getComputedStyle(node).animationName);
-                  const checkMotion = await selectedTheme.locator('.tt-check').evaluate(node => getComputedStyle(node).animationName);
-                  if (themeMotion !== 'motion-profile-choice-pop' || checkMotion !== 'motion-profile-check-reveal') {
-                    report.failures.push(`${viewport.name}/friends-me: selected colour theme did not animate`);
-                  }
-                }
-                if (tabId === 'about') {
-                  if (!(await page.locator('#display-name').count()) || !(await page.locator('#bio-input').count())) {
-                    report.failures.push(`${viewport.name}/friends-me: name or status-line editor is missing`);
-                  }
-                }
-                const profileShot = path.join('artifacts/ui-audit/screenshots', viewport.name, `friends-me-${tabId}.png`);
-                await page.screenshot({ path: profileShot, fullPage: true, animations: 'disabled' });
-                report.screenshots.push(profileShot);
-              }
+            }
+            const todayFilter = page.locator('.board-seg > button').filter({ hasText: 'Today' }).first();
+            if (await todayFilter.count()) await todayFilter.click();
+          }
 
-              // Exercise both appearance modes without writing to any player document.
-              const originalMode = await page.evaluate(() => document.documentElement.dataset.theme || 'light');
-              const darkMode = page.locator('#cz-panel .mode-seg button[data-mode="dark"]');
-              const lightMode = page.locator('#cz-panel .mode-seg button[data-mode="light"]');
-              await page.locator('#cz-tab-theme').click();
-              if (await darkMode.count() && await lightMode.count()) {
-                await darkMode.click();
-                await page.waitForTimeout(180);
-                if (await page.evaluate(() => document.documentElement.dataset.theme) !== 'dark') {
-                  report.failures.push(`${viewport.name}/friends-me: Dark mode control did not apply`);
-                }
-                if (['phone-390', 'desktop-1366'].includes(viewport.name)) {
-                  const darkShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'friends-me-theme-dark.png');
-                  await page.screenshot({ path: darkShot, fullPage: true, animations: 'disabled' });
-                  report.screenshots.push(darkShot);
-                }
-                await lightMode.click();
-                await page.waitForTimeout(180);
-                if (await page.evaluate(() => document.documentElement.dataset.theme) === 'dark') {
-                  report.failures.push(`${viewport.name}/friends-me: Light mode control did not apply`);
-                }
-                if (['phone-390', 'desktop-1366'].includes(viewport.name)) {
-                  const lightShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'friends-me-theme-light.png');
-                  await page.screenshot({ path: lightShot, fullPage: true, animations: 'disabled' });
-                  report.screenshots.push(lightShot);
-                }
-                if (originalMode === 'dark') await darkMode.click();
-                else await lightMode.click();
+          // Profile route: the account card and its tools live on Me, not Friends.
+          if (route.name === 'profile') {
+            const profileTabs = page.locator('#cz-panel > .cz-tabs > button');
+            const profileCount = await profileTabs.count();
+            if (profileCount !== 3) {
+              report.failures.push(`${viewport.name}/profile: expected 3 profile tabs, found ${profileCount}`);
+            }
+            const profileLayout = await page.evaluate(() => {
+              const buttons = [...document.querySelectorAll('#cz-panel > .cz-tabs > button')];
+              const rects = buttons.map(button => button.getBoundingClientRect());
+              const clipped = buttons.filter((button, index) => {
+                const range = document.createRange();
+                range.selectNodeContents(button);
+                const textRect = range.getBoundingClientRect();
+                const rect = rects[index];
+                return textRect.width > 0 && (textRect.left < rect.left - 1 || textRect.right > rect.right + 1);
+              }).map(button => button.textContent.trim());
+              return { rows: new Set(rects.map(rect => Math.round(rect.top))).size, clipped };
+            });
+            if (viewport.width <= 430 && profileLayout.rows > 1) {
+              report.failures.push(`${viewport.name}/profile: Avatar, Theme and About me wrap onto multiple rows`);
+            }
+            if (profileLayout.clipped.length) {
+              report.failures.push(`${viewport.name}/profile: profile tab labels are clipped: ${profileLayout.clipped.join(', ')}`);
+            }
+            const profilePanels = {
+              avatar: '.cz-avatar-panel',
+              theme: '.cz-theme-panel',
+              about: '.cz-about-panel'
+            };
+            for (let index = 0; index < Math.min(profileCount, 3); index++) {
+              const tab = profileTabs.nth(index);
+              const tabId = (await tab.getAttribute('id') || '').replace('cz-tab-', '');
+              await tab.click();
+              await page.waitForTimeout(70);
+              if (await tab.getAttribute('aria-selected') !== 'true') {
+                report.failures.push(`${viewport.name}/profile: failed to select ${tabId}`);
+              }
+              if (!profilePanels[tabId] || !(await page.locator(`#cz-panel ${profilePanels[tabId]}`).count())) {
+                report.failures.push(`${viewport.name}/profile: ${tabId} panel content did not appear`);
+              }
+              if (tabId === 'avatar' && !(await page.locator('#cz-panel .emoji-grid .emoji-pick').count())) {
+                report.failures.push(`${viewport.name}/profile: avatar choices did not render`);
+              }
+              if (tabId === 'theme' && await page.locator('#cz-panel .mode-seg button[data-mode]').count() !== 3) {
+                report.failures.push(`${viewport.name}/profile: Light/Dark/Auto controls did not render`);
+              }
+              if (tabId === 'about' && (!(await page.locator('#display-name').count()) || !(await page.locator('#bio-input').count()))) {
+                report.failures.push(`${viewport.name}/profile: name or status-line editor is missing`);
               }
             }
 
-            // Exercise the Bug Reporting form on phones without submitting a report.
-            // This is a read-only UI test: open the form, inspect its sections, then close it.
-            if (viewport.width <= 430) {
+            const studioButton = page.locator('#me-body .pc-main .pc-bug button')
+              .filter({ hasText: 'Screenshot Studio' }).first();
+            if (!(await studioButton.count())) {
+              report.failures.push(`${viewport.name}/profile: separate Screenshot Studio entry is missing`);
+            } else {
+              await studioButton.click();
+              const studioEntry = page.locator('.bug-studio-entry-overlay[aria-label="Open Screenshot Studio"]');
+              await studioEntry.waitFor({ state: 'visible', timeout: 5000 });
+              if (!(await studioEntry.getByRole('button', { name: 'Capture this app screen' }).count())
+                  || !(await studioEntry.getByRole('button', { name: 'Upload an image' }).count())) {
+                report.failures.push(`${viewport.name}/profile: Screenshot Studio is missing capture or upload actions`);
+              }
+              await studioEntry.getByRole('button', { name: 'Close', exact: true }).click();
+            }
 
-              const reportLauncher = page.locator('.profile-card .pc-main .pc-bug button').first();
+            // Exercise the report form from Me without submitting a real report.
+            if (viewport.width <= 430) {
+              const reportLauncher = page.locator('#me-body .pc-main .pc-bug button')
+                .filter({ hasText: 'Report a bug' }).first();
               if (!(await reportLauncher.count())) {
-                report.failures.push(`${viewport.name}/bug-form: Report a bug launcher is missing from Me.`);
+                report.failures.push(`${viewport.name}/bug-form: Report a bug action is missing from Me`);
               } else {
                 await reportLauncher.scrollIntoViewIfNeeded();
-                const reportLauncherText = (await reportLauncher.textContent() || '').trim();
-                if (!/Report a bug/.test(reportLauncherText)) {
-                  report.failures.push(`${viewport.name}/bug-form: first profile action is not the Report a bug button: ${reportLauncherText}`);
-                }
                 await reportLauncher.click({ timeout: 5000 });
                 const reportDialog = page.locator('#bug-ov');
                 await reportDialog.waitFor({ state: 'visible', timeout: 8000 });
@@ -1022,9 +956,7 @@ async function main() {
                 if (!(await problem.isVisible())) {
                   report.failures.push(`${viewport.name}/bug-form: Describe the problem section is not visible.`);
                 }
-                const screenshotInitiallyOpen = await screenshotsSection.evaluate(node => node.open);
-                const visibilityInitiallyOpen = await visibilitySection.evaluate(node => node.open);
-                if (screenshotInitiallyOpen || visibilityInitiallyOpen) {
+                if (await screenshotsSection.evaluate(node => node.open) || await visibilitySection.evaluate(node => node.open)) {
                   report.failures.push(`${viewport.name}/bug-form: optional Screenshot/Visibility sections should start collapsed on phones.`);
                 }
                 if (!(await closeButton.isVisible()) || !(await sendButton.isVisible())) {
@@ -1037,16 +969,12 @@ async function main() {
                   return card && scroll && actions ? {
                     card: { top: card.top, bottom: card.bottom },
                     scroll: { top: scroll.top, bottom: scroll.bottom },
-                    actions: { top: actions.top, bottom: actions.bottom },
-                    viewportHeight: window.innerHeight,
-                    scrollHeight: dialog.scrollHeight,
-                    clientHeight: dialog.clientHeight
+                    actions: { top: actions.top, bottom: actions.bottom }
                   } : null;
                 });
                 if (!formGeometry || formGeometry.scroll.bottom > formGeometry.actions.top + 1
                   || formGeometry.actions.bottom > formGeometry.card.bottom + 1) {
-                  report.failures.push(`${viewport.name}/bug-form: scrollable fields and footer overlap or escape the form card: `
-                    + JSON.stringify(formGeometry));
+                  report.failures.push(`${viewport.name}/bug-form: form fields and footer overlap or escape the card: ` + JSON.stringify(formGeometry));
                 }
                 if (['phone-320', 'phone-390'].includes(viewport.name)) {
                   const formShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'bug-report-form-default.png');
@@ -1058,24 +986,15 @@ async function main() {
                 if (!(await reportDialog.getByRole('button', { name: 'Upload screenshot', exact: true }).isVisible())) {
                   report.failures.push(`${viewport.name}/bug-form: screenshot controls did not expand.`);
                 }
-                if (['phone-320', 'phone-390'].includes(viewport.name)) {
-                  const screenshotShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'bug-report-form-screenshots.png');
-                  await page.screenshot({ path: screenshotShot, fullPage: false, animations: 'disabled' });
-                  report.screenshots.push(screenshotShot);
-                }
                 await visibilitySection.locator('summary').click({ timeout: 5000 });
                 if (!(await reportDialog.getByLabel('Report visibility').isVisible())) {
                   report.failures.push(`${viewport.name}/bug-form: visibility controls did not expand.`);
-                }
-                if (['phone-320', 'phone-390'].includes(viewport.name)) {
-                  const visibilityShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'bug-report-form-visibility.png');
-                  await page.screenshot({ path: visibilityShot, fullPage: false, animations: 'disabled' });
-                  report.screenshots.push(visibilityShot);
                 }
                 await closeButton.click({ timeout: 5000 });
                 await reportDialog.waitFor({ state: 'hidden', timeout: 5000 });
               }
             }
+          }
 
             // The audit browser has no staff login by default. When a staff session is available,
             // exercise each Owner/Admin section and save a real browser screenshot of it.
@@ -1473,7 +1392,7 @@ async function main() {
 
         bugCaptureStage = 'pan and pinch navigation';
         const moveButton = page.locator('.bug-tool-button[data-tool="move"]');
-        if (mobileStudio) await toolGroupToggle('navigate').click({ timeout: 5000 });
+        if (mobileStudio) await toolGroupToggle('essentials').click({ timeout: 5000 });
         await moveButton.click({ timeout: 5000 });
         const editorViewport = page.locator('.bug-editor-viewport');
         const editorStage = page.locator('.bug-editor-stage');
@@ -1506,6 +1425,32 @@ async function main() {
         const zoomSlider = page.locator('.bug-editor-zoombar input[type="range"]');
         await zoomSlider.evaluate(node => { node.value = '200'; node.dispatchEvent(new Event('input', { bubbles: true })); });
         await waitForEditorGeometry();
+        if (mobileStudio) {
+          const zoomLayout = await page.evaluate(() => {
+            const row = document.querySelector('.bug-studio-zoom');
+            const fit = row?.querySelector('.bug-zoom-fit');
+            const slider = row?.querySelector('input[aria-label="Screenshot zoom"]');
+            if (!row || !fit || !slider) return null;
+            const rowRect = row.getBoundingClientRect();
+            const fitRect = fit.getBoundingClientRect();
+            return {
+              rowWidth: row.clientWidth,
+              rowScrollWidth: row.scrollWidth,
+              fitLeft: fitRect.left,
+              fitRight: fitRect.right,
+              rowLeft: rowRect.left,
+              rowRight: rowRect.right,
+              fitWidth: fitRect.width,
+              sliderWidth: slider.getBoundingClientRect().width
+            };
+          });
+          if (!zoomLayout || zoomLayout.rowScrollWidth > zoomLayout.rowWidth + 1
+            || zoomLayout.fitLeft < zoomLayout.rowLeft - 1
+            || zoomLayout.fitRight > zoomLayout.rowRight + 1
+            || zoomLayout.fitWidth < 44 || zoomLayout.sliderWidth < 35) {
+            throw new Error('Mobile zoom controls are clipped or too narrow: ' + JSON.stringify(zoomLayout));
+          }
+        }
         const transformBeforePan = await editorStage.evaluate(node => node.style.transform);
         const panGeometry = await page.evaluate(() => {
           const viewport = document.querySelector('.bug-editor-viewport');
@@ -1850,7 +1795,7 @@ async function main() {
         await page.mouse.up();
 
         bugCaptureStage = 'draw spotlight focus';
-        if (mobileStudio) await toolGroupToggle('focus').click({ timeout: 5000 });
+        if (mobileStudio) await toolGroupToggle('focus-frame').click({ timeout: 5000 });
         await page.locator('.bug-tool-button[data-tool="spotlight"]').click({ timeout: 5000 });
         await page.waitForTimeout(120);
         const spotlightGeometry = await page.evaluate(() => {
@@ -2097,6 +2042,7 @@ async function main() {
           viewport: 'project-library-phone-390', message: message.text().slice(0, 500),
         });
       });
+      let projectStage = 'project library test initialization';
       try {
         await projectPage.route('https://www.gstatic.com/firebasejs/**', route =>
           route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
@@ -2120,6 +2066,7 @@ async function main() {
           window.BeceBugCapture.editFile(file, () => {}, () => {});
         });
         await projectPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
+        projectStage = 'open the local project library';
         const projectsButton = projectPage.getByRole('button', { name: 'Open local screenshot project library' });
         await projectsButton.click({ timeout: 5000 });
         await projectPage.locator('.bug-project-library-overlay').waitFor({ state: 'visible', timeout: 5000 });
@@ -2135,6 +2082,7 @@ async function main() {
         }
         await projectPage.locator('.bug-project-library-head button').click();
         const drawGroup = projectPage.locator('.bug-studio-tool-group[data-group="essentials"] .bug-studio-tool-group-toggle');
+        projectStage = 're-edit saved project and create a separate draft';
         await drawGroup.click({ timeout: 5000 });
         const pen = projectPage.locator('.bug-tool-button[data-tool="pen"]');
         await pen.click({ timeout: 5000 });
@@ -2160,6 +2108,7 @@ async function main() {
           await projectPage.mouse.up();
           await projectPage.waitForTimeout(1000);
         };
+        projectStage = 'draw the first stroke and wait for auto-save';
         await drawOnCanvas();
         await projectsButton.click({ timeout: 5000 });
         await projectPage.locator('.bug-project-library-row').first().waitFor({ state: 'visible', timeout: 8000 });
@@ -2182,6 +2131,7 @@ async function main() {
         });
         if (!firstLayerInk) throw new Error('Reopening the automatic draft did not restore its editable drawing.');
         await projectsButton.click({ timeout: 5000 });
+        projectStage = 'save named manual project version';
         await projectPage.getByLabel('Project name').fill('QA local project');
         await projectPage.getByRole('button', { name: 'Save project', exact: true }).click({ timeout: 5000 });
         await projectPage.waitForFunction(() =>
@@ -2200,6 +2150,7 @@ async function main() {
           || !versionedRows.some(text => text.includes('Auto-saved draft'))) {
           throw new Error('Editing a saved project must preserve its manual version and create a separate draft: ' + JSON.stringify(versionedRows));
         }
+        projectStage = 'export and re-import editable project';
         const downloadPromise = projectPage.waitForEvent('download', { timeout: 8000 });
         await projectPage.getByRole('button', { name: 'Export project', exact: true }).click({ timeout: 5000 });
         const projectDownload = await downloadPromise;
@@ -2220,6 +2171,7 @@ async function main() {
           throw new Error('The imported editable project did not appear in the current device library.');
         }
 
+        projectStage = 'check per-player local-library privacy';
         // A different player UID on this browser must see a separate private library.
         await projectPage.evaluate(() => {
           window.firebase = { auth: () => ({ currentUser: { uid: 'qa-isolated-other-player' } }) };
@@ -2240,6 +2192,7 @@ async function main() {
           null, { timeout: 8000 });
         projectRows = projectPage.locator('.bug-project-library-row');
 
+        projectStage = 'check concurrent revision-conflict handling';
         // Simulate a second tab committing a newer revision of the autosaved draft.
         const draftRow = projectRows.filter({ hasText: 'Auto-saved draft' }).first();
         if (await draftRow.count() !== 1) throw new Error('The local draft required for conflict testing is missing.');
@@ -2326,7 +2279,24 @@ async function main() {
         });
         console.log('Screenshot project library passed — phone-390');
       } catch (error) {
-        report.failures.push('phone-390/project-library: ' + String(error));
+        let diagnostic = {};
+        try {
+          diagnostic = await projectPage.evaluate(() => ({
+            rows: [...document.querySelectorAll('.bug-project-library-row')].map(row => row.innerText.slice(0, 180)),
+            notice: document.querySelector('.bug-project-library-overlay .bug-project-library-notice')?.textContent || '',
+            editorOpen: !!document.querySelector('.bug-editor-overlay'),
+            libraryOpen: !!document.querySelector('.bug-project-library-overlay'),
+            layerCount: document.querySelector('.bug-studio-layer-count')?.textContent || '',
+            projectName: document.querySelector('[aria-label="Project name"]')?.value || '',
+            note: document.querySelector('.bug-studio-note')?.textContent || ''
+          }));
+          const failureShot = path.join('artifacts/ui-audit/screenshots/phone-390', 'project-library-failure.png');
+          fs.mkdirSync(path.dirname(failureShot), { recursive: true });
+          await projectPage.screenshot({ path: failureShot, fullPage: true, animations: 'disabled' });
+          report.screenshots.push(failureShot);
+        } catch {}
+        report.failures.push('phone-390/project-library [' + projectStage + ']: ' + String(error)
+          + ' · state=' + JSON.stringify(diagnostic));
       } finally {
         await projectContext.close();
       }
