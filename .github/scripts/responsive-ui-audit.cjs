@@ -237,6 +237,7 @@ async function main() {
     ['Bug capture module loads before the app module', htmlSource.indexOf('js/11-bug-capture.js') >= 0 && htmlSource.indexOf('js/11-bug-capture.js') < htmlSource.indexOf('js/08-app-module.js')],
     ['Show on App keeps a floating bubble and opens current-screen capture', source.includes("'Show on App'") && source.includes('window.BeceBugCapture.start') && source.includes('bug-capture-bubble') && source.includes('Capture this screen')],
     ['Screen capture is limited to the current BECE Hub page and excludes capture controls', source.includes('html2canvas(document.body') && source.includes('ignoreElements: element =>') && source.includes('data-bug-capture-ignore')],
+    ['Screenshot crop follows the live viewport and keeps fixed elements aligned', captureScriptSource.includes('x: captureScrollX') && captureScriptSource.includes('y: captureScrollY') && captureScriptSource.includes('scrollX: captureScrollX') && captureScriptSource.includes('scrollY: captureScrollY') && !captureScriptSource.includes('scrollY: -window.scrollY')],
     ['Screenshot annotation supports mouse, touch panning and two-finger pinch navigation', source.includes("viewport.addEventListener('pointerdown'") && source.includes("viewport.addEventListener('pointermove'") && source.includes('function beginGesture()') && source.includes('function updateGesture()') && source.includes('setPointerCapture') && source.includes("addEventListener('wheel'")],
     ['Annotation editor includes pen, highlighter, arrows, rectangles, ellipses and privacy cover', ['pen', 'highlight', 'arrow', 'rect', 'ellipse', 'cover'].every(tool => captureScriptSource.includes("['" + tool + "'"))],
     ['Screenshot editor exposes PNG/JPEG download and activation-safe clipboard-copy actions', captureScriptSource.includes('secondaryActions.append(exportFormatLabel, download, copyImageButton)') && captureScriptSource.includes('actions.append(cancel, save, exportToggle, secondaryActions)') && captureScriptSource.includes("new Option('PNG', 'image/png')") && captureScriptSource.includes("new Option('JPEG', 'image/jpeg')") && captureScriptSource.includes("new ClipboardItemClass({ 'image/png': blobPromise })") && captureScriptSource.includes('clipboard.write([item])')],
@@ -1296,8 +1297,30 @@ async function main() {
         // drawing, privacy masking, saving and viewer behavior at every size.
         if (['phone-390', 'desktop-1366'].includes(viewport.name)) {
           bugCaptureStage = 'real current-screen capture';
-          await page.evaluate(() => {
-            window.__beceRealCaptureTest = { editorOpened: false };
+          await page.evaluate(async () => {
+            const spacer = document.createElement('div');
+            spacer.id = 'bece-capture-scroll-audit-spacer';
+            spacer.style.cssText = 'height:1800px;pointer-events:none;';
+            document.body.append(spacer);
+            window.scrollTo(0, 680);
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+            const marker = document.createElement('div');
+            marker.id = 'bece-capture-scroll-audit-marker';
+            const markerTop = Math.max(170, Math.min(330, Math.round(window.innerHeight * .52)));
+            const markerLeft = Math.max(24, Math.min(72, Math.round(window.innerWidth * .12)));
+            marker.style.cssText = 'position:absolute;left:' + markerLeft + 'px;top:' + (window.scrollY + markerTop)
+              + 'px;width:64px;height:64px;background:rgb(255,0,204);z-index:2147483000;pointer-events:none;';
+            document.body.append(marker);
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const markerBounds = marker.getBoundingClientRect();
+            window.__beceRealCaptureTest = {
+              editorOpened: false,
+              expectedScrollX: window.scrollX,
+              expectedScrollY: window.scrollY,
+              markerLeft: markerBounds.left,
+              markerTop: markerBounds.top
+            };
             window.BeceBugCapture.start({
               onDone: () => { window.__beceRealCaptureTest.editorOpened = true; },
               onCancel: () => {}
@@ -1322,6 +1345,33 @@ async function main() {
             if (await exit.isVisible().catch(() => false)) await exit.click();
             throw new Error(realCapture.panelText || 'The real screenshot capture did not open the editor.');
           }
+          await page.locator('.bug-studio-artboard .bug-editor-image').evaluate(image => image.decode());
+          const visibleMarkerCheck = await page.evaluate(() => {
+            const image = document.querySelector('.bug-studio-artboard .bug-editor-image');
+            const expected = window.__beceRealCaptureTest || {};
+            if (!image || !image.naturalWidth || !image.naturalHeight) return { passed: false, reason: 'Screenshot image was not ready.' };
+            const sample = document.createElement('canvas');
+            sample.width = image.naturalWidth;
+            sample.height = image.naturalHeight;
+            const context = sample.getContext('2d', { willReadFrequently: true });
+            context.drawImage(image, 0, 0);
+            const scaleX = image.naturalWidth / window.innerWidth;
+            const scaleY = image.naturalHeight / window.innerHeight;
+            const x = Math.max(0, Math.min(image.naturalWidth - 1, Math.round((expected.markerLeft + 30) * scaleX)));
+            const y = Math.max(0, Math.min(image.naturalHeight - 1, Math.round((expected.markerTop + 30) * scaleY)));
+            const pixel = context.getImageData(x, y, 1, 1).data;
+            return {
+              passed: pixel[0] > 215 && pixel[1] < 45 && pixel[2] > 155,
+              pixel: [pixel[0], pixel[1], pixel[2]],
+              expectedScrollY: expected.expectedScrollY,
+              markerTop: expected.markerTop,
+              imageWidth: image.naturalWidth,
+              imageHeight: image.naturalHeight
+            };
+          });
+          if (!visibleMarkerCheck.passed || visibleMarkerCheck.expectedScrollY < 100) {
+            throw new Error('Scrolled viewport screenshot did not contain the visible test marker: ' + JSON.stringify(visibleMarkerCheck));
+          }
           if (['phone-320', 'phone-390'].includes(viewport.name)) {
             const editorScreenshot = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, 'screenshot-studio-default.png');
             fs.mkdirSync(path.dirname(editorScreenshot), { recursive: true });
@@ -1329,6 +1379,11 @@ async function main() {
             report.screenshots.push(editorScreenshot);
           }
           await page.locator('.bug-editor-overlay').getByRole('button', { name: 'Cancel' }).click();
+          await page.evaluate(() => {
+            document.getElementById('bece-capture-scroll-audit-marker')?.remove();
+            document.getElementById('bece-capture-scroll-audit-spacer')?.remove();
+            window.scrollTo(0, 0);
+          });
           realCapturePassed = true;
         }
 
@@ -1338,6 +1393,14 @@ async function main() {
           window.html2canvas = async (node, options = {}) => {
             window.__beceBugCaptureTest.captureTargetIsBody = node === document.body;
             window.__beceBugCaptureTest.hasIgnoreFilter = typeof options.ignoreElements === 'function';
+            window.__beceBugCaptureTest.captureViewport = {
+              x: options.x,
+              y: options.y,
+              scrollX: options.scrollX,
+              scrollY: options.scrollY,
+              liveScrollX: window.scrollX,
+              liveScrollY: window.scrollY
+            };
             const canvas = document.createElement('canvas');
             canvas.width = 640;
             canvas.height = 400;
@@ -1375,11 +1438,32 @@ async function main() {
         await page.waitForFunction(() => document.body.dataset.screen === 'shop', null, { timeout: 10000 });
         const bubblePersisted = await bubble.isVisible();
         if (!bubblePersisted) throw new Error('Floating bubble did not persist after internal tab navigation.');
+        await page.evaluate(async () => {
+          const spacer = document.createElement('div');
+          spacer.id = 'bece-capture-scroll-stub-spacer';
+          spacer.style.cssText = 'height:1800px;pointer-events:none;';
+          document.body.append(spacer);
+          window.scrollTo(0, 640);
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        });
         bugCaptureStage = 'open floating bubble';
         await bubble.click({ timeout: 5000 });
         bugCaptureStage = 'capture current screen';
         await page.getByRole('button', { name: 'Capture this screen' }).click({ timeout: 5000 });
         await page.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 12000 });
+        const capturedOffsets = await page.evaluate(() => window.__beceBugCaptureTest.captureViewport || null);
+        if (!capturedOffsets || capturedOffsets.liveScrollY < 100
+          || capturedOffsets.y !== capturedOffsets.liveScrollY
+          || capturedOffsets.scrollY !== capturedOffsets.liveScrollY
+          || capturedOffsets.x !== capturedOffsets.liveScrollX
+          || capturedOffsets.scrollX !== capturedOffsets.liveScrollX) {
+          throw new Error('Screenshot renderer did not receive the visible viewport crop and scroll offsets: '
+            + JSON.stringify(capturedOffsets));
+        }
+        await page.evaluate(() => {
+          document.getElementById('bece-capture-scroll-stub-spacer')?.remove();
+          window.scrollTo(0, 0);
+        });
 
         const studioShell = page.locator('.bug-studio-shell');
         await page.emulateMedia({ reducedMotion: 'no-preference' });
