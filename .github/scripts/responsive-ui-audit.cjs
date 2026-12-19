@@ -1199,6 +1199,10 @@ async function main() {
                 }
                 const expandedFormGeometry = await reportDialog.evaluate(dialog => {
                   const pane = dialog.querySelector('.bug-form-scroll');
+                  const primary = dialog.querySelector('.bug-form-section-primary');
+                  const primaryBody = primary?.querySelector('.bug-form-section-body');
+                  const primaryRect = primary?.getBoundingClientRect();
+                  const primaryBodyRect = primaryBody?.getBoundingClientRect();
                   const horizontalOverflow = [...dialog.querySelectorAll('.bug-form-scroll, .bug-form-section, .bug-form-section-body, .bug-tag-options, .bug-shot-preview')]
                     .filter(node => node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 2)
                     .map(node => ({ className:String(node.className || ''), width:node.clientWidth, scrollWidth:node.scrollWidth }));
@@ -1208,13 +1212,29 @@ async function main() {
                     paneWidth:pane?.clientWidth || 0,
                     paneScrollHeight:pane?.scrollHeight || 0,
                     paneClientHeight:pane?.clientHeight || 0,
+                    sectionHeight:primary?.getBoundingClientRect().height || 0,
+                    sectionScrollHeight:primary?.scrollHeight || 0,
+                    sectionClientHeight:primary?.clientHeight || 0,
+                    bodyHeight:primaryBody?.getBoundingClientRect().height || 0,
+                    bodyBottom:primaryBodyRect?.bottom || 0,
+                    sectionBottom:primaryRect?.bottom || 0,
+                    primaryContentClipped:!!(primary && primaryBody && primaryBodyRect.bottom > primaryRect.bottom + 2),
+                    primarySectionShrink:getComputedStyle(primary || document.body).flexShrink,
                     horizontalOverflow
                   };
                 });
                 if (expandedFormGeometry.pageWidth > expandedFormGeometry.viewportWidth + 2
-                  || expandedFormGeometry.horizontalOverflow.length) {
-                  report.failures.push(`${viewport.name}/bug-form: expanded options create mobile overflow: `
+                  || expandedFormGeometry.horizontalOverflow.length
+                  || expandedFormGeometry.primaryContentClipped
+                  || expandedFormGeometry.sectionHeight < expandedFormGeometry.bodyHeight + 50
+                  || expandedFormGeometry.primarySectionShrink !== '0') {
+                  report.failures.push(`${viewport.name}/bug-form: expanded options clip or shrink the required problem fields: `
                     + JSON.stringify(expandedFormGeometry));
+                }
+                if (['phone-320', 'phone-390'].includes(viewport.name)) {
+                  const expandedShot = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, 'bug-report-form-all-sections-open.png');
+                  await page.screenshot({ path: expandedShot, fullPage: false, animations: 'disabled' });
+                  report.screenshots.push(expandedShot);
                 }
                 if (['phone-320', 'phone-390'].includes(viewport.name)) {
                   const visibilityShot = path.join(path.join(OUTPUT_DIR, 'screenshots'), viewport.name, 'bug-report-form-visibility.png');
