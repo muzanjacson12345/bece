@@ -10,6 +10,18 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const ago = t => { const s = Math.max(0, (Date.now() - t) / 1e3); return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`; };
 const S = { board: 'day', db: null, user: null, uid: null, doc: null, players: [], playersReady: false, playersLoading: false, playersUnsub: null, playersError: '', names: {}, ready: false, admins: new Set(), badgeMap: new Map(), adminAt: 0, pinFails: 0, pinLock: 0, bans: new Map(), isAdmin: false, banned: false, ann: null };
 
+// A narrow live bridge for modules that need the current Owner role. This is UI
+// state only; Firestore rules remain the authority for every Owner-only write.
+window.BECE_STAFF_CONTEXT = () => ({
+  db: S.db || null,
+  uid: typeof S.uid === 'string' ? S.uid : '',
+  isOwner: S.isOwner === true,
+  players: (S.players || []).map(player => ({
+    uid: typeof player.id === 'string' ? player.id : '',
+    displayName: String(player.displayName || 'Player').slice(0, 40)
+  })).filter(player => player.uid)
+});
+
 function view() { // the signed-in player's stats as the UI expects them
   const d = S.doc; if (!d) return null;
   return { displayName: nameOf(S.uid), totalExp: d.totalExp || 0, streak: d.lastDay === today() || d.lastDay === yesterday() ? d.streak || 0 : 0, bestStreak: d.bestStreak || 0, activeToday: d.lastDay === today(), };
@@ -1277,7 +1289,25 @@ function buildProfileCard() {
   act.append(toggle); head.append(av, who, act);
   const tiles = o('div', 'stat-tiles'), meter = o('progress', 'meter');
   main.append(head, tiles, meter);
-  { const bugRow = o('div', 'pc-bug'), bb = o('button', 'btn btn-ghost btn-sm', '\u{1F41E} Report a bug'); bb.type = 'button'; bb.onclick = () => Bugs.open(); bugRow.append(o('span', 'muted', 'Something broken, or hard to read on your phone?'), bb); main.append(bugRow); }
+  {
+    const bugRow = o('div', 'pc-bug');
+    const bb = o('button', 'btn btn-ghost btn-sm', '\u{1F41E} Report a bug');
+    const studioButton = o('button', 'btn btn-ghost btn-sm', '\u{1F3A8} Screenshot Studio');
+    const publicButton = o('button', 'btn btn-ghost btn-sm', 'Public reports');
+    bb.type = studioButton.type = publicButton.type = 'button';
+    bb.onclick = () => Bugs.open();
+    studioButton.onclick = () => {
+      if (window.BeceBugCapture && typeof window.BeceBugCapture.openStudio === 'function') {
+        window.BeceBugCapture.openStudio();
+      } else {
+        App.toast('Screenshot Studio is not available. Reload and try again.', 'warn');
+      }
+    };
+    publicButton.onclick = () => Bugs.openPublic();
+    bugRow.append(o('span', 'muted', 'Report a problem, edit a screenshot, or browse public reports.'), bb, studioButton, publicButton);
+    main.append(bugRow);
+  }
+  { const assigned = o('div', 'pc-bug'), title = o('strong', '', 'Bug Team assignments'), note = o('span', 'muted', 'Reports assigned to you'), button = o('button', 'btn btn-ghost btn-sm', 'View assigned'); button.type = 'button'; button.onclick = () => Bugs.openAssigned(); assigned.append(title, note, button); main.append(assigned); }
   el.append(banner, main);
 
   const paintDoodles = ch => doodles.replaceChildren(...DOODLES.map(([x, y, r]) => {
@@ -2515,6 +2545,60 @@ Object.assign(S, { roster: new Map(), rosterData: new Map(), noAuto: false, auto
 const ADMIN_MS = 2 * 3600 * 1000, OWNER_MS = 30 * 60 * 1000, OWNER_AWAY_MS = 5 * 60 * 1000;
 // o() only takes text, so the admin layer uses elx(), which also accepts child elements.
 const elx = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; kids.flat().forEach(k => { if (k === null || k === undefined || k === false) return; if (k && k.nodeType) n.append(k); else n.appendChild(document.createTextNode(String(k))); }); return n; };
+
+const BUG_UI_ICON_PATHS = Object.freeze({
+  bug: 'M8 8h8a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-4a4 4 0 0 1 4-4ZM9 8V6a3 3 0 0 1 6 0v2M3 11h4m10 0h4M3 17h4m10 0h4',
+  search: 'm20 20-4.5-4.5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',
+  upload: 'M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4',
+  camera: 'M4 7h3l1.5-2h7L17 7h3v12H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z',
+  monitor: 'M3 4h18v13H3zM8 21h8m-4-4v4',
+  send: 'm22 2-7 20-4-9-9-4Z M22 2 11 13',
+  close: 'M6 6l12 12M18 6 6 18',
+  trash: 'M4 7h16M9 7V4h6v3m-9 0 1 14h10l1-14M10 11v6m4-6v6',
+  check: 'm5 12 4 4L19 6',
+  message: 'M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 21l2.1-5.4A8.5 8.5 0 1 1 21 11.5Z',
+  history: 'M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2',
+  image: 'M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M9 8h.1',
+  eyeOff: 'm3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.8 10.8 0 0 1 12 5c5.2 0 8.5 4.2 9.5 7-.4 1.1-1.2 2.4-2.4 3.6',
+  copy: 'M8 8h12v13H8zM4 16V3h12',
+  share: 'M12 16V3m-5 5 5-5 5 5M5 13v7h14v-7',
+  external: 'M14 3h7v7m-1-6-9 9M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6',
+  link: 'M10 13a5 5 0 0 0 7.1 0l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7M14 11a5 5 0 0 0-7.1 0l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7',
+  wrench: 'M14.7 6.3a5 5 0 0 0-6.4 6.4L3 18l3 3 5.3-5.3a5 5 0 0 0 6.4-6.4L15 12l-3-3 2.7-2.7Z',
+  refresh: 'M20 7v5h-5M4 17v-5h5M5 9a7.5 7.5 0 0 1 13-2l2 2M4 15l2 2a7.5 7.5 0 0 0 13-2',
+  sliders: 'M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M2 14h4m4-6h4m4 8h4',
+  user: 'M20 21a8 8 0 0 0-16 0m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
+  note: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Zm0 0v6h6M8 13h8M8 17h8',
+  shield: 'M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z',
+  bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4',
+  folder: 'M3 6h7l2 2h9v11H3z',
+  tag: 'M20 13 11 22l-9-9V2h11l7 7a3 3 0 0 1 0 4Z M7 7h.01',
+  alert: 'M12 3 2 21h20L12 3Zm0 6v5m0 3h.01'
+});
+const bugUiIcon = name => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '16'); svg.setAttribute('height', '16');
+  svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.8'); svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round'); svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('bug-ui-icon');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', BUG_UI_ICON_PATHS[name] || BUG_UI_ICON_PATHS.bug);
+  svg.append(path);
+  return svg;
+};
+const bugUiAddIcon = (node, name) => {
+  node.prepend(bugUiIcon(name));
+  node.classList.add('bug-ui-icon-button');
+  return node;
+};
+const bugUiLabel = (label, name) => {
+  const node = elx('label', 'adm-lbl bug-ui-field-label', label);
+  node.prepend(bugUiIcon(name));
+  return node;
+};
+
 const fsv = () => firebase.firestore;
 const fmtTime = t => { try { return new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }); } catch { return String(t); } };
 const banActive = b => !!b && (!b.until || b.until > Date.now());
@@ -2819,8 +2903,51 @@ function openPin(mode, renew) {
 /* ===== Bug reports: players send them, staff triage them ===== */
 const BUGS_API_URL = 'https://bece-hub-gems-api.abeikcrentsil.workers.dev/bugs';
 const BUG_CATS = [['bug', '\u{1F41E} Something is broken'], ['display', '\u{1F4F1} Looks wrong on my phone'], ['content', '\u{1F4DA} Wrong answer or note'], ['idea', '\u{1F4A1} Idea or suggestion'], ['other', 'Something else']];
-const BUG_STATUS = { open: ['Received', '\u{1F4EC}'], fixing: ['Being fixed', '\u{1F6E0}\uFE0F'], done: ['Fixed', '\u2705'], wontfix: ['Closed', '\u{1F4D5}'] };
+const BUG_STATUS = {
+  received: ['Received', '📥'],
+  reviewing: ['Under review', '🔎'],
+  confirmed: ['Confirmed', '✅'],
+  planned: ['Planned', '🗓️'],
+  in_progress: ['In progress', '🛠️'],
+  blocked: ['Blocked', '⛔'],
+  waiting_for_reporter: ['Waiting for reporter', '⏳'],
+  ready_for_testing: ['Ready for testing', '🧪'],
+  resolved: ['Resolved', '🎉'],
+  closed: ['Closed', '📕'],
+  duplicate: ['Duplicate', '🔗'],
+  wont_fix: ["Won't fix", '🚫'],
+  reopened: ['Reopened', '🔄'],
+  // Legacy values remain readable while old reports are still in the database.
+  open: ['Received', '📥'],
+  accepted: ['Confirmed', '✅'],
+  fixing: ['In progress', '🛠️'],
+  testing: ['Ready for testing', '🧪'],
+  done: ['Resolved', '🎉'],
+  wontfix: ["Won't fix", '🚫']
+};
+const BUG_TERMINAL = new Set(['resolved', 'closed', 'duplicate', 'wont_fix']);
+const BUG_CANONICAL_STATUSES = [
+  'received', 'reviewing', 'confirmed', 'planned', 'in_progress',
+  'blocked', 'waiting_for_reporter', 'ready_for_testing',
+  'resolved', 'closed', 'duplicate', 'wont_fix', 'reopened'
+];
+const bugStatusKey = value => ({
+  open: 'received',
+  accepted: 'confirmed',
+  fixing: 'in_progress',
+  testing: 'ready_for_testing',
+  done: 'resolved',
+  wontfix: 'wont_fix'
+})[value] || (BUG_CANONICAL_STATUSES.includes(value) ? value : 'received');
+window.addEventListener('bece:screenshot-studio-finished', () => {
+  App.toast('Screenshot Studio closed. Check Projects for any saved drafts.', 'good');
+});
+
 const Bugs = (() => {
+  const defaultTaxonomy = {
+    categories: BUG_CATS.map(([id, label]) => ({ id, label })),
+    tags: []
+  };
   const deviceInfo = () => {
     const ua = navigator.userAgent || '', os = /iPhone|iPad|iPod/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Other';
     const br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
@@ -2845,9 +2972,46 @@ const Bugs = (() => {
     if (!reportId) throw new Error('REPORT_ID_REQUIRED');
     return githubRequest({ action: 'syncOne', reportId: String(reportId) });
   }
+  async function publishReport(reportId) {
+    if (!reportId) throw new Error('REPORT_ID_REQUIRED');
+    return githubRequest({ action: 'publishReport', reportId: String(reportId), privacyConfirmed: true });
+  }
   async function syncStatus(reportId) {
     if (!reportId) throw new Error('REPORT_ID_REQUIRED');
     return githubRequest({ action: 'syncStatus', reportId: String(reportId) });
+  }
+  async function shareScreenshot(reportId) {
+    if (!reportId) throw new Error('REPORT_ID_REQUIRED');
+    return githubRequest({ action: 'shareImage', reportId: String(reportId), privacyConfirmed: true });
+  }
+  async function revokeScreenshotShare(reportId) {
+    if (!reportId) throw new Error('REPORT_ID_REQUIRED');
+    return githubRequest({ action: 'revokeImage', reportId: String(reportId) });
+  }
+  async function previewMigration(onProgress) {
+    let pageToken = '';
+    const totals = { scanned: 0, wouldSync: 0, legacyLinkedToPreserve: 0, privateSkipped: 0, malformed: 0 };
+    let pages = 0;
+    do {
+      const result = await githubRequest({
+        action: 'migrate',
+        dryRun: true,
+        pageToken: pageToken || undefined,
+        pageSize: 10
+      });
+      if (result.dryRun !== true) throw new Error('MIGRATION_PREVIEW_NOT_READ_ONLY');
+      totals.scanned += Number(result.scanned) || 0;
+      totals.wouldSync += Number(result.wouldSync) || 0;
+      totals.legacyLinkedToPreserve += Number(result.legacyLinkedToPreserve) || 0;
+      totals.privateSkipped += Number(result.privateSkipped) || 0;
+      totals.malformed += Number(result.malformed) || 0;
+      pageToken = result.nextPageToken || '';
+      pages++;
+      if (onProgress) onProgress({ ...totals, pages, hasMore: !!pageToken });
+      if (pages > 500) throw new Error('MIGRATION_PAGE_LIMIT');
+    } while (pageToken);
+    totals.pages = pages;
+    return totals;
   }
   async function migrateExisting(onProgress) {
     let pageToken = '', totals = { scanned: 0, synced: 0, skipped: 0, failed: 0 }, pages = 0;
@@ -2864,65 +3028,420 @@ const Bugs = (() => {
     } while (pageToken);
     return totals;
   }
+  async function previewLegacyScreenshotMigration(onProgress) {
+    let pageToken = '', pages = 0;
+    const totals = {
+      scanned: 0, wouldMigrate: 0, wouldRepair: 0, alreadyMigrated: 0, noLegacy: 0,
+      missingLegacy: 0, malformed: 0, overLimit: 0, conflict: 0, failed: 0
+    };
+    do {
+      const result = await githubRequest({
+        action: 'migrateLegacyScreenshots',
+        dryRun: true,
+        pageToken: pageToken || undefined,
+        pageSize: 10
+      });
+      if (result.dryRun !== true) throw new Error('SCREENSHOT_MIGRATION_PREVIEW_NOT_READ_ONLY');
+      Object.keys(totals).forEach(key => { totals[key] += Number(result[key]) || 0; });
+      pageToken = result.nextPageToken || '';
+      pages++;
+      if (onProgress) onProgress({ ...totals, pages, hasMore: !!pageToken });
+      if (pages > 500) throw new Error('MIGRATION_PAGE_LIMIT');
+    } while (pageToken);
+    totals.pages = pages;
+    return totals;
+  }
+  async function migrateLegacyScreenshots(onProgress) {
+    let pageToken = '', pages = 0;
+    const totals = {
+      scanned: 0, migrated: 0, repaired: 0, alreadyMigrated: 0, noLegacy: 0,
+      missingLegacy: 0, malformed: 0, overLimit: 0, conflict: 0, failed: 0
+    };
+    do {
+      const result = await githubRequest({
+        action: 'migrateLegacyScreenshots',
+        confirmMigration: true,
+        backupConfirmed: true,
+        pageToken: pageToken || undefined,
+        pageSize: 10
+      });
+      if (result.dryRun === true) throw new Error('SCREENSHOT_MIGRATION_NOT_WRITTEN');
+      Object.keys(totals).forEach(key => { totals[key] += Number(result[key]) || 0; });
+      pageToken = result.nextPageToken || '';
+      pages++;
+      if (onProgress) onProgress({ ...totals, pages, hasMore: !!pageToken });
+      if (pages > 500) throw new Error('MIGRATION_PAGE_LIMIT');
+    } while (pageToken);
+    return totals;
+  }
+
+  async function previewLegacyScreenshotRollback(onProgress) {
+    let pageToken = '', pages = 0;
+    const totals = { scanned: 0, wouldRollback: 0, noMigration: 0, malformed: 0, conflict: 0, failed: 0 };
+    do {
+      const result = await githubRequest({
+        action: 'rollbackLegacyScreenshots',
+        dryRun: true,
+        pageToken: pageToken || undefined,
+        pageSize: 10
+      });
+      if (result.dryRun !== true) throw new Error('SCREENSHOT_ROLLBACK_PREVIEW_NOT_READ_ONLY');
+      Object.keys(totals).forEach(key => { totals[key] += Number(result[key]) || 0; });
+      pageToken = result.nextPageToken || '';
+      pages++;
+      if (onProgress) onProgress({ ...totals, pages, hasMore: !!pageToken });
+      if (pages > 500) throw new Error('MIGRATION_PAGE_LIMIT');
+    } while (pageToken);
+    totals.pages = pages;
+    return totals;
+  }
+  async function rollbackLegacyScreenshots(onProgress) {
+    let pageToken = '', pages = 0;
+    const totals = { scanned: 0, rolledBack: 0, noMigration: 0, malformed: 0, conflict: 0, failed: 0 };
+    do {
+      const result = await githubRequest({
+        action: 'rollbackLegacyScreenshots',
+        confirmRollback: true,
+        backupConfirmed: true,
+        pageToken: pageToken || undefined,
+        pageSize: 10
+      });
+      if (result.dryRun === true) throw new Error('SCREENSHOT_ROLLBACK_NOT_WRITTEN');
+      Object.keys(totals).forEach(key => { totals[key] += Number(result[key]) || 0; });
+      pageToken = result.nextPageToken || '';
+      pages++;
+      if (onProgress) onProgress({ ...totals, pages, hasMore: !!pageToken });
+      if (pages > 500) throw new Error('MIGRATION_PAGE_LIMIT');
+    } while (pageToken);
+    return totals;
+  }
   async function viewScreenshot(report) {
     if (!report || !report.id) return;
     try {
-      const snapshot = await S.db.collection('bugReports').doc(report.id).collection('attachments').doc('screenshot').get();
-      if (!snapshot.exists) return App.toast('The screenshot attachment is not available.', 'warn');
-      window.BeceBugCapture.viewAttachment(snapshot.data());
-    } catch (error) { App.toast('Could not load the private screenshot attachment.', 'warn'); }
+      const snapshot = await S.db.collection('bugReports').doc(report.id).collection('attachments').get();
+      if (snapshot.empty) return App.toast('The screenshot attachments are not available.', 'warn');
+      const hasMigratedLegacy = snapshot.docs.some(doc => doc.id === 'legacy-screenshot-migrated');
+      const attachments = snapshot.docs
+        .filter(doc => !(hasMigratedLegacy && doc.id === 'screenshot'))
+        .map(doc => ({ id: doc.id, ...doc.data() }))
+        .sort((a, b) => {
+          const atA = a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : 0;
+          const atB = b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : 0;
+          return atA - atB;
+        });
+      window.BeceBugCapture.viewAttachment(attachments);
+    } catch (error) { App.toast('Could not load the private screenshot attachments.', 'warn'); }
+  }
+
+  async function saveScreenshotAttachment(reportRef, screenshot) {
+    if (!screenshot.attachmentId) screenshot.attachmentId = reportRef.collection('attachments').doc().id;
+    const attachmentRef = reportRef.collection('attachments').doc(screenshot.attachmentId);
+    await S.db.runTransaction(async transaction => {
+      const reportSnapshot = await transaction.get(reportRef);
+      const attachmentSnapshot = await transaction.get(attachmentRef);
+      if (!reportSnapshot.exists) throw new Error('REPORT_NOT_FOUND');
+      if (attachmentSnapshot.exists) return;
+      const report = reportSnapshot.data() || {};
+      if (!Object.prototype.hasOwnProperty.call(report, 'attachmentCount') && report.hasScreenshot === true) {
+        throw new Error('LEGACY_SCREENSHOT_MIGRATION_REQUIRED');
+      }
+      const count = Math.max(0, Number(report.attachmentCount) || 0);
+      if (count >= 15) throw new Error('SCREENSHOT_LIMIT_REACHED');
+      transaction.set(attachmentRef, {
+        originalData: screenshot.originalData,
+        annotatedData: screenshot.annotatedData,
+        mimeType: 'image/jpeg',
+        redactedOriginal: screenshot.redactedOriginal === true,
+        width: screenshot.width,
+        height: screenshot.height,
+        createdAt: fsv().FieldValue.serverTimestamp()
+      });
+      transaction.update(reportRef, {
+        attachmentCount: count + 1,
+        hasScreenshot: true,
+        lastAttachmentId: attachmentRef.id
+      });
+    });
+    return attachmentRef.id;
   }
   // Watch this player's own reports so they hear back (toast when staff reply or change the status).
   function start() {
     if (!S.db || !S.uid) return;
+    S.bugTaxonomy = { categories: defaultTaxonomy.categories.slice(), tags: [] };
+    S.bugTaxonomyReady = false;
+    S.bugTaxonomyPromise = S.db.doc('bugSettings/taxonomy').get().then(snapshot => {
+      if (!snapshot.exists) return;
+      const data = snapshot.data() || {};
+      if (Array.isArray(data.categories) && data.categories.length) {
+        S.bugTaxonomy.categories = data.categories.filter(item => item && typeof item.id === 'string' && typeof item.label === 'string');
+      }
+      if (Array.isArray(data.tags)) S.bugTaxonomy.tags = data.tags.filter(tag => typeof tag === 'string').slice(0, 20);
+    }).catch(() => {
+      // The built-in categories remain available if the settings read fails.
+    }).finally(() => { S.bugTaxonomyReady = true; });
+    S.assignedBugs = [];
+    if (S.assignedBugsUnsub) S.assignedBugsUnsub();
+    S.assignedBugsUnsub = S.db.collection('bugReports').where('assignedToUid', '==', S.uid).onSnapshot(sn => {
+      S.assignedBugs = sn.docs.map(doc => {
+        const data = doc.data({ serverTimestamps: 'estimate' }) || {};
+        return { id: doc.id, ...data, at: data.at && data.at.toMillis ? data.at.toMillis() : Date.now() };
+      }).sort((a, b) => b.at - a.at);
+    }, () => { S.assignedBugs = []; });
     S.db.collection('bugReports').where('uid', '==', S.uid).onSnapshot(sn => {
       S.myBugs = sn.docs.map(d => { const x = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...x, at: x.at && x.at.toMillis ? x.at.toMillis() : Date.now() }; }).sort((a, b) => b.at - a.at);
       let seen = {}; try { seen = JSON.parse(lsGet('bug-seen') || '{}'); } catch {}
       let changed = false;
       S.myBugs.forEach(b => {
-        const sig = (b.status || 'open') + '|' + (b.reply || '');
-        if (seen[b.id] !== undefined && seen[b.id] !== sig && ((b.status || 'open') !== 'open' || b.reply)) App.toast(`Update on your report: ${BUG_STATUS[b.status || 'open'][0]}${b.reply ? ' \u2013 ' + String(b.reply).slice(0, 80) : ''}`, 'good');
+        const currentStatus = bugStatusKey(b.status || 'open');
+        const sig = currentStatus + '|' + (b.reply || '');
+        if (seen[b.id] !== undefined && seen[b.id] !== sig && (currentStatus !== 'received' || b.reply)) App.toast(`Update on your report: ${BUG_STATUS[currentStatus][0]}${b.reply ? ' – ' + String(b.reply).slice(0, 80) : ''}`, 'good');
         if (seen[b.id] !== sig) { seen[b.id] = sig; changed = true; }
       });
       if (changed) lsSet('bug-seen', JSON.stringify(seen));
     }, () => {});
   }
-  function open() {
+  async function addBugNotification(targetUid, report, type, text, status) {
+    if (!targetUid || !S.db || !report || !report.id) return false;
+    const allowedTypes = ['status_changed', 'staff_reply', 'assigned', 'reopen_approved', 'reopen_declined'];
+    if (!allowedTypes.includes(type)) return false;
+    const target = String(targetUid);
+    const reportId = String(report.id);
+    if (!/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) return false;
+    const reference = S.db.collection('bugNotifications').doc(target).collection('items').doc();
+    try {
+      await reference.set({
+        type,
+        reportId,
+        reportTitle: String(report.title || ((BUG_CATS.find(item => item[0] === report.cat) || BUG_CATS[4])[1])).slice(0, 120),
+        text: String(text || 'Your bug report was updated.').slice(0, 200),
+        status: BUG_CANONICAL_STATUSES.includes(status) ? status : bugStatusKey(report.status || 'received'),
+        byUid: S.uid,
+        byName: String(nameOf(S.uid) || (S.isOwner ? 'Owner' : 'Staff')).slice(0, 40),
+        at: fsv().FieldValue.serverTimestamp(),
+        read: false
+      });
+      return true;
+    } catch (error) {
+      console.warn('Bug report notification could not be saved:', error && error.message);
+      return false;
+    }
+  }
+
+  async function openUpdates() {
+    if (!S.db || !S.uid) return App.toast('Sign in to view report updates.', 'warn');
+    if ($('bug-updates-ov')) return;
+    const overlay = elx('div', 'pin-ov bug-activity-ov');
+    overlay.id = 'bug-updates-ov';
+    const card = elx('section', 'card pin-card bug-activity-card');
+    const heading = elx('h3', '', 'Report updates');
+    const intro = elx('p', 'adm-info', 'Private notifications about your bug reports, replies, assignments and reopening requests.');
+    const message = elx('p', 'adm-info', 'Loading your updates…');
+    const list = elx('div', 'bug-activity-list');
+    const markAll = elx('button', 'btn btn-ghost btn-sm', 'Mark all as read');
+    const closeButton = elx('button', 'btn btn-primary', 'Close');
+    markAll.type = closeButton.type = 'button';
+    markAll.disabled = true;
+    const close = () => App.dismissOverlay(overlay);
+    closeButton.onclick = close;
+    overlay.onclick = event => { if (event.target === overlay) close(); };
+    const render = notifications => {
+      list.replaceChildren();
+      const unread = notifications.filter(item => item.read !== true);
+      message.textContent = notifications.length
+        ? notifications.length + ' recent update(s) · ' + unread.length + ' unread'
+        : 'There are no report updates yet.';
+      markAll.disabled = unread.length === 0;
+      notifications.forEach(notification => {
+        const item = elx('article', 'bug-activity-item');
+        const title = elx('strong', '', notification.reportTitle || 'Bug report update');
+        const detail = elx('p', 'bug-thread-text', notification.text || 'Your report was updated.');
+        const at = notification.at && notification.at.toMillis ? fmtTime(notification.at.toMillis()) : 'Date unavailable';
+        const status = notification.status && BUG_STATUS[bugStatusKey(notification.status)]
+          ? ' · ' + BUG_STATUS[bugStatusKey(notification.status)][0] : '';
+        item.append(title, detail, elx('span', 'muted', at + status));
+        if (notification.read !== true) {
+          const readButton = elx('button', 'btn btn-ghost btn-sm', 'Mark as read');
+          readButton.type = 'button';
+          readButton.onclick = async () => {
+            readButton.disabled = true;
+            try {
+              await S.db.collection('bugNotifications').doc(S.uid).collection('items').doc(notification.id).update({
+                read: true,
+                readAt: fsv().FieldValue.serverTimestamp()
+              });
+              notification.read = true;
+              render(notifications);
+            } catch {
+              readButton.disabled = false;
+              App.toast('Could not mark this update as read.', 'warn');
+            }
+          };
+          item.append(readButton);
+        }
+        list.append(item);
+      });
+    };
+    markAll.onclick = async () => {
+      const unread = notifications.filter(item => item.read !== true);
+      if (!unread.length) return;
+      markAll.disabled = true;
+      try {
+        const batch = S.db.batch();
+        const at = fsv().FieldValue.serverTimestamp();
+        unread.forEach(item => batch.update(
+          S.db.collection('bugNotifications').doc(S.uid).collection('items').doc(item.id),
+          { read: true, readAt: at }
+        ));
+        await batch.commit();
+        unread.forEach(item => { item.read = true; });
+        render(notifications);
+      } catch {
+        markAll.disabled = false;
+        App.toast('Could not mark all updates as read.', 'warn');
+      }
+    };
+    card.append(heading, intro, message, list, elx('div', 'cz-row pin-row', markAll, closeButton));
+    overlay.append(card);
+    document.body.append(overlay);
+    let notifications = [];
+    try {
+      const snapshot = await S.db.collection('bugNotifications').doc(S.uid).collection('items')
+        .orderBy('at', 'desc').limit(50).get();
+      notifications = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      render(notifications);
+    } catch {
+      message.textContent = 'Report updates could not be loaded. Check your connection and try again.';
+    }
+  }
+
+  async function open() {
     if ($('bug-ov')) return;
     if (!S.db) return App.toast('Reporting needs an internet connection. Reload and try again.', 'warn');
+    if (!S.bugTaxonomyReady && S.bugTaxonomyPromise) {
+      if (S.bugFormOpening) return;
+      S.bugFormOpening = true;
+      try { await S.bugTaxonomyPromise; } catch {}
+      S.bugFormOpening = false;
+      return open();
+    }
     const ov = elx('div', 'pin-ov bug-ov'); ov.id = 'bug-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Report a bug'); ov.setAttribute('data-bug-capture-ignore', '');
     const f = elx('form', 'card pin-card bug-card'), cat = document.createElement('select'), ta = document.createElement('textarea');
-    let screenshot = null;
+    const titleInput = document.createElement('input');
+    titleInput.type = 'text';
+    titleInput.className = 'adm-search';
+    titleInput.maxLength = 120;
+    titleInput.placeholder = 'Briefly summarise the problem';
+    titleInput.setAttribute('aria-label', 'Report title');
+    const priority = document.createElement('select');
+    priority.className = 'adm-sel';
+    priority.setAttribute('aria-label', 'Report priority');
+    [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['critical', 'Critical']].forEach(([value, label]) => priority.append(new Option(label, value)));
+    priority.value = 'medium';
+    const tagPanel = elx('div', 'bug-tag-options');
+    const selectedTags = new Set();
+    (S.bugTaxonomy && Array.isArray(S.bugTaxonomy.tags) ? S.bugTaxonomy.tags : []).slice(0, 20).forEach(tag => {
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.value = tag;
+      checkbox.setAttribute('aria-label', tag);
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked && selectedTags.size >= 10) {
+          checkbox.checked = false;
+          return App.toast('Choose up to 10 tags.', 'warn');
+        }
+        if (checkbox.checked) selectedTags.add(tag); else selectedTags.delete(tag);
+      });
+      tagPanel.append(elx('label', 'bug-tag-choice', checkbox, elx('span', '', tag)));
+    });
+    const visibility = document.createElement('select');
+    visibility.className = 'adm-sel';
+    visibility.setAttribute('aria-label', 'Report visibility');
+    visibility.append(
+      new Option('Private — only you and authorised staff', 'private'),
+      new Option('Public — visible to BECE Hub users', 'public')
+    );
+    visibility.value = 'private';
+    const privacyConfirm = document.createElement('input');
+    privacyConfirm.type = 'checkbox';
+    privacyConfirm.setAttribute('aria-label', 'Confirm public report publication');
+    const privacyConfirmLabel = elx('label', 'bug-public-confirm', privacyConfirm,
+      elx('span', '', 'I understand this report will be visible to other BECE Hub users and will create a public GitHub tracking issue.'));
+    privacyConfirmLabel.hidden = true;
+    const visibilityHint = elx('p', 'adm-info', 'Private reports stay in BECE Hub and are not sent to GitHub. Public reports can be seen by other users. Screenshots remain private unless separately approved for sharing.');
+    visibility.addEventListener('change', () => {
+      privacyConfirmLabel.hidden = visibility.value !== 'public';
+      privacyConfirm.checked = false;
+    });
+    const screenshots = [];
+    let savedReportRef = null, savedReportData = null, submissionCounted = false, publicationDone = false;
+    const uploadedScreenshotIds = new Set();
     const filePicker = document.createElement('input');
-    filePicker.type = 'file'; filePicker.accept = 'image/*'; filePicker.hidden = true;
+    filePicker.type = 'file'; filePicker.accept = 'image/*'; filePicker.multiple = true; filePicker.hidden = true;
     const cameraPicker = document.createElement('input');
     cameraPicker.type = 'file'; cameraPicker.accept = 'image/*'; cameraPicker.setAttribute('capture', 'environment'); cameraPicker.hidden = true;
-    const attachBtn = elx('button', 'btn btn-ghost btn-sm', 'Upload screenshot');
-    const cameraBtn = elx('button', 'btn btn-ghost btn-sm', 'Take photo');
-    const showAppBtn = elx('button', 'btn btn-primary btn-sm', 'Show on App');
+    const attachBtn = bugUiAddIcon(elx('button', 'btn btn-ghost btn-sm', 'Upload screenshot'), 'upload');
+    const cameraBtn = bugUiAddIcon(elx('button', 'btn btn-ghost btn-sm', 'Take photo'), 'camera');
+    const showAppBtn = bugUiAddIcon(elx('button', 'btn btn-primary btn-sm', 'Show on App'), 'monitor');
     [attachBtn, cameraBtn, showAppBtn].forEach(button => { button.type = 'button'; });
     const shotPreview = elx('div', 'bug-shot-preview'); shotPreview.hidden = true;
     const shotActions = elx('div', 'bug-attach-actions', attachBtn, cameraBtn, showAppBtn);
-    const shotHint = elx('p', 'adm-info bug-shot-hint', 'Upload an image, take a photo, or press Show on App to browse BECE Hub and capture the screen where the problem appears.');
+    const shotHint = elx('p', 'adm-info bug-shot-hint', 'Add up to 15 screenshots. Choose several images at once, take photos, or use Show on App to capture different BECE Hub screens.');
     const showShot = () => {
       shotPreview.replaceChildren();
-      if (!screenshot) { shotPreview.hidden = true; return; }
+      if (!screenshots.length) { shotPreview.hidden = true; return; }
       shotPreview.hidden = false;
-      const preview = elx('img'); preview.src = screenshot.annotatedData; preview.alt = 'Annotated bug screenshot preview';
-      const remove = elx('button', 'btn btn-ghost btn-sm', 'Remove image'); remove.type = 'button';
-      remove.onclick = () => { screenshot = null; showShot(); };
-      shotPreview.append(preview, elx('div', 'bug-shot-preview-meta',
-        elx('strong', '', 'Screenshot ready'),
-        elx('span', 'muted', 'Both versions are private. Any privacy covers are applied to both copies.'), remove));
+      screenshots.forEach((shot, index) => {
+        const item = elx('div', 'bug-shot-preview-item');
+        const preview = elx('img');
+        preview.src = shot.annotatedData;
+        preview.alt = 'Annotated screenshot ' + (index + 1);
+        const uploaded = uploadedScreenshotIds.has(shot.attachmentId);
+        const remove = bugUiAddIcon(elx('button', 'btn btn-ghost btn-sm', uploaded ? 'Uploaded' : 'Remove'), uploaded ? 'check' : 'trash');
+        remove.type = 'button';
+        remove.disabled = uploaded;
+        remove.title = uploaded ? 'This screenshot is already saved to the report' : 'Remove this screenshot from the draft';
+        remove.onclick = () => { screenshots.splice(index, 1); showShot(); };
+        item.append(preview, elx('div', 'bug-shot-preview-meta',
+          elx('strong', '', 'Screenshot ' + (index + 1)),
+          elx('span', 'muted', uploaded ? 'Saved to report' : (shot.screen ? 'Section: ' + shot.screen : 'Ready to upload')),
+          remove));
+        shotPreview.append(item);
+      });
+      shotPreview.prepend(elx('p', 'adm-info', screenshots.length + ' of 15 screenshots selected. Privacy masks are applied to both saved copies.'));
     };
-    const setShot = data => { screenshot = data || null; showShot(); };
-    const pickImage = file => {
-      if (!file) return;
-      if (!window.BeceBugCapture) return App.toast('Screenshot editor is not available. Reload and try again.', 'warn');
-      window.BeceBugCapture.editFile(file, setShot, () => {});
+    const setShot = data => {
+      if (!data) return;
+      if (screenshots.length >= 15) {
+        App.toast('A report can contain up to 15 screenshots.', 'warn');
+        return;
+      }
+      if (!data.attachmentId) data.attachmentId = S.db.collection('bugReports').doc().id;
+      screenshots.push(data);
+      showShot();
     };
-    filePicker.addEventListener('change', () => { const selected = filePicker.files && filePicker.files[0]; pickImage(selected); filePicker.value = ''; });
-    cameraPicker.addEventListener('change', () => { const selected = cameraPicker.files && cameraPicker.files[0]; pickImage(selected); cameraPicker.value = ''; });
+    const pickImages = async files => {
+      const selected = Array.from(files || []);
+      if (!selected.length) return;
+      if (!window.BeceBugCapture) return App.toast('Screenshot Studio is not available. Reload and try again.', 'warn');
+      const remaining = Math.max(0, 15 - screenshots.length);
+      if (!remaining) return App.toast('A report can contain up to 15 screenshots.', 'warn');
+      if (selected.length > remaining) App.toast('Only the first ' + remaining + ' selected images can be added. The limit is 15.', 'warn');
+      for (const file of selected.slice(0, remaining)) {
+        await new Promise(resolve => {
+          window.BeceBugCapture.editFile(file, data => { setShot(data); resolve(); }, resolve);
+        });
+      }
+    };
+    filePicker.addEventListener('change', () => {
+      const selected = Array.from(filePicker.files || []);
+      filePicker.value = '';
+      pickImages(selected);
+    });
+    cameraPicker.addEventListener('change', () => {
+      const selected = cameraPicker.files && cameraPicker.files[0];
+      pickImages(selected ? [selected] : []);
+      cameraPicker.value = '';
+    });
     attachBtn.onclick = () => filePicker.click();
     cameraBtn.onclick = () => cameraPicker.click();
     showAppBtn.onclick = () => {
@@ -2938,98 +3457,492 @@ const Bugs = (() => {
         onCancel: restoreReportForm
       });
     };
-    cat.className = 'adm-sel'; cat.setAttribute('aria-label', 'What kind of problem'); BUG_CATS.forEach(([v, t]) => cat.append(new Option(t, v)));
+    cat.className = 'adm-sel'; cat.setAttribute('aria-label', 'What kind of problem');
+    const categoryOptions = (S.bugTaxonomy && S.bugTaxonomy.categories && S.bugTaxonomy.categories.length)
+      ? S.bugTaxonomy.categories : defaultTaxonomy.categories;
+    categoryOptions.forEach(item => cat.append(new Option(item.label, item.id)));
     ta.className = 'adm-ta'; ta.rows = 5; ta.maxLength = 600; ta.placeholder = 'What happened? What were you doing when it went wrong?'; ta.setAttribute('aria-label', 'Describe the problem');
     const cnt = elx('span', 'adm-info', '0 / 600'); ta.oninput = () => { cnt.textContent = `${ta.value.length} / 600`; };
     const msg = elx('p', 'pin-msg'); msg.setAttribute('role', 'alert');
-    const no = elx('button', 'btn btn-ghost', 'Close'), go = elx('button', 'btn btn-primary', 'Send report'); no.type = 'button'; go.type = 'submit';
-    const close = () => { document.removeEventListener('keydown', esc); App.dismissOverlay(ov); }, esc = e => { if (e.key === 'Escape') close(); };
+    const no = bugUiAddIcon(elx('button', 'btn btn-ghost', 'Close'), 'close');
+    const go = bugUiAddIcon(elx('button', 'btn btn-primary', 'Send report'), 'send');
+    no.type = 'button'; go.type = 'submit';
+    const updatesButtonLabel = elx('span', '', 'Report updates');
+    const updatesButton = bugUiAddIcon(elx('button', 'btn btn-ghost btn-sm', updatesButtonLabel), 'bell');
+    updatesButton.type = 'button';
+    updatesButton.onclick = () => Bugs.openUpdates();
+    S.db.collection('bugNotifications').doc(S.uid).collection('items')
+      .where('read', '==', false).limit(50).get()
+      .then(snapshot => {
+        if (updatesButton.isConnected) updatesButtonLabel.textContent = 'Report updates' + (snapshot.size ? ' · ' + snapshot.size : '');
+      }).catch(() => {});
+    const close = () => {
+      const hasPendingScreenshots = savedReportRef && screenshots.some(shot => !uploadedScreenshotIds.has(shot.attachmentId));
+      const hasPendingPublication = savedReportRef && savedReportData && savedReportData.requestedVisibility === 'public' && !publicationDone;
+      if ((hasPendingScreenshots || hasPendingPublication) && !window.confirm(
+        'Some parts of this report are not finished yet. The report itself is saved, but unfinished screenshots or public publishing may still need a retry. Close anyway?'
+      )) return;
+      document.removeEventListener('keydown', esc);
+      App.dismissOverlay(ov);
+    }, esc = e => { if (e.key === 'Escape') close(); };
     no.onclick = close; ov.addEventListener('click', e => { if (e.target === ov) close(); }); document.addEventListener('keydown', esc);
-    f.append(elx('h3', '', '\u{1F41E} Report a bug'), elx('p', 'muted', 'Tell us what went wrong. A real person reads every report.'), elx('label', 'adm-lbl', 'What kind of problem?'), cat, elx('label', 'adm-lbl', 'What happened?'), ta, cnt, elx('label', 'adm-lbl', 'Add a screenshot (optional)'), shotActions, filePicker, cameraPicker, shotHint, shotPreview,
-      elx('p', 'adm-info', `We also send your name, the page you are on and your device (${deviceInfo()}). Only an anonymous tracking summary is sent to our public GitHub project. Your full description and screenshots stay private in BECE Hub and are visible only to you and authorised staff.`), msg, elx('div', 'cz-row pin-row', no, go));
+    const isMobileReportForm = !!(window.matchMedia && window.matchMedia('(max-width:700px)').matches);
+    const reportHeader = elx('div', 'bug-form-head');
+    const reportTitle = elx('h3', '', 'Report a bug'); reportTitle.prepend(bugUiIcon('bug'));
+    const reportIntro = elx('div', 'bug-form-intro',
+      reportTitle,
+      elx('p', 'muted', 'Tell us what went wrong. A real person reads every report.'));
+    const reportHeaderActions = elx('div', 'bug-form-head-actions', updatesButton);
+    reportHeader.append(reportIntro, reportHeaderActions);
+
+    const problemSection = elx('div', 'bug-form-section bug-form-section-primary');
+    const problemBody = elx('div', 'bug-form-section-body');
+    problemBody.append(
+      bugUiLabel('What kind of problem?', 'bug'), cat,
+      bugUiLabel('Report title', 'text'), titleInput,
+      bugUiLabel('Priority', 'alert'), priority,
+      bugUiLabel('What happened?', 'message'), ta, cnt
+    );
+    const problemSummary = elx('div', 'bug-form-section-summary', 'Describe the problem'); problemSummary.prepend(bugUiIcon('message'));
+    problemSection.append(problemSummary, problemBody);
+
+    const screenshotSection = elx('details', 'bug-form-section bug-form-section-screenshots');
+    screenshotSection.open = !isMobileReportForm;
+    const screenshotBody = elx('div', 'bug-form-section-body');
+    screenshotBody.append(
+      elx('p', 'bug-form-section-hint', 'Add screenshots only when they help explain the issue. You can edit and cover private details before attaching them.'),
+      shotActions, filePicker, cameraPicker, shotHint, shotPreview
+    );
+    const screenshotSummary = elx('summary', 'bug-form-section-summary', 'Screenshots · Optional'); screenshotSummary.prepend(bugUiIcon('image'));
+    screenshotSection.append(screenshotSummary, screenshotBody);
+
+    const visibilitySection = elx('details', 'bug-form-section bug-form-section-privacy');
+    visibilitySection.open = !isMobileReportForm;
+    const visibilityBody = elx('div', 'bug-form-section-body');
+    visibilityBody.append(
+      bugUiLabel('Report visibility', 'eyeOff'), visibility, visibilityHint, privacyConfirmLabel,
+      ...(tagPanel.childElementCount ? [bugUiLabel('Tags · Optional', 'tag'), tagPanel] : [])
+    );
+    const visibilitySummary = elx('summary', 'bug-form-section-summary', 'Visibility & tags'); visibilitySummary.prepend(bugUiIcon('shield'));
+    visibilitySection.append(visibilitySummary, visibilityBody);
+
+    const deviceNotice = elx('p', 'adm-info bug-form-device-note',
+      `We also record your app section and device details (${deviceInfo()}). Private reports remain visible only to you and authorised staff. Public report text is visible to BECE Hub users; screenshots stay private unless separately approved for sharing.`);
+    const formScroll = elx('div', 'bug-form-scroll');
+    formScroll.append(problemSection, screenshotSection, visibilitySection, deviceNotice, msg);
+    const formActions = elx('div', 'cz-row pin-row bug-form-actions', no, go);
+    f.append(reportHeader, formScroll, formActions);
     const mine = S.myBugs.slice(0, 5);
     if (mine.length) {
-      const box = elx('div', 'bug-mine'); box.append(elx('label', 'adm-lbl', 'Your recent reports'));
-      mine.forEach(b => { const s0 = b.status || 'open', chip = elx('span', 'bug-chip', `${BUG_STATUS[s0][1]} ${BUG_STATUS[s0][0]}`); chip.dataset.s = s0;
-        box.append(elx('div', 'bug-item', chip, elx('span', '', String(b.text || '').slice(0, 140) + (String(b.text || '').length > 140 ? '\u2026' : '')), b.reply ? elx('div', 'bug-reply', `${b.replyBy || 'Staff'}: ${b.reply}`) : null)); });
-      f.append(box);
+      const recentReports = elx('details', 'bug-form-section bug-form-recent');
+      recentReports.open = !isMobileReportForm;
+      recentReports.append(elx('summary', 'bug-form-section-summary', 'Your recent reports · ' + mine.length));
+      const box = elx('div', 'bug-mine');
+      mine.forEach(b => {
+        const s0 = bugStatusKey(b.status || 'open');
+        const chip = elx('span', 'bug-chip', `${BUG_STATUS[s0][1]} ${BUG_STATUS[s0][0]}`);
+        chip.dataset.s = s0;
+        const item = elx('div', 'bug-item',
+          chip,
+          elx('span', '', String(b.text || '').slice(0, 140) + (String(b.text || '').length > 140 ? '\\u2026' : '')),
+          b.reply ? elx('div', 'bug-reply', `${b.replyBy || 'Staff'}: ${b.reply}`) : null);
+        const actions = elx('div', 'bug-item-actions');
+        const discuss = bugUiAddIcon(elx('button', 'btn btn-ghost btn-sm', 'Discussion'), 'message');
+        const activity = bugUiAddIcon(elx('button', 'btn btn-ghost btn-sm', 'Activity'), 'history');
+        discuss.type = activity.type = 'button';
+        discuss.onclick = () => Bugs.openDiscussion(b);
+        activity.onclick = () => Bugs.openActivity(b);
+        actions.append(discuss, activity);
+        if (b.hasScreenshot) {
+          const view = bugUiAddIcon(elx('button', 'btn btn-ghost btn-sm', 'Screenshots'), 'image');
+          view.type = 'button';
+          view.onclick = () => Bugs.viewScreenshot(b);
+          actions.append(view);
+        }
+        if (BUG_TERMINAL.has(s0)) {
+          const reopen = bugUiAddIcon(elx('button', 'btn btn-ghost btn-sm', 'Request reopen'), 'refresh');
+          reopen.type = 'button';
+          reopen.onclick = async () => {
+            const reason = window.prompt('Why should this report be reopened?');
+            if (!reason || reason.trim().length < 5) return App.toast('Please provide a little more detail.', 'warn');
+            try {
+              await S.db.collection('bugReports').doc(b.id).collection('reopenRequests').doc(S.uid).set({
+                uid: S.uid, reason: reason.trim().slice(0, 500), at: fsv().FieldValue.serverTimestamp(), state: 'pending'
+              });
+              App.toast('Reopen request sent to the Owner/Admin team.', 'good');
+            } catch { App.toast('Could not send the reopen request. It may already be awaiting review.', 'warn'); }
+          };
+          actions.append(reopen);
+        }
+        item.append(actions);
+        box.append(item);
+      });
+      recentReports.append(box);
+      formScroll.append(recentReports);
     }
     f.onsubmit = async e => {
-      e.preventDefault(); const text = ta.value.trim();
-      if (text.length < 10) { msg.textContent = 'Please write at least 10 characters so we can understand the problem.'; return; }
-      const wait = 45000 - (Date.now() - (+lsGet('bug-last') || 0)); if (wait > 0) { msg.textContent = `Please wait ${Math.ceil(wait / 1000)}s before sending another report.`; return; }
-      let day = {}; try { day = JSON.parse(lsGet('bug-day') || '{}'); } catch {} if (day.d !== today()) day = { d: today(), n: 0 };
-      if (day.n >= 5) { msg.textContent = 'You\u2019ve sent 5 reports today. Thank you! Try again tomorrow.'; return; }
-      go.disabled = true; go.textContent = 'Sending\u2026'; msg.textContent = '';
-      try {
-        const reportRef = S.db.collection('bugReports').doc();
-        const reportData = {
+      e.preventDefault();
+      const firstText = ta.value.trim();
+      if (!savedReportRef) {
+        if (titleInput.value.trim().length < 3) { msg.textContent = 'Please add a short title of at least 3 characters.'; return; }
+        if (firstText.length < 10) { msg.textContent = 'Please write at least 10 characters so we can understand the problem.'; return; }
+        const wait = 45000 - (Date.now() - (+lsGet('bug-last') || 0));
+        if (wait > 0) { msg.textContent = `Please wait ${Math.ceil(wait / 1000)}s before sending another report.`; return; }
+        let day = {}; try { day = JSON.parse(lsGet('bug-day') || '{}'); } catch {}
+        if (day.d !== today()) day = { d: today(), n: 0 };
+        if (day.n >= 5) { msg.textContent = 'You\\u2019ve sent 5 reports today. Thank you! Try again tomorrow.'; return; }
+        if (visibility.value === 'public' && !privacyConfirm.checked) {
+          msg.textContent = 'Please confirm that this report may be published publicly before sending it.';
+          return;
+        }
+        savedReportRef = S.db.collection('bugReports').doc();
+        savedReportData = {
           uid: S.uid,
           name: String(nameOf(S.uid) || 'Player').slice(0, 40),
           cat: cat.value,
-          text,
-          screen: String((screenshot && screenshot.screen) || App.screen || '').slice(0, 30),
+          title: titleInput.value.trim().slice(0, 120),
+          text: firstText,
+          priority: priority.value,
+          tags: Array.from(selectedTags).slice(0, 10),
+          screen: String((screenshots[0] && screenshots[0].screen) || App.screen || '').slice(0, 30),
           device: deviceInfo(),
           at: fsv().FieldValue.serverTimestamp(),
-          status: 'open'
+          status: 'received',
+          requestedVisibility: visibility.value === 'public' ? 'public' : 'private',
+          visibility: 'private',
+          visibilityLocked: false,
+          publicationState: 'unpublished',
+          attachmentCount: 0,
+          hasScreenshot: false
         };
-        let screenshotSchemaReady = false;
-        if (screenshot) {
+      }
+      go.disabled = true;
+      go.textContent = submissionCounted ? 'Retrying uploads…' : 'Sending…';
+      msg.textContent = '';
+      try {
+        await S.db.runTransaction(async transaction => {
+          const snapshot = await transaction.get(savedReportRef);
+          if (!snapshot.exists) transaction.set(savedReportRef, savedReportData);
+          else if ((snapshot.data() || {}).uid !== S.uid) throw new Error('REPORT_ACCESS_DENIED');
+        });
+        if (!submissionCounted) {
+          let day = {}; try { day = JSON.parse(lsGet('bug-day') || '{}'); } catch {}
+          if (day.d !== today()) day = { d: today(), n: 0 };
+          lsSet('bug-last', String(Date.now()));
+          day.n++;
+          lsSet('bug-day', JSON.stringify(day));
+          submissionCounted = true;
+          ta.disabled = cat.disabled = titleInput.disabled = priority.disabled = visibility.disabled = privacyConfirm.disabled = true; tagPanel.querySelectorAll('input').forEach(node => { node.disabled = true; });
+        }
+
+        let uploadErrors = 0;
+        for (const shot of screenshots) {
+          if (uploadedScreenshotIds.has(shot.attachmentId)) continue;
           try {
-            await reportRef.set({ ...reportData, hasScreenshot: false });
-            screenshotSchemaReady = true;
-          } catch (schemaError) {
-            // Keep text-only reporting working during a staged rules rollout.
-            // Screenshot upload remains disabled until the new attachment rules are active.
-            await reportRef.set(reportData);
+            await saveScreenshotAttachment(savedReportRef, shot);
+            uploadedScreenshotIds.add(shot.attachmentId);
+          } catch (imageError) {
+            uploadErrors++;
+            console.warn('Bug screenshot attachment failed:', imageError && imageError.message);
+          }
+        }
+        if (uploadErrors || screenshots.some(shot => !uploadedScreenshotIds.has(shot.attachmentId))) {
+          msg.textContent = uploadedScreenshotIds.size + ' of ' + screenshots.length + ' screenshots have been saved. Keep this window open and press Retry screenshot uploads to try the remaining images again. You can also add more images up to the 15-image limit.';
+          go.disabled = false;
+          go.textContent = 'Retry screenshot uploads';
+          return;
+        }
+
+        let publication = null;
+        if (savedReportData.requestedVisibility === 'public') {
+          try {
+            publication = await publishReport(savedReportRef.id);
+          } catch (syncError) {
+            console.warn('Public bug report publication pending:', syncError && syncError.message);
+          }
+          if (!publication || publication.published !== true) {
+            msg.textContent = 'All screenshots are saved, but the public publishing result could not be confirmed. Press Retry public publishing; the server will safely reuse any publication that already succeeded.';
+            go.disabled = false;
+            go.textContent = 'Retry public publishing';
+            return;
+          }
+          publicationDone = true;
+          if (publication.syncPending) {
+            App.toast('Your report is public in BECE Hub. GitHub issue sync is pending and can be retried by staff.', 'warn');
+          } else {
+            App.toast('Your public report was published and linked to GitHub #' + (publication.issueNumber || '') + '.', 'good');
           }
         } else {
-          await reportRef.set(reportData);
+          publicationDone = true;
+          App.toast('Your report was saved privately. It was not sent to GitHub.', 'good');
         }
-        let screenshotSaved = !screenshot;
-        if (screenshot && screenshotSchemaReady) {
-          try {
-            await reportRef.collection('attachments').doc('screenshot').set({
-              originalData: screenshot.originalData, annotatedData: screenshot.annotatedData,
-              mimeType: 'image/jpeg',
-              redactedOriginal: screenshot.redactedOriginal === true, width: screenshot.width, height: screenshot.height,
-              createdAt: fsv().FieldValue.serverTimestamp()
-            });
-            await reportRef.update({ hasScreenshot: true });
-            screenshotSaved = true;
-          } catch (imageError) {
-            console.warn('Bug screenshot attachment failed:', imageError && imageError.message);
-            await reportRef.collection('attachments').doc('screenshot').delete().catch(() => {});
-            screenshotSaved = false;
-          }
-        }
-        lsSet('bug-last', String(Date.now())); day.n++; lsSet('bug-day', JSON.stringify(day));
-        let githubSynced = false;
-        try {
-          const issue = await syncOne(reportRef.id);
-          githubSynced = !!issue.issueUrl;
-          if (githubSynced) App.toast('Report sent and added to GitHub #' + (issue.issueNumber || '') + '.', 'good');
-        } catch (syncError) {
-          console.warn('Bug report GitHub sync pending:', syncError && syncError.message);
-        }
-        if (!githubSynced) App.toast(screenshot && !screenshotSaved
-          ? 'Your report was saved, but screenshot storage is not available yet or the upload failed. GitHub sync is pending.'
-          : 'Your report was saved. GitHub sync is pending and can be retried by staff.', 'good');
-        else if (screenshot && !screenshotSaved) App.toast('The report reached GitHub, but its screenshot could not be saved.', 'warn');
         close();
       } catch (er) {
-        msg.textContent = er && er.code === 'permission-denied' ? 'Couldn\u2019t send. Banned accounts can\u2019t send reports, and the newest firestore.rules must be published.' : 'Couldn\u2019t send: ' + ((er && er.message) || 'network problem');
-        go.disabled = false; go.textContent = 'Send report';
+        msg.textContent = er && er.code === 'permission-denied'
+          ? 'Could not send. Check that the latest Firestore rules are published and your account is allowed to report.'
+          : 'Could not send: ' + ((er && er.message) || 'network problem');
+        go.disabled = false;
+        go.textContent = savedReportRef ? 'Retry report save' : 'Send report';
       }
     };
     ov.append(f); document.body.append(ov); setTimeout(() => ta.focus(), 60);
   }
+  async function openDiscussion(report) {
+    if (!report || !report.id) return;
+    const overlay = elx('div', 'pin-ov bug-thread-ov');
+    const card = elx('section', 'card pin-card bug-thread-card');
+    const heading = elx('h3', '', 'Report discussion');
+    const publicDiscussion = report.visibility === 'public' && report.visibilityLocked === true;
+    const commentsRef = publicDiscussion
+      ? S.db.collection('publicBugReports').doc(report.id).collection('comments')
+      : S.db.collection('bugReports').doc(report.id).collection('comments');
+    const intro = elx('p', 'adm-info', publicDiscussion
+      ? 'Public comments and replies. Avoid sharing personal details.'
+      : 'Private conversation for this report. Only you and authorised BECE Hub staff can read it.');
+    const message = elx('p', 'adm-info', 'Loading comments…');
+    const list = elx('div', 'bug-thread-list');
+    const input = document.createElement('textarea');
+    input.className = 'adm-ta';
+    input.rows = 3;
+    input.maxLength = 1000;
+    input.placeholder = publicDiscussion ? 'Write a public comment…' : 'Write a private comment to the report team…';
+    const post = elx('button', 'btn btn-primary', 'Post comment');
+    const closeButton = elx('button', 'btn btn-ghost', 'Close');
+    post.type = closeButton.type = 'button';
+    let comments = [], parentId = '', closed = false;
+    const close = () => { closed = true; App.dismissOverlay(overlay); };
+    closeButton.onclick = close;
+    overlay.onclick = event => { if (event.target === overlay) close(); };
+    const render = () => {
+      list.replaceChildren();
+      const roots = comments.filter(comment => !comment.parentId);
+      roots.forEach(comment => {
+        const item = elx('article', 'bug-thread-item');
+        const at = comment.at && comment.at.toMillis ? fmtTime(comment.at.toMillis()) : '';
+        item.append(elx('div', 'bug-thread-meta', elx('strong', '', comment.name || (publicDiscussion ? 'Community member' : 'Player')), elx('span', 'muted', at)), elx('p', 'bug-thread-text', comment.text || ''));
+        comments.filter(reply => reply.parentId === comment.id).forEach(reply => {
+          item.append(elx('div', 'bug-thread-reply',
+            elx('strong', '', reply.name || (publicDiscussion ? 'Community member' : 'Player')),
+            elx('p', '', reply.text || '')));
+        });
+        const reply = elx('button', 'btn btn-ghost btn-sm', 'Reply');
+        reply.type = 'button';
+        reply.onclick = () => { parentId = comment.id; input.placeholder = 'Replying to ' + (comment.name || 'comment') + '…'; input.focus(); };
+        item.append(reply);
+        list.append(item);
+      });
+      message.textContent = comments.length ? comments.length + ' comments and replies' : (publicDiscussion ? 'No public comments yet.' : 'No private messages yet.');
+    };
+    async function load() {
+      try {
+        const snapshot = await commentsRef.orderBy('at', 'asc').limit(100).get();
+        if (closed) return;
+        comments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        render();
+      } catch { message.textContent = 'Comments could not be loaded for this report.'; }
+    }
+    post.onclick = async () => {
+      const text = input.value.trim();
+      if (text.length < 2) return App.toast('Write a comment first.', 'warn');
+      post.disabled = true;
+      try {
+        const commentData = {
+          text: text.slice(0, 1000),
+          parentId,
+          at: fsv().FieldValue.serverTimestamp()
+        };
+        if (!publicDiscussion) {
+          commentData.uid = S.uid;
+          commentData.name = String(nameOf(S.uid) || 'Player').slice(0, 40);
+        }
+        await commentsRef.add(commentData);
+        input.value = '';
+        parentId = '';
+        input.placeholder = publicDiscussion ? 'Write a public comment…' : 'Write a private comment to the report team…';
+        await load();
+      } catch {
+        App.toast('Could not post your comment. Check your connection and report access.', 'warn');
+      } finally { post.disabled = false; }
+    };
+    card.append(heading, intro, message, list, input, elx('div', 'cz-row pin-row', post, closeButton));
+    overlay.append(card);
+    document.body.append(overlay);
+    await load();
+  }
+
+  async function openAssigned() {
+    const reports = Array.isArray(S.assignedBugs) ? S.assignedBugs : [];
+    const overlay = elx('div', 'pin-ov bug-assigned-ov');
+    const card = elx('section', 'card pin-card bug-assigned-card');
+    const heading = elx('h3', '', 'Reports assigned to me');
+    const intro = elx('p', 'adm-info', 'These are the reports you have specifically been authorised to access. Private staff notes and the full staff queue remain restricted.');
+    const list = elx('div', 'bug-assigned-list');
+    const close = elx('button', 'btn btn-ghost', 'Close');
+    close.type = 'button';
+    close.onclick = () => App.dismissOverlay(overlay);
+    reports.forEach(report => {
+      const status = BUG_STATUS[bugStatusKey(report.status || 'open')] || BUG_STATUS.received;
+      const item = elx('article', 'bug-assigned-item');
+      item.append(
+        elx('strong', '', report.title || bugCat(report.cat)),
+        elx('span', 'bug-chip', status[1] + ' ' + status[0]),
+        elx('p', 'bug-assigned-description', String(report.text || '').slice(0, 260)),
+        elx('span', 'muted', 'Priority: ' + (report.priority || 'medium') + ' · Assigned by ' + (nameOf(report.assignedByUid) || 'Owner'))
+      );
+      const actions = elx('div', 'bug-item-actions');
+      const discussion = elx('button', 'btn btn-ghost btn-sm', 'Discussion');
+      const activity = elx('button', 'btn btn-ghost btn-sm', 'Activity');
+      discussion.type = activity.type = 'button';
+      discussion.onclick = () => Bugs.openDiscussion(report);
+      activity.onclick = () => Bugs.openActivity(report);
+      actions.append(discussion, activity);
+      if (report.hasScreenshot) {
+        const screenshots = elx('button', 'btn btn-ghost btn-sm', 'Screenshots');
+        screenshots.type = 'button';
+        screenshots.onclick = () => Bugs.viewScreenshot(report);
+        actions.append(screenshots);
+      }
+      item.append(actions);
+      list.append(item);
+    });
+    if (!reports.length) list.append(elx('p', 'muted', 'No reports are currently assigned to you.'));
+    card.append(heading, intro, list, close);
+    overlay.append(card);
+    overlay.onclick = event => { if (event.target === overlay) App.dismissOverlay(overlay); };
+    document.body.append(overlay);
+  }
+
+  async function openActivity(report) {
+    if (!report || !report.id) return;
+    const overlay = elx('div', 'pin-ov bug-activity-ov');
+    const card = elx('section', 'card pin-card bug-activity-card');
+    const heading = elx('h3', '', 'Report activity');
+    const list = elx('div', 'bug-activity-list');
+    const closeButton = elx('button', 'btn btn-ghost', 'Close');
+    closeButton.type = 'button';
+    closeButton.onclick = () => App.dismissOverlay(overlay);
+    card.append(heading, list, closeButton);
+    overlay.append(card);
+    document.body.append(overlay);
+    try {
+      const snapshot = await S.db.collection('bugReports').doc(report.id).collection('activity')
+        .where('type', 'in', ['status_changed', 'public_reply', 'reopen_approved', 'reopen_declined'])
+        .orderBy('at', 'asc').limit(100).get();
+      snapshot.docs.forEach(doc => {
+        const event = doc.data();
+        const at = event.at && event.at.toMillis ? fmtTime(event.at.toMillis()) : 'Date unavailable';
+        list.append(elx('article', 'bug-activity-item',
+          elx('strong', '', event.detail || event.type || 'Report updated'),
+          elx('span', 'muted', (event.byName || 'Staff') + ' · ' + at)));
+      });
+      if (snapshot.empty) list.append(elx('p', 'muted', 'No public activity has been recorded yet.'));
+    } catch {
+      list.append(elx('p', 'muted', 'Activity could not be loaded.'));
+    }
+  }
+
+  function openPublic() {
+    if ($('bug-public-ov')) return;
+    if (!S.db) return App.toast('Public reports need an internet connection. Reload and try again.', 'warn');
+    const ov = elx('div', 'pin-ov bug-ov bug-public-ov');
+    ov.id = 'bug-public-ov';
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-modal', 'true');
+    ov.setAttribute('aria-label', 'Public community reports');
+    const card = elx('section', 'card pin-card bug-card bug-public-card');
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'adm-search';
+    search.placeholder = 'Search public reports…';
+    search.maxLength = 120;
+    search.setAttribute('aria-label', 'Search public reports');
+    const message = elx('p', 'adm-info', 'Loading public reports…');
+    const list = elx('div', 'bug-public-list');
+    const closeButton = elx('button', 'btn btn-ghost', 'Close');
+    closeButton.type = 'button';
+    let reports = [];
+    const close = () => {
+      document.removeEventListener('keydown', onKey);
+      App.dismissOverlay(ov);
+    };
+    const onKey = event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        close();
+      }
+    };
+    closeButton.addEventListener('click', close);
+    ov.addEventListener('click', event => { if (event.target === ov) close(); });
+    document.addEventListener('keydown', onKey);
+    const categoryName = category => {
+      const custom = (S.bugTaxonomy && S.bugTaxonomy.categories || []).find(item => item.id === category);
+      if (custom) return custom.label;
+      const item = BUG_CATS.find(([key]) => key === category);
+      return item ? item[1] : 'Other report';
+    };
+    const render = () => {
+      const term = search.value.trim().toLowerCase();
+      const visible = reports.filter(report =>
+        !term || (String(report.text || '') + ' ' + String(report.cat || '') + ' ' + String(report.screen || '')).toLowerCase().includes(term)
+      );
+      list.replaceChildren();
+      message.textContent = reports.length ? (visible.length + ' public reports shown · latest 50 loaded') : 'No public reports have been published yet.';
+      if (!reports.length || !visible.length) {
+        if (reports.length && !visible.length) message.textContent = 'No public reports match that search.';
+        return;
+      }
+      visible.forEach(report => {
+        const status = BUG_STATUS[bugStatusKey(report.status || 'open')] || BUG_STATUS.received;
+        const millis = report.at && typeof report.at.toMillis === 'function'
+          ? report.at.toMillis()
+          : (report.at && Number.isFinite(report.at.seconds) ? report.at.seconds * 1000 : Date.parse(report.at || '') || 0);
+        const when = millis ? new Date(millis).toLocaleString() : 'Date unavailable';
+        const item = elx('article', 'bug-public-item');
+        item.append(
+          elx('div', 'bug-public-item-head',
+            elx('strong', '', categoryName(report.cat)),
+            elx('span', 'bug-chip', status[0])),
+          elx('strong', 'bug-public-item-title', String(report.title || categoryName(report.cat))),
+          elx('span', 'bug-chip', 'Priority: ' + (report.priority || 'medium')),
+          elx('p', 'bug-public-item-text', String(report.text || '')),
+          elx('p', 'adm-info', (report.screen ? 'Section: ' + report.screen + ' · ' : '') + when)
+        );
+        const discuss = elx('button', 'btn btn-ghost btn-sm', 'Discussion');
+        discuss.type = 'button';
+        discuss.onclick = () => openDiscussion(report);
+        item.append(discuss);
+        list.append(item);
+      });
+    };
+    search.addEventListener('input', render);
+    card.append(
+      elx('h3', '', 'Public community reports'),
+      elx('p', 'muted', 'These reports were deliberately published by their authors. Private reports are never shown here.'),
+      search, message, list,
+      elx('div', 'cz-row pin-row', closeButton)
+    );
+    ov.append(card);
+    document.body.append(ov);
+    S.db.collection('publicBugReports')
+      .where('visibility', '==', 'public')
+      .orderBy('at', 'desc')
+      .limit(50)
+      .get()
+      .then(snapshot => {
+        reports = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        render();
+      })
+      .catch(() => {
+        message.textContent = 'Public reports could not be loaded. Check your connection and try again.';
+      });
+    setTimeout(() => search.focus(), 60);
+  }
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#bug-open')) open(); });
-  return { open, start, syncOne, syncStatus, migrateExisting, viewScreenshot };
+  return { open, openPublic, openDiscussion, openActivity, openAssigned, openUpdates, addNotification: addBugNotification, start, syncOne, publishReport, syncStatus, shareScreenshot, revokeScreenshotShare, previewMigration, migrateExisting, previewLegacyScreenshotMigration, migrateLegacyScreenshots, previewLegacyScreenshotRollback, rollbackLegacyScreenshots, viewScreenshot };
 })();
 
 const Adm = (() => {
-  const st = { sub: 'overview', q: '', f: 'all', sort: 'exp', open: null, amt: 10, kind: 'info', ttl: 86400000, limit: 40, alq: '', alr: 'all', bf: 'open', bq: '' };
+  const st = { sub: 'overview', q: '', f: 'all', sort: 'exp', open: null, amt: 10, kind: 'info', ttl: 86400000, limit: 40, alq: '', alr: 'all', bf: 'received', bq: '', bp: 'all', bsort: 'newest', bc: 'all', bv: 'all', ba: 'all' };
   let root = null, body = null, tabs = null, timer = null, eyebrow = null, title = null, tabsKey = '', renderedSub = null;
   let actionTrigger = null;
   const btn = (t, c, f, dis) => {
@@ -3121,8 +4034,287 @@ const Adm = (() => {
     if (await run(() => t ? S.db.doc('adminNotes/' + p.id).set({ text: t, by: String(nameOf(S.uid)).slice(0, 40), at: Date.now() }) : S.db.doc('adminNotes/' + p.id).delete(), t ? 'Note saved.' : 'Note removed.')) logAct('note', p.id, t ? 'private note updated' : 'private note removed');
   }
 
+
+  /* ---------- Guided profile editor and safe Owner backups ---------- */
+  const PROFILE_NUMBER_FIELDS = ['totalExp', 'coins', 'streak', 'bestStreak', 'weekExp', 'dayExp', 'duelW', 'duelL', 'duelD', 'p50', 'sfreezes', 'xpBoost', 'dcN'];
+  const PROFILE_DATE_FIELDS = ['lastDay', 'dayKey', 'weekKey', 'dcDay'];
+  const PROFILE_OBJECT_FIELDS = ['owned', 'eq', 'achievements', 'challengeState', 'counted'];
+  const PROFILE_ARRAY_FIELDS = ['recent'];
+  const PROFILE_SUPPORTED_FIELDS = ['displayName', 'bio', 'avatar', 'photo', 'color', ...PROFILE_NUMBER_FIELDS, ...PROFILE_DATE_FIELDS, ...PROFILE_OBJECT_FIELDS, ...PROFILE_ARRAY_FIELDS];
+
+  function isPlainDataRecord(value) {
+    return !!value && typeof value === 'object' && !Array.isArray(value)
+      && Object.getPrototypeOf(value) === Object.prototype;
+  }
+  function isSafeProfileData(value, depth = 0) {
+    if (depth > 20) return false;
+    if (Array.isArray(value)) return value.length <= 1000 && value.every(item => isSafeProfileData(item, depth + 1));
+    if (value && typeof value === 'object') {
+      if (!isPlainDataRecord(value)) return false;
+      return Object.keys(value).every(key =>
+        !['__proto__', 'prototype', 'constructor'].includes(key)
+        && !/^__.*__$/.test(key)
+        && isSafeProfileData(value[key], depth + 1));
+    }
+    return value === null || ['string', 'number', 'boolean'].includes(typeof value);
+  }
+  function saveOwnerJson(filename, data) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob), link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1200);
+  }
+  async function readFreshPlayerRecord(player) {
+    const snapshot = await pdoc(player.id).get({ source: 'server' });
+    if (!snapshot.exists) throw new Error('This player record no longer exists. Refresh the staff panel.');
+    return snapshot.data() || {};
+  }
+  async function editProfile(p) {
+    if (!canAct(p)) return App.toast('You cannot edit this player.', 'warn');
+    let data;
+    try { data = await readFreshPlayerRecord(p); }
+    catch (error) { return fail(error); }
+    const fields = [
+      { key: 'displayName', label: 'Display name (2–30 characters)', value: data.displayName || '', max: 30 },
+      { key: 'bio', label: 'Bio (max 180 characters)', value: data.bio || '', multiline: true, max: 180 },
+      { key: 'avatar', label: 'Avatar / emoji', value: data.avatar || '', max: 50 },
+      { key: 'photo', label: 'Photo URL or saved photo data', value: data.photo || '', multiline: true, max: 12000 },
+      { key: 'color', label: 'Profile colour value', value: data.color || '', max: 50 },
+      ...PROFILE_NUMBER_FIELDS.map(key => ({ key, label: key, type: 'number', value: String(Number.isFinite(Number(data[key])) ? Number(data[key]) : 0) })),
+      ...PROFILE_DATE_FIELDS.map(key => ({ key, label: key + ' (YYYY-MM-DD or blank)', value: data[key] || '', max: 20 })),
+      ...PROFILE_OBJECT_FIELDS.map(key => ({
+        key, label: key + ' JSON (object)', multiline: true, max: 12000,
+        value: JSON.stringify(isPlainDataRecord(data[key]) ? data[key] : {}, null, 2)
+      })),
+      ...PROFILE_ARRAY_FIELDS.map(key => ({
+        key, label: key + ' JSON (array)', multiline: true, max: 12000,
+        value: JSON.stringify(Array.isArray(data[key]) ? data[key] : [], null, 2)
+      }))
+    ];
+    const values = await ask({
+      title: 'Guided profile editor · ' + nameOf(p.id),
+      intro: 'Edit supported profile details, progress, achievements and recent activity. Unknown fields are left untouched. Use the bag controls below the editor for simple item changes.',
+      fields,
+      ok: 'Review changes',
+      validate: value => {
+        if (value.displayName.trim().length < 2 || value.displayName.trim().length > 30) return 'Display name must contain 2–30 characters.';
+        if (value.bio.length > 180 || value.avatar.length > 50 || value.photo.length > 12000 || value.color.length > 50) return 'A profile text field is too long.';
+        for (const key of PROFILE_NUMBER_FIELDS) {
+          if (!/^\d+$/.test(String(value[key]).trim()) || !Number.isSafeInteger(Number(value[key])) || Number(value[key]) > 1000000000) {
+            return key + ' must be a whole number from 0 to 1,000,000,000.';
+          }
+        }
+        for (const key of PROFILE_DATE_FIELDS) {
+          if (value[key].trim() && !/^\d{4}-\d{2}-\d{2}$/.test(value[key].trim())) return key + ' must use YYYY-MM-DD or be blank.';
+        }
+        for (const key of PROFILE_OBJECT_FIELDS.concat(PROFILE_ARRAY_FIELDS)) {
+          let parsed;
+          try { parsed = JSON.parse(value[key]); } catch { return key + ' contains invalid JSON.'; }
+          const expectedArray = PROFILE_ARRAY_FIELDS.includes(key);
+          if (expectedArray ? !Array.isArray(parsed) : !isPlainDataRecord(parsed)) return key + (expectedArray ? ' must be an array.' : ' must be an object.');
+          if (value[key].length > 12000 || !isSafeProfileData(parsed)) return key + ' is too large or contains unsupported data.';
+          if (key === 'recent' && parsed.length > 20) return 'Recent activity can contain at most 20 entries.';
+        }
+        return '';
+      }
+    });
+    if (!values) return;
+    const patch = {
+      displayName: values.displayName.trim(),
+      bio: values.bio.trim(),
+      avatar: values.avatar.trim(),
+      photo: values.photo.trim(),
+      color: values.color.trim()
+    };
+    PROFILE_NUMBER_FIELDS.forEach(key => { patch[key] = Math.floor(Number(values[key])); });
+    PROFILE_DATE_FIELDS.forEach(key => { patch[key] = values[key].trim(); });
+    PROFILE_OBJECT_FIELDS.forEach(key => { patch[key] = JSON.parse(values[key]); });
+    PROFILE_ARRAY_FIELDS.forEach(key => { patch[key] = JSON.parse(values[key]); });
+    if (!await ask({
+      title: 'Save profile changes?',
+      intro: 'This updates ' + Object.keys(patch).length + ' supported fields for ' + nameOf(p.id) + '. Other fields remain unchanged.',
+      ok: 'Save profile'
+    })) return;
+    if (await run(() => pdoc(p.id).update(patch), 'Player profile updated.')) {
+      logAct('profile-edit', p.id, Object.keys(patch).join(', '));
+      st.open = p.id;
+      paint(true);
+    }
+  }
+  function ownerBagPayload(player) {
+    const data = player || {}, allowedIds = new Set((SHOP.titles || []).map(item => item.id));
+    const owned = {};
+    if (isPlainDataRecord(data.owned)) {
+      Object.keys(data.owned).forEach(id => { if (allowedIds.has(id) && data.owned[id] === true) owned[id] = true; });
+    }
+    const eq = {};
+    if (isPlainDataRecord(data.eq) && allowedIds.has(data.eq.title) && owned[data.eq.title]) eq.title = data.eq.title;
+    const count = key => Number.isSafeInteger(Number(data[key])) && Number(data[key]) >= 0 ? Number(data[key]) : 0;
+    return { owned, eq, p50: count('p50'), sfreezes: count('sfreezes'), xpBoost: count('xpBoost') };
+  }
+  function ownerBagRestorePatch(data) {
+    if (!isPlainDataRecord(data)) throw new Error('Bag data must be an object.');
+    const allowedIds = new Set((SHOP.titles || []).map(item => item.id));
+    const patch = {};
+    if (Object.prototype.hasOwnProperty.call(data, 'owned')) {
+      if (!isPlainDataRecord(data.owned) || JSON.stringify(data.owned).length > 12000) throw new Error('Invalid owned-items map.');
+      const owned = {};
+      for (const [id, value] of Object.entries(data.owned)) {
+        if (!allowedIds.has(id) || value !== true) throw new Error('The backup contains an unsupported owned item.');
+        owned[id] = true;
+      }
+      patch.owned = owned;
+    }
+    if (Object.prototype.hasOwnProperty.call(data, 'eq')) {
+      if (!isPlainDataRecord(data.eq) || Object.keys(data.eq).some(key => key !== 'title')) throw new Error('Invalid equipped-items map.');
+      const title = data.eq.title || '';
+      if (title && (!allowedIds.has(title) || !(patch.owned || {})[title])) {
+        throw new Error('The equipped title must also be present in the backup’s owned-items list.');
+      }
+      patch.eq = title ? { title } : {};
+    }
+    for (const key of ['p50', 'sfreezes', 'xpBoost']) {
+      if (Object.prototype.hasOwnProperty.call(data, key)) {
+        if (!Number.isSafeInteger(data[key]) || data[key] < 0 || data[key] > 1000000) throw new Error('Invalid ' + key + ' count.');
+        patch[key] = data[key];
+      }
+    }
+    if (!Object.keys(patch).length) throw new Error('No supported bag fields were found.');
+    return patch;
+  }
+  function ownerProfileRestorePatch(data) {
+    if (!isPlainDataRecord(data)) throw new Error('Player data must be an object.');
+    const patch = {};
+    for (const key of PROFILE_SUPPORTED_FIELDS) {
+      if (!Object.prototype.hasOwnProperty.call(data, key)) continue;
+      const value = data[key];
+      if (['displayName', 'bio', 'avatar', 'photo', 'color'].includes(key)) {
+        const max = key === 'displayName' ? 30 : key === 'bio' ? 180 : key === 'photo' ? 12000 : 50;
+        if (typeof value !== 'string' || value.length > max || (key === 'displayName' && value.trim().length < 2)) throw new Error('Invalid ' + key + ' value.');
+        patch[key] = value;
+      } else if (PROFILE_NUMBER_FIELDS.includes(key)) {
+        if (!Number.isSafeInteger(value) || value < 0 || value > 1000000000) throw new Error('Invalid ' + key + ' value.');
+        patch[key] = value;
+      } else if (PROFILE_DATE_FIELDS.includes(key)) {
+        if (typeof value !== 'string' || (value && !/^\d{4}-\d{2}-\d{2}$/.test(value))) throw new Error('Invalid ' + key + ' date.');
+        patch[key] = value;
+      } else if (PROFILE_ARRAY_FIELDS.includes(key)) {
+        if (!Array.isArray(value) || value.length > 20 || JSON.stringify(value).length > 12000 || !isSafeProfileData(value)) throw new Error('Invalid ' + key + ' list.');
+        patch[key] = value;
+      } else {
+        if (!isPlainDataRecord(value) || JSON.stringify(value).length > 12000 || !isSafeProfileData(value)) throw new Error('Invalid ' + key + ' object.');
+        patch[key] = value;
+      }
+    }
+    if (!Object.keys(patch).length) throw new Error('No supported profile fields were found.');
+    return patch;
+  }
+  function exportSupportedPlayerBackup() {
+    if (!S.isOwner) return App.toast('Owner access required.', 'warn');
+    const players = S.players.map(player => {
+      const data = {};
+      PROFILE_SUPPORTED_FIELDS.forEach(key => {
+        if (Object.prototype.hasOwnProperty.call(player, key)) data[key] = player[key];
+      });
+      return { id: player.id, data };
+    });
+    saveOwnerJson('bece-supported-player-backup-' + today() + '.json', {
+      format: 'bece-player-backup', version: 1, exportedAt: new Date().toISOString(),
+      fields: PROFILE_SUPPORTED_FIELDS, players
+    });
+    logAct('supported-backup-export', '', players.length + ' player records');
+    ok('Supported player data backup exported.');
+  }
+  function exportOwnerBagsBackup() {
+    if (!S.isOwner) return App.toast('Owner access required.', 'warn');
+    const players = S.players
+      .filter(player => player.id === S.uid || roleOf(player.id) !== 'owner')
+      .map(player => ({ id: player.id, data: ownerBagPayload(player) }));
+    saveOwnerJson('bece-bags-only-backup-' + today() + '.json', {
+      format: 'bece-bag-backup', version: 1, exportedAt: new Date().toISOString(), players
+    });
+    logAct('bag-backup-export', '', players.length + ' player bags; other Owner records excluded');
+    ok('Bag-only backup exported. It still contains account IDs, so keep it private.');
+  }
+  async function restoreOwnerBackup(bagOnly) {
+    if (!S.isOwner) return App.toast('Owner access required.', 'warn');
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.setAttribute('aria-label', bagOnly ? 'Choose bag-only backup' : 'Choose supported player backup');
+    input.onchange = async () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      if (file.size > 8 * 1024 * 1024) {
+        App.toast('Backup is larger than 8 MB. Split it before restoring.', 'warn');
+        input.value = '';
+        return;
+      }
+      App.toast('Checking backup…');
+      try {
+        const parsed = JSON.parse(await file.text());
+        const isBagBackup = isPlainDataRecord(parsed) && parsed.format === 'bece-bag-backup'
+          && parsed.version === 1 && Array.isArray(parsed.players);
+        let rows = null, restoringBags = false;
+        if (isBagBackup) { rows = parsed.players; restoringBags = true; }
+        else if (!bagOnly && isPlainDataRecord(parsed) && parsed.format === 'bece-player-record'
+          && parsed.version === 1 && isPlainDataRecord(parsed.player) && typeof parsed.player.id === 'string') {
+          rows = [parsed.player];
+        } else if (!bagOnly && isPlainDataRecord(parsed) && parsed.format === 'bece-player-backup'
+          && parsed.version === 1 && Array.isArray(parsed.players)) rows = parsed.players;
+        else if (!bagOnly && Array.isArray(parsed)) rows = parsed;
+        if (!rows || (bagOnly && !isBagBackup)) throw new Error(bagOnly
+          ? 'Choose a BECE bag-only backup file.'
+          : 'Choose a supported player backup exported from the Owner panel.');
+        if (rows.length > 5000) throw new Error('A maximum of 5,000 player records can be restored at once.');
+        const currentPlayers = new Map(S.players.map(player => [player.id, player]));
+        const staged = new Map(), seen = new Set();
+        let missing = 0, protectedOwners = 0, invalid = 0;
+        for (const row of rows) {
+          if (!isPlainDataRecord(row) || typeof row.id !== 'string' || !row.id.trim() || seen.has(row.id)) { invalid++; continue; }
+          const id = row.id.trim();
+          seen.add(id);
+          if (!currentPlayers.has(id)) { missing++; continue; }
+          if (id !== S.uid && roleOf(id) === 'owner') { protectedOwners++; continue; }
+          const data = isPlainDataRecord(row.data) ? row.data : row;
+          try {
+            staged.set(id, restoringBags ? ownerBagRestorePatch(data) : ownerProfileRestorePatch(data));
+          } catch { invalid++; }
+        }
+        const entries = [...staged.entries()];
+        if (!entries.length) throw new Error('No matching, valid player records were found to restore.');
+        const intro = restoringBags
+          ? 'This will update ' + entries.length + ' existing player bag(s). Unknown IDs, other Owner accounts and invalid records will be skipped. Only owned items, equipped titles and the three supported consumable counts change. Profile details, account access and study records are untouched.'
+          : 'This will update ' + entries.length + ' existing player record(s). Unknown IDs, other Owner accounts and invalid records will be skipped. Only supported profile, progress, achievement, inventory and recent-activity fields are restored. Accounts are never created or deleted.';
+        const confirmation = await ask({
+          title: restoringBags ? 'Review bag-only restore' : 'Review supported player restore',
+          intro: intro + ' Skipped: ' + missing + ' unknown, ' + protectedOwners + ' protected Owner, ' + invalid + ' invalid or duplicate.',
+          fields: [{ key: 'confirm', label: 'Type RESTORE to continue', max: 20 }],
+          ok: restoringBags ? 'Restore bags' : 'Restore player data',
+          danger: true,
+          validate: value => value.confirm.trim() === 'RESTORE' ? '' : 'Type RESTORE exactly.'
+        });
+        if (!confirmation) return;
+        const applied = await run(
+          () => chunked(entries.map(([id, patch]) => batch => batch.update(pdoc(id), patch))),
+          'Restored ' + entries.length + (restoringBags ? ' player bag(s).' : ' player record(s).')
+        );
+        if (applied) logAct(restoringBags ? 'bag-backup-restore' : 'supported-backup-restore', '', entries.length + ' records; skipped ' + (missing + protectedOwners + invalid));
+      } catch (error) {
+        App.toast('Backup not restored: ' + ((error && error.message) || 'invalid file'), 'warn');
+      } finally {
+        input.value = '';
+      }
+    };
+    input.click();
+  }
+
   async function editRecord(p) {
-    if (!canAct(p)) return App.toast('You cannot edit this staff record.', 'warn');
+    if (!S.isOwner || !canAct(p)) return App.toast('Owner access is required for the advanced player record editor.', 'warn');
     const current = { ...p };
     delete current.id;
     const v = await ask({
@@ -3237,7 +4429,9 @@ const Adm = (() => {
       btn('+ \u{1F4B0} coins', 'btn-primary btn-sm', () => adjust(p, 'coins', n(), 'coins'), !can), btn('\u2212 \u{1F4B0} coins', 'btn-ghost btn-sm', () => adjust(p, 'coins', -n(), 'coins'), !can),
       btn('+ EXP', 'btn-primary btn-sm', () => adjust(p, 'totalExp', n(), 'EXP'), !can), btn('\u2212 EXP', 'btn-ghost btn-sm', () => adjust(p, 'totalExp', -n(), 'EXP'), !can));
     const g2 = elx('div', 'adm-btns', btn('\u{1F4DD} Set exact value\u2026', 'btn-ghost btn-sm', () => setExact(p), !can), btn('\u{1F4E9} Send message\u2026', 'btn-ghost btn-sm', () => message(p)));
-    const g2b = elx('div', 'adm-btns', btn('\u{1F9F0} Edit full player record\u2026', 'btn-primary btn-sm', () => editRecord(p), !can));
+    const g2b = elx('div', 'adm-btns',
+      btn('\u{1F4DD} Guided profile editor\u2026', 'btn-primary btn-sm', () => editProfile(p), !can),
+      ...(S.isOwner ? [btn('\u{1F6E0}\uFE0F Advanced JSON editor\u2026', 'btn-ghost btn-sm', () => editRecord(p), !can)] : []));
     const g3 = elx('div', 'adm-btns3', btn('\u270F\uFE0F Rename', 'btn-ghost btn-sm', () => rename(p), !can), btn('Remove photo', 'btn-ghost btn-sm', () => clearField(p, 'photo', 'photo'), !can || !p.photo), btn('Remove bio', 'btn-ghost btn-sm', () => clearField(p, 'bio', 'bio'), !can || !p.bio));
     const g4 = elx('div', 'adm-btns3', btn('Reset progress', 'btn-ghost btn-sm adm-danger', () => reset(p), !kill), banned ? btn('Unban', 'btn-primary btn-sm', () => unban(p.id), !can) : btn('\u{1F6AB} Ban', 'btn-ghost btn-sm adm-danger', () => ban(p), !kill), btn('\u{1F5D1}\uFE0F Delete', 'btn-ghost btn-sm adm-danger', () => remove(p), !kill));
     const g5 = S.isOwner && p.id !== S.uid && roleOf(p.id) !== 'owner' ? elx('div', 'adm-btns', isAppointed(p.id) ? btn('\u{1F6E1}\uFE0F Remove admin role', 'btn-ghost btn-sm adm-danger', () => removeStaff(p.id, 'admin')) : btn(roleOf(p.id) ? '\u{1F6E1}\uFE0F Make permanent admin' : '\u{1F6E1}\uFE0F Make admin', 'btn-primary btn-sm', () => appoint(p))) : elx('div');
@@ -3287,7 +4481,7 @@ const Adm = (() => {
     const tiles = elx('div', 'stat-tiles',
       tile(ps.length, 'Players'), tile(ps.filter(p => p.lastDay === td).length, 'Active today'), tile(ps.filter(p => p.weekKey === wk && (p.weekExp || 0) > 0).length, 'Active this week'), tile(ps.filter(p => daysSince(p.lastDay) >= 7).length, 'Inactive 7d+'),
       tile(sum(p => p.totalExp), 'Total EXP'), tile(sum(p => p.coins), 'Coins in circulation'), tile(duels, 'Duels played'), tile(sum(p => p.dayKey === td ? p.dayExp : 0), 'EXP earned today'),
-      tile(avgLv, 'Average level'), tile(S.bans.size, 'Banned now'), tile(S.admins.size, 'Staff online'), tile(ps.filter(p => !p.lastDay).length, 'Never studied'), tile(S.bugs.filter(b => (b.status || 'open') === 'open').length, 'Open bug reports'));
+      tile(avgLv, 'Average level'), tile(S.bans.size, 'Banned now'), tile(S.admins.size, 'Staff online'), tile(ps.filter(p => !p.lastDay).length, 'Never studied'), tile(S.bugs.filter(b => !BUG_TERMINAL.has(bugStatusKey(b.status || 'open'))).length, 'Active bug reports'));
     const bar = (title, rows) => { const mx = Math.max(1, ...rows.map(r => r[1])), c = elx('div', 'adm-top'); c.append(elx('h4', '', title)); rows.forEach(([l, v]) => { const r = elx('div', 'adm-bar'), f = elx('i'); f.style.width = Math.max(v ? 4 : 0, Math.round(v / mx * 100)) + '%'; r.append(elx('span', '', l), elx('div', 'adm-bar-track', f), elx('strong', '', String(v))); c.append(r); }); return c; };
     const buckets = [['Today', p => daysSince(p.lastDay) === 0], ['Yesterday', p => daysSince(p.lastDay) === 1], ['2\u20137 days', p => { const d = daysSince(p.lastDay); return d >= 2 && d <= 7; }], ['8\u201330 days', p => { const d = daysSince(p.lastDay); return d >= 8 && d <= 30; }], ['Over 30 days / never', p => daysSince(p.lastDay) > 30]].map(([l, f]) => [l, ps.filter(f).length]);
     const lvls = [['Level 1\u20132', 1, 2], ['Level 3\u20135', 3, 5], ['Level 6\u201310', 6, 10], ['Level 11+', 11, 999]].map(([l, a, b]) => [l, ps.filter(p => { const x = lv(p.totalExp || 0).level; return x >= a && x <= b; }).length]);
@@ -3296,8 +4490,8 @@ const Adm = (() => {
   }
 
   function overview() {
-    const openBugs = S.bugs.filter(b => (b.status || 'open') === 'open').length;
-    const fixingBugs = S.bugs.filter(b => (b.status || 'open') === 'fixing').length;
+    const openBugs = S.bugs.filter(b => !BUG_TERMINAL.has(bugStatusKey(b.status || 'open'))).length;
+    const fixingBugs = S.bugs.filter(b => ['planned', 'in_progress', 'blocked', 'ready_for_testing'].includes(bugStatusKey(b.status || 'open'))).length;
     const activeBans = S.bans.size;
     const activeAdmins = [...S.badgeMap].filter(([id, until]) => until > Date.now() && S.badgeRole.get(id) !== 'owner').length;
     const activeToday = S.players.filter(p => p.lastDay === today()).length;
@@ -3307,8 +4501,8 @@ const Adm = (() => {
       elx('span', 'adm-info', note));
     const go = (key, label) => btn(label, 'btn-ghost btn-sm', () => { st.sub = key; paint(true); });
     const notice = openBugs
-      ? elx('div', 'adm-card adm-overview-alert', elx('strong', '', '\u{1F41E} ' + openBugs + ' bug report(s) need attention'), elx('p', 'adm-info', 'Review reports, reply to players and update their status.'), go('bugs', 'Review bug reports'))
-      : elx('div', 'adm-card adm-overview-alert', elx('strong', '', '\u2705 No new bug reports waiting'), elx('p', 'adm-info', fixingBugs + ' report(s) are marked as being fixed.'));
+      ? elx('div', 'adm-card adm-overview-alert', elx('strong', '', '\\u{1F41E} ' + openBugs + ' active bug report(s)'), elx('p', 'adm-info', 'Review reports, update their workflow stage and reply to players.'), go('bugs', 'Review bug reports'))
+      : elx('div', 'adm-card adm-overview-alert', elx('strong', '', '\\u2705 No active bug reports'), elx('p', 'adm-info', fixingBugs + ' report(s) are in planned, blocked, in-progress or testing stages.'));
     const shortcuts = elx('div', 'adm-overview-grid',
       card('Players', S.players.length, activeToday + ' active today'),
       card('Active bans', activeBans, 'Review or remove restrictions'),
@@ -3371,82 +4565,1152 @@ const Adm = (() => {
   }
 
   /* ---------- bug reports (staff) ---------- */
-  const BUG_FILTERS = [['open', 'Open'], ['fixing', 'Being fixed'], ['done', 'Fixed'], ['all', 'All']];
-  const bugCat = c => (BUG_CATS.find(x => x[0] === c) || BUG_CATS[4])[1];
-  const bugStatus = b => b.status || 'open';
-  async function bugSet(b, status) {
-    const saved = await run(() => S.db.doc('bugReports/' + b.id).update({ status, replyBy: String(nameOf(S.uid)).slice(0, 40), doneAt: status === 'open' ? 0 : Date.now() }), `Marked: ${BUG_STATUS[status][0]}.`);
+  const BUG_FILTERS = [
+    ['received', 'Received'],
+    ['reviewing', 'Under review'],
+    ['confirmed', 'Confirmed'],
+    ['planned', 'Planned'],
+    ['in_progress', 'In progress'],
+    ['blocked', 'Blocked'],
+    ['waiting_for_reporter', 'Waiting for reporter'],
+    ['ready_for_testing', 'Ready for testing'],
+    ['resolved', 'Resolved'],
+    ['closed', 'Closed'],
+    ['duplicate', 'Duplicate'],
+    ['wont_fix', "Won't fix"],
+    ['all', 'All']
+  ];
+  const bugCat = c => (S.bugTaxonomy && S.bugTaxonomy.categories || []).find(item => item.id === c)?.label
+    || (BUG_CATS.find(x => x[0] === c) || BUG_CATS[4])[1];
+  const bugStatus = b => bugStatusKey(b.status || 'open');
+  const BUG_NEXT = {
+    received: ['Start review', 'reviewing'],
+    reviewing: ['Confirm report', 'confirmed'],
+    confirmed: ['Plan work', 'planned'],
+    planned: ['Start work', 'in_progress'],
+    in_progress: ['Ready for testing', 'ready_for_testing'],
+    blocked: ['Resume work', 'in_progress'],
+    waiting_for_reporter: ['Information received', 'reviewing'],
+    ready_for_testing: ['Mark resolved', 'resolved'],
+    reopened: ['Resume work', 'in_progress'],
+    resolved: ['Close report', 'closed']
+  };
+  function confirmBugImageShare() {
+    return new Promise(resolve => {
+      const overlay = elx('div', 'pin-ov bug-share-ov');
+      const card = elx('div', 'card pin-card bug-share-card');
+      const title = elx('h3', '', 'Share screenshot for AI review?');
+      const warning = elx('p', 'bug-share-warning',
+        'This adds a temporary image link to the public GitHub issue. Anyone who can view that issue can open the screenshot for up to 24 hours. Your full report and private Firestore original remain private, but the preview image itself is public during that time.');
+      const advice = elx('p', 'adm-info',
+        'Before sharing, check for names, email addresses, account details, private messages, school or personal information. Use Blur, Pixelate or Cover in Screenshot Studio first.');
+      const label = elx('label', 'bug-share-check');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.setAttribute('aria-label', 'I reviewed the screenshot for private information');
+      label.append(checkbox, elx('span', '', 'I reviewed this image and removed or confirmed it contains no private information.'));
+      const actions = elx('div', 'bug-share-actions');
+      const cancel = elx('button', 'btn btn-ghost', 'Cancel');
+      const confirm = elx('button', 'btn btn-primary', 'Publish preview for 24 hours');
+      cancel.type = confirm.type = 'button';
+      confirm.disabled = true;
+      actions.append(cancel, confirm);
+      card.append(title, warning, advice, label, actions);
+      overlay.append(card);
+      document.body.append(overlay);
+      let settled = false;
+      const finish = value => {
+        if (settled) return;
+        settled = true;
+        document.removeEventListener('keydown', onKey);
+        overlay.remove();
+        resolve(value);
+      };
+      const onKey = event => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          finish(false);
+        }
+      };
+      checkbox.addEventListener('change', () => { confirm.disabled = !checkbox.checked; });
+      cancel.addEventListener('click', () => finish(false));
+      confirm.addEventListener('click', () => finish(!!checkbox.checked));
+      overlay.addEventListener('click', event => { if (event.target === overlay) finish(false); });
+      document.addEventListener('keydown', onKey);
+      document.body.append(overlay);
+      confirm.focus();
+    });
+  }
+
+  async function bugSet(b, status, extra = {}) {
+    if (!BUG_CANONICAL_STATUSES.includes(status)) return App.toast('Choose a valid report status.', 'warn');
+    if (status === 'reopened') return App.toast('Reports can only be reopened after an Owner/Admin approves a reopen request.', 'warn');
+    const label = BUG_STATUS[status][0];
+    const duplicateOf = String(extra.duplicateOf || '').trim();
+    const statusReason = String(extra.reason || '').trim();
+    if (status === 'duplicate' && (!/^[A-Za-z0-9_-]{1,150}$/.test(duplicateOf) || duplicateOf === b.id)) {
+      return App.toast('Enter a different, valid report ID for the original report.', 'warn');
+    }
+    if (status === 'wont_fix' && statusReason.length < 5) {
+      return App.toast("Add a brief reason before marking a report Won't fix.", 'warn');
+    }
+    const saved = await run(async () => {
+      const reportRef = S.db.doc('bugReports/' + b.id);
+      const activityRef = reportRef.collection('activity').doc();
+      const duplicateRef = status === 'duplicate' ? S.db.doc('bugReports/' + duplicateOf) : null;
+      const at = fsv().FieldValue.serverTimestamp();
+      await S.db.runTransaction(async transaction => {
+        const snapshot = await transaction.get(reportRef);
+        if (!snapshot.exists) throw new Error('REPORT_NOT_FOUND');
+        const report = snapshot.data() || {};
+        const previous = bugStatusKey(report.status || 'open');
+        if (duplicateRef) {
+          const duplicateSnapshot = await transaction.get(duplicateRef);
+          if (!duplicateSnapshot.exists) throw new Error('DUPLICATE_TARGET_NOT_FOUND');
+        }
+        const changed = {
+          status,
+          updatedAt: at,
+          replyBy: String(nameOf(S.uid) || 'Staff').slice(0, 40),
+          doneAt: BUG_TERMINAL.has(status) ? Date.now() : 0
+        };
+        if (status === 'resolved') changed.resolvedAt = at;
+        if (BUG_TERMINAL.has(status) && status !== 'resolved') changed.closedAt = at;
+        if (status === 'duplicate') changed.duplicateOf = duplicateOf;
+        else if (report.duplicateOf) changed.duplicateOf = fsv().FieldValue.delete();
+        if (status === 'wont_fix') changed.statusReason = statusReason.slice(0, 300);
+        else if (report.statusReason) changed.statusReason = fsv().FieldValue.delete();
+        const detail = status === 'duplicate'
+          ? 'Marked as duplicate of report ' + duplicateOf
+          : status === 'wont_fix'
+            ? "Marked as Won't fix: " + statusReason.slice(0, 150)
+            : 'Status changed to ' + label;
+        transaction.update(reportRef, changed);
+        transaction.set(activityRef, {
+          type: 'status_changed',
+          fromStatus: previous,
+          toStatus: status,
+          byUid: S.uid,
+          byName: String(nameOf(S.uid) || 'Staff').slice(0, 40),
+          detail: detail.slice(0, 200),
+          at
+        });
+      });
+    }, `Marked: ${label}.`);
     if (!saved) return;
     logAct('bug-' + status, b.uid, String(b.text || '').slice(0, 80));
+    const noticeText = status === 'resolved'
+      ? 'Your bug report was marked as resolved.'
+      : status === 'duplicate'
+        ? 'Your bug report was marked as a duplicate.'
+        : status === 'wont_fix'
+          ? "Your bug report was closed without a planned fix."
+          : status === 'closed'
+            ? 'Your bug report has been closed.'
+            : 'Your bug report status changed to ' + label + '.';
+    await Bugs.addNotification(b.uid, b, 'status_changed', noticeText, status);
     try {
-      await Bugs.syncStatus(b.id);
-    } catch (error) {
-      App.toast('The BECE Hub status changed, but GitHub could not be updated yet. Use Sync status to retry.', 'warn');
+      if (b.githubIssueUrl || (b.visibility === 'public' && b.visibilityLocked === true)) {
+        if (b.githubIssueUrl) await Bugs.syncStatus(b.id);
+        else await Bugs.syncOne(b.id);
+      }
+    } catch {
+      App.toast('The BECE Hub status changed, but GitHub could not be updated yet. Use Sync to GitHub to retry.', 'warn');
     }
   }
-  async function bugReply(b) {
-    const v = await ask({ title: `Reply to ${b.name || 'player'}`, intro: 'They see this under their report. Max 300 characters.', fields: [{ key: 't', label: 'Reply', multiline: true, max: 300, value: b.reply || '' }], ok: 'Send reply', validate: x => x.t.trim().length < 2 ? 'Write a reply first.' : '' });
-    if (!v) return;
-    if (await run(() => S.db.doc('bugReports/' + b.id).update({ reply: v.t.trim(), replyBy: String(nameOf(S.uid)).slice(0, 40), doneAt: Date.now(), status: bugStatus(b) }), 'Reply sent.')) logAct('bug-reply', b.uid, v.t.trim());
+
+  async function bugChooseStatus(b) {
+    const options = BUG_CANONICAL_STATUSES
+      .filter(key => key !== 'reopened')
+      .map(key => [key, BUG_STATUS[key][0]]);
+    const choice = await ask({
+      title: 'Change report status',
+      intro: 'Choose the most accurate stage or final outcome for this report.',
+      fields: [{ key: 'status', label: 'New status', options }],
+      ok: 'Continue'
+    });
+    if (!choice) return;
+    const extra = {};
+    if (choice.status === 'duplicate') {
+      const stopWords = new Set(['the', 'and', 'for', 'with', 'this', 'that', 'from', 'into', 'when', 'then', 'have', 'has', 'was', 'were', 'you', 'your', 'app', 'bug', 'issue', 'report', 'problem', 'screen', 'error', 'not', 'but', 'are', 'can']);
+      const words = value => new Set(String(value || '').toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ').split(/\s+/)
+        .filter(word => word.length >= 3 && !stopWords.has(word)));
+      const targetWords = words([b.title || '', b.text || '', b.screen || ''].join(' '));
+      const candidates = S.bugs.filter(report => report.id !== b.id && bugStatus(report) !== 'duplicate')
+        .map(report => {
+          const reportWords = words([report.title || '', report.text || '', report.screen || ''].join(' '));
+          const shared = [...targetWords].filter(word => reportWords.has(word));
+          const sameCategory = (report.cat || 'other') === (b.cat || 'other');
+          return { report, shared, sameCategory, score: shared.length * 10 + (sameCategory ? 3 : 0) };
+        })
+        .filter(candidate => candidate.shared.length >= 2 || (candidate.sameCategory && candidate.shared.length >= 1))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 5);
+      const suggestionText = candidates.length
+        ? 'Possible matches based on title, description and category (verify before linking):\n'
+          + candidates.map((candidate, index) => (index + 1) + '. #' + candidate.report.id + ' — '
+            + String(candidate.report.title || candidate.report.text || 'Untitled report').replace(/\s+/g, ' ').slice(0, 76)
+            + ' (' + candidate.shared.length + ' shared terms' + (candidate.sameCategory ? ', same category' : '') + ')').join('\n')
+        : 'No likely matches were found in the reports currently loaded. You can still enter the original report ID manually.';
+      const linked = await ask({
+        title: 'Link duplicate report',
+        intro: suggestionText + '\n\nEnter the ID of the confirmed original report. The link will be checked before the status changes.',
+        fields: [{ key: 'duplicateOf', label: 'Original report ID', max: 150 }],
+        ok: 'Mark duplicate',
+        validate: value => {
+          const id = String(value.duplicateOf || '').trim();
+          return !/^[A-Za-z0-9_-]{1,150}$/.test(id) || id === b.id
+            ? 'Enter a different, valid report ID.' : '';
+        }
+      });
+      if (!linked) return;
+      extra.duplicateOf = linked.duplicateOf;
+    } else if (choice.status === 'wont_fix') {
+      const reason = await ask({
+        title: "Why won't this report be fixed?",
+        intro: 'This reason is saved in the private report record and activity history.',
+        fields: [{ key: 'reason', label: 'Reason', multiline: true, max: 300 }],
+        ok: "Mark Won't fix",
+        validate: value => String(value.reason || '').trim().length < 5
+          ? 'Please add at least five characters.' : ''
+      });
+      if (!reason) return;
+      extra.reason = reason.reason;
+    }
+    await bugSet(b, choice.status, extra);
   }
+
+  async function bugReply(b) {
+    if (!b || b.visibility !== 'public' || b.visibilityLocked !== true) return App.toast('Public replies are only available on published public reports.', 'warn');
+    const value = await ask({
+      title: `Reply to ${b.name || 'player'}`,
+      intro: 'This is a public reply. Everyone who can read this public report may see it.',
+      fields: [{ key: 't', label: 'Public reply', multiline: true, max: 1000 }],
+      ok: 'Post reply',
+      validate: x => x.t.trim().length < 2 ? 'Write a reply first.' : ''
+    });
+    if (!value) return;
+    const reportRef = S.db.doc('bugReports/' + b.id);
+    const commentRef = S.db.collection('publicBugReports').doc(b.id).collection('comments').doc();
+    const activityRef = reportRef.collection('activity').doc();
+    const at = fsv().FieldValue.serverTimestamp();
+    if (await run(() => S.db.runTransaction(async transaction => {
+      transaction.set(commentRef, {
+        text: value.t.trim().slice(0, 1000),
+        parentId: '',
+        at
+      });
+      transaction.set(activityRef, {
+        type: 'public_reply',
+        byUid: S.uid,
+        byName: String(nameOf(S.uid) || 'Staff').slice(0, 40),
+        detail: 'Posted a public reply',
+        at
+      });
+    }), 'Public reply posted.')) {
+      logAct('bug-reply', b.uid, value.t.trim().slice(0, 80));
+      await Bugs.addNotification(b.uid, b, 'staff_reply', 'The team replied to your public report.', bugStatusKey(b.status || 'received'));
+    }
+  }
+
+  async function bugDiscussion(b) {
+    const overlay = elx('div', 'pin-ov bug-thread-ov');
+    const card = elx('section', 'card pin-card bug-thread-card');
+    const heading = elx('h3', '', 'Report discussion');
+    const publicDiscussion = b.visibility === 'public' && b.visibilityLocked === true;
+    const commentsRef = publicDiscussion
+      ? S.db.collection('publicBugReports').doc(b.id).collection('comments')
+      : S.db.collection('bugReports').doc(b.id).collection('comments');
+    const intro = elx('p', 'adm-info', publicDiscussion
+      ? 'Public comments and replies. These are visible to BECE Hub community members.'
+      : 'Private conversation with the reporter. Only the reporter and authorised staff can read this thread.');
+    const message = elx('p', 'adm-info', 'Loading discussion…');
+    const list = elx('div', 'bug-thread-list');
+    const input = document.createElement('textarea');
+    input.className = 'adm-ta';
+    input.rows = 3;
+    input.maxLength = 1000;
+    input.placeholder = publicDiscussion ? 'Write a public comment…' : 'Write a private reply to the reporter…';
+    input.setAttribute('aria-label', publicDiscussion ? 'Public comment' : 'Private reply to reporter');
+    const post = elx('button', 'btn btn-primary', 'Post comment');
+    const closeButton = elx('button', 'btn btn-ghost', 'Close');
+    post.type = closeButton.type = 'button';
+    let replyTo = '';
+    let closed = false;
+    let comments = [];
+    const close = () => { closed = true; App.dismissOverlay(overlay); };
+    closeButton.onclick = close;
+    overlay.onclick = event => { if (event.target === overlay) close(); };
+    const render = () => {
+      list.replaceChildren();
+      const roots = comments.filter(comment => !comment.parentId);
+      roots.forEach(comment => {
+        const item = elx('article', 'bug-thread-item');
+        item.append(
+          elx('div', 'bug-thread-meta', elx('strong', '', comment.name || (publicDiscussion ? 'Community member' : 'Player')), elx('span', 'muted', comment.at && comment.at.toDate ? fmtTime(comment.at.toMillis()) : '')),
+          elx('p', 'bug-thread-text', comment.text || '')
+        );
+        const replies = comments.filter(reply => reply.parentId === comment.id);
+        replies.forEach(reply => item.append(elx('div', 'bug-thread-reply',
+          elx('strong', '', reply.name || (publicDiscussion ? 'Community member' : 'Player')),
+          elx('p', '', reply.text || ''))));
+        const replyButton = elx('button', 'btn btn-ghost btn-sm', 'Reply');
+        replyButton.type = 'button';
+        replyButton.onclick = () => {
+          replyTo = comment.id;
+          input.placeholder = 'Replying to ' + (comment.name || 'comment') + '…';
+          input.focus();
+        };
+        item.append(replyButton);
+        list.append(item);
+      });
+      message.textContent = comments.length ? comments.length + ' comments and replies' : (publicDiscussion ? 'No public comments yet.' : 'No private messages yet.');
+    };
+    post.onclick = async () => {
+      const text = input.value.trim();
+      if (text.length < 2) return App.toast('Write a comment first.', 'warn');
+      post.disabled = true;
+      try {
+        const commentData = {
+          text: text.slice(0, 1000),
+          parentId: replyTo,
+          at: fsv().FieldValue.serverTimestamp()
+        };
+        if (!publicDiscussion) {
+          commentData.uid = S.uid;
+          commentData.name = String(nameOf(S.uid) || 'Staff').slice(0, 40);
+        }
+        await commentsRef.add(commentData);
+        if (b.uid && b.uid !== S.uid) {
+          await Bugs.addNotification(
+            b.uid,
+            b,
+            'staff_reply',
+            publicDiscussion ? 'The team replied to your public report.' : 'The team sent a private reply to your report.',
+            bugStatusKey(b.status || 'received')
+          );
+        }
+        input.value = '';
+        replyTo = '';
+        input.placeholder = publicDiscussion ? 'Write a public comment…' : 'Write a private reply to the reporter…';
+        await load();
+      } catch {
+        App.toast('Could not post this comment. Check your connection and report access.', 'warn');
+      } finally { post.disabled = false; }
+    };
+    async function load() {
+      try {
+        const snapshot = await commentsRef.orderBy('at', 'asc').limit(100).get();
+        if (closed) return;
+        comments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        render();
+      } catch {
+        message.textContent = 'Discussion could not be loaded.';
+      }
+    }
+    card.append(heading, intro, message, list, input, elx('div', 'cz-row pin-row', post, closeButton));
+    overlay.append(card);
+    document.body.append(overlay);
+    await load();
+  }
+
+  async function bugInternalNote(b) {
+    if (!(S.isAdmin || S.isOwner)) return App.toast('Staff access is required.', 'warn');
+    const reportRef = S.db.doc('bugReports/' + b.id);
+    const overlay = elx('div', 'pin-ov bug-notes-ov');
+    const card = elx('section', 'card pin-card bug-notes-card');
+    const heading = elx('h3', '', 'Private staff notes');
+    const intro = elx('p', 'adm-info', 'Only authorised Admins and the Owner can read these notes. The reporter and public viewers cannot see them.');
+    const list = elx('div', 'bug-notes-list');
+    const input = document.createElement('textarea');
+    input.className = 'adm-ta';
+    input.rows = 3;
+    input.maxLength = 1000;
+    input.placeholder = 'Add a private internal note…';
+    const save = elx('button', 'btn btn-primary', 'Save note');
+    const closeButton = elx('button', 'btn btn-ghost', 'Close');
+    save.type = closeButton.type = 'button';
+    const close = () => App.dismissOverlay(overlay);
+    closeButton.onclick = close;
+    save.onclick = async () => {
+      const text = input.value.trim();
+      if (text.length < 2) return App.toast('Write a note first.', 'warn');
+      save.disabled = true;
+      const noteRef = reportRef.collection('internalNotes').doc();
+      const activityRef = reportRef.collection('activity').doc();
+      const at = fsv().FieldValue.serverTimestamp();
+      try {
+        await S.db.runTransaction(async transaction => {
+          transaction.set(noteRef, { uid: S.uid, name: String(nameOf(S.uid) || 'Staff').slice(0, 40), text: text.slice(0, 1000), at });
+          transaction.set(activityRef, { type: 'internal_note_added', byUid: S.uid, byName: String(nameOf(S.uid) || 'Staff').slice(0, 40), detail: 'Added a private staff note', at });
+        });
+        input.value = '';
+        await load();
+        App.toast('Private note saved.', 'good');
+      } catch {
+        App.toast('Could not save the private note.', 'warn');
+      } finally { save.disabled = false; }
+    };
+    async function load() {
+      try {
+        const snapshot = await reportRef.collection('internalNotes').orderBy('at', 'asc').limit(100).get();
+        list.replaceChildren();
+        snapshot.docs.forEach(doc => {
+          const note = doc.data();
+          list.append(elx('article', 'bug-thread-item',
+            elx('div', 'bug-thread-meta', elx('strong', '', note.name || 'Staff'), elx('span', 'muted', note.at && note.at.toMillis ? fmtTime(note.at.toMillis()) : '')),
+            elx('p', 'bug-thread-text', note.text || '')));
+        });
+        if (snapshot.empty) list.append(elx('p', 'muted', 'No internal notes yet.'));
+      } catch { list.replaceChildren(elx('p', 'muted', 'Private notes could not be loaded.')); }
+    }
+    card.append(heading, intro, list, input, elx('div', 'cz-row pin-row', save, closeButton));
+    overlay.append(card);
+    document.body.append(overlay);
+    await load();
+  }
+
+  async function bugActivity(b) {
+    const overlay = elx('div', 'pin-ov bug-activity-ov');
+    const card = elx('section', 'card pin-card bug-activity-card');
+    const heading = elx('h3', '', 'Report activity');
+    const list = elx('div', 'bug-activity-list');
+    const closeButton = elx('button', 'btn btn-ghost', 'Close');
+    closeButton.type = 'button';
+    closeButton.onclick = () => App.dismissOverlay(overlay);
+    card.append(heading, list, closeButton);
+    overlay.append(card);
+    document.body.append(overlay);
+    try {
+      const snapshot = await S.db.collection('bugReports').doc(b.id).collection('activity').orderBy('at', 'asc').limit(100).get();
+      snapshot.docs.forEach(doc => {
+        const event = doc.data();
+        const date = event.at && event.at.toMillis ? fmtTime(event.at.toMillis()) : 'Date unavailable';
+        list.append(elx('article', 'bug-activity-item',
+          elx('strong', '', event.detail || event.type || 'Report updated'),
+          elx('span', 'muted', (event.byName || 'Staff') + ' · ' + date)));
+      });
+      if (snapshot.empty) list.append(elx('p', 'muted', 'No activity has been recorded yet.'));
+    } catch { list.append(elx('p', 'muted', 'Activity could not be loaded.')); }
+  }
+
+  async function bugAssign(b) {
+    if (!S.isOwner) return App.toast('Only the Owner can assign reports.', 'warn');
+    try {
+      const teamSnapshot = await S.db.doc('bugSettings/team').get();
+      const teamIds = teamSnapshot.exists ? (teamSnapshot.data().userIds || []) : [];
+      const candidates = new Map();
+      for (const [id, role] of S.roster.entries()) {
+        if (id !== S.uid && role === 'admin') candidates.set(id, 'Admin');
+      }
+      for (const id of teamIds) {
+        if (id !== S.uid && S.players.some(player => player.id === id)) candidates.set(id, 'Team member');
+      }
+      if (!candidates.size) return App.toast('Add Admins or selected team members before assigning reports.', 'warn');
+      const choices = [...candidates.entries()].map(([id, role]) => [id, `${nameOf(id) || 'Team member'} · ${role}`]);
+      const value = await ask({
+        title: 'Assign report',
+        intro: 'Choose an authorised Admin or a person selected in Owner → Manage team members.',
+        fields: [{ key: 'to', label: 'Assign to', options: choices }],
+        ok: 'Assign',
+        validate: data => !data.to ? 'Choose a team member.' : ''
+      });
+      if (!value) return;
+      const target = value.to;
+      const reportRef = S.db.doc('bugReports/' + b.id);
+      const activityRef = reportRef.collection('activity').doc();
+      const at = fsv().FieldValue.serverTimestamp();
+      await S.db.runTransaction(async transaction => {
+        transaction.update(reportRef, { assignedToUid: target, assignedByUid: S.uid, assignedAt: at, updatedAt: at });
+        transaction.set(activityRef, {
+          type: 'assigned',
+          byUid: S.uid,
+          byName: String(nameOf(S.uid) || 'Owner').slice(0, 40),
+          targetUid: target,
+          targetName: String(nameOf(target) || 'Team member').slice(0, 40),
+          detail: 'Assigned to ' + String(nameOf(target) || 'team member').slice(0, 40),
+          at
+        });
+      });
+      await Bugs.addNotification(target, b, 'assigned', 'A bug report has been assigned to you.', bugStatusKey(b.status || 'received'));
+      App.toast('Report assigned.', 'good');
+    } catch {
+      App.toast('Could not assign this report. Check the team list and report permissions.', 'warn');
+    }
+  }
+
+
+  async function bugReviewReopen(b) {
+    if (!(S.isOwner || S.isAdmin)) return;
+    const requestRef = S.db.collection('bugReports').doc(b.id).collection('reopenRequests').doc(b.uid);
+    const snapshot = await requestRef.get().catch(() => null);
+    if (!snapshot || !snapshot.exists || snapshot.data().state !== 'pending') {
+      return App.toast('There is no pending reopen request.', 'warn');
+    }
+    const request = snapshot.data();
+    const choice = await ask({
+      title: 'Review reopen request',
+      intro: request.reason || 'The reporter has asked to reopen this report.',
+      fields: [{ key: 'decision', label: 'Decision', options: [['approved', 'Approve and reopen'], ['declined', 'Decline request']] }],
+      ok: 'Submit decision'
+    });
+    if (!choice) return;
+    const at = fsv().FieldValue.serverTimestamp();
+    const activityRef = S.db.collection('bugReports').doc(b.id).collection('activity').doc();
+    try {
+      await S.db.runTransaction(async transaction => {
+        const reportRef = S.db.doc('bugReports/' + b.id);
+        let reportData = null;
+        if (choice.decision === 'approved') {
+          const reportSnapshot = await transaction.get(reportRef);
+          if (!reportSnapshot.exists) throw new Error('REPORT_NOT_FOUND');
+          reportData = reportSnapshot.data() || {};
+          if (!BUG_TERMINAL.has(bugStatusKey(reportData.status || 'open'))) {
+            throw new Error('REPORT_NOT_REOPENABLE');
+          }
+        }
+        transaction.update(requestRef, { state: choice.decision, reviewedBy: S.uid, reviewedAt: at, reviewerNote: '' });
+        if (choice.decision === 'approved') {
+          const changed = { status: 'reopened', updatedAt: at, doneAt: 0 };
+          if (reportData.duplicateOf) changed.duplicateOf = fsv().FieldValue.delete();
+          if (reportData.statusReason) changed.statusReason = fsv().FieldValue.delete();
+          transaction.update(reportRef, changed);
+        }
+        transaction.set(activityRef, {
+          type: choice.decision === 'approved' ? 'reopen_approved' : 'reopen_declined',
+          byUid: S.uid,
+          byName: String(nameOf(S.uid) || 'Staff').slice(0, 40),
+          detail: choice.decision === 'approved' ? 'Reopen request approved' : 'Reopen request declined',
+          at
+        });
+      });
+      await Bugs.addNotification(
+        b.uid,
+        b,
+        choice.decision === 'approved' ? 'reopen_approved' : 'reopen_declined',
+        choice.decision === 'approved'
+          ? 'Your request to reopen the report was approved.'
+          : 'Your request to reopen the report was declined.',
+        choice.decision === 'approved' ? 'reopened' : bugStatus(b)
+      );
+      App.toast(choice.decision === 'approved' ? 'Report reopened.' : 'Reopen request declined.', 'good');
+      Adm.paint(true);
+    } catch { App.toast('Could not update the reopen request.', 'warn'); }
+  }
+
   async function bugDelete(b) {
-    if (!await ask({ title: 'Delete this report?', intro: 'It disappears for you and for the player. This can\u2019t be undone.', ok: 'Delete', danger: true })) return;
-    if (await run(() => {
-      const batch = S.db.batch();
+    if (!await ask({ title: 'Delete this report?', intro: 'It disappears for you and for the player. This cannot be undone.', ok: 'Delete', danger: true })) return;
+    if (await run(async () => {
       const ref = S.db.doc('bugReports/' + b.id);
-      batch.delete(ref.collection('attachments').doc('screenshot'));
+      const attachments = await ref.collection('attachments').get();
+      const batch = S.db.batch();
+      attachments.docs.forEach(doc => batch.delete(doc.ref));
       batch.delete(ref);
-      return batch.commit();
+      await batch.commit();
     }, 'Report deleted.')) logAct('bug-delete', b.uid, String(b.text || '').slice(0, 80));
   }
   async function bugClearDone() {
-    const ids = S.bugs.filter(b => ['done', 'wontfix'].includes(bugStatus(b))).map(b => b.id);
-    if (!ids.length) return App.toast('No fixed or closed reports to clear.', 'warn');
-    if (!await ask({ title: `Delete ${ids.length} fixed/closed reports?`, ok: 'Delete them', danger: true })) return;
-    if (await run(() => chunked(ids.flatMap(id => {
-      const ref = S.db.doc('bugReports/' + id);
-      return [
-        b => b.delete(ref.collection('attachments').doc('screenshot')),
-        b => b.delete(ref)
-      ];
-    })), `Deleted ${ids.length} reports.`)) logAct('bug-delete', '', `${ids.length} fixed/closed reports cleared`);
+    const ids = S.bugs.filter(b => BUG_TERMINAL.has(bugStatus(b))).map(b => b.id);
+    if (!ids.length) return App.toast('No resolved or final-outcome reports to clear.', 'warn');
+    if (!await ask({ title: `Delete ${ids.length} resolved/final-outcome reports?`, intro: 'This permanently deletes the selected reports and their screenshot attachments.', ok: 'Delete them', danger: true })) return;
+    if (await run(async () => {
+      const deletes = [];
+      for (const id of ids) {
+        const ref = S.db.doc('bugReports/' + id);
+        const attachments = await ref.collection('attachments').get();
+        attachments.docs.forEach(doc => deletes.push(batch => batch.delete(doc.ref)));
+        deletes.push(batch => batch.delete(ref));
+      }
+      await chunked(deletes);
+    }, `Deleted ${ids.length} reports.`)) logAct('bug-delete', '', `${ids.length} fixed/closed reports cleared`);
   }
   function bugCsv() {
-    const head = ['when', 'player', 'playerId', 'type', 'status', 'screen', 'device', 'report', 'reply', 'hasScreenshot', 'githubIssueNumber', 'githubIssueUrl'];
-    const rows = S.bugs.map(b => [new Date(b.at).toISOString(), b.name || '', b.uid || '', b.cat || '', bugStatus(b), b.screen || '', b.device || '', b.text || '', b.reply || '', !!b.hasScreenshot, b.githubIssueNumber || '', b.githubIssueUrl || '']);
+    const head = ['when', 'player', 'playerId', 'type', 'title', 'priority', 'tags', 'status', 'screen', 'device', 'report', 'reply', 'hasScreenshot', 'githubIssueNumber', 'githubIssueUrl'];
+    const rows = S.bugs.map(b => [new Date(b.at).toISOString(), b.name || '', b.uid || '', b.cat || '', b.title || '', b.priority || 'medium', (b.tags || []).join('; '), bugStatus(b), b.screen || '', b.device || '', b.text || '', b.reply || '', !!b.hasScreenshot, b.githubIssueNumber || '', b.githubIssueUrl || '']);
     const blob = new Blob(['\uFEFF' + [head, ...rows].map(r => r.map(csvCell).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }), a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = `bece-bug-reports-${today()}.csv`; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
     ok('Bug reports exported.'); logAct('export', '', `${rows.length} bug reports to CSV`);
   }
+
+  function bugBackupValue(value) {
+    if (value === undefined) return null;
+    if (value === null || typeof value !== 'object') return value;
+    if (value instanceof Date) return { __type: 'date', iso: value.toISOString() };
+    if (typeof value.toDate === 'function' && Number.isFinite(value.seconds)) {
+      return {
+        __type: 'firestore-timestamp',
+        seconds: value.seconds,
+        nanoseconds: value.nanoseconds || 0,
+        iso: value.toDate().toISOString()
+      };
+    }
+    if (Array.isArray(value)) return value.map(bugBackupValue);
+    const result = {};
+    Object.keys(value).forEach(key => { result[key] = bugBackupValue(value[key]); });
+    return result;
+  }
+
+  async function readBugBackupSubcollection(reference, name) {
+    const snapshot = await reference.collection(name).get();
+    return snapshot.docs.map(document => ({
+      id: document.id,
+      data: bugBackupValue(document.data({ serverTimestamps: 'estimate' }))
+    }));
+  }
+
+  async function downloadFullBugBackup(onProgress) {
+    if (!S.isOwner || !S.db) throw new Error('OWNER_REQUIRED');
+    const backup = {
+      format: 'BECE_HUB_BUG_REPORT_BACKUP',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      source: 'Owner-only in-app export',
+      counts: { reports: 0, attachments: 0, comments: 0, internalNotes: 0, activity: 0, reopenRequests: 0, publicReports: 0 },
+      settings: {},
+      reports: []
+    };
+
+    for (const settingId of ['team', 'taxonomy']) {
+      const setting = await S.db.collection('bugSettings').doc(settingId).get();
+      backup.settings[settingId] = setting.exists
+        ? bugBackupValue(setting.data({ serverTimestamps: 'estimate' })) : null;
+    }
+
+    let cursor = null;
+    let pageNumber = 0;
+    const pageSize = 20;
+    do {
+      let query = S.db.collection('bugReports')
+        .orderBy(firebase.firestore.FieldPath.documentId())
+        .limit(pageSize);
+      if (cursor) query = query.startAfter(cursor);
+      const page = await query.get();
+      if (!page.docs.length) break;
+
+      for (const document of page.docs) {
+        const reference = document.ref;
+        const record = {
+          id: document.id,
+          data: bugBackupValue(document.data({ serverTimestamps: 'estimate' })),
+          attachments: [],
+          comments: [],
+          internalNotes: [],
+          activity: [],
+          reopenRequests: [],
+          publicProjection: null,
+          publicComments: []
+        };
+
+        record.attachments = await readBugBackupSubcollection(reference, 'attachments');
+        record.comments = await readBugBackupSubcollection(reference, 'comments');
+        record.internalNotes = await readBugBackupSubcollection(reference, 'internalNotes');
+        record.activity = await readBugBackupSubcollection(reference, 'activity');
+        record.reopenRequests = await readBugBackupSubcollection(reference, 'reopenRequests');
+
+        const publicRef = S.db.collection('publicBugReports').doc(document.id);
+        const publicSnapshot = await publicRef.get();
+        if (publicSnapshot.exists) {
+          record.publicProjection = bugBackupValue(publicSnapshot.data({ serverTimestamps: 'estimate' }));
+          record.publicComments = await readBugBackupSubcollection(publicRef, 'comments');
+          backup.counts.publicReports++;
+          backup.counts.comments += record.publicComments.length;
+        }
+
+        backup.counts.attachments += record.attachments.length;
+        backup.counts.comments += record.comments.length;
+        backup.counts.internalNotes += record.internalNotes.length;
+        backup.counts.activity += record.activity.length;
+        backup.counts.reopenRequests += record.reopenRequests.length;
+        backup.reports.push(record);
+      }
+
+      backup.counts.reports = backup.reports.length;
+      cursor = page.docs[page.docs.length - 1];
+      pageNumber++;
+      if (onProgress) onProgress({
+        reports: backup.counts.reports,
+        pages: pageNumber,
+        attachments: backup.counts.attachments
+      });
+      if (page.docs.length < pageSize) break;
+      if (pageNumber > 1000) throw new Error('BACKUP_PAGE_LIMIT');
+    } while (cursor);
+
+    if (!backup.counts.reports) throw new Error('NO_REPORTS_TO_BACKUP');
+    const blob = new Blob([JSON.stringify(backup)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'bece-bug-reports-backup-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+
+    logAct('bug-reports-backup', '', backup.counts.reports + ' reports, ' + backup.counts.attachments + ' screenshot attachments');
+    return backup.counts;
+  }
+
+  async function bugManageTeam() {
+    if (!S.isOwner) return App.toast('Only the Owner can manage the Bug Team.', 'warn');
+    if (!S.playersReady || S.playersError) return App.toast('The player list is not ready. Open the Admin screen again and retry.', 'warn');
+    const ref = S.db.doc('bugSettings/team');
+    const snapshot = await ref.get().catch(() => null);
+    const selected = new Set(snapshot && snapshot.exists ? (snapshot.data().userIds || []) : []);
+    const candidates = S.players
+      .filter(player => player.id !== S.uid && !S.roster.has(player.id) && !S.bans.has(player.id))
+      .sort((a, b) => String(a.displayName || '').localeCompare(String(b.displayName || '')));
+    const overlay = elx('div', 'pin-ov bug-team-ov');
+    const card = elx('section', 'card pin-card bug-team-card');
+    const heading = elx('h3', '', 'Manage Bug Team');
+    const intro = elx('p', 'adm-info', 'Select up to 20 people who may receive individual bug-report assignments. They will only be able to see reports assigned to them, not the full staff queue or private staff notes.');
+    const search = document.createElement('input');
+    search.type = 'search'; search.className = 'adm-search'; search.placeholder = 'Search players…';
+    search.maxLength = 60; search.setAttribute('aria-label', 'Search team candidates');
+    const count = elx('p', 'adm-info', selected.size + ' of 20 selected');
+    const list = elx('div', 'bug-team-list');
+    const save = elx('button', 'btn btn-primary', 'Save team');
+    const close = elx('button', 'btn btn-ghost', 'Cancel');
+    save.type = close.type = 'button';
+    const closePanel = () => App.dismissOverlay(overlay);
+    close.onclick = closePanel;
+    overlay.onclick = event => { if (event.target === overlay) closePanel(); };
+    const render = () => {
+      list.replaceChildren();
+      const term = search.value.trim().toLowerCase();
+      const shown = candidates.filter(player =>
+        !term || String(player.displayName || nameOf(player.id)).toLowerCase().includes(term)
+      );
+      shown.forEach(player => {
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = selected.has(player.id);
+        checkbox.disabled = !checkbox.checked && selected.size >= 20;
+        checkbox.addEventListener('change', () => {
+          if (checkbox.checked) selected.add(player.id); else selected.delete(player.id);
+          count.textContent = selected.size + ' of 20 selected';
+          render();
+        });
+        list.append(elx('label', 'bug-team-choice', checkbox,
+          elx('span', '', nameOf(player.id) || 'Player'),
+          elx('span', 'muted', player.id.slice(0, 8) + '…')));
+      });
+      count.textContent = selected.size + ' of 20 selected';
+      if (!shown.length) list.append(elx('p', 'muted', 'No matching players.'));
+    };
+    search.addEventListener('input', render);
+    save.onclick = async () => {
+      if (selected.size > 20) return App.toast('Choose up to 20 team members.', 'warn');
+      save.disabled = true;
+      try {
+        await ref.set({
+          userIds: [...selected],
+          updatedBy: S.uid,
+          updatedAt: fsv().FieldValue.serverTimestamp()
+        });
+        App.toast('Bug Team saved. Selected members can now receive report assignments.', 'good');
+        closePanel();
+      } catch {
+        App.toast('Could not save the Bug Team.', 'warn');
+      } finally { save.disabled = false; }
+    };
+    card.append(heading, intro, search, count, list, elx('div', 'cz-row pin-row', close, save));
+    overlay.append(card);
+    document.body.append(overlay);
+    render();
+    search.focus();
+  }
+
+  async function bugManageTaxonomy() {
+    if (!S.isOwner) return App.toast('Only the Owner can manage report categories and tags.', 'warn');
+    const ref = S.db.doc('bugSettings/taxonomy');
+    const snapshot = await ref.get().catch(() => null);
+    const data = snapshot && snapshot.exists ? snapshot.data() : {};
+    const categories = Array.isArray(data.categories) && data.categories.length
+      ? data.categories : BUG_CATS.map(([id, label]) => ({ id, label }));
+    const tags = Array.isArray(data.tags) ? data.tags : [];
+    const value = await ask({
+      title: 'Manage report categories and tags',
+      intro: 'Enter one category per line as code|Label. Enter one tag per line. Codes use lowercase letters, numbers, underscores or hyphens.',
+      fields: [
+        { key: 'categories', label: 'Categories (max 15)', multiline: true, max: 1000, value: categories.map(item => item.id + '|' + item.label).join('\n') },
+        { key: 'tags', label: 'Tags (max 20)', multiline: true, max: 600, value: tags.join('\n') }
+      ],
+      ok: 'Save taxonomy',
+      validate: form => {
+        const cats = form.categories.split('\n').map(line => line.trim()).filter(Boolean);
+        const tagList = form.tags.split('\n').map(line => line.trim()).filter(Boolean);
+        if (!cats.length || cats.length > 15) return 'Add between 1 and 15 categories.';
+        if (tagList.length > 20 || tagList.some(tag => tag.length > 24)) return 'Use up to 20 tags, each no longer than 24 characters.';
+        for (const line of cats) {
+          const [id, label, extra] = line.split('|');
+          if (extra !== undefined || !/^[a-z0-9_-]{1,24}$/.test((id || '').trim()) || !(label || '').trim() || label.trim().length > 40) {
+            return 'Each category must use code|Label, with a valid short code and a label under 40 characters.';
+          }
+        }
+        return '';
+      }
+    });
+    if (!value) return;
+    const nextCategories = value.categories.split('\n').map(line => line.trim()).filter(Boolean).map(line => {
+      const [id, label] = line.split('|');
+      return { id: id.trim(), label: label.trim() };
+    });
+    const nextTags = [...new Set(value.tags.split('\n').map(tag => tag.trim()).filter(Boolean))];
+    try {
+      await ref.set({
+        categories: nextCategories,
+        categoryIds: nextCategories.map(item => item.id),
+        tags: nextTags,
+        updatedBy: S.uid,
+        updatedAt: fsv().FieldValue.serverTimestamp()
+      });
+      S.bugTaxonomy = { categories: nextCategories, tags: nextTags };
+      App.toast('Report categories and tags saved. New report forms will use them.', 'good');
+      Adm.paint(true);
+    } catch {
+      App.toast('Could not save report categories and tags.', 'warn');
+    }
+  }
+
   function bugsTab() {
-    const w = elx('div'), q = document.createElement('input'); q.type = 'search'; q.placeholder = 'Search reports\u2026'; q.value = st.bq; q.className = 'adm-search'; q.setAttribute('aria-label', 'Search bug reports');
+    const staffAction = (label, iconName, classes, handler) => bugUiAddIcon(btn(label, classes, handler), iconName);
+    const stageIcon = status => ({ received:'inbox', reviewing:'search', confirmed:'check', planned:'calendar', in_progress:'wrench', blocked:'alert', waiting_for_reporter:'message', ready_for_testing:'check', resolved:'check', closed:'close', reopened:'refresh', duplicate:'copy', wont_fix:'close' }[status] || 'wrench');
+    const filterLabel = (select, iconName) => elx('label', 'bug-board-filter', bugUiIcon(iconName), select);
+    const w = elx('div', 'bug-board');
+    const heading = elx('div', 'bug-board-hero');
+    const headingTitle = elx('h3', '', 'Bug report centre'); headingTitle.prepend(bugUiIcon('bug'));
+    heading.append(elx('div', 'bug-board-kicker', 'SUPPORT WORKSPACE'),
+      headingTitle,
+      elx('p', 'adm-info', 'Triage reports, inspect private screenshots, track GitHub links and safely share temporary AI review previews.'));
+    const metrics = elx('div', 'bug-board-metrics');
+    const charts = elx('div', 'bug-board-charts');
+    const q = document.createElement('input'); q.type = 'search'; q.placeholder = 'Search title, player, report, device or screen…'; q.value = st.bq; q.className = 'adm-search'; q.setAttribute('aria-label', 'Search reports');
+    const searchWrap = elx('label', 'bug-board-search', bugUiIcon('search'), q);
+    const priorityFilter = document.createElement('select');
+    priorityFilter.className = 'adm-sel bug-priority-filter';
+    [['all', 'All priorities'], ['low', 'Low priority'], ['medium', 'Medium priority'], ['high', 'High priority'], ['critical', 'Critical priority']].forEach(([value, label]) => priorityFilter.append(new Option(label, value)));
+    priorityFilter.value = st.bp || 'all';
+    priorityFilter.setAttribute('aria-label', 'Filter by priority');
+    priorityFilter.onchange = () => { st.bp = priorityFilter.value; fill(); };
+    const categoryFilter = document.createElement('select');
+    categoryFilter.className = 'adm-sel bug-category-filter';
+    categoryFilter.append(new Option('All categories', 'all'));
+    ((S.bugTaxonomy && S.bugTaxonomy.categories) || BUG_CATS.map(([id, label]) => ({ id, label }))).forEach(item => {
+      categoryFilter.append(new Option(item.label, item.id));
+    });
+    categoryFilter.value = st.bc || 'all';
+    categoryFilter.setAttribute('aria-label', 'Filter by category');
+    categoryFilter.onchange = () => { st.bc = categoryFilter.value; fill(); };
+    const visibilityFilter = document.createElement('select');
+    visibilityFilter.className = 'adm-sel bug-visibility-filter';
+    [['all', 'All visibility'], ['private', 'Private'], ['public', 'Public']].forEach(([value, label]) => visibilityFilter.append(new Option(label, value)));
+    visibilityFilter.value = st.bv || 'all';
+    visibilityFilter.setAttribute('aria-label', 'Filter by visibility');
+    visibilityFilter.onchange = () => { st.bv = visibilityFilter.value; fill(); };
+    const assignmentFilter = document.createElement('select');
+    assignmentFilter.className = 'adm-sel bug-assignment-filter';
+    [['all', 'All assignments'], ['unassigned', 'Unassigned'], ['mine', 'Assigned to me'], ['assigned', 'Assigned to someone']].forEach(([value, label]) => assignmentFilter.append(new Option(label, value)));
+    assignmentFilter.value = st.ba || 'all';
+    assignmentFilter.setAttribute('aria-label', 'Filter by assignment');
+    assignmentFilter.onchange = () => { st.ba = assignmentFilter.value; fill(); };
+    const sortFilter = document.createElement('select');
+    sortFilter.className = 'adm-sel bug-sort-filter';
+    [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['priority', 'Highest priority'], ['updated', 'Recently updated']].forEach(([value, label]) => sortFilter.append(new Option(label, value)));
+    sortFilter.value = st.bsort || 'newest';
+    sortFilter.setAttribute('aria-label', 'Sort reports');
+    sortFilter.onchange = () => { st.bsort = sortFilter.value; fill(); };
     const chips = elx('div', 'adm-chips'), info = elx('p', 'adm-info'), list = elx('div', 'adm-list');
+    const selectedIds = new Set();
+    const bulkBar = elx('section', 'adm-card bug-bulk-actions');
+    const bulkSummary = elx('strong', '', '0 reports selected');
+    const bulkStatus = document.createElement('select');
+    bulkStatus.className = 'adm-sel';
+    bulkStatus.setAttribute('aria-label', 'Bulk status');
+    [
+      ['received', 'Received'], ['reviewing', 'Under review'], ['confirmed', 'Confirmed'],
+      ['planned', 'Planned'], ['in_progress', 'In progress'], ['blocked', 'Blocked'],
+      ['waiting_for_reporter', 'Waiting for reporter'], ['ready_for_testing', 'Ready for testing'],
+      ['resolved', 'Resolved'], ['closed', 'Closed']
+    ].forEach(([value, label]) => bulkStatus.append(new Option(label, value)));
+    const bulkApply = elx('button', 'btn btn-primary btn-sm', 'Apply status');
+    const bulkClear = elx('button', 'btn btn-ghost btn-sm', 'Clear selection');
+    bulkApply.type = bulkClear.type = 'button';
+    const updateBulkBar = () => {
+      bulkSummary.textContent = selectedIds.size + ' report(s) selected · maximum 30';
+      bulkBar.hidden = selectedIds.size === 0;
+      bulkApply.disabled = selectedIds.size === 0;
+    };
+    bulkApply.onclick = async () => {
+      if (!(S.isAdmin || S.isOwner)) return App.toast('Staff access is required.', 'warn');
+      const ids = [...selectedIds].slice(0, 30);
+      const targetStatus = bulkStatus.value;
+      if (!BUG_CANONICAL_STATUSES.includes(targetStatus) || ['reopened', 'duplicate', 'wont_fix'].includes(targetStatus)) {
+        return App.toast('Choose a bulk-safe workflow status.', 'warn');
+      }
+      if (!ids.length) return;
+      if (!await ask({
+        title: 'Update ' + ids.length + ' reports?',
+        intro: 'Each report will receive its own activity entry and reporter notification. Final reports cannot be moved back into active work with a bulk action.',
+        ok: 'Update reports'
+      })) return;
+      bulkApply.disabled = true;
+      let updated = 0, skipped = 0, syncPending = 0;
+      for (const id of ids) {
+        const report = S.bugs.find(item => item.id === id);
+        if (!report) { skipped++; continue; }
+        try {
+          const reportRef = S.db.doc('bugReports/' + id);
+          const activityRef = reportRef.collection('activity').doc();
+          const at = fsv().FieldValue.serverTimestamp();
+          await S.db.runTransaction(async transaction => {
+            const snapshot = await transaction.get(reportRef);
+            if (!snapshot.exists) throw new Error('REPORT_NOT_FOUND');
+            const current = snapshot.data() || {};
+            const previous = bugStatusKey(current.status || 'open');
+            if (BUG_TERMINAL.has(previous) && !BUG_TERMINAL.has(targetStatus)) {
+              throw new Error('REOPEN_REQUEST_REQUIRED');
+            }
+            const terminal = BUG_TERMINAL.has(targetStatus);
+            const changed = {
+              status: targetStatus,
+              updatedAt: at,
+              replyBy: String(nameOf(S.uid) || 'Staff').slice(0, 40),
+              doneAt: terminal ? Date.now() : 0
+            };
+            if (targetStatus === 'resolved') changed.resolvedAt = at;
+            else if (current.resolvedAt) changed.resolvedAt = fsv().FieldValue.delete();
+            if (terminal && targetStatus !== 'resolved') changed.closedAt = at;
+            else if (current.closedAt) changed.closedAt = fsv().FieldValue.delete();
+            if (targetStatus !== 'duplicate' && current.duplicateOf) changed.duplicateOf = fsv().FieldValue.delete();
+            if (targetStatus !== 'wont_fix' && current.statusReason) changed.statusReason = fsv().FieldValue.delete();
+            transaction.update(reportRef, changed);
+            transaction.set(activityRef, {
+              type: 'status_changed',
+              fromStatus: previous,
+              toStatus: targetStatus,
+              byUid: S.uid,
+              byName: String(nameOf(S.uid) || 'Staff').slice(0, 40),
+              detail: 'Bulk status change to ' + BUG_STATUS[targetStatus][0],
+              at
+            });
+          });
+          report.status = targetStatus;
+          report.updatedAt = Date.now();
+          report.doneAt = BUG_TERMINAL.has(targetStatus) ? Date.now() : 0;
+          await Bugs.addNotification(
+            report.uid,
+            report,
+            'status_changed',
+            'Your bug report status changed to ' + BUG_STATUS[targetStatus][0] + '.',
+            targetStatus
+          );
+          if (report.githubIssueUrl || (report.visibility === 'public' && report.visibilityLocked === true)) {
+            try {
+              if (report.githubIssueUrl) await Bugs.syncStatus(report.id);
+              else await Bugs.syncOne(report.id);
+            } catch { syncPending++; }
+          }
+          updated++;
+        } catch (error) {
+          skipped++;
+        }
+      }
+      selectedIds.clear();
+      updateBulkBar();
+      fill();
+      bulkApply.disabled = false;
+      App.toast(
+        updated + ' report(s) updated; ' + skipped + ' skipped' + (syncPending ? '; ' + syncPending + ' GitHub sync(s) need retry' : '') + '.',
+        skipped || syncPending ? 'warn' : 'good'
+      );
+    };
+    bulkClear.onclick = () => { selectedIds.clear(); updateBulkBar(); fill(); };
+    bulkBar.append(elx('div', 'bug-bulk-head', bulkSummary), bulkStatus, elx('div', 'adm-btns', bulkApply, bulkClear));
+    bulkBar.hidden = true;
+    const quick = elx('div', 'bug-board-quick');
+    st.bx = st.bx || 'all';
+    const quickOptions = [['all', 'All reports'], ['screenshots', 'Has screenshot'], ['unlinked', 'Needs GitHub link'], ['shared', 'AI preview shared']];
+    quickOptions.forEach(([key, label]) => {
+      const button = elx('button', 'adm-chip bug-board-quick-chip', label);
+      button.type = 'button';
+      button.dataset.quick = key;
+      button.setAttribute('aria-pressed', String(st.bx === key));
+      button.onclick = () => { st.bx = key; fill(); };
+      quick.append(button);
+    });
     const n = k => S.bugs.filter(b => k === 'all' || bugStatus(b) === k).length;
     BUG_FILTERS.forEach(([k, t]) => { const c = elx('button', 'adm-chip', `${t} ${n(k)}`); c.type = 'button'; c.dataset.k = k; c.onclick = () => { st.bf = k; fill(); }; chips.append(c); });
     q.oninput = () => { st.bq = q.value.trim().toLowerCase(); fill(); };
     function fill() {
       chips.querySelectorAll('button').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.k === st.bf)));
-      const rs = S.bugs.filter(b => (st.bf === 'all' || bugStatus(b) === st.bf) && (!st.bq || `${b.name} ${b.text} ${b.screen} ${b.device} ${b.reply || ''}`.toLowerCase().includes(st.bq)));
-      info.textContent = `${rs.length} shown \u00B7 latest 200 reports are kept in view`;
+      quick.querySelectorAll('button').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.quick === st.bx)));
+      const quickMatch = b => st.bx === 'all'
+        || (st.bx === 'screenshots' && !!b.hasScreenshot)
+        || (st.bx === 'unlinked' && !b.githubIssueUrl)
+        || (st.bx === 'shared' && !!b.aiShareUrl && (b.aiShareExpiresAt && typeof b.aiShareExpiresAt.toMillis === 'function' ? b.aiShareExpiresAt.toMillis() : Date.parse(b.aiShareExpiresAt || '') || Number(b.aiShareExpiresAt) || 0) > Date.now());
+      const rs = S.bugs.filter(b =>
+        (st.bf === 'all' || bugStatus(b) === st.bf)
+        && (st.bp === 'all' || (b.priority || 'medium') === st.bp)
+        && (st.bc === 'all' || (b.cat || 'other') === st.bc)
+        && (st.bv === 'all' || ((b.visibility === 'public' || !!b.githubIssueUrl) ? 'public' : 'private') === st.bv)
+        && (st.ba === 'all'
+          || (st.ba === 'unassigned' && !b.assignedToUid)
+          || (st.ba === 'mine' && b.assignedToUid === S.uid)
+          || (st.ba === 'assigned' && !!b.assignedToUid))
+        && quickMatch(b)
+        && (!st.bq || `${b.name} ${b.title || ''} ${b.text} ${b.tags || ''} ${b.cat} ${b.screen} ${b.device} ${b.reply || ''}`.toLowerCase().includes(st.bq))
+      );
+      const priorityWeight = { low: 1, medium: 2, high: 3, critical: 4 };
+      const timeValue = value => value && typeof value.toMillis === 'function' ? value.toMillis()
+        : (value && Number.isFinite(value.seconds) ? value.seconds * 1000 : Number(value) || Date.parse(value || '') || 0);
+      rs.sort((a, b) => {
+        if (st.bsort === 'priority') return (priorityWeight[b.priority || 'medium'] || 2) - (priorityWeight[a.priority || 'medium'] || 2) || timeValue(b.at) - timeValue(a.at);
+        if (st.bsort === 'oldest') return timeValue(a.at) - timeValue(b.at);
+        if (st.bsort === 'updated') return timeValue(b.updatedAt || b.at) - timeValue(a.updatedAt || a.at);
+        return timeValue(b.at) - timeValue(a.at);
+      });
+      const statData = [
+        ['Received', S.bugs.filter(b => bugStatus(b) === 'received').length, 'inbox'],
+        ['In progress', S.bugs.filter(b => ['planned', 'in_progress', 'blocked'].includes(bugStatus(b))).length, 'wrench'],
+        ['Screenshots', S.bugs.filter(b => !!b.hasScreenshot).length, 'image'],
+        ['GitHub linked', S.bugs.filter(b => !!b.githubIssueUrl).length, 'link']
+      ];
+      metrics.replaceChildren(...statData.map(([label, value, iconName]) => {
+        const tile = elx('div', 'bug-board-metric');
+        tile.append(bugUiIcon(iconName), elx('strong', '', String(value)), elx('span', '', label));
+        return tile;
+      }));
+      const priorityCounts = ['critical', 'high', 'medium', 'low'].map(priority => ({
+        label: priority[0].toUpperCase() + priority.slice(1),
+        count: S.bugs.filter(report => (report.priority || 'medium') === priority).length,
+        key: priority
+      }));
+      const statusCounts = BUG_FILTERS.filter(([key]) => key !== 'all').map(([key, label]) => ({
+        label,
+        count: S.bugs.filter(report => bugStatus(report) === key).length,
+        key
+      }));
+      const categoryCounts = (S.bugTaxonomy && S.bugTaxonomy.categories || BUG_CATS.map(([id, label]) => ({ id, label })))
+        .map(category => ({ label: category.label, count: S.bugs.filter(report => report.cat === category.id).length, key: category.id }))
+        .filter(item => item.count > 0)
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 6);
+      const buildChart = (title, values, kind) => {
+        const panel = elx('section', 'bug-board-chart');
+        const chartTitle = elx('h4', '', title); chartTitle.prepend(bugUiIcon(kind === 'priority' ? 'alert' : kind === 'status' ? 'history' : 'tag'));
+        panel.append(chartTitle);
+        const maximum = Math.max(1, ...values.map(item => item.count));
+        values.forEach(item => {
+          const row = elx('div', 'bug-board-chart-row');
+          const label = elx('span', 'bug-board-chart-label', item.label);
+          const track = elx('div', 'bug-board-chart-track');
+          const fillBar = elx('span', 'bug-board-chart-fill');
+          fillBar.style.width = Math.max(item.count ? 4 : 0, item.count / maximum * 100) + '%';
+          fillBar.dataset.kind = kind;
+          track.append(fillBar);
+          row.append(label, track, elx('strong', 'bug-board-chart-value', String(item.count)));
+          panel.append(row);
+        });
+        if (!values.length) panel.append(elx('p', 'muted', 'No report data yet.'));
+        return panel;
+      };
+      charts.replaceChildren(
+        buildChart('Reports by priority', priorityCounts, 'priority'),
+        buildChart('Reports by workflow stage', statusCounts, 'status'),
+        buildChart('Reports by category', categoryCounts, 'category')
+      );
+      info.textContent = `${rs.length} shown · latest 200 reports are kept in view`;
       list.replaceChildren(...(rs.length ? rs.slice(0, 80).map(b => {
         const s0 = bugStatus(b), card = elx('div', 'adm-row adm-bug');
-        const top = elx('div', 'adm-who', elx('strong', '', b.name || 'Player'), elx('span', 'adm-sub', `${bugCat(b.cat)} \u00B7 ${fmtTime(b.at)} \u00B7 screen: ${b.screen || '?'}`));
+        const selectInput = document.createElement('input');
+        selectInput.type = 'checkbox';
+        selectInput.checked = selectedIds.has(b.id);
+        selectInput.setAttribute('aria-label', 'Select report ' + (b.title || b.id));
+        const selectLabel = elx('label', 'bug-bulk-select', selectInput, elx('span', '', 'Select'));
+        selectInput.onchange = () => {
+          if (selectInput.checked) {
+            if (selectedIds.size >= 30) {
+              selectInput.checked = false;
+              return App.toast('Bulk actions are limited to 30 reports at a time.', 'warn');
+            }
+            selectedIds.add(b.id);
+          } else selectedIds.delete(b.id);
+          updateBulkBar();
+        };
+        const isPublicReport = (b.visibility === 'public' && b.visibilityLocked === true) || !!b.githubIssueUrl;
+        const assignmentText = b.assignedToUid ? 'Assigned to: ' + (nameOf(b.assignedToUid) || 'Team member') : 'Unassigned';
+        const top = elx('div', 'adm-who', elx('strong', '', b.title || bugCat(b.cat)), elx('span', 'adm-sub', `${b.name || 'Player'} · ${bugCat(b.cat)} · ${fmtTime(b.at)} · screen: ${b.screen || '?'} · ${assignmentText}`));
+        top.prepend(bugUiIcon('bug'));
         const chip = elx('span', 'bug-chip', `${BUG_STATUS[s0][1]} ${BUG_STATUS[s0][0]}`); chip.dataset.s = s0;
+        const priorityChip = elx('span', 'bug-chip', 'Priority: ' + (b.priority || 'medium')); priorityChip.dataset.priority = b.priority || 'medium';
         const acts = [];
-        if (s0 === 'open') acts.push(btn('Being fixed', 'btn-ghost btn-sm', () => bugSet(b, 'fixing')));
-        if (s0 !== 'done') acts.push(btn('Mark fixed', 'btn-primary btn-sm', () => bugSet(b, 'done')));
-        if (s0 !== 'wontfix' && s0 !== 'done') acts.push(btn('Won\u2019t fix', 'btn-ghost btn-sm', () => bugSet(b, 'wontfix')));
-        if (s0 !== 'open') acts.push(btn('Reopen', 'btn-ghost btn-sm', () => bugSet(b, 'open')));
-        acts.push(btn('\u{1F4AC} Reply\u2026', 'btn-ghost btn-sm', () => bugReply(b)));
-        if (S.isOwner) acts.push(btn('\u{1F5D1}\uFE0F Delete', 'btn-ghost btn-sm adm-danger', () => bugDelete(b)));
-        if (b.hasScreenshot) acts.push(btn('View screenshot', 'btn-ghost btn-sm', () => Bugs.viewScreenshot(b)));
+        const nextStage = BUG_NEXT[s0];
+        if (nextStage) acts.push(staffAction(nextStage[0], stageIcon(nextStage[1]), 'btn-primary btn-sm', () => bugSet(b, nextStage[1])));
+        acts.push(staffAction('Change status', 'sliders', 'btn-ghost btn-sm', () => bugChooseStatus(b)));
+        if (!BUG_TERMINAL.has(s0)) acts.push(staffAction('Close report', 'close', 'btn-ghost btn-sm', async () => {
+          if (await ask({ title: 'Close this report?', intro: 'The report will move to Closed.', ok: 'Close report', danger: true })) bugSet(b, 'closed');
+        }));
+        acts.push(staffAction('Discussion', 'message', 'btn-ghost btn-sm', () => bugDiscussion(b)));
+        acts.push(staffAction('Activity', 'history', 'btn-ghost btn-sm', () => bugActivity(b)));
+        if (S.isAdmin || S.isOwner) acts.push(staffAction('Internal note', 'note', 'btn-ghost btn-sm', () => bugInternalNote(b)));
+        if (S.isAdmin || S.isOwner) {
+          acts.push(staffAction('Review reopen', 'refresh', 'btn-ghost btn-sm', () => bugReviewReopen(b)));
+        }
+        if (S.isOwner) {
+          acts.push(staffAction('Assign', 'user', 'btn-ghost btn-sm', () => bugAssign(b)));
+          acts.push(staffAction('Delete', 'trash', 'btn-ghost btn-sm adm-danger', () => bugDelete(b)));
+        }
+        if (b.hasScreenshot) acts.push(staffAction('View screenshot', 'image', 'btn-ghost btn-sm', () => Bugs.viewScreenshot(b)));
+        const shareExpires = b.aiShareExpiresAt && typeof b.aiShareExpiresAt.toMillis === 'function'
+          ? b.aiShareExpiresAt.toMillis()
+          : Date.parse(b.aiShareExpiresAt || '') || Number(b.aiShareExpiresAt) || 0;
+        const shareIsLive = !!b.aiShareUrl && shareExpires > Date.now();
+        if (S.isOwner && b.hasScreenshot && b.githubIssueUrl) {
+          if (shareIsLive) {
+            acts.push(staffAction('Revoke public image', 'eyeOff', 'btn-ghost btn-sm adm-danger', async () => {
+              if (!await ask({ title: 'Revoke public screenshot access?', intro: 'The temporary image link on the public GitHub issue will stop working immediately.', ok: 'Revoke link', danger: true })) return;
+              try {
+                await Bugs.revokeScreenshotShare(b.id);
+                delete b.aiShareUrl;
+                delete b.aiShareExpiresAt;
+                Adm.paint(true);
+                App.toast('Public screenshot preview revoked.', 'good');
+              } catch (error) {
+                App.toast(error && error.message ? error.message : 'Could not revoke the image link.', 'warn');
+              }
+            }));
+            acts.push(staffAction('Copy AI preview link', 'copy', 'btn-ghost btn-sm', async () => {
+              try {
+                await navigator.clipboard.writeText(b.aiShareUrl);
+                App.toast('Temporary AI preview link copied.', 'good');
+              } catch {
+                App.toast('Could not copy the preview link on this browser.', 'warn');
+              }
+            }));
+          } else {
+            acts.push(staffAction('Share screenshot for AI review · 24h', 'share', 'btn-ghost btn-sm bug-ai-share', async () => {
+              if (!await confirmBugImageShare()) return;
+              try {
+                const result = await Bugs.shareScreenshot(b.id);
+                b.aiShareUrl = result.imageUrl;
+                b.aiShareExpiresAt = result.expiresAt;
+                Adm.paint(true);
+                App.toast('Temporary image preview added to GitHub issue #' + result.issueNumber + '. It is public for 24 hours.', 'good');
+              } catch (error) {
+                App.toast(error && error.message ? error.message : 'Could not share the screenshot preview.', 'warn');
+              }
+            }));
+          }
+        }
         if (b.githubIssueUrl) {
-          acts.push(btn('GitHub #' + (b.githubIssueNumber || ''), 'btn-ghost btn-sm', () => window.open(b.githubIssueUrl, '_blank', 'noopener,noreferrer')));
-          acts.push(btn('Sync status', 'btn-ghost btn-sm', async () => {
+          acts.push(staffAction('GitHub #' + (b.githubIssueNumber || ''), 'external', 'btn-ghost btn-sm', () => window.open(b.githubIssueUrl, '_blank', 'noopener,noreferrer')));
+          acts.push(staffAction('Sync status', 'refresh', 'btn-ghost btn-sm', async () => {
             try { await Bugs.syncStatus(b.id); App.toast('GitHub status is up to date.', 'good'); }
             catch (error) { App.toast(error && error.message ? error.message : 'GitHub status sync is not ready.', 'warn'); }
           }));
-        } else acts.push(btn('Sync to GitHub', 'btn-ghost btn-sm', async () => {
+        } else if (isPublicReport) acts.push(staffAction('Sync to GitHub', 'link', 'btn-ghost btn-sm', async () => {
           try {
             const result = await Bugs.syncOne(b.id);
             const issueNumber = Number(result && result.issueNumber);
@@ -3469,13 +5733,21 @@ const Adm = (() => {
         }));
         const issueInfo = b.githubIssueUrl
           ? elx('p', 'adm-info bug-github-link', 'GitHub issue #' + (b.githubIssueNumber || '') + ' · synced')
-          : elx('p', 'adm-info bug-github-pending', 'GitHub issue not linked yet');
+          : (isPublicReport
+            ? elx('p', 'adm-info bug-github-pending', 'Public report · GitHub issue sync pending')
+            : elx('p', 'adm-info', 'Private report · stored in BECE Hub and not sent to GitHub'));
+        const shareInfo = shareIsLive
+          ? elx('p', 'adm-info bug-ai-share-active', 'AI review preview is public until ' + fmtTime(shareExpires))
+          : elx('p', 'adm-info', b.hasScreenshot ? 'Private screenshot attached · AI preview not shared' : 'No screenshot attached');
         const cardChildren = [
+          selectLabel,
           top,
           chip,
+          priorityChip,
           elx('p', 'adm-bug-text', b.text || ''),
           elx('p', 'adm-info', b.device || ''),
-          issueInfo
+          issueInfo,
+          shareInfo
         ];
         if (b.reply) cardChildren.push(elx('p', 'adm-info', 'Reply by ' + (b.replyBy || 'staff') + ': ' + b.reply));
         cardChildren.push(elx('div', 'adm-btns', ...acts));
@@ -3483,20 +5755,184 @@ const Adm = (() => {
         return card;
       }) : [elx('p', 'muted', S.bugs.length ? 'No reports match.' : 'No bug reports yet. When players send one it shows up here.')]));
     }
-    fill(); w.append(q, chips, info, list);
+    const filterControls = elx('div', 'bug-board-filters',
+      filterLabel(categoryFilter, 'tag'), filterLabel(priorityFilter, 'alert'), filterLabel(visibilityFilter, 'shield'),
+      filterLabel(assignmentFilter, 'user'), filterLabel(sortFilter, 'history'));
+    fill(); w.append(heading, metrics, charts, searchWrap, filterControls, chips, quick, info, bulkBar, list);
     if (S.isOwner) {
-      const migrate = btn('Migrate existing reports to GitHub', 'btn-primary btn-sm', async () => {
-        migrate.disabled = true; migrate.textContent = 'Migrating…';
+      const migrate = btn('Preview & migrate existing reports', 'btn-primary btn-sm', async () => {
+        migrate.disabled = true; migrate.textContent = 'Previewing…';
         try {
+          const preview = await Bugs.previewMigration(progress => {
+            migrate.textContent = 'Previewing… ' + progress.scanned + ' checked';
+          });
+          const candidates = preview.wouldSync + preview.legacyLinkedToPreserve;
+          if (!candidates) {
+            App.toast(
+              'Preview complete: ' + preview.scanned + ' checked; no eligible public reports to migrate. '
+              + preview.privateSkipped + ' private report(s) skipped.',
+              'good'
+            );
+            return;
+          }
+          const confirmation = await ask({
+            title: 'Review report migration',
+            intro: preview.scanned + ' report(s) checked across ' + preview.pages + ' page(s). '
+              + preview.wouldSync + ' public report(s) need a GitHub issue; '
+              + preview.legacyLinkedToPreserve + ' already-linked legacy report(s) will be preserved/repaired; '
+              + preview.privateSkipped + ' private report(s) will be skipped; '
+              + preview.malformed + ' malformed record(s) will be skipped. '
+              + 'The preview made no changes. The next step can create GitHub issues for eligible public reports and repair projections for legacy linked public reports. Private unlinked reports will not be published.',
+            fields: [
+              { key: 'backup', label: 'Type BACKUP VERIFIED after checking your backup', max: 30 },
+              { key: 'confirm', label: 'Type MIGRATE to continue', max: 20 }
+            ],
+            ok: 'Continue migration',
+            danger: true,
+            validate: value => value.backup.trim() === 'BACKUP VERIFIED' && value.confirm.trim() === 'MIGRATE'
+              ? '' : 'Verify your backup, then type BACKUP VERIFIED and MIGRATE exactly.'
+          });
+          if (!confirmation) return;
+          migrate.textContent = 'Migrating…';
           const result = await Bugs.migrateExisting(progress => {
             migrate.textContent = 'Migrating… ' + progress.scanned + ' checked · ' + progress.synced + ' created';
           });
-          App.toast('Migration finished: ' + result.synced + ' created, ' + result.skipped + ' already linked, ' + result.failed + ' failed.', result.failed ? 'warn' : 'good');
+          App.toast(
+            'Migration finished: ' + result.synced + ' created, ' + result.skipped
+              + ' already linked/private skipped, ' + result.failed + ' failed.',
+            result.failed ? 'warn' : 'good'
+          );
         } catch (error) {
           App.toast(error && error.message ? error.message : 'GitHub migration could not start.', 'warn');
-        } finally { migrate.disabled = false; migrate.textContent = 'Migrate existing reports to GitHub'; }
+        } finally {
+          migrate.disabled = false;
+          migrate.textContent = 'Preview & migrate existing reports';
+        }
       });
-      w.append(elx('div', 'adm-card', elx('h4', '', '\\u{1F451} Owner tools'), elx('div', 'adm-btns', migrate, btn('Export CSV', 'btn-ghost btn-sm', bugCsv), btn('Clear fixed/closed\\u2026', 'btn-ghost btn-sm adm-danger', bugClearDone))));
+      const backupReports = btn('Download full report backup', 'btn-ghost btn-sm', async () => {
+        if (!S.isOwner) return App.toast('Only the Owner can export the complete report backup.', 'warn');
+        if (!await ask({
+          title: 'Download private report backup?',
+          intro: 'This file includes every report, private staff note, activity record, reopen request, public discussion and screenshot image. It contains private player and device information. Save it somewhere private and check that the downloaded JSON file opens before migrating anything.',
+          ok: 'Download backup'
+        })) return;
+        backupReports.disabled = true;
+        backupReports.textContent = 'Exporting…';
+        try {
+          const counts = await downloadFullBugBackup(progress => {
+            backupReports.textContent = 'Exporting… ' + progress.reports + ' reports';
+          });
+          App.toast(
+            'Backup download started: ' + counts.reports + ' reports and '
+              + counts.attachments + ' screenshot attachments. Check the downloaded JSON file before continuing.',
+            'good'
+          );
+        } catch (error) {
+          App.toast(error && error.message ? error.message : 'The full report backup could not be created.', 'warn');
+        } finally {
+          backupReports.disabled = false;
+          backupReports.textContent = 'Download full report backup';
+        }
+      });
+      const legacyScreenshots = btn('Preview & migrate old screenshots', 'btn-ghost btn-sm', async () => {
+        legacyScreenshots.disabled = true;
+        legacyScreenshots.textContent = 'Previewing old screenshots…';
+        try {
+          const preview = await Bugs.previewLegacyScreenshotMigration(progress => {
+            legacyScreenshots.textContent = 'Previewing… ' + progress.scanned + ' reports checked';
+          });
+          if (!preview.wouldMigrate && !preview.wouldRepair) {
+            App.toast(
+              'Screenshot preview: ' + preview.scanned + ' reports checked; '
+              + preview.alreadyMigrated + ' already copied; ' + preview.noLegacy + ' have no old screenshot; '
+              + preview.missingLegacy + ' have a missing old image; ' + preview.malformed + ' need review; '
+              + preview.overLimit + ' are over the 15-image limit.',
+              preview.failed || preview.malformed || preview.overLimit || preview.conflict ? 'warn' : 'good'
+            );
+            return;
+          }
+          const confirmation = await ask({
+            title: 'Migrate old report screenshots?',
+            intro: preview.wouldMigrate + ' old screenshot(s) can be copied into the new attachment system. '
+              + preview.wouldRepair + ' copied screenshot(s) need their report counter repaired. '
+              + preview.alreadyMigrated + ' are already copied and correctly counted. The original old screenshot documents will NOT be deleted. '
+              + 'Before continuing, download and verify a fresh report and screenshot backup. '
+              + 'Each new copy will be checked, and report attachment counts will be repaired. '
+              + preview.malformed + ' malformed, ' + preview.overLimit + ' over-limit and '
+              + preview.conflict + ' conflicting record(s) will be left untouched.',
+            fields: [{ key: 'confirm', label: 'Type MIGRATE to continue', max: 20 }],
+            ok: 'Copy and verify screenshots',
+            danger: true,
+            validate: value => value.confirm.trim() === 'MIGRATE' ? '' : 'Type MIGRATE exactly.'
+          });
+          if (!confirmation) return;
+          legacyScreenshots.textContent = 'Migrating…';
+          const result = await Bugs.migrateLegacyScreenshots(progress => {
+            legacyScreenshots.textContent = 'Migrating… ' + progress.migrated + ' copied';
+          });
+          App.toast(
+            result.migrated + ' old screenshot(s) copied and verified; '
+            + result.repaired + ' existing copies repaired; '
+            + result.alreadyMigrated + ' already copied; '
+            + result.failed + ' failed; ' + result.malformed + ' need review; '
+            + result.overLimit + ' over the image limit. Originals were preserved.',
+            result.failed || result.malformed || result.overLimit || result.conflict ? 'warn' : 'good'
+          );
+          Adm.paint(true);
+        } catch (error) {
+          App.toast(error && error.message ? error.message : 'Legacy screenshot migration could not start.', 'warn');
+        } finally {
+          legacyScreenshots.disabled = false;
+          legacyScreenshots.textContent = 'Preview & migrate old screenshots';
+        }
+      });
+      const rollbackScreenshots = btn('Preview & rollback screenshot migration', 'btn-ghost btn-sm adm-danger', async () => {
+        rollbackScreenshots.disabled = true;
+        rollbackScreenshots.textContent = 'Checking migrated screenshots…';
+        try {
+          const preview = await Bugs.previewLegacyScreenshotRollback(progress => {
+            rollbackScreenshots.textContent = 'Checking… ' + progress.scanned + ' reports';
+          });
+          if (!preview.wouldRollback) {
+            App.toast(
+              'Rollback preview: ' + preview.scanned + ' reports checked; no safe migration copies need rollback. '
+                + preview.noMigration + ' were not migrated; ' + preview.conflict + ' need manual review.',
+              preview.failed || preview.conflict || preview.malformed ? 'warn' : 'good'
+            );
+            return;
+          }
+          const confirmation = await ask({
+            title: 'Roll back copied legacy screenshots?',
+            intro: preview.wouldRollback + ' verified migration copies can be removed. The original legacy screenshot documents will remain in place. Newer player screenshots will be preserved; records with inconsistent counts or altered copies will be skipped. Download and check a fresh full report backup first.',
+            fields: [
+              { key: 'backup', label: 'Type BACKUP VERIFIED', max: 30 },
+              { key: 'confirm', label: 'Type ROLLBACK to continue', max: 20 }
+            ],
+            ok: 'Restore the old screenshot format',
+            danger: true,
+            validate: value => value.backup.trim() === 'BACKUP VERIFIED' && value.confirm.trim() === 'ROLLBACK'
+              ? '' : 'Verify your backup, then type BACKUP VERIFIED and ROLLBACK exactly.'
+          });
+          if (!confirmation) return;
+          rollbackScreenshots.textContent = 'Rolling back…';
+          const result = await Bugs.rollbackLegacyScreenshots(progress => {
+            rollbackScreenshots.textContent = 'Rolling back… ' + progress.rolledBack + ' reports';
+          });
+          App.toast(
+            result.rolledBack + ' migration copies removed; ' + result.noMigration
+              + ' had no migration copy; ' + result.conflict + ' were left untouched; '
+              + result.failed + ' failed. Original legacy screenshots were preserved.',
+            result.failed || result.conflict || result.malformed ? 'warn' : 'good'
+          );
+          Adm.paint(true);
+        } catch (error) {
+          App.toast(error && error.message ? error.message : 'Legacy screenshot rollback could not start.', 'warn');
+        } finally {
+          rollbackScreenshots.disabled = false;
+          rollbackScreenshots.textContent = 'Preview & rollback screenshot migration';
+        }
+      });
+      w.append(elx('div', 'adm-card', elx('h4', '', '\\u{1F451} Owner tools'), elx('div', 'adm-btns', migrate, backupReports, legacyScreenshots, rollbackScreenshots, btn('Manage categories & tags', 'btn-ghost btn-sm', bugManageTaxonomy), btn('Manage team members', 'btn-ghost btn-sm', bugManageTeam), btn('Export CSV', 'btn-ghost btn-sm', bugCsv), btn('Clear fixed/closed\\u2026', 'btn-ghost btn-sm adm-danger', bugClearDone))));
     }
     return w;
   }
@@ -3929,6 +6365,7 @@ const Adm = (() => {
       part('Global practice economy', () => card('\u{1F4C8} Global practice economy', 'Set the EXP and coin multipliers earned by every player in new practice quizzes.', elx('p', 'adm-info', 'Current rates: ' + (Number(S.settings.expMultiplier) || 1) + '× EXP · ' + (Number(S.settings.coinMultiplier) || 1) + '× coins'), btn('Change reward rates…', 'btn-primary btn-sm', setRewardRates))),
       part('Shop control', () => card('\u{1F6D2} Shop control', S.settings.shopPaused ? 'Purchases are currently paused for every player. Owned items can still be equipped.' : 'Purchases are open for everyone. You can temporarily pause new purchases without removing anyone’s items.', btn(S.settings.shopPaused ? 'Reopen shop purchases' : 'Pause shop purchases', S.settings.shopPaused ? 'btn-primary btn-sm' : 'btn-ghost btn-sm adm-danger', toggleShop))),
       part('Owner exports', () => card('\u{1F4C1} Owner exports', 'Download full player records, owned and equipped items, bug reports, staff roster and audit history for private backup or repair.', btn('Export full player records (JSON)', 'btn-primary btn-sm', exportPlayersJson), btn('Export bug reports (CSV)', 'btn-ghost btn-sm', bugCsv), btn('Export staff roster (CSV)', 'btn-ghost btn-sm', exportRosterCsv), btn('Export audit log (CSV)', 'btn-ghost btn-sm', downloadAuditCsv))),
+      part('Supported player backup and restore', () => card('\u{1F5C3}\uFE0F Safe player backups', 'Export a versioned backup of supported profile, progress, achievement and inventory fields. Restore changes existing records only and skips other Owner accounts. Bag-only files leave profile and progress data untouched.', btn('Export supported player backup', 'btn-primary btn-sm', exportSupportedPlayerBackup), btn('Restore supported player backup…', 'btn-ghost btn-sm', () => restoreOwnerBackup(false)), btn('Export bags only', 'btn-ghost btn-sm', exportOwnerBagsBackup), btn('Restore bags only…', 'btn-ghost btn-sm', () => restoreOwnerBackup(true)))),
       part('Staff control', () => card('\u{1F6E1}\uFE0F Staff control', 'Manage active staff sessions without changing the admin PIN or ending your own owner session.', btn('Sign out all admins…', 'btn-ghost btn-sm adm-danger', signOutAllAdmins), btn('Lock my owner session', 'btn-ghost btn-sm', () => ownerLock(false)))));
   }
   const ACT_ICON = { unlock: '\u{1F513}', give: '\u2795', take: '\u2796', set: '\u{1F4DD}', message: '\u{1F4E9}', rename: '\u270F\uFE0F', 'clear-photo': '\u{1F5BC}\uFE0F', 'clear-bio': '\u{1F4C4}', reset: '\u267B\uFE0F', delete: '\u{1F5D1}\uFE0F', ban: '\u{1F6AB}', unban: '\u2705', note: '\u{1F4DD}', announce: '\u{1F4E3}', 'announce-clear': '\u{1F4E3}', export: '\u{1F4E4}', kick: '\u{1F6AA}', 'pin-change': '\u{1F510}', 'owner-pw-change': '\u{1F451}', 'gift-all': '\u{1F381}', 'weekly-reset': '\u{1F504}', 'clear-expired-bans': '\u{1F9F9}', 'audit-wipe': '\u{1F5D1}\uFE0F', 'bug-open': '\u{1F41E}', 'bug-fixing': '\u{1F6E0}\uFE0F', 'bug-done': '\u2705', 'bug-wontfix': '\u{1F4D5}', 'bug-reply': '\u{1F4AC}', 'bug-delete': '\u{1F5D1}\uFE0F', 'roster-remove': '\u{1F6AA}', 'duels-on': '\u25B6\uFE0F', 'duels-off': '\u23F8\uFE0F', 'reward-rates': '\u{1F4C8}', 'shop-paused': '\u{1F6D2}', 'shop-resumed': '\u{1F6D2}', 'audit-export': '\u{1F4C1}', appoint: '\u{1F6E1}\uFE0F' };
@@ -3952,7 +6389,7 @@ const Adm = (() => {
     ['stats', 'Stats', 'chart'],
     ['bans', `Bans${S.bans.size ? ' ' + S.bans.size : ''}`, 'ban'],
     ['announce', 'Announce', 'megaphone'],
-    ['bugs', `Bugs${S.bugs.filter(b => (b.status || 'open') === 'open').length ? ' ' + S.bugs.filter(b => (b.status || 'open') === 'open').length : ''}`, 'bug'],
+    ['bugs', `Bugs${(() => { const active = S.bugs.filter(b => !BUG_TERMINAL.has(bugStatusKey(b.status || 'open'))).length; return active ? ' ' + active : ''; })()}`, 'bug'],
     ['tools', 'Tools', 'toolbox'],
     ...(S.isOwner ? [['owner', 'Owner commands', 'crown'], ['audit', 'Audit', 'scroll']] : [])
   ];
@@ -4210,6 +6647,11 @@ async function init() {
     S.db.collection('staffRoster').onSnapshot(sn => { S.roster = new Map(sn.docs.map(d => [d.id, d.data().role === 'owner' ? 'owner' : 'admin'])); S.rosterData = new Map(sn.docs.map(d => [d.id, d.data()])); refreshBans(); refreshAdmin(true); Adm.paint(); }, () => {});
     S.db.doc('settings/app').onSnapshot(sn => { S.settings = sn.exists ? sn.data() : {}; Adm.paint(); Shop.render(); }, () => {});
     Bugs.start();
+    if (window.BeceBugCapture && typeof window.BeceBugCapture.handleShareLink === 'function') {
+      window.BeceBugCapture.handleShareLink().catch(error => {
+        console.warn('[BECE Screenshot Studio] Share-link handoff failed:', error);
+      });
+    }
     // Keep only this player's full profile live during normal startup. The all-player
     // collection listener is started lazily when Friends, Duels, Shop, Me or Admin opens.
     S.db.doc('players/' + S.uid).onSnapshot(sn => {

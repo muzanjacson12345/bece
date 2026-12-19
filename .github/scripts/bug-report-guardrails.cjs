@@ -8,6 +8,9 @@ const worker = read('workers/gems-api/src/index.js');
 const app = read('js/08-app-module.js');
 const capture = read('js/11-bug-capture.js');
 const rules = read('firestore.rules');
+const html = read('index.html');
+const styles = read('css/app.css');
+const responsiveAudit = read('.github/scripts/responsive-ui-audit.cjs');
 
 function section(source, startMarker, endMarker, label) {
   const start = source.indexOf(startMarker);
@@ -55,6 +58,40 @@ assert.match(worker, /async function syncGithubBugStatus/);
 assert.match(worker, /action === 'syncStatus'/);
 assert.match(worker, /if \(role !== 'owner'\)/);
 
+// The expanded workflow uses one canonical vocabulary across the client,
+// Worker and staff-only Firestore updates while keeping historical aliases readable.
+const workflowStatuses = [
+  'received', 'reviewing', 'confirmed', 'planned', 'in_progress',
+  'blocked', 'waiting_for_reporter', 'ready_for_testing',
+  'resolved', 'closed', 'duplicate', 'wont_fix', 'reopened'
+];
+for (const status of workflowStatuses) {
+  assert.ok(app.includes("'" + status + "'"), 'client must know workflow status ' + status);
+  assert.ok(worker.includes("'" + status + "'"), 'Worker must normalize workflow status ' + status);
+  assert.ok(rules.includes("'" + status + "'"), 'Firestore must allow staff workflow status ' + status);
+}
+const adminBugTab = section(app, 'const tabList = () =>', 'const view =', 'Admin navigation tabs');
+assert.match(adminBugTab, /BUG_TERMINAL\.has\(bugStatusKey\(b\.status \|\| 'open'\)\)/);
+assert.doesNotMatch(adminBugTab, /\['received', 'reviewing', 'accepted', 'in_progress', 'testing', 'reopened'\]/);
+assert.match(app, /async function bugChooseStatus\(b\)/);
+assert.match(app, /status === 'duplicate'[\s\S]*duplicateOf/);
+assert.match(app, /status === 'wont_fix'[\s\S]*statusReason/);
+assert.match(worker, /accepted: 'confirmed'/);
+assert.match(worker, /testing: 'ready_for_testing'/);
+assert.match(worker, /wontfix: 'wont_fix'/);
+assert.match(worker, /return \['resolved', 'closed', 'duplicate', 'wont_fix'\]\.includes\(status\) \? 'closed' : 'open'/);
+assert.match(rules, /request\.resource\.data\.status != 'duplicate'/);
+assert.match(rules, /request\.resource\.data\.status != 'wont_fix'/);
+assert.match(app, /status === 'reopened'\) return App\.toast/);
+assert.match(app, /if \(S\.isAdmin \|\| S\.isOwner\) \{\s*acts\.push\(staffAction\('Review reopen', 'refresh'/);
+assert.match(app, /Your request to reopen the report was approved/);
+assert.match(rules, /getAfter\(\/databases\/\$\(database\)\/documents\/bugReports\/\$\(id\)\/reopenRequests\/\$\(resource\.data\.uid\)\)/);
+assert.match(rules, /get\(parentReportPath\(\)\)\.data\.get\('status', ''\) in \[/);
+assert.match(rules, /get\('reviewedAt', request\.time\) == request\.time/);
+assert.match(app, /const reportSnapshot = await transaction\.get\(reportRef\)/);
+assert.match(app, /REPORT_NOT_REOPENABLE/);
+assert.match(rules, /exists\(\/databases\/\$\(database\)\/documents\/bugReports\/\$\(request\.resource\.data\.duplicateOf\)\)/);
+
 // Owner/Admin actions are validated with live Firestore sessions, and the
 // legacy migration iterates Firestore pages rather than the latest-200 UI feed.
 assert.match(worker, /ownerSessions\//);
@@ -62,18 +99,102 @@ assert.match(worker, /adminSessions\//);
 assert.match(worker, /config\/owner/);
 assert.match(worker, /config\/admin/);
 assert.match(worker, /nextPageToken/);
+
+assert.match(worker, /if \(payload\.dryRun === true\)/);
+assert.match(worker, /wouldSync: 0/);
+assert.match(worker, /legacyLinkedToPreserve: 0/);
+assert.match(worker, /privateSkipped: 0/);
+assert.match(worker, /malformed: 0/);
+assert.match(worker, /dryRun: true/);
+const migrationHandlerStart = worker.indexOf('async function handleBugSync');
+const migrationPreviewStart = worker.indexOf('if (payload.dryRun === true)', migrationHandlerStart);
+const migrationPreviewEnd = worker.indexOf('const totals = { scanned: 0, synced: 0, skipped: 0, failed: 0 };', migrationPreviewStart);
+assert.ok(migrationPreviewStart >= 0 && migrationPreviewEnd > migrationPreviewStart, 'migration preview must return before the write-enabled migration loop');
+const migrationPreview = worker.slice(migrationPreviewStart, migrationPreviewEnd);
+assert.doesNotMatch(migrationPreview, /saveBugPublicationState|createOrFindGithubBugIssue|ensurePublicBugReport|firestoreRequest\([^)]*PATCH/);
+
+
+assert.match(worker, /action === 'migrateLegacyScreenshots'/);
+assert.match(worker, /role !== 'owner'.*Only the Owner can migrate legacy screenshots/);
+assert.match(worker, /payload\.backupConfirmed === true/);
+assert.match(worker, /LEGACY_SCREENSHOT_COPY_ID/);
+assert.match(worker, /legacyScreenshotCopyMatches/);
+assert.doesNotMatch(worker.slice(worker.indexOf('async function migrateLegacyScreenshotRecord'), worker.indexOf('async function handleLegacyScreenshotMigration')), /method: 'DELETE'/);
+assert.match(app, /async function downloadFullBugBackup/);
+assert.match(app, /BECE_HUB_BUG_REPORT_BACKUP/);
+assert.match(app, /Download full report backup/);
+assert.ok(app.includes("collection('internalNotes')"));
+assert.ok(app.includes("collection('attachments')"));
+assert.ok(app.includes('orderBy(firebase.firestore.FieldPath.documentId())'));
+assert.ok(app.includes("if (!S.isOwner || !S.db) throw new Error('OWNER_REQUIRED')"));
+
+assert.match(app, /Preview & migrate old screenshots/);
+assert.match(app, /Type BACKUP VERIFIED after checking your backup/);
+assert.match(app, /original old screenshot documents will NOT be deleted/);
+
 assert.match(worker, /GITHUB_SYNC_NOT_CONFIGURED/);
 assert.match(worker, /env\.GITHUB_TOKEN/);
 
-// Capture metadata follows the page actually captured. Privacy covers are
-// baked into both the original and marked-up copies before private storage.
+// Public reports are a separate, Worker-written projection. The public
+// collection deliberately excludes reporter identity, device metadata,
+// assignments, private notes and screenshot payloads.
+const publicProjection = section(
+  worker,
+  'async function savePublicBugProjection',
+  '// Existing links were already public',
+  'public report projection'
+);
+assert.match(publicProjection, /documents\/publicBugReports\//);
+for (const privateField of [
+  "bugStringField(report, 'uid'",
+  "bugStringField(report, 'name'",
+  "bugStringField(report, 'device'",
+  'assignedToUid',
+  'originalData',
+  'annotatedData'
+]) {
+  assert.ok(!publicProjection.includes(privateField), 'public projection must not contain ' + privateField);
+}
+assert.match(worker, /await savePublicBugProjection\(reportId, publishedReport, accessToken\)/);
+assert.match(publicProjection, /visibilityLocked: \{ booleanValue: true \}/);
+const reporterDiscussion = section(app, 'async function openDiscussion(report)', 'async function openAssigned()', 'reporter discussion');
+assert.match(reporterDiscussion, /const publicDiscussion = report\.visibility === 'public' && report\.visibilityLocked === true/);
+assert.match(reporterDiscussion, /S\.db\.collection\('publicBugReports'\)/);
+assert.match(reporterDiscussion, /S\.db\.collection\('bugReports'\)/);
+assert.match(reporterDiscussion, /if \(!publicDiscussion\) \{[\s\S]*commentData\.uid = S\.uid/);
+const staffDiscussion = section(app, 'async function bugDiscussion(b)', 'async function bugInternalNote(b)', 'staff discussion');
+assert.match(staffDiscussion, /const publicDiscussion = b\.visibility === 'public' && b\.visibilityLocked === true/);
+assert.match(staffDiscussion, /S\.db\.collection\('publicBugReports'\)/);
+assert.match(staffDiscussion, /S\.db\.collection\('bugReports'\)/);
+assert.match(styles, /grid-template-rows:minmax\(140px,1fr\) auto/);
+assert.match(styles, /\.bug-studio-viewport \{ height:100%; min-height:0; max-height:none;/);
+assert.match(responsiveAudit, /const coverGeometry = await page\.evaluate/);
+assert.match(responsiveAudit, /darkCoverBakedIn/);
+const publicRules = section(rules, 'match /publicBugReports/{id}', 'match /bugReports/{id}', 'public report rules');
+assert.match(publicRules, /allow read: if signedIn\(\)/);
+assert.match(publicRules, /allow create, update, delete: if false/);
+assert.match(publicRules, /keys\(\)\.hasOnly\(\['text', 'parentId', 'at'\]\)/);
+assert.doesNotMatch(publicRules, /request\.resource\.data\.uid/);
+const privateReportRules = section(rules, 'match /bugReports/{id}', 'match /players/{id}', 'private bug report rules');
+const privateReadRule = section(privateReportRules, 'allow read: if signedIn()', 'allow create:', 'private report read rule');
+assert.doesNotMatch(privateReadRule, /visibility/);
+assert.match(app, /S\.db\.collection\('publicBugReports'\)\s*\.where\('visibility', '==', 'public'\)/);
+const publicThread = section(app, 'async function openDiscussion(report)', 'async function openAssigned()', 'public discussion');
+assert.match(publicThread, /collection\('publicBugReports'\)/);
+assert.doesNotMatch(publicThread, /uid: S\.uid/);
+assert.match(app, /collection\('publicBugReports'\)\.doc\(b\.id\)\.collection\('comments'\)/);
+
+// Capture metadata follows the page actually captured. All privacy effects
+// (opaque cover, blur and pixelation) are locked into the safe original copy
+// before private storage; the marked-up copy also includes those effects.
 assert.match(capture, /sourceMeta\.screen/);
 assert.match(capture, /sourceMeta\.route/);
-assert.match(capture, /const privacyCovers = strokes\.filter\(stroke => stroke\.tool === 'cover'\)/);
-assert.match(capture, /privacyCovers\.forEach\(stroke => drawStroke\(originalContext, stroke\)\)/);
+assert.ok(capture.includes("const isPrivacyLayer = stroke => ['cover', 'blur', 'pixelate'].includes(stroke.tool)"));
+assert.ok(capture.includes('const privacyStrokes = strokes.filter(stroke => isPrivacyLayer(stroke))'));
+assert.ok(capture.includes('privacyStrokes.forEach(stroke => drawStroke(originalContext, { ...stroke, visible: true }, privacyBase))'));
 assert.match(capture, /originalData: original\.data/);
 assert.match(capture, /annotatedData: annotated\.data/);
-assert.match(app, /screen: String\(\(screenshot && screenshot\.screen\) \|\| App\.screen/);
+assert.match(app, /screen: String\(\(screenshots\[0\] && screenshots\[0\]\.screen\) \|\| App\.screen/);
 
 assert.match(capture, /function createImageNavigator/);
 assert.match(capture, /captureStage = 'render-page'/);
@@ -90,20 +211,76 @@ assert.match(imageNavigation, /function updateGesture\(\)/);
 assert.match(imageNavigation, /Math\.hypot\(dx, dy\)/);
 assert.match(imageNavigation, /addEventListener\('wheel'/);
 assert.match(imageNavigation, /state\.zoom = clamp\(nextZoom, 0\.25, 4\)/);
-assert.match(capture, /\['move', 'Move'\]/);
-assert.match(capture, /function viewAttachment\(attachment\)/);
+assert.ok(capture.includes("['move', 'Move', 'Navigate the image']"), 'Screenshot Studio exposes the Move tool and its help text');
+assert.match(capture, /function viewAttachment\(input\)/);
+assert.match(capture, /Array\.isArray\(input\)/);
+assert.match(capture, /previous\.addEventListener\('click'/);
+assert.match(capture, /next\.addEventListener\('click'/);
 assert.match(capture, /bug-image-viewer-viewport/);
-assert.match(capture, /navigator\.setImage\(selected\.naturalWidth, selected\.naturalHeight\)/);
+assert.match(capture, /navigator\.setImage\((?:selected\.naturalWidth, selected\.naturalHeight|navigationWidth, navigationHeight)\)/);
+const screenshotViewer = section(capture, 'function viewAttachment(input)', 'window.BeceBugCapture', 'screenshot comparison viewer');
+assert.match(screenshotViewer, /const compareButton = el\('button', 'bug-tool-button', 'Compare slider'\)/);
+assert.match(screenshotViewer, /const sideBySideButton = el\('button', 'bug-tool-button', 'Side by side'\)/);
+assert.match(screenshotViewer, /const compareSlider = document\.createElement\('input'\)/);
+assert.match(screenshotViewer, /const sideBySideWrap = el\('div', 'bug-image-viewer-side-by-side'\)/);
+assert.match(screenshotViewer, /sideBySideButton\.addEventListener\('click'/);
+assert.match(screenshotViewer, /sideBySideWrap\.hidden = !sideBySide/);
+assert.match(screenshotViewer, /navigationWidth = width \* 2 \+ gap/);
+assert.match(screenshotViewer, /compareOriginal\.style\.clipPath = 'inset\(0 '/);
+assert.match(screenshotViewer, /compareDivider\.style\.left = value \+ '%'/);
+assert.match(screenshotViewer, /compareButton\.addEventListener\('click'/);
+assert.match(screenshotViewer, /compareSlider\.addEventListener\('input', updateCompare\)/);
+assert.match(screenshotViewer, /compareWrap\.hidden = !comparing/);
+assert.match(screenshotViewer, /compareControls\.hidden = !comparing/);
+assert.match(styles, /\.bug-image-viewer-compare-original/);
+assert.match(styles, /\.bug-image-viewer-compare-divider::after/);
+assert.match(styles, /\.bug-viewer-compare-slider/);
+assert.match(styles, /\.bug-image-viewer-side-by-side/);
+assert.match(styles, /\.bug-image-viewer-side-pane figcaption/);
+assert.match(responsiveAudit, /draggable before-and-after comparison/);
+assert.match(responsiveAudit, /Before-and-after divider did not update both screenshot layers/);
+assert.match(responsiveAudit, /Side-by-side viewer did not show both screenshot versions/);
+
+// Image transformations must affect the preview and both privacy-safe and annotated exports.
+assert.match(capture, /const artboard = el\('div', 'bug-studio-artboard'\)/);
+assert.match(capture, /const imageEdits = \{ rotation: 0, flipX: false, flipY: false, brightness: 100, contrast: 100, saturation: 100 \}/);
+assert.match(capture, /const updateArtboardTransform = \(\) =>/);
+assert.match(capture, /controls\.mapPoint\(event, point\)/);
+assert.match(capture, /const imageFilter = \(\) =>/);
+assert.match(capture, /const applyImageOrientation = sourceCanvas =>/);
+assert.match(capture, /const applyExportResize = sourceCanvas =>/);
+assert.match(capture, /const prepareExportCanvas = sourceCanvas =>/);
+assert.match(capture, /out\.filter = imageFilter\(\)/);
+assert.match(capture, /originalContext\.filter = imageFilter\(\)/);
+assert.match(capture, /const imageControls = el\('section', 'bug-studio-adjustments'\)/);
+assert.match(capture, /setStudioButtonFace\(el\('button', 'bug-tool-button'\), 'rotateRight', 'Rotate \+90°'\)/);
+assert.match(capture, /const resizeWidth = document\.createElement\('input'\)/);
+assert.match(styles, /\.bug-studio-adjustments/);
+assert.match(styles, /\.bug-studio-artboard/);
+assert.match(responsiveAudit, /image rotate, flip, adjustments and resize/);
+assert.match(responsiveAudit, /const redactionPixel = await page\.evaluate/);
+assert.match(responsiveAudit, /rotatedX = dx \* cosine - dy \* sine/);
+assert.match(responsiveAudit, /Privacy cover was not baked into the unmarked original/);
 
 // Private attachment access, upload restrictions, and cleanup are enforced
 // both in Firestore rules and in the Owner deletion actions.
 assert.match(rules, /match \/attachments\/\{attachmentId\}/);
-assert.match(rules, /get\(parentReportPath\(\)\)\.data\.get\('uid', ''\) == request\.auth\.uid \|\| isStaff\(\)/);
+const attachmentRules = section(rules, 'match /attachments/{attachmentId}', 'match /comments/{commentId}', 'report attachment rules');
+const attachmentRead = section(attachmentRules, 'allow read: if signedIn()', '// Compatibility path for older clients that still create attachments/screenshot.', 'report attachment read access');
+assert.ok(attachmentRead.includes("get(parentReportPath()).data.get('uid', '') == request.auth.uid"));
+assert.ok(attachmentRead.includes("get(parentReportPath()).data.get('assignedToUid', '') == request.auth.uid"));
+assert.ok(attachmentRead.includes('isStaff()'));
 assert.match(rules, /request\.resource\.data\.originalData\.size\(\) <= 320000/);
 assert.match(rules, /request\.resource\.data\.annotatedData\.size\(\) <= 320000/);
 assert.match(rules, /request\.resource\.data\.redactedOriginal is bool/);
-assert.match(app, /batch\.delete\(ref\.collection\('attachments'\)\.doc\('screenshot'\)\)/);
-assert.match(app, /b\.delete\(ref\.collection\('attachments'\)\.doc\('screenshot'\)\)/);
+assert.match(app, /attachments\.docs\.forEach\(doc => batch\.delete\(doc\.ref\)\)/);
+assert.match(app, /attachments\.docs\.forEach\(doc => deletes\.push\(batch => batch\.delete\(doc\.ref\)\)\)/);
+assert.match(app, /async function saveScreenshotAttachment\(reportRef, screenshot\)/);
+assert.match(app, /if \(count >= 15\)/);
+assert.match(app, /attachmentSnapshot\.exists/);
+assert.match(rules, /request\.resource\.data\.attachmentCount <= 15/);
+assert.match(rules, /getAfter\(parentReportPath\(\)\)/);
+assert.match(worker, /async function getBugScreenshotDocument\(reportId, accessToken, requiredNonce = ''\)/);
 
 // Startup performance: the normal Home load reads only the signed-in player's
 // profile. The full player collection listener is started only on social screens
@@ -124,7 +301,105 @@ assert.match(app, /if \(D\.os\) \{ D\.os\(\); D\.os = null; \}/);
 assert.match(app, /clearInterval\(D\.publicTimer\); D\.publicTimer = null/);
 assert.match(app, /if \(s === 'duels'\) Duel\.start\(\);\s*else Duel\.stop\(\);/);
 
-const reportSyncButton = section(app, "acts.push(btn('Sync to GitHub'", "const issueInfo", 'report sync button');
+// Bug updates are stored as a private per-user inbox, not a single
+// overwrite-only notices/{uid} document. Only the recipient can read/mark read.
+assert.match(app, /async function addBugNotification\(targetUid, report, type, text, status\)/);
+assert.match(app, /async function openUpdates\(\)/);
+assert.match(app, /collection\('bugNotifications'\)\.doc\(S\.uid\)\.collection\('items'\)/);
+assert.match(app, /updatesButton\.onclick = \(\) => Bugs\.openUpdates\(\)/);
+assert.match(app, /async function openUpdates\(\)[\s\S]*orderBy\('at', 'desc'\)\.limit\(50\)/);
+const bulkWorkflow = section(app, 'function bugsTab() {', 'const csvCell', 'bulk report actions');
+assert.match(bulkWorkflow, /const selectedIds = new Set\(\)/);
+assert.match(bulkWorkflow, /selectedIds\.size >= 30/);
+assert.match(bulkWorkflow, /async \(\) => \{[\s\S]*transaction\.set\(activityRef/);
+assert.match(bulkWorkflow, /BUG_TERMINAL\.has\(previous\) && !BUG_TERMINAL\.has\(targetStatus\)/);
+assert.match(bulkWorkflow, /Bugs\.addNotification\([\s\S]*'status_changed'/);
+assert.match(bulkWorkflow, /Bugs\.syncStatus\(report\.id\)/);
+assert.match(bulkWorkflow, /bulkBar/);
+const statusNotification = section(app, 'async function bugSet(b, status, extra = {})', 'async function bugChooseStatus(b)', 'status notification');
+assert.match(statusNotification, /Bugs\.addNotification\(b\.uid, b, 'status_changed'/);
+assert.doesNotMatch(statusNotification, /notices\//);
+const assignmentNotification = section(app, 'async function bugAssign(b)', 'async function bugReviewReopen(b)', 'assignment notification');
+assert.match(assignmentNotification, /Bugs\.addNotification\(target, b, 'assigned'/);
+assert.doesNotMatch(assignmentNotification, /notices\//);
+const reopenNotification = section(app, 'async function bugReviewReopen(b)', 'async function bugDelete(b)', 'reopen notification');
+assert.match(reopenNotification, /Bugs\.addNotification\([\s\S]*'reopen_approved' : 'reopen_declined'/);
+const duplicateChooser = section(app, 'async function bugChooseStatus(b)', 'async function bugReply(b)', 'duplicate suggestions');
+assert.match(duplicateChooser, /Possible matches based on title, description and category/);
+assert.match(duplicateChooser, /shared\.length >= 2/);
+assert.match(duplicateChooser, /Original report ID/);
+assert.doesNotMatch(reopenNotification, /notices\//);
+const publicReplyNotification = section(app, 'async function bugReply(b)', 'async function bugDiscussion(b)', 'public staff reply notification');
+assert.match(publicReplyNotification, /Bugs\.addNotification\(b\.uid, b, 'staff_reply'/);
+const privateReplyNotification = section(app, 'async function bugDiscussion(b)', 'async function bugInternalNote(b)', 'staff discussion notification');
+assert.match(privateReplyNotification, /Bugs\.addNotification\([\s\S]*'staff_reply'/);
+const notificationRules = section(rules, 'match /bugNotifications/{uid}', '// ---------- Private staff-to-player notices', 'private report notification rules');
+assert.match(notificationRules, /allow read: if signedIn\(\) && request\.auth\.uid == uid/);
+assert.match(notificationRules, /allow create: if isStaff\(\)/);
+assert.match(notificationRules, /function sourceReportPath\(\)/);
+assert.match(notificationRules, /get\(sourceReportPath\(\)\)\.data\.get\('uid', ''\) == uid/);
+assert.match(notificationRules, /get\(sourceReportPath\(\)\)\.data\.get\('assignedToUid', ''\) == uid/);
+assert.match(notificationRules, /'status_changed', 'staff_reply', 'assigned'/);
+assert.match(notificationRules, /request\.resource\.data\.read == false/);
+assert.match(notificationRules, /request\.resource\.data\.byUid == request\.auth\.uid/);
+assert.match(notificationRules, /request\.resource\.data\.type in \[/);
+assert.match(notificationRules, /allow update: if signedIn\(\)[\s\S]*affectedKeys\(\)\.hasOnly\(\['read', 'readAt'\]\)/);
+assert.match(notificationRules, /allow delete: if signedIn\(\) && request\.auth\.uid == uid/);
+
+// Screenshot Studio history stores full editor snapshots and has a bounded 20-step cap.
+assert.match(capture, /const MAX_EDITOR_HISTORY = 20/);
+assert.match(capture, /if \(undoStack\.length > MAX_EDITOR_HISTORY\) undoStack\.shift\(\)/);
+assert.match(capture, /if \(redoStack\.length > MAX_EDITOR_HISTORY\) redoStack\.shift\(\)/);
+assert.match(responsiveAudit, /bounded long-session undo and redo/);
+assert.match(responsiveAudit, /22-action drawing session/);
+assert.match(responsiveAudit, /Undo history did not stop at 20 steps/);
+assert.match(responsiveAudit, /Redo did not restore the complete long-session drawing state/);
+
+// Screenshot Studio is one editor with three compact mobile tool categories.
+assert.doesNotMatch(capture, /bece-screenshot-studio-mode|const simpleTools =|const applyEditorMode =|modeButton/);
+assert.match(capture, /const toolGroups = \[[\s\S]*\['Essentials'/);
+assert.match(capture, /\['Privacy', \['blur', 'pixelate', 'cover', 'eraser'\]\]/);
+assert.match(capture, /\['Focus & frame', \['spotlight', 'crop'\]\]/);
+assert.match(capture, /group\.dataset\.expanded = groupName === 'Essentials' \? 'true' : 'false'/);
+assert.match(capture, /const projectNameInput = document\.createElement\('input'\)/);
+assert.match(capture, /bug-project-cloud-disclosure/);
+assert.match(capture, /bug-project-thumbnail/);
+assert.match(capture, /stroke\.tool === 'spotlight'/);
+assert.match(capture, /ctx\.fill\('evenodd'\)/);
+assert.match(capture, /spotlight: 'Spotlight'/);
+assert.match(capture, /'spotlight', 'Spotlight', 'Dim the screenshot outside a focused area'/);
+assert.match(capture, /\['line', 'arrow', 'rect', 'ellipse', 'spotlight', 'crop'\]\.includes\(activeStroke\.tool\)/);
+assert.match(capture, /const exportFormatLabel = el\('label', 'bug-studio-export-format'\)/);
+assert.ok(capture.includes("output.toDataURL(mimeType, mimeType === 'image/jpeg' ? 0.92 : undefined)"));
+assert.ok(capture.includes("new ClipboardItemClass({ 'image/png': blobPromise })"));
+assert.match(capture, /const ClipboardItemClass = window\.ClipboardItem/);
+assert.match(capture, /const blobPromise = new Promise\(\(resolve, reject\) => \{/);
+assert.match(capture, /new ClipboardItemClass\(\{ 'image\/png': blobPromise \}\)/);
+assert.match(capture, /const writePromise = clipboard\.write\(\[item\]\)/);
+assert.match(capture, /copyImageButton\.addEventListener\('click', copyImage\)/);
+assert.doesNotMatch(capture, /strokes\.length > 80/, 'Screenshot Studio must not silently discard older layers at an arbitrary limit');
+assert.match(styles, /\.bug-studio-export-format/);
+assert.match(styles, /\.bug-studio-actions \.bug-studio-export-format \{ grid-column:1 \/ -1/);
+assert.match(capture, /groupToggle\.addEventListener\('click'/);
+assert.match(capture, /group\.dataset\.expanded = groupName === 'Essentials' \? 'true' : 'false'/);
+assert.match(styles, /grid-template-areas:[\s\S]*"tools"/);
+assert.match(styles, /\.bug-studio-tool-group\[data-expanded='false'\] > \.bug-studio-tool-buttons/);
+assert.match(responsiveAudit, /Mobile Screenshot Studio tools overflow the shell or overlap the action footer/);
+assert.match(responsiveAudit, /The mobile Essentials category did not show its tools/);
+assert.doesNotMatch(styles, /\.bug-studio-mode-toggle/);
+assert.match(styles, /\.bug-studio-tools \[hidden\] \{ display:none !important; \}/);
+assert.match(styles, /height:100%;[\s\S]*max-height:100%;[\s\S]*min-height:0;/);
+assert.match(styles, /grid-template-rows:minmax\(128px,1fr\) auto/);
+assert.match(responsiveAudit, /one editor mode and no Simple\/Advanced switch/);
+assert.match(responsiveAudit, /The editor should expose three compact tool categories/);
+assert.match(responsiveAudit, /Focus & frame should show its tools and automatically select Spotlight/);
+assert.match(responsiveAudit, /Privacy should open with Blur selected so the active tool is always visible/);
+assert.match(responsiveAudit, /Essentials should return to its default Move tool when selected/);
+assert.match(responsiveAudit, /Screenshot canvas overlaps or intercepts the Use screenshot action/);
+assert.match(responsiveAudit, /'Circle', 'Spotlight', 'Cover'/);
+assert.match(responsiveAudit, /bugCaptureStage = 'draw spotlight focus'/);
+assert.match(responsiveAudit, /Spotlight did not create an editable annotation layer/);
+const reportSyncButton = section(app, "acts.push(staffAction('Sync to GitHub'", "const issueInfo", 'report sync button');
 assert.ok(reportSyncButton.includes('Number.isSafeInteger(issueNumber)'));
 assert.ok(reportSyncButton.includes('b.githubIssueNumber = issueNumber'));
 assert.ok(reportSyncButton.includes('b.githubIssueUrl = issueUrl.href'));
@@ -132,4 +407,201 @@ assert.ok(reportSyncButton.includes('Adm.paint(true)'));
 assert.ok(reportSyncButton.includes('Linked existing GitHub issue #'));
 assert.ok(reportSyncButton.includes('Created and linked GitHub issue #'));
 
-console.log('Performance and bug-report guardrails passed: exact-marker fail-closed sync, public/private data boundary, live staff sessions, migration paging, screenshot redaction, and attachment access/cleanup.');
+// Shared Screenshot Studio templates are annotation recipes only. Players can
+// read published templates; only the active Owner session can create, update,
+// or delete them. Keep them bounded and exclude screenshots/private masks.
+const screenshotTemplateRules = section(
+  rules,
+  'match /screenshotTemplates/{templateId}',
+  '// All other documents are denied by default',
+  'Screenshot Studio shared template rules'
+);
+assert.match(screenshotTemplateRules, /allow read: if isOwner\(\)[\s\S]*resource\.data\.get\('active', false\) == true/);
+assert.match(screenshotTemplateRules, /allow create: if isOwner\(\)/);
+assert.match(screenshotTemplateRules, /allow update: if isOwner\(\)/);
+assert.match(screenshotTemplateRules, /allow delete: if isOwner\(\)/);
+assert.doesNotMatch(screenshotTemplateRules, /ownerUid/);
+assert.match(screenshotTemplateRules, /layersJson\.size\(\) <= 220000/);
+assert.match(capture, /const TEMPLATE_TOOLS = new Set\(\[/);
+assert.match(capture, /function validateScreenshotTemplateLayers\(layers\)/);
+assert.match(app, /window\.BECE_STAFF_CONTEXT = \(\) =>/);
+assert.match(capture, /const readContext = window\.BECE_STAFF_CONTEXT/);
+assert.match(capture, /const BUILTIN_SCREENSHOT_TEMPLATES = Object\.freeze\(\[/);
+assert.match(capture, /Privacy masks, crop frames and eraser strokes are not saved in templates/);
+assert.match(capture, /collection\('screenshotTemplates'\)\.add\(/);
+assert.match(capture, /if \(!currentAccount\.isOwner \|\| !currentAccount\.db \|\| !currentAccount\.uid\)/);
+assert.match(capture, /template\.active \? 'Unpublish' : 'Publish'/);
+assert.match(responsiveAudit, /threeBuiltInsAvailable/);
+assert.match(responsiveAudit, /ownerPublishingControlHiddenForPlayer/);
+assert.match(responsiveAudit, /isolatedOwnerFixtureCanPublish/);
+assert.match(responsiveAudit, /noOwnerUidOrScreenshotPayloadPublished/);
+assert.match(responsiveAudit, /Owner template publishing and management passed — isolated mock only/);
+assert.match(responsiveAudit, /ownerCanUnpublishTemplate/);
+assert.match(responsiveAudit, /ownerCanRepublishTemplate/);
+assert.match(responsiveAudit, /ownerCanDeleteTemplate/);
+assert.match(responsiveAudit, /Owner template publishing and management passed — isolated mock only/);
+assert.match(responsiveAudit, /Screenshot template library passed/);
+assert.match(capture, /Edit selected layer properties/);
+assert.match(capture, /const refreshLayerProperties = \(\) =>/);
+assert.match(capture, /propertyColour\.disabled = privacy \|\| isCrop \|\| isEraser/);
+assert.match(capture, /propertyWidth\.disabled = privacy \|\| isCrop \|\| isText/);
+assert.match(capture, /Publish this template to all signed-in BECE Hub players/);
+assert.match(capture, /bug-template-delete-button/);
+assert.match(responsiveAudit, /drawingColourAndWidthEditable/);
+assert.match(responsiveAudit, /textAndFontSizeEditable/);
+assert.match(capture, /selectLayerAtPoint/);
+assert.match(capture, /moveSelectedLayer/);
+assert.match(capture, /finishSelectedLayerMove/);
+assert.match(capture, /This privacy layer is protected and cannot be moved on the canvas/);
+assert.match(responsiveAudit, /directCanvasSelectAndMove/);
+assert.match(responsiveAudit, /privacyCoverLocked/);
+
+
+assert.match(rules, /match \/\{path=\*\*\}\/collaborators\/\{collaboratorUid\}/);
+assert.match(rules, /resource\.data\.get\('uid', ''\) == request\.auth\.uid/);
+// A separate Screenshot Studio launcher is available outside the bug-report form.
+// It supports both capturing the current app screen and uploading an existing image.
+for (const [source, required] of [
+  [capture, 'function openStudio()'],
+  [capture, 'start({ onDone: finish })'],
+  [capture, 'editFile(file, finish, () => {})'],
+  [capture, 'openStudio,'],
+  [app, 'Screenshot Studio'],
+  [app, 'window.BeceBugCapture.openStudio()'],
+  [app, 'bece:screenshot-studio-finished'],
+  [responsiveAudit, 'separate Screenshot Studio entry is missing'],
+  [responsiveAudit, 'Screenshot Studio launcher is missing capture or upload options']
+]) assert.ok(source.includes(required), 'Standalone Screenshot Studio feature is missing: ' + required);
+
+// A player may share their own personal cloud project; this is not a platform-Owner-only feature.
+assert.match(capture, /if \(remote\.ownerUid !== cloudAccount\.uid\)/);
+assert.doesNotMatch(capture, /if \(!cloudAccount\.isOwner \|\| remote\.ownerUid !== cloudAccount\.uid\)/);
+
+// Revocable project links use a high-entropy token, a bounded expiry and a
+// server-enforced membership check. Recipients must be signed in and accept.
+for (const [source, required] of [
+  [capture, 'function createScreenshotShareToken()'],
+  [capture, 'function buildScreenshotShareUrl(projectId, token)'],
+  [capture, 'async function handleShareLink()'],
+  [capture, 'shareRef.get()'],
+  [capture, "requestAnimationFrame"],
+  [capture, 'async function hashScreenshotShareToken(token)'],
+  [capture, 'const bytes = new Uint8Array(32)'],
+  [capture, 'window.crypto.getRandomValues(bytes)'],
+  [capture, "window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))"],
+  [capture, 'shareLinkId: tokenHash'],
+  [capture, "projectRef.collection('shareLinks').doc(tokenHash).set({"],
+  [capture, "else if (existing.status === 'active')"],
+  [html, 'window.__BECE_STUDIO_SHARE_LINK__ = { token, projectId };'],
+  [html, "url.searchParams.delete('beceProjectShare')"],
+  [capture, 'projectRef.collection(\'shareLinks\')'],
+  [app, 'window.BeceBugCapture.handleShareLink()'],
+  [rules, 'function activeShareLink(tokenId, expectedRole)'],
+  [rules, 'match /shareLinks/{tokenId}'],
+  [rules, "tokenId.matches('^[a-f0-9]{64}$')"],
+  [rules, "duration.value(30, 'd')"],
+  [rules, "request.resource.data.active == false"],
+  [rules, "get(shareLinkPath(tokenId)).data.expiresAt > request.time"]
+]) assert.ok(source.includes(required), 'Screenshot Studio share-link security is missing: ' + required);
+const shareUrlBuilder = section(capture, 'function buildScreenshotShareUrl', 'function getScreenshotStudioAccount', 'Screenshot Studio share URL builder');
+assert.match(shareUrlBuilder, /url\.hash = 'bece-share\/' \+ encodeURIComponent\(projectId\) \+ '\/' \+ token/);
+assert.doesNotMatch(shareUrlBuilder, /searchParams\.set\('beceProjectShare'/);
+assert.match(html, /url\.hash\.match\(\/\^#bece-share/);
+assert.match(html, /if \(shareMatch\) url\.hash = ''/);
+assert.match(capture, /currentUrl\.hash\.match\(\/\^#bece-share/);
+
+assert.ok(
+  rules.includes("allow create: if signedIn()\n          && !isBanned()\n          && exists(projectDocPath())"),
+  'banned accounts must not redeem a Screenshot Studio share link'
+);
+
+// Keep the signed-out project-library privacy promise and its browser audit in sync.
+assert.match(capture, /Sign in to back up projects and access them on another device/);
+assert.match(capture, /Your local projects are not uploaded automatically/);
+assert.match(responsiveAudit, /signedOutCloudInfo\.includes\('not uploaded automatically'\)/);
+assert.match(capture, /bug-project-cloud-disclosure/);
+assert.match(capture, /Project name/);
+
+// Direct Screenshot Studio collaboration requires invite acceptance and owner-controlled grants.
+assert.match(rules, /match \/collaborators\/\{collaboratorUid\}/);
+assert.match(rules, /request.resource.data.status in \['active', 'declined'\]/);
+assert.match(rules, /request.resource.data.role in \['view', 'edit'\]/);
+assert.match(rules, /function canEditProjectData\(\)/);
+assert.match(rules, /function isActiveCollaborator\(\)/);
+// Private cloud project storage uses bounded image chunks and private owner-only rules.
+// Private cloud project storage uses bounded image chunks and private owner-only rules.
+assert.match(capture, /CLOUD_PROJECT_CHUNK_CHARS = 180000/);
+assert.match(capture, /CLOUD_PROJECT_MAX_ASSET_CHARS = 4 \* 1024 \* 1024/);
+assert.match(capture, /CLOUD_PROJECT_MAX_STATE_CHARS = 450000/);
+assert.match(capture, /async function saveScreenshotProjectToCloud/);
+assert.match(capture, /async function restoreScreenshotCloudProject/);
+assert.match(capture, /async function deleteScreenshotCloudProject/);
+assert.match(capture, /cloudSyncEnabled/);
+assert.ok(rules.includes('match /screenshotProjects/{projectId}'));
+assert.ok(rules.includes("request.resource.data.visibility == 'private'"));
+assert.ok(rules.includes('request.resource.data.data.size() <= 180000'));
+assert.ok(rules.includes('request.resource.data.stateJson.size() <= 450000'));
+assert.ok(capture.includes('Private cloud backup saved'));
+
+// A new report's explicit private setting overrides any stale/legacy GitHub link.
+const migrationClassifier = read('workers/gems-api/src/migration-preview.mjs');
+assert.match(migrationClassifier, /requestedVisibility === 'private' && publicReport !== true/);
+assert.match(migrationClassifier, /return 'legacyLinkedToPreserve'/);
+assert.match(migrationClassifier, /return publicReport === true \? 'wouldSync' : 'privateSkipped'/);
+assert.match(migrationClassifier, /return 'malformed'/);
+assert.ok(read('firestore-tests/migration-preview.test.mjs').includes('explicitly saved as private'));
+
+// The dry-run classification is tested independently with explicit privacy cases.
+assert.match(worker, /import \{ classifyMigrationCandidate \} from '\.\/migration-preview\.mjs'/);
+assert.match(worker, /const classification = classifyMigrationCandidate\(/);
+assert.match(worker, /preview\[classification\]\+\+/);
+assert.ok(read('firestore-tests/package.json').includes('migration-preview.test.mjs'));
+
+// Legacy report migration must be previewed read-only and explicitly confirmed.
+assert.match(app, /async function previewMigration\(onProgress\)/);
+assert.match(app, /previewMigration, migrateExisting/);
+assert.ok(styles.includes('.bug-project-share-links {'), 'Screenshot Studio share panel must have its own responsive styling');
+assert.ok(styles.includes('.bug-project-share-link-row {'), 'Screenshot Studio share rows must have a responsive layout');
+assert.ok(styles.includes('.bug-project-share-link-row .bug-tool-button {'), 'share link actions need usable touch targets');
+
+assert.match(app, /dryRun: true/);
+assert.match(app, /result\.dryRun !== true/);
+assert.match(app, /Preview & migrate existing reports/);
+assert.match(app, /title: 'Review report migration'/);
+assert.match(app, /value\.confirm\.trim\(\) === 'MIGRATE'/);
+const migrationButtonStart = app.indexOf("const migrate = btn('Preview & migrate existing reports'");
+const migrationButtonEnd = app.indexOf("w.append(elx('div', 'adm-card'", migrationButtonStart);
+assert.ok(migrationButtonStart >= 0 && migrationButtonEnd > migrationButtonStart, 'Owner migration UI must exist');
+const migrationButton = app.slice(migrationButtonStart, migrationButtonEnd);
+assert.ok(
+  migrationButton.indexOf('Bugs.previewMigration') < migrationButton.indexOf("title: 'Review report migration'")
+    && migrationButton.indexOf("title: 'Review report migration'") < migrationButton.indexOf('Bugs.migrateExisting'),
+  'migration preview and typed confirmation must happen before the write-enabled migration'
+);
+
+// Admins receive a guided, whitelisted profile editor. Only the Owner may use the
+// advanced full-record JSON editor or restore versioned backups.
+for (const required of [
+  'async function editProfile(p)',
+  'async function readFreshPlayerRecord(player)',
+  'const PROFILE_SUPPORTED_FIELDS = [',
+  'function isSafeProfileData(value, depth = 0)',
+  "if (!S.isOwner || !canAct(p)) return App.toast('Owner access is required for the advanced player record editor.'",
+  'function exportSupportedPlayerBackup()',
+  'function exportOwnerBagsBackup()',
+  'async function restoreOwnerBackup(bagOnly)',
+  "format: 'bece-player-backup', version: 1",
+  "format: 'bece-bag-backup', version: 1",
+  "id !== S.uid && roleOf(id) === 'owner'",
+  "value.confirm.trim() === 'RESTORE'",
+  'currentPlayers.has(id)',
+  'function ownerBagRestorePatch(data)',
+  'allowedIds.has(title)'
+]) assert.ok(app.includes(required), 'Owner profile/backup control is missing: ' + required);
+const staffPlayerControls = section(app, 'function controls(p)', '/* ---------- tabs ---------- */', 'staff player controls');
+assert.ok(staffPlayerControls.includes('Guided profile editor'));
+assert.ok(staffPlayerControls.includes('S.isOwner ? [btn(') && staffPlayerControls.includes('Advanced JSON editor'));
+const advancedEditor = section(app, 'async function editRecord(p)', 'async function setBagItem(p', 'Owner advanced record editor');
+assert.ok(advancedEditor.includes("if (!S.isOwner || !canAct(p))"), 'advanced JSON editor must be Owner-only');
+
+console.log('Performance and bug-report guardrails passed: exact-marker fail-closed sync, public/private data boundary, live staff sessions, migration paging, screenshot redaction, attachment access/cleanup, and Owner-only template publishing.');

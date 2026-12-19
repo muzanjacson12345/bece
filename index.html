@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="bece-build" content="bece-audit-fixture-isolation-2026-11-24-r80">
+<meta name="bece-build" content="bece-mobile-screenshot-and-report-polish-2026-12-19-r82">
 <title>BECE Mock Master &amp; GES Revision Hub</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -20,6 +20,25 @@
 <meta property="og:title" content="BECE Mock Master &amp; GES Revision Hub">
 <meta property="og:description" content="Build confidence for BECE with interactive practice, flashcards and GES revision notes for Social Studies, Creative Arts, Mathematics, Computing, RME, Integrated Science and beginner-friendly French.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23315d47'/%3E%3Ctext x='16' y='22' font-family='Georgia' font-size='18' fill='%23f7f8f3' text-anchor='middle'%3Em%3C/text%3E%3C/svg%3E">
+<script>
+(() => {
+  try {
+    const url = new URL(window.location.href);
+    // New links use a fragment so the bearer secret is never sent in the
+    // initial HTTP request or ordinary referrer headers. Query parsing below
+    // remains only for older links already shared before this change.
+    const shareMatch = url.hash.match(/^#bece-share\/([A-Za-z0-9_-]{8,80})\/([A-Za-z0-9_-]{43})$/);
+    const token = shareMatch ? shareMatch[2] : url.searchParams.get('beceProjectShare') || '';
+    const projectId = shareMatch ? shareMatch[1] : url.searchParams.get('beceProjectId') || '';
+    if (!token && !projectId) return;
+    window.__BECE_STUDIO_SHARE_LINK__ = { token, projectId };
+    url.searchParams.delete('beceProjectShare');
+    url.searchParams.delete('beceProjectId');
+    if (shareMatch) url.hash = '';
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+  } catch {}
+})();
+</script>
 <script src="js/01-theme-engine.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

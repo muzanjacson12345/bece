@@ -1,0 +1,54 @@
+name: Deploy Firestore Indexes
+
+on:
+  push:
+    branches:
+      - main
+      - feature/bug-reporting-centre-upgrade-2026-12-08
+    paths:
+      - "firebase.json"
+      - "firestore.indexes.json"
+      - ".github/workflows/deploy-firestore-indexes.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firestore-index-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy-indexes:
+    name: Deploy Firestore indexes
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Validate Firebase index configuration
+        shell: bash
+        run: |
+          node -e "const fs=require('fs'); const c=JSON.parse(fs.readFileSync('firebase.json','utf8')); const p=c.firestore?.indexes || 'firestore.indexes.json'; const j=JSON.parse(fs.readFileSync(p,'utf8')); if (!Array.isArray(j.indexes) || !Array.isArray(j.fieldOverrides)) throw new Error('Firestore indexes file must contain indexes and fieldOverrides arrays'); console.log('Validated ' + j.indexes.length + ' composite indexes and ' + j.fieldOverrides.length + ' field overrides.');"
+
+      - name: Check Firebase deployment secret
+        shell: bash
+        env:
+          FIREBASE_CREDENTIALS: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BECE_HUB_D9AD5 }}
+        run: |
+          if [ -z "$FIREBASE_CREDENTIALS" ]; then
+            echo "::error::Add the FIREBASE_SERVICE_ACCOUNT_BECE_HUB_D9AD5 repository Actions secret before running this workflow."
+            exit 1
+          fi
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: bece-hub-d9ad5
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BECE_HUB_D9AD5 }}
+
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools
+
+      - name: Deploy indexes only
+        run: firebase deploy --only firestore:indexes --project bece-hub-d9ad5 --non-interactive

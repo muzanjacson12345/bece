@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 
 const BASE = (process.env.SITE_URL || 'https://muzanjacson12345.github.io/bece').replace(/\/+$/, '');
 const EXPECTED_VIEWPORT = 'content="width=device-width, initial-scale=1, viewport-fit=cover"';
-const EXPECTED_BUILD = 'bece-audit-fixture-isolation-2026-11-24-r80';
+const EXPECTED_BUILD = 'bece-mobile-screenshot-and-report-polish-2026-12-19-r82';
 const ROUTES = [
   { name: 'home', hash: '#/', screen: 'home' },
   { name: 'practice', hash: '#/practice', screen: 'setup' },
@@ -232,29 +232,36 @@ async function main() {
   ];
   const serviceWorkerSource = fs.readFileSync(path.join(process.cwd(), 'sw.js'), 'utf8');
   const captureScriptSource = fs.readFileSync(path.join(process.cwd(), 'js/11-bug-capture.js'), 'utf8');
+  const appModuleSource = fs.readFileSync(path.join(process.cwd(), 'js/08-app-module.js'), 'utf8');
   const bugCaptureFeatures = [
     ['Bug capture module loads before the app module', htmlSource.indexOf('js/11-bug-capture.js') >= 0 && htmlSource.indexOf('js/11-bug-capture.js') < htmlSource.indexOf('js/08-app-module.js')],
     ['Show on App keeps a floating bubble and opens current-screen capture', source.includes("'Show on App'") && source.includes('window.BeceBugCapture.start') && source.includes('bug-capture-bubble') && source.includes('Capture this screen')],
     ['Screen capture is limited to the current BECE Hub page and excludes capture controls', source.includes('html2canvas(document.body') && source.includes('ignoreElements: element =>') && source.includes('data-bug-capture-ignore')],
     ['Screenshot annotation supports mouse, touch panning and two-finger pinch navigation', source.includes("viewport.addEventListener('pointerdown'") && source.includes("viewport.addEventListener('pointermove'") && source.includes('function beginGesture()') && source.includes('function updateGesture()') && source.includes('setPointerCapture') && source.includes("addEventListener('wheel'")],
-    ['Annotation editor includes pen, highlighter, arrows, rectangles, circles and cover', ['pen', 'highlight', 'arrow', 'rect', 'circle', 'cover'].every(tool => source.includes("['" + tool + "'"))],
-    ['Screenshot editor appends real Cancel and Use screenshot buttons', captureScriptSource.includes('actions.append(cancel, save)')],
+    ['Annotation editor includes pen, highlighter, arrows, rectangles, ellipses and privacy cover', ['pen', 'highlight', 'arrow', 'rect', 'ellipse', 'cover'].every(tool => captureScriptSource.includes("['" + tool + "'"))],
+    ['Screenshot Studio provides a shared SVG icon registry and accessible icon-only zoom buttons', captureScriptSource.includes('const STUDIO_ICON_PATHS = Object.freeze') && captureScriptSource.includes('const makeStudioIcon = name =>') && captureScriptSource.includes('const setStudioButtonFace =') && captureScriptSource.includes("setStudioIconOnly(el('button', 'bug-zoom-button'), 'zoomOut', 'Zoom out')") && captureScriptSource.includes("setStudioIconOnly(el('button', 'bug-zoom-button'), 'zoomIn', 'Zoom in')")],
+    ['Annotation tools and the image transform, flip, filter and resize controls display SVG icons', captureScriptSource.includes("setStudioButtonFace(button, ({ move:'move'") && captureScriptSource.includes("'rotateLeft', 'Rotate −90°'") && captureScriptSource.includes("'rotateRight', 'Rotate +90°'") && captureScriptSource.includes("'flipHorizontal', 'Flip horizontal'") && captureScriptSource.includes("'flipVertical', 'Flip vertical'") && captureScriptSource.includes('const adjustmentIcon = ariaLabel ===') && captureScriptSource.includes("ariaLabel === 'Image brightness'") && captureScriptSource.includes("ariaLabel === 'Image contrast'") && captureScriptSource.includes("resizeHeading.prepend(makeStudioIcon('resize'))")],
+    ['Screenshot Studio project, template, history, export and close controls use SVG icons', captureScriptSource.includes("setStudioButtonFace(projectLibraryButton, 'folder', 'Projects')") && captureScriptSource.includes("setStudioButtonFace(templatesButton, 'templates', 'Templates')") && captureScriptSource.includes("setStudioButtonFace(el('button', 'bug-tool-button'), 'undo', 'Undo')") && captureScriptSource.includes("setStudioButtonFace(el('button', 'btn btn-primary'), 'check', 'Use screenshot')")],
+    ['Report form screenshot, camera, capture, send and field controls use SVG icons', appModuleSource.includes("bugUiAddIcon(elx('button', 'btn btn-ghost btn-sm', 'Upload screenshot'), 'upload')") && appModuleSource.includes("bugUiAddIcon(elx('button', 'btn btn-ghost btn-sm', 'Take photo'), 'camera')") && appModuleSource.includes("bugUiAddIcon(elx('button', 'btn btn-primary btn-sm', 'Show on App'), 'monitor')") && appModuleSource.includes("bugUiAddIcon(elx('button', 'btn btn-primary', 'Send report'), 'send')") && appModuleSource.includes("bugUiLabel('Report visibility', 'eyeOff')")],
+    ['Owner/Admin report board search, status actions, filters and screenshot actions use SVG icons', appModuleSource.includes('const staffAction = (label, iconName, classes, handler) =>') && appModuleSource.includes("staffAction('Discussion', 'message'") && appModuleSource.includes("staffAction('View screenshot', 'image'") && appModuleSource.includes("filterLabel(visibilityFilter, 'shield')") && appModuleSource.includes("bug-board-search', bugUiIcon('search')")],
+    ['Icon sizing, labels, mobile form layout, compact filter grid and reduced-motion styling are present', source.includes('.bug-studio-icon,') && source.includes('.bug-ui-icon {') && source.includes('.bug-board-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr));') && source.includes('.bug-card {') && source.includes('@media (prefers-reduced-motion:reduce)')],
+    ['Screenshot editor exposes PNG/JPEG download and activation-safe clipboard-copy actions', captureScriptSource.includes('secondaryActions.append(exportFormatLabel, download, copyImageButton)') && captureScriptSource.includes('actions.append(cancel, save, exportToggle, secondaryActions)') && captureScriptSource.includes("new Option('PNG', 'image/png')") && captureScriptSource.includes("new Option('JPEG', 'image/jpeg')") && captureScriptSource.includes("new ClipboardItemClass({ 'image/png': blobPromise })") && captureScriptSource.includes('clipboard.write([item])')],
     ['Screen capture preserves the app section and route that was captured', captureScriptSource.includes('sourceMeta.screen') && captureScriptSource.includes('sourceMeta.route')],
     ['Screen capture reports its failing stage and safe error detail', captureScriptSource.includes('[BECE bug capture] Failed during') && captureScriptSource.includes('Capture failed during')],
-    ['Privacy covers are fully opaque and applied to the unmarked original', captureScriptSource.includes('privacyCovers.forEach(stroke => drawStroke(originalContext, stroke))') && captureScriptSource.includes("strokes.filter(stroke => stroke.tool === 'cover')")],
-    ['Annotation editor supports undo, redo, clear, slider zoom and zoom buttons', source.includes("el('button', 'bug-tool-button', 'Undo')") && source.includes("el('button', 'bug-tool-button', 'Redo')") && source.includes("el('button', 'bug-tool-button', 'Clear')") && source.includes("controls.slider.addEventListener('input'") && source.includes('controls.zoomIn') && source.includes('controls.zoomOut')],
+    ['Privacy cover, blur and pixelation are baked into the privacy-safe original', captureScriptSource.includes("const isPrivacyLayer = stroke => ['cover', 'blur', 'pixelate'].includes(stroke.tool)") && captureScriptSource.includes('const privacyStrokes = strokes.filter(stroke => isPrivacyLayer(stroke))') && captureScriptSource.includes('privacyStrokes.forEach(stroke => drawStroke(originalContext, { ...stroke, visible: true }, privacyBase))')],
+    ['Annotation editor supports undo, redo, clear, slider zoom and zoom buttons', captureScriptSource.includes("const undoAction = () =>") && captureScriptSource.includes("const redoAction = () =>") && captureScriptSource.includes("const clearAction = () =>") && captureScriptSource.includes("controls.slider.addEventListener('input'") && captureScriptSource.includes('controls.zoomIn') && captureScriptSource.includes('controls.zoomOut')],
     ['Image upload and camera fallback are available', source.includes("filePicker.accept = 'image/*'") && source.includes("cameraPicker.setAttribute('capture', 'environment')")],
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
     ['Bug capture feature has responsive phone and desktop styling', source.includes('.bug-capture-bubble') && source.includes('.bug-editor-overlay') && source.includes('@media (max-width:700px)') && source.includes('@media (max-width:380px)')],
-    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v127')],
-    ['Public GitHub issues keep full descriptions and screenshots private', gemsWorkerSource.includes('The full description and any screenshots are stored in private BECE Hub Firestore') && gemsWorkerSource.includes('They are intentionally not copied into this public issue.')],
+    ['PWA cache includes the bug capture module', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes('bece-v133')],
+    ['Public GitHub issues are anonymous tracking references; private notes and unapproved screenshots stay out', gemsWorkerSource.includes('The author deliberately published this report in BECE Hub.') && gemsWorkerSource.includes('This GitHub issue is an anonymous tracking reference') && !gemsWorkerSource.includes("bugStringField(report, 'text')")],
     ['GitHub issue lookup includes the required issue qualifier and remains idempotent', gemsWorkerSource.includes('is:issue in:body') && gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
     ['GitHub Issues preserve and update the BECE report status', gemsWorkerSource.includes("action === 'syncStatus'") && gemsWorkerSource.includes('githubStateForBugStatus') && source.includes('Bugs.syncStatus(b.id)')],
     ['Bug-report sync validates actual Owner/Admin sessions server-side', gemsWorkerSource.includes('verifyBugStaffRole') && gemsWorkerSource.includes('ownerSessions/') && gemsWorkerSource.includes('adminSessions/') && gemsWorkerSource.includes('config/owner')],
   ];
   const bugRulesFeatures = [
-    ['Screenshot attachments are limited to the reporter and authorised staff', firestoreRulesSource.includes('match /attachments/{attachmentId}') && firestoreRulesSource.includes("get(parentReportPath()).data.get('uid', '') == request.auth.uid || isStaff()")],
+    ['Screenshot attachments are limited to the reporter, authorised staff and assigned team members', firestoreRulesSource.includes('match /attachments/{attachmentId}') && firestoreRulesSource.includes("get(parentReportPath()).data.get('uid', '') == request.auth.uid") && firestoreRulesSource.includes("get(parentReportPath()).data.get('assignedToUid', '') == request.auth.uid") && firestoreRulesSource.includes('isStaff()')],
     ['Only the report owner can create the screenshot attachment', firestoreRulesSource.includes("get(parentReportPath()).data.get('uid', '') == request.auth.uid")],
     ['A report cannot claim a screenshot until the private attachment exists', firestoreRulesSource.includes("request.resource.data.get('hasScreenshot', false) is bool\n        && request.resource.data.get('hasScreenshot', false) == false;")],
     ['Reporter can clean up an incomplete screenshot while the report has no attachment flag', firestoreRulesSource.includes("get('hasScreenshot', false) == false") && firestoreRulesSource.includes('allow delete: if isOwner()')],
@@ -446,6 +453,11 @@ async function main() {
     failures: [],
     motionChecks: [],
     bugCaptureChecks: [],
+    screenshotProjectChecks: [],
+    screenshotTemplateChecks: [],
+    screenshotLayerPropertyChecks: [],
+    screenshotLayerMovementChecks: [],
+    screenshotLayerTransformChecks: [],
   };
 
   try {
@@ -801,166 +813,188 @@ async function main() {
             }
           }
 
-          // Visit all Friends tabs; a tab can be present but its content can still overflow.
+          // Friends route: these are leaderboard period filters, not profile tabs.
           if (route.screen === 'friends') {
-            const gotIt = page.getByRole('button', { name: 'Got it', exact: true });
-            if (await gotIt.isVisible().catch(() => false)) {
-              await gotIt.click().catch(() => {});
-              await page.waitForTimeout(150);
+            const periodButtons = page.locator('.board-seg > button');
+            const expectedPeriods = ['Today', 'Week', 'All time', 'Everyone'];
+            const periodLabels = (await periodButtons.allTextContents()).map(label => label.trim());
+            if (periodLabels.join('|') !== expectedPeriods.join('|')) {
+              report.failures.push(`${viewport.name}/friends: expected leaderboard periods ${expectedPeriods.join(', ')}, found ${periodLabels.join(', ')}`);
             }
-            const tabButtons = page.locator('.f-tabs > button');
-            const tabCount = await tabButtons.count();
-            const tabLayout = await page.evaluate(() => {
-              const buttons = [...document.querySelectorAll('.f-tabs > button')];
-              const tops = buttons.map(b => Math.round(b.getBoundingClientRect().top));
-              return { count: buttons.length, rows: new Set(tops).size, keys: buttons.map(b => b.dataset.k) };
-            });
-            if (tabLayout.rows > 1) {
-              report.failures.push(`${viewport.name}/friends: Friends tabs wrap onto ${tabLayout.rows} rows`);
-            }
-            for (let tabIndex = 0; tabIndex < tabCount; tabIndex++) {
-              const tab = tabButtons.nth(tabIndex);
-              const keyName = await tab.getAttribute('data-k');
-              await tab.click();
-              await page.waitForTimeout(250);
-              const selectedKey = await page.locator('.f-tabs > button[aria-selected="true"]').getAttribute('data-k');
-              if (selectedKey !== keyName) {
-                report.failures.push(`${viewport.name}/friends: failed to open ${keyName} tab`);
-              }
-              const tabDiagnostics = await page.evaluate(() => ({
-                width: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
-                viewport: window.innerWidth,
-              }));
-              if (tabDiagnostics.width - tabDiagnostics.viewport > 2) {
-                report.failures.push(`${viewport.name}/friends-${keyName}: horizontal overflow ${tabDiagnostics.width - tabDiagnostics.viewport}px`);
-              }
-              const tabShot = path.join('artifacts/ui-audit/screenshots', viewport.name, `friends-${keyName}.png`);
-              await page.screenshot({ path: tabShot, fullPage: true, animations: 'disabled' });
-              report.screenshots.push(tabShot);
-            }
-
-            // Exercise all three Me sub-tabs and verify they remain a single row at phone widths.
-            const meButton = page.locator('.f-tabs > button[data-k="me"]');
-            if (await meButton.count()) {
-              await meButton.click();
-              await page.waitForTimeout(200);
-              const profileTabs = page.locator('#cz-panel > .cz-tabs > button');
-              const profileCount = await profileTabs.count();
-              const profileLayout = await page.evaluate(() => {
-                const buttons = [...document.querySelectorAll('#cz-panel > .cz-tabs > button')];
-                const rects = buttons.map(b => b.getBoundingClientRect());
-                const clipped = buttons.filter((b, i) => {
-                  const range = document.createRange();
-                  range.selectNodeContents(b);
-                  const textRect = range.getBoundingClientRect();
-                  const buttonRect = rects[i];
-                  return textRect.width > 0 &&
-                    (textRect.left < buttonRect.left - 1 || textRect.right > buttonRect.right + 1);
-                }).map(b => b.textContent.trim());
-                return {
-                  count: buttons.length,
-                  rows: new Set(rects.map(r => Math.round(r.top))).size,
-                  widths: rects.map(r => Math.round(r.width)),
-                  labels: buttons.map(b => b.textContent.trim()),
-                  clipped,
-                };
+            const periodLayout = await page.evaluate(() => {
+              const buttons = [...document.querySelectorAll('.board-seg > button')];
+              const rects = buttons.map(button => button.getBoundingClientRect());
+              const clipped = buttons.some((button, index) => {
+                const range = document.createRange();
+                range.selectNodeContents(button);
+                const content = range.getBoundingClientRect();
+                const rect = rects[index];
+                return content.width > 0 && (content.left < rect.left - 1 || content.right > rect.right + 1);
               });
-              if (profileCount !== 3) {
-                report.failures.push(`${viewport.name}/friends-me: expected 3 profile tabs, found ${profileCount}`);
+              return { rows: new Set(rects.map(rect => Math.round(rect.top))).size, clipped };
+            });
+            if (viewport.width <= 430 && periodLayout.rows > 1) {
+              report.failures.push(`${viewport.name}/friends: leaderboard period filters wrap onto multiple rows`);
+            }
+            if (periodLayout.clipped) {
+              report.failures.push(`${viewport.name}/friends: a leaderboard period label is clipped`);
+            }
+            for (let index = 0; index < Math.min(await periodButtons.count(), expectedPeriods.length); index++) {
+              const button = periodButtons.nth(index);
+              await button.click();
+              await page.waitForTimeout(80);
+              const selectedText = (await page.locator('.board-seg > button[aria-pressed="true"]').textContent() || '').trim();
+              if (selectedText !== expectedPeriods[index]) {
+                report.failures.push(`${viewport.name}/friends: failed to select ${expectedPeriods[index]} leaderboard filter`);
               }
-              if (profileLayout.rows > 1) {
-                report.failures.push(`${viewport.name}/friends-me: Avatar, Theme and About me wrap onto ${profileLayout.rows} rows`);
-              }
-              if (profileLayout.clipped.length) {
-                report.failures.push(`${viewport.name}/friends-me: profile tab labels are clipped: ${profileLayout.clipped.join(', ')}`);
-              }
-              const profilePanels = {
-                avatar: '.cz-avatar-panel',
-                theme: '.cz-theme-panel',
-                about: '.cz-about-panel',
-              };
-              for (let profileIndex = 0; profileIndex < Math.min(profileCount, 3); profileIndex++) {
-                const tab = profileTabs.nth(profileIndex);
-                const tabId = (await tab.getAttribute('id') || '').replace('cz-tab-', '');
-                await tab.click();
-                await page.waitForTimeout(55);
-                if (await tab.getAttribute('aria-selected') !== 'true') {
-                  report.failures.push(`${viewport.name}/friends-me: failed to select ${tabId}`);
-                }
-                if (!profilePanels[tabId] || !(await page.locator(`#cz-panel ${profilePanels[tabId]}`).count())) {
-                  report.failures.push(`${viewport.name}/friends-me: ${tabId} panel content did not appear`);
-                }
-                const activeProfileTabMotion = await tab.evaluate(node => getComputedStyle(node).animationName);
-                const activeProfilePanelMotion = await page.locator('#cz-panel > .cz-panel > .cz-section').evaluate(node => getComputedStyle(node).animationName);
-                if (activeProfileTabMotion !== 'motion-profile-choice-pop') {
-                  report.failures.push(`${viewport.name}/friends-me: ${tabId} selected tab did not animate`);
-                }
-                if (activeProfilePanelMotion !== 'motion-profile-panel-enter') {
-                  report.failures.push(`${viewport.name}/friends-me: ${tabId} panel did not animate`);
-                }
-                if (tabId === 'avatar' && !(await page.locator('#cz-panel .emoji-grid .emoji-pick').count())) {
-                  report.failures.push(`${viewport.name}/friends-me: avatar choices did not render`);
-                }
-                if (tabId === 'avatar') {
-                  const selectedAvatar = page.locator('#cz-panel .emoji-pick.is-on');
-                  if (await selectedAvatar.count()) {
-                    const avatarMotion = await selectedAvatar.evaluate(node => getComputedStyle(node).animationName);
-                    if (avatarMotion !== 'motion-profile-choice-pop') {
-                      report.failures.push(`${viewport.name}/friends-me: selected avatar did not animate`);
-                    }
-                  }
-                }
-                if (tabId === 'theme' && await page.locator('#cz-panel .mode-seg button[data-mode]').count() !== 3) {
-                  report.failures.push(`${viewport.name}/friends-me: Light/Dark/Auto controls did not render`);
-                }
-                if (tabId === 'theme') {
-                  const selectedTheme = page.locator('#cz-panel .theme-tile[aria-pressed="true"]');
-                  const themeMotion = await selectedTheme.evaluate(node => getComputedStyle(node).animationName);
-                  const checkMotion = await selectedTheme.locator('.tt-check').evaluate(node => getComputedStyle(node).animationName);
-                  if (themeMotion !== 'motion-profile-choice-pop' || checkMotion !== 'motion-profile-check-reveal') {
-                    report.failures.push(`${viewport.name}/friends-me: selected colour theme did not animate`);
-                  }
-                }
-                if (tabId === 'about') {
-                  if (!(await page.locator('#display-name').count()) || !(await page.locator('#bio-input').count())) {
-                    report.failures.push(`${viewport.name}/friends-me: name or status-line editor is missing`);
-                  }
-                }
-                const profileShot = path.join('artifacts/ui-audit/screenshots', viewport.name, `friends-me-${tabId}.png`);
-                await page.screenshot({ path: profileShot, fullPage: true, animations: 'disabled' });
-                report.screenshots.push(profileShot);
-              }
-
-              // Exercise both appearance modes without writing to any player document.
-              const originalMode = await page.evaluate(() => document.documentElement.dataset.theme || 'light');
-              const darkMode = page.locator('#cz-panel .mode-seg button[data-mode="dark"]');
-              const lightMode = page.locator('#cz-panel .mode-seg button[data-mode="light"]');
-              await page.locator('#cz-tab-theme').click();
-              if (await darkMode.count() && await lightMode.count()) {
-                await darkMode.click();
-                await page.waitForTimeout(180);
-                if (await page.evaluate(() => document.documentElement.dataset.theme) !== 'dark') {
-                  report.failures.push(`${viewport.name}/friends-me: Dark mode control did not apply`);
-                }
-                if (['phone-390', 'desktop-1366'].includes(viewport.name)) {
-                  const darkShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'friends-me-theme-dark.png');
-                  await page.screenshot({ path: darkShot, fullPage: true, animations: 'disabled' });
-                  report.screenshots.push(darkShot);
-                }
-                await lightMode.click();
-                await page.waitForTimeout(180);
-                if (await page.evaluate(() => document.documentElement.dataset.theme) === 'dark') {
-                  report.failures.push(`${viewport.name}/friends-me: Light mode control did not apply`);
-                }
-                if (['phone-390', 'desktop-1366'].includes(viewport.name)) {
-                  const lightShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'friends-me-theme-light.png');
-                  await page.screenshot({ path: lightShot, fullPage: true, animations: 'disabled' });
-                  report.screenshots.push(lightShot);
-                }
-                if (originalMode === 'dark') await darkMode.click();
-                else await lightMode.click();
+              const widths = await page.evaluate(() => ({
+                viewport: window.innerWidth,
+                document: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)
+              }));
+              if (widths.document - widths.viewport > 2) {
+                report.failures.push(`${viewport.name}/friends-${expectedPeriods[index]}: horizontal overflow ${widths.document - widths.viewport}px`);
               }
             }
+            const todayFilter = page.locator('.board-seg > button').filter({ hasText: 'Today' }).first();
+            if (await todayFilter.count()) await todayFilter.click();
+          }
+
+          // Profile route: the account card and its tools live on Me, not Friends.
+          if (route.name === 'profile') {
+            const profileTabs = page.locator('#cz-panel > .cz-tabs > button');
+            const profileCount = await profileTabs.count();
+            if (profileCount !== 3) {
+              report.failures.push(`${viewport.name}/profile: expected 3 profile tabs, found ${profileCount}`);
+            }
+            const profileLayout = await page.evaluate(() => {
+              const buttons = [...document.querySelectorAll('#cz-panel > .cz-tabs > button')];
+              const rects = buttons.map(button => button.getBoundingClientRect());
+              const clipped = buttons.filter((button, index) => {
+                const range = document.createRange();
+                range.selectNodeContents(button);
+                const textRect = range.getBoundingClientRect();
+                const rect = rects[index];
+                return textRect.width > 0 && (textRect.left < rect.left - 1 || textRect.right > rect.right + 1);
+              }).map(button => button.textContent.trim());
+              return { rows: new Set(rects.map(rect => Math.round(rect.top))).size, clipped };
+            });
+            if (viewport.width <= 430 && profileLayout.rows > 1) {
+              report.failures.push(`${viewport.name}/profile: Avatar, Theme and About me wrap onto multiple rows`);
+            }
+            if (profileLayout.clipped.length) {
+              report.failures.push(`${viewport.name}/profile: profile tab labels are clipped: ${profileLayout.clipped.join(', ')}`);
+            }
+            const profilePanels = {
+              avatar: '.cz-avatar-panel',
+              theme: '.cz-theme-panel',
+              about: '.cz-about-panel'
+            };
+            for (let index = 0; index < Math.min(profileCount, 3); index++) {
+              const tab = profileTabs.nth(index);
+              const tabId = (await tab.getAttribute('id') || '').replace('cz-tab-', '');
+              await tab.click();
+              await page.waitForTimeout(70);
+              if (await tab.getAttribute('aria-selected') !== 'true') {
+                report.failures.push(`${viewport.name}/profile: failed to select ${tabId}`);
+              }
+              if (!profilePanels[tabId] || !(await page.locator(`#cz-panel ${profilePanels[tabId]}`).count())) {
+                report.failures.push(`${viewport.name}/profile: ${tabId} panel content did not appear`);
+              }
+              if (tabId === 'avatar' && !(await page.locator('#cz-panel .emoji-grid .emoji-pick').count())) {
+                report.failures.push(`${viewport.name}/profile: avatar choices did not render`);
+              }
+              if (tabId === 'theme' && await page.locator('#cz-panel .mode-seg button[data-mode]').count() !== 3) {
+                report.failures.push(`${viewport.name}/profile: Light/Dark/Auto controls did not render`);
+              }
+              if (tabId === 'about' && (!(await page.locator('#display-name').count()) || !(await page.locator('#bio-input').count()))) {
+                report.failures.push(`${viewport.name}/profile: name or status-line editor is missing`);
+              }
+            }
+
+            const studioButton = page.locator('#me-body .pc-main .pc-bug button')
+              .filter({ hasText: 'Screenshot Studio' }).first();
+            if (!(await studioButton.count())) {
+              report.failures.push(`${viewport.name}/profile: separate Screenshot Studio entry is missing`);
+            } else {
+              await studioButton.click();
+              const studioEntry = page.locator('.bug-studio-entry-overlay[aria-label="Open Screenshot Studio"]');
+              await studioEntry.waitFor({ state: 'visible', timeout: 5000 });
+              if (!(await studioEntry.getByRole('button', { name: 'Capture this app screen' }).count())
+                  || !(await studioEntry.getByRole('button', { name: 'Upload an image' }).count())) {
+                report.failures.push(`${viewport.name}/profile: Screenshot Studio launcher is missing capture or upload options`);
+              }
+              await studioEntry.getByRole('button', { name: 'Close', exact: true }).click();
+            }
+
+            // Exercise the report form from Me without submitting a real report.
+            if (viewport.width <= 430) {
+              const reportLauncher = page.locator('#me-body .pc-main .pc-bug button')
+                .filter({ hasText: 'Report a bug' }).first();
+              if (!(await reportLauncher.count())) {
+                report.failures.push(`${viewport.name}/bug-form: Report a bug action is missing from Me`);
+              } else {
+                await reportLauncher.scrollIntoViewIfNeeded();
+                await reportLauncher.click({ timeout: 5000 });
+                const reportDialog = page.locator('#bug-ov');
+                await reportDialog.waitFor({ state: 'visible', timeout: 8000 });
+                const problem = reportDialog.locator('.bug-form-section-primary');
+                const category = reportDialog.locator('select[aria-label="What kind of problem"]');
+                const title = reportDialog.getByLabel('Report title');
+                const priority = reportDialog.getByLabel('Report priority');
+                const description = reportDialog.getByLabel('Describe the problem');
+                const screenshotsSection = reportDialog.locator('.bug-form-section-screenshots');
+                const visibilitySection = reportDialog.locator('.bug-form-section-privacy');
+                const closeButton = reportDialog.getByRole('button', { name: 'Close', exact: true });
+                const sendButton = reportDialog.getByRole('button', { name: 'Send report', exact: true });
+                for (const [fieldName, field] of [
+                  ['category', category], ['title', title], ['priority', priority], ['description', description]
+                ]) {
+                  if (!(await field.isVisible())) {
+                    report.failures.push(`${viewport.name}/bug-form: required ${fieldName} field is not visible on open.`);
+                  }
+                }
+                if (!(await problem.isVisible())) {
+                  report.failures.push(`${viewport.name}/bug-form: Describe the problem section is not visible.`);
+                }
+                if (await screenshotsSection.evaluate(node => node.open) || await visibilitySection.evaluate(node => node.open)) {
+                  report.failures.push(`${viewport.name}/bug-form: optional Screenshot/Visibility sections should start collapsed on phones.`);
+                }
+                if (!(await closeButton.isVisible()) || !(await sendButton.isVisible())) {
+                  report.failures.push(`${viewport.name}/bug-form: Close and Send report actions are not visible.`);
+                }
+                const formGeometry = await reportDialog.evaluate(dialog => {
+                  const card = dialog.querySelector('.bug-card')?.getBoundingClientRect();
+                  const scroll = dialog.querySelector('.bug-form-scroll')?.getBoundingClientRect();
+                  const actions = dialog.querySelector('.bug-form-actions')?.getBoundingClientRect();
+                  return card && scroll && actions ? {
+                    card: { top: card.top, bottom: card.bottom },
+                    scroll: { top: scroll.top, bottom: scroll.bottom },
+                    actions: { top: actions.top, bottom: actions.bottom }
+                  } : null;
+                });
+                if (!formGeometry || formGeometry.scroll.bottom > formGeometry.actions.top + 1
+                  || formGeometry.actions.bottom > formGeometry.card.bottom + 1) {
+                  report.failures.push(`${viewport.name}/bug-form: form fields and footer overlap or escape the card: ` + JSON.stringify(formGeometry));
+                }
+                if (['phone-320', 'phone-390'].includes(viewport.name)) {
+                  const formShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'bug-report-form-default.png');
+                  fs.mkdirSync(path.dirname(formShot), { recursive: true });
+                  await page.screenshot({ path: formShot, fullPage: false, animations: 'disabled' });
+                  report.screenshots.push(formShot);
+                }
+                await screenshotsSection.locator('summary').click({ timeout: 5000 });
+                if (!(await reportDialog.getByRole('button', { name: 'Upload screenshot', exact: true }).isVisible())) {
+                  report.failures.push(`${viewport.name}/bug-form: screenshot controls did not expand.`);
+                }
+                await visibilitySection.locator('summary').click({ timeout: 5000 });
+                if (!(await reportDialog.getByLabel('Report visibility').isVisible())) {
+                  report.failures.push(`${viewport.name}/bug-form: visibility controls did not expand.`);
+                }
+                await closeButton.click({ timeout: 5000 });
+                await reportDialog.waitFor({ state: 'hidden', timeout: 5000 });
+              }
+            }
+          }
 
             // The audit browser has no staff login by default. When a staff session is available,
             // exercise each Owner/Admin section and save a real browser screenshot of it.
@@ -986,7 +1020,6 @@ async function main() {
             } else {
               report.staffPanelChecks.push({ viewport: viewport.name, available: false, note: 'No staff session is present in the audit browser context.' });
             }
-          }
         } catch (error) {
           report.failures.push(`${viewport.name}/${route.name}: ${String(error)}`);
           const fallback = path.join('artifacts/ui-audit/screenshots', viewport.name, `${route.name}-error.png`);
@@ -1033,6 +1066,12 @@ async function main() {
             const exit = page.getByRole('button', { name: 'Exit capture mode' });
             if (await exit.isVisible().catch(() => false)) await exit.click();
             throw new Error(realCapture.panelText || 'The real screenshot capture did not open the editor.');
+          }
+          if (['phone-320', 'phone-390'].includes(viewport.name)) {
+            const editorScreenshot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-default.png');
+            fs.mkdirSync(path.dirname(editorScreenshot), { recursive: true });
+            await page.screenshot({ path: editorScreenshot, fullPage: false, animations: 'disabled' });
+            report.screenshots.push(editorScreenshot);
           }
           await page.locator('.bug-editor-overlay').getByRole('button', { name: 'Cancel' }).click();
           realCapturePassed = true;
@@ -1086,24 +1125,346 @@ async function main() {
         await page.getByRole('button', { name: 'Capture this screen' }).click({ timeout: 5000 });
         await page.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 12000 });
 
+        const studioShell = page.locator('.bug-studio-shell');
+        const cropTool = page.locator('.bug-tool-button[data-tool="crop"]');
+        const penTool = page.locator('.bug-tool-button[data-tool="pen"]');
+        const mobileStudio = viewport.width <= 700;
+        const toolDock = page.locator('.bug-studio-tools');
+        const toolGroupToggle = key => page.locator('.bug-studio-tool-group[data-group="' + key + '"] .bug-studio-tool-group-toggle');
+        const drawGroupToggle = toolGroupToggle('essentials');
+        const privacyGroupToggle = toolGroupToggle('privacy');
+        const frameGroupToggle = toolGroupToggle('focus-frame');
+        if (mobileStudio && (await drawGroupToggle.getAttribute('aria-expanded')) !== 'true') {
+          throw new Error('The default Essentials category must be announced as selected.');
+        }
+        if (mobileStudio) {
+          const dockBounds = await toolDock.boundingBox();
+          const footerBounds = await page.locator('.bug-studio-footer').boundingBox();
+          const shellBounds = await studioShell.boundingBox();
+          if (!dockBounds || !footerBounds || !shellBounds
+            || dockBounds.left < shellBounds.left - 1 || dockBounds.right > shellBounds.right + 1
+            || dockBounds.bottom > shellBounds.bottom + 1 || dockBounds.bottom > footerBounds.top + 1) {
+            throw new Error('Mobile Screenshot Studio tools overflow the shell or overlap the action footer.');
+          }
+          if (!(await studioShell.getByRole('button', { name: 'Cancel', exact: true }).isVisible())
+            || !(await studioShell.getByRole('button', { name: 'Use screenshot', exact: true }).isVisible())) {
+            throw new Error('Mobile Screenshot Studio must keep Cancel and Use screenshot visible.');
+          }
+          await drawGroupToggle.click({ timeout: 5000 });
+          if (!(await penTool.isVisible())) throw new Error('The mobile Essentials category did not show its tools.');
+          if (mobileStudio) {
+            const dockGeometry = await toolDock.evaluate(dock => {
+              const dockRect = dock.getBoundingClientRect();
+              const buttons = [...dock.querySelectorAll('.bug-studio-tool-button')]
+                .filter(button => button.getClientRects().length)
+                .map(button => {
+                  const rect = button.getBoundingClientRect();
+                  return { label: button.textContent.trim(), top: rect.top, bottom: rect.bottom };
+                });
+              const panel = dock.querySelector('.bug-studio-tool-group[data-expanded="true"] .bug-studio-tool-buttons');
+              const panelRect = panel?.getBoundingClientRect();
+              const shell = dock.closest('.bug-studio-shell');
+              const dockStyle = getComputedStyle(dock);
+              const shellStyle = shell ? getComputedStyle(shell) : null;
+              return {
+                expandedGroup: dock.dataset.expandedGroup || '',
+                shellActiveToolGroup: shell?.dataset.activeToolGroup || '',
+                shell: shell && shellStyle ? {
+                  display: shellStyle.display,
+                  height: shell.getBoundingClientRect().height,
+                  scrollHeight: shell.scrollHeight,
+                  clientHeight: shell.clientHeight,
+                  gridTemplateRows: shellStyle.gridTemplateRows
+                } : null,
+                dock: {
+                  top: dockRect.top, bottom: dockRect.bottom, height: dockRect.height,
+                  minHeight: dockStyle.minHeight, maxHeight: dockStyle.maxHeight,
+                  gridTemplateRows: dockStyle.gridTemplateRows
+                },
+                panel: panelRect ? {
+                  top: panelRect.top, bottom: panelRect.bottom, height: panelRect.height,
+                  scrollHeight: panel.scrollHeight, clientHeight: panel.clientHeight,
+                  scrollTop: panel.scrollTop
+                } : null,
+                buttons
+              };
+            });
+            if (['phone-320', 'phone-360'].includes(viewport.name)) {
+              const diagnosticShot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-dock-diagnostic.png');
+              fs.mkdirSync(path.dirname(diagnosticShot), { recursive: true });
+              await page.screenshot({ path: diagnosticShot, fullPage: false, animations: 'disabled' });
+              report.screenshots.push(diagnosticShot);
+            }
+            const clipped = dockGeometry.buttons.filter(button =>
+              button.top < dockGeometry.dock.top - 1 || button.bottom > dockGeometry.dock.bottom + 1
+            );
+            if (clipped.length) throw new Error('Mobile Draw tools are clipped by the dock: ' + JSON.stringify({
+              ...dockGeometry, clipped
+            }));
+          }
+          if (['phone-320', 'phone-390'].includes(viewport.name)) {
+            const drawScreenshot = path.join('artifacts/ui-audit/screenshots', viewport.name, 'screenshot-studio-draw-tools.png');
+            fs.mkdirSync(path.dirname(drawScreenshot), { recursive: true });
+            await page.screenshot({ path: drawScreenshot, fullPage: false, animations: 'disabled' });
+            report.screenshots.push(drawScreenshot);
+          }
+        }
+        if (!(await penTool.isVisible()) || (mobileStudio && await cropTool.isVisible())) {
+          throw new Error('The default Essentials category should show pen, with Focus & frame collapsed on phones.');
+        }
+        if (await page.locator('.bug-studio-mode-toggle').count()) {
+          throw new Error('Screenshot Studio should have one editor mode and no Simple/Advanced switch.');
+        }
+        if (mobileStudio) {
+          const initialCategoryCount = await toolDock.locator('.bug-studio-tool-group-toggle:visible').count();
+          if (initialCategoryCount !== 3) {
+            throw new Error('The editor should use exactly three visible mobile tool categories; found ' + initialCategoryCount + '.');
+          }
+          const canvasHeight = await page.locator('.bug-studio-viewport').evaluate(node => Math.round(node.getBoundingClientRect().height));
+          if (canvasHeight < 110) throw new Error('The mobile Screenshot Studio canvas is too small to work in: ' + canvasHeight + 'px.');
+          const categoryCount = await toolDock.locator('.bug-studio-tool-group-toggle:visible').count();
+          if (categoryCount !== 3) throw new Error('The editor should expose three compact tool categories; found ' + categoryCount + '.');
+          const noHorizontalOverflow = await studioShell.evaluate(node => node.scrollWidth <= node.clientWidth + 2);
+          if (!noHorizontalOverflow) throw new Error('The Screenshot Studio shell has horizontal overflow on this phone.');
+          const categoryBoxes = await toolDock.locator('.bug-studio-tool-group-toggle:visible').evaluateAll(nodes =>
+            nodes.map(node => {
+              const rect = node.getBoundingClientRect();
+              return { label: node.textContent.trim(), left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+            })
+          );
+          for (let i = 0; i < categoryBoxes.length; i++) {
+            for (let j = i + 1; j < categoryBoxes.length; j++) {
+              const a = categoryBoxes[i], b = categoryBoxes[j];
+              const overlaps = a.left < b.right - 1 && a.right > b.left + 1
+                && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+              if (overlaps) throw new Error('Mobile tool categories overlap: ' + JSON.stringify({ a, b }));
+            }
+          }
+          await frameGroupToggle.click({ timeout: 5000 });
+          const spotlightTool = toolDock.locator('.bug-tool-button[data-tool="spotlight"]');
+          if (!(await cropTool.isVisible()) || await penTool.isVisible()
+            || await spotlightTool.getAttribute('aria-pressed') !== 'true') {
+            throw new Error('Focus & frame should show its tools and automatically select Spotlight.');
+          }
+          await privacyGroupToggle.click({ timeout: 5000 });
+          const blurTool = toolDock.locator('.bug-tool-button[data-tool="blur"]');
+          if (!(await blurTool.isVisible()) || await blurTool.getAttribute('aria-pressed') !== 'true') {
+            throw new Error('Privacy should open with Blur selected so the active tool is always visible.');
+          }
+          await drawGroupToggle.click({ timeout: 5000 });
+          const moveTool = toolDock.locator('.bug-tool-button[data-tool="move"]');
+          if (!(await penTool.isVisible()) || !(await moveTool.isVisible()) || await cropTool.isVisible()
+            || await moveTool.getAttribute('aria-pressed') !== 'true') {
+            throw new Error('Essentials should return to its default Move tool when selected.');
+          }
+          await frameGroupToggle.click({ timeout: 5000 });
+        }
+
+        bugCaptureStage = 'image rotate, flip, adjustments and resize';
+        await page.getByRole('button', { name: 'Adjust image', exact: true }).click({ timeout: 5000 });
+        const imageControls = page.locator('.bug-studio-adjustments');
+        if (!(await imageControls.isVisible())) throw new Error('Image adjustment controls did not open.');
+        await imageControls.getByRole('button', { name: 'Rotate +90°', exact: true }).click({ timeout: 5000 });
+        await imageControls.getByRole('button', { name: 'Flip horizontal', exact: true }).click({ timeout: 5000 });
+        await imageControls.getByLabel('Image brightness').evaluate(node => {
+          node.value = '125';
+          node.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        await imageControls.getByLabel('Image contrast').evaluate(node => {
+          node.value = '110';
+          node.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        await imageControls.getByLabel('Image saturation').evaluate(node => {
+          node.value = '80';
+          node.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        await imageControls.getByLabel('Export image width').fill('320');
+        const imageEditState = await page.evaluate(() => ({
+          rotation: document.querySelector('.bug-studio-artboard')?.dataset.rotation || '',
+          flipX: document.querySelector('.bug-studio-artboard')?.dataset.flipX || '',
+          filter: document.querySelector('.bug-studio-artboard .bug-editor-image')?.style.filter || '',
+          width: document.querySelector('[aria-label="Export image width"]')?.value || '',
+          height: document.querySelector('[aria-label="Export image height"]')?.value || '',
+          resizeHint: document.querySelector('.bug-studio-resize-hint')?.textContent || ''
+        }));
+        if (imageEditState.rotation !== '90' || imageEditState.flipX !== 'true'
+          || !imageEditState.filter.includes('brightness(125%)')
+          || !imageEditState.filter.includes('contrast(110%)')
+          || !imageEditState.filter.includes('saturate(80%)')
+          || imageEditState.width !== '320' || imageEditState.height !== '512'
+          || !imageEditState.resizeHint.includes('320 × 512')) {
+          throw new Error('Image transforms, adjustment filters or locked-aspect resize did not update correctly: '
+            + JSON.stringify(imageEditState));
+        }
+
+                bugCaptureStage = 'PNG and JPEG export';
+        if (mobileStudio) {
+          await page.getByRole('button', { name: 'More options', exact: true }).click({ timeout: 5000 });
+        }
+        const exportFormat = page.locator('.bug-studio-export-format select');
+        if (!(await exportFormat.isVisible())) throw new Error('Screenshot export format picker is not visible.');
+        await exportFormat.selectOption('image/png');
+        const pngDownloadEvent = page.waitForEvent('download');
+        await page.locator('.bug-studio-download').click({ timeout: 5000 });
+        const pngDownload = await pngDownloadEvent;
+        if (!pngDownload.suggestedFilename().endsWith('.png')) {
+          throw new Error('PNG export did not produce a .png download.');
+        }
+        await exportFormat.selectOption('image/jpeg');
+        const jpegDownloadEvent = page.waitForEvent('download');
+        await page.locator('.bug-studio-download').click({ timeout: 5000 });
+        const jpegDownload = await jpegDownloadEvent;
+        if (!jpegDownload.suggestedFilename().endsWith('.jpg')) {
+          throw new Error('JPEG export did not produce a .jpg download.');
+        }
+
+        bugCaptureStage = 'copy edited image';
+        await page.evaluate(() => {
+          window.__beceClipboardCopy = null;
+          window.__beceClipboardWriteCall = null;
+          window.__beceClipboardBlobReady = false;
+          // Delay toBlob's callback so the test can prove write() is invoked
+          // immediately, while the click's transient user activation is active.
+          const nativeToBlob = HTMLCanvasElement.prototype.toBlob;
+          HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+            return nativeToBlob.call(this, blob => {
+              window.setTimeout(() => {
+                window.__beceClipboardBlobReady = true;
+                callback(blob);
+              }, 75);
+            }, ...args);
+          };
+          Object.defineProperty(window, 'ClipboardItem', {
+            configurable: true,
+            writable: true,
+            value: class TestClipboardItem {
+              constructor(items) { this.items = items; }
+              getType(type) { return Promise.resolve(this.items[type]); }
+            }
+          });
+          Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: {
+              write: async items => {
+                const payload = items[0]?.items?.['image/png'];
+                window.__beceClipboardWriteCall = {
+                  calledBeforeBlobReady: window.__beceClipboardBlobReady !== true,
+                  usesPendingBlobPromise: !!payload && typeof payload.then === 'function'
+                };
+                const blob = await items[0].getType('image/png');
+                window.__beceClipboardCopy = {
+                  type: blob.type,
+                  size: blob.size,
+                  ...window.__beceClipboardWriteCall
+                };
+              }
+            }
+          });
+        });
+        await page.locator('.bug-studio-copy').click({ timeout: 5000 });
+        await page.waitForFunction(() => {
+          const note = document.querySelector('.bug-studio-note')?.textContent || '';
+          return (window.__beceClipboardCopy?.type === 'image/png'
+              && window.__beceClipboardCopy.size > 0)
+            || /not supported|could not|cannot/i.test(note);
+        }, null, { timeout: 8000 });
+        const copyOutcome = await page.evaluate(() => ({
+          copied: window.__beceClipboardCopy?.type === 'image/png'
+            && window.__beceClipboardCopy.size > 0,
+          writeCall: window.__beceClipboardWriteCall || null,
+          payload: window.__beceClipboardCopy || null,
+          note: document.querySelector('.bug-studio-note')?.textContent || ''
+        }));
+        if (!copyOutcome.copied) {
+          throw new Error('Image clipboard copy did not complete: ' + copyOutcome.note);
+        }
+        if (!copyOutcome.writeCall?.calledBeforeBlobReady
+          || !copyOutcome.writeCall?.usesPendingBlobPromise) {
+          throw new Error('Clipboard write did not start synchronously with a pending PNG Blob: '
+            + JSON.stringify(copyOutcome));
+        }
+
         const toolLabels = (await page.locator('.bug-tool-button').allTextContents()).map(value => value.trim());
-        const requiredTools = ['Move', 'Pen', 'Highlight', 'Arrow', 'Rectangle', 'Circle', 'Cover', 'Undo', 'Redo', 'Clear'];
+        const requiredTools = ['Move', 'Pen', 'Highlight', 'Arrow', 'Circle', 'Spotlight', 'Cover', 'Undo', 'Redo', 'Clear'];
         const missingTools = requiredTools.filter(label => !toolLabels.includes(label));
         if (missingTools.length) throw new Error('Annotation tools missing: ' + missingTools.join(', '));
 
         bugCaptureStage = 'pan and pinch navigation';
         const moveButton = page.locator('.bug-tool-button[data-tool="move"]');
+        if (mobileStudio) await toolGroupToggle('essentials').click({ timeout: 5000 });
         await moveButton.click({ timeout: 5000 });
-        const zoomSlider = page.locator('.bug-editor-zoombar input[type="range"]');
-        await zoomSlider.evaluate(node => { node.value = '200'; node.dispatchEvent(new Event('input', { bubbles: true })); });
         const editorViewport = page.locator('.bug-editor-viewport');
         const editorStage = page.locator('.bug-editor-stage');
+        const waitForEditorGeometry = async () => page.evaluate(async () => {
+          const read = () => {
+            const viewport = document.querySelector('.bug-editor-viewport');
+            const stage = document.querySelector('.bug-editor-stage');
+            if (!viewport || !stage) return null;
+            const rect = node => {
+              const r = node.getBoundingClientRect();
+              return [r.x, r.y, r.width, r.height];
+            };
+            return [...rect(viewport), ...rect(stage)];
+          };
+          let previous = null, stableFrames = 0;
+          for (let frame = 0; frame < 90; frame++) {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            const current = read();
+            if (!current) throw new Error('Screenshot navigation geometry is missing.');
+            if (previous && current.every((value, index) => Math.abs(value - previous[index]) < 0.25)) stableFrames++;
+            else stableFrames = 0;
+            previous = current;
+            if (stableFrames >= 3) return;
+          }
+          throw new Error('Screenshot navigation layout did not settle.');
+        });
+        await waitForEditorGeometry();
+        const navigationMode = await editorViewport.getAttribute('data-navigation-mode');
+        if (navigationMode !== 'move') throw new Error('Move tool was selected but navigation mode is ' + navigationMode + '.');
+        const zoomSlider = page.locator('.bug-editor-zoombar input[type="range"]');
+        await zoomSlider.evaluate(node => { node.value = '200'; node.dispatchEvent(new Event('input', { bubbles: true })); });
+        await waitForEditorGeometry();
+        if (mobileStudio) {
+          const zoomLayout = await page.evaluate(() => {
+            const row = document.querySelector('.bug-studio-zoom');
+            const fit = row?.querySelector('.bug-zoom-fit');
+            const slider = row?.querySelector('input[aria-label="Screenshot zoom"]');
+            if (!row || !fit || !slider) return null;
+            const rowRect = row.getBoundingClientRect();
+            const fitRect = fit.getBoundingClientRect();
+            return {
+              rowWidth: row.clientWidth,
+              rowScrollWidth: row.scrollWidth,
+              fitLeft: fitRect.left,
+              fitRight: fitRect.right,
+              rowLeft: rowRect.left,
+              rowRight: rowRect.right,
+              fitWidth: fitRect.width,
+              sliderWidth: slider.getBoundingClientRect().width
+            };
+          });
+          if (!zoomLayout || zoomLayout.rowScrollWidth > zoomLayout.rowWidth + 1
+            || zoomLayout.fitLeft < zoomLayout.rowLeft - 1
+            || zoomLayout.fitRight > zoomLayout.rowRight + 1
+            || zoomLayout.fitWidth < 44 || zoomLayout.sliderWidth < 35) {
+            throw new Error('Mobile zoom controls are clipped or too narrow: ' + JSON.stringify(zoomLayout));
+          }
+        }
         const transformBeforePan = await editorStage.evaluate(node => node.style.transform);
-        const editorBounds = await editorViewport.boundingBox();
-        if (!editorBounds) throw new Error('Screenshot navigation viewport is not visible.');
-        await page.mouse.move(editorBounds.x + editorBounds.width * 0.52, editorBounds.y + editorBounds.height * 0.48);
+        const panGeometry = await page.evaluate(() => {
+          const viewport = document.querySelector('.bug-editor-viewport');
+          const stage = document.querySelector('.bug-editor-stage');
+          const v = viewport.getBoundingClientRect(), s = stage.getBoundingClientRect();
+          const left = Math.max(v.left, s.left), top = Math.max(v.top, s.top);
+          const right = Math.min(v.right, s.right), bottom = Math.min(v.bottom, s.bottom);
+          const width = Math.max(0, right - left), height = Math.max(0, bottom - top);
+          if (width < 24 || height < 24) throw new Error('Screenshot has no visible area to pan.');
+          const dx = Math.min(22, width * 0.18), dy = Math.min(18, height * 0.18);
+          return { x: left + width / 2, y: top + height / 2, dx, dy, width, height };
+        });
+        await page.mouse.move(panGeometry.x, panGeometry.y);
         await page.mouse.down();
-        await page.mouse.move(editorBounds.x + editorBounds.width * 0.60, editorBounds.y + editorBounds.height * 0.60, { steps: 5 });
+        await page.mouse.move(panGeometry.x + panGeometry.dx, panGeometry.y + panGeometry.dy, { steps: 5 });
         await page.mouse.up();
         const transformAfterPan = await editorStage.evaluate(node => node.style.transform);
         if (transformBeforePan === transformAfterPan) throw new Error('Move mode did not pan the screenshot.');
@@ -1125,14 +1486,75 @@ async function main() {
         });
         const transformAfterPinch = await editorStage.evaluate(node => node.style.transform);
         if (transformBeforePinch === transformAfterPinch) throw new Error('Two-finger pinch did not change screenshot zoom.');
+        if (mobileStudio) {
+          const rowGeometry = await page.evaluate(() => {
+            const zoom = document.querySelector('.bug-studio-zoom')?.getBoundingClientRect();
+            const history = document.querySelector('.bug-studio-history')?.getBoundingClientRect();
+            return zoom && history ? {
+              zoom: { top: zoom.top, bottom: zoom.bottom },
+              history: { top: history.top, bottom: history.bottom }
+            } : null;
+          });
+          if (!rowGeometry || rowGeometry.zoom.bottom > rowGeometry.history.top + 1) {
+            throw new Error('The mobile Zoom row overlaps the History row: ' + JSON.stringify(rowGeometry));
+          }
+        }
         await page.locator('.bug-editor-zoombar .bug-zoom-fit').click({ timeout: 5000 });
+        if (mobileStudio) await drawGroupToggle.click({ timeout: 5000 });
         await page.locator('.bug-tool-button[data-tool="pen"]').click({ timeout: 5000 });
+
+        // Revealing the tool options changes the editor's grid tracks. Wait for
+        // the viewport and transformed stage to settle before measuring pointer
+        // coordinates; otherwise a late ResizeObserver update can move the
+        // image between measuring the canvas and sending pointerdown.
+        await page.evaluate(async () => {
+          const readGeometry = () => {
+            const viewport = document.querySelector('.bug-editor-viewport');
+            const stage = document.querySelector('.bug-editor-stage');
+            const canvas = document.querySelector('.bug-editor-drawing');
+            if (!viewport || !stage || !canvas) return null;
+            const rect = node => {
+              const r = node.getBoundingClientRect();
+              return [r.x, r.y, r.width, r.height];
+            };
+            return [...rect(viewport), ...rect(stage), ...rect(canvas)];
+          };
+          let previous = null;
+          let stableFrames = 0;
+          for (let frame = 0; frame < 180; frame++) {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            const current = readGeometry();
+            if (!current) throw new Error('Screenshot drawing geometry is missing.');
+            const stable = previous && current.every((value, index) => Math.abs(value - previous[index]) < 0.25);
+            stableFrames = stable ? stableFrames + 1 : 0;
+            previous = current;
+            // Grid and transformed-stage transitions need a few hundred ms to
+            // settle at 1024px and narrow phone widths before mouse/touch input.
+            if (stableFrames >= 15) return;
+          }
+          throw new Error('Screenshot drawing layout did not settle after selecting Pen.');
+        });
 
         const drawing = page.locator('.bug-editor-drawing');
         const bounds = await drawing.boundingBox();
         const viewportBounds = await editorViewport.boundingBox();
         if (!bounds || bounds.width < 20 || bounds.height < 20 || !viewportBounds) {
-          throw new Error('Annotation canvas is not visible.');
+          const geometry = await page.evaluate(() => {
+            const canvas = document.querySelector('.bug-editor-drawing');
+            const viewport = document.querySelector('.bug-editor-viewport');
+            const stage = document.querySelector('.bug-editor-stage');
+            const rect = node => {
+              if (!node) return null;
+              const r = node.getBoundingClientRect();
+              return { x: r.x, y: r.y, width: r.width, height: r.height };
+            };
+            return {
+              canvas: rect(canvas), viewport: rect(viewport), stage: rect(stage),
+              intrinsic: canvas ? { width: canvas.width, height: canvas.height } : null,
+              client: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight }
+            };
+          });
+          throw new Error('Annotation canvas is not visible: ' + JSON.stringify({ bounds, viewportBounds, geometry }));
         }
         // On very wide layouts, part of the full image canvas can sit outside
         // the clipped viewport. Draw only inside the actual visible intersection
@@ -1151,10 +1573,78 @@ async function main() {
         const y1 = visibleTop + Math.min(18, visibleHeight / 5);
         const x2 = visibleLeft + Math.min(135, visibleWidth * 0.6);
         const y2 = visibleTop + Math.min(75, visibleHeight * 0.6);
+        const hitTest = await page.evaluate(({ x, y }) => {
+          const canvas = document.querySelector('.bug-editor-drawing');
+          const target = document.elementFromPoint(x, y);
+          const options = document.querySelector('.bug-studio-options');
+          const workspace = document.querySelector('.bug-studio-workspace');
+          const shell = document.querySelector('.bug-studio-shell');
+          const rect = node => {
+            if (!node) return null;
+            const r = node.getBoundingClientRect();
+            return { x:r.x, y:r.y, width:r.width, height:r.height, top:r.top, bottom:r.bottom };
+          };
+          return {
+            isCanvas: !!canvas && (target === canvas || canvas.contains(target)),
+            target: target ? target.tagName + (typeof target.className === 'string' ? '.' + target.className.trim().replace(/\\s+/g, '.') : '') : null,
+            hitStack: document.elementsFromPoint(x,y).slice(0,6).map(node => node.tagName + (typeof node.className === 'string' ? '.' + node.className.trim().replace(/\\s+/g, '.') : '')),
+            optionsRect: rect(options), workspaceRect: rect(workspace), shellRect: rect(shell),
+            shellGridAreas: shell ? getComputedStyle(shell).gridTemplateAreas : '',
+            optionsGridArea: options ? getComputedStyle(options).gridArea : '',
+            optionsHidden: options ? options.hidden : null
+          };
+        }, { x: x1, y: y1 });
+        if (!hitTest.isCanvas) {
+          throw new Error('The measured drawing start point does not hit the annotation canvas: ' + JSON.stringify({ hitTest, x1, y1, bounds, viewportBounds }));
+        }
+        await page.evaluate(() => {
+          window.__beceDrawingPointerTrace = [];
+          const record = event => {
+            const target = document.elementFromPoint(event.clientX, event.clientY);
+            const viewport = document.querySelector('.bug-editor-viewport');
+            const stage = document.querySelector('.bug-editor-stage');
+            const stageRect = stage && stage.getBoundingClientRect();
+            window.__beceDrawingPointerTrace.push({
+              type: event.type,
+              pointerType: event.pointerType,
+              pointerId: event.pointerId,
+              x: event.clientX,
+              y: event.clientY,
+              target: target ? target.tagName + (target.className && typeof target.className === 'string' ? '.' + target.className.trim().replace(/\\s+/g, '.') : '') : null,
+              viewportMode: viewport && viewport.dataset.navigationMode,
+              stageTransform: stage && stage.style.transform,
+              stageRect: stageRect ? { x: stageRect.x, y: stageRect.y, width: stageRect.width, height: stageRect.height } : null
+            });
+          };
+          document.addEventListener('pointerdown', record, true);
+          document.addEventListener('pointermove', record, true);
+          document.addEventListener('pointerup', record, true);
+        });
         await page.mouse.move(x1, y1);
         await page.mouse.down();
         await page.mouse.move(x2, y2, { steps: 5 });
         await page.mouse.up();
+
+        const drawingDiagnostics = await page.evaluate(({ x, y }) => {
+          const target = document.elementFromPoint(x, y);
+          const viewport = document.querySelector('.bug-editor-viewport');
+          const stage = document.querySelector('.bug-editor-stage');
+          const canvas = document.querySelector('.bug-editor-drawing');
+          const rect = node => {
+            if (!node) return null;
+            const r = node.getBoundingClientRect();
+            return { x: r.x, y: r.y, width: r.width, height: r.height };
+          };
+          return {
+            hitTarget: target ? target.tagName + (target.className && typeof target.className === 'string' ? '.' + target.className.trim().replace(/\\s+/g, '.') : '') : null,
+            viewportMode: viewport && viewport.dataset.navigationMode,
+            stageTransform: stage && stage.style.transform,
+            stageRect: rect(stage),
+            canvasRect: rect(canvas),
+            canvasSize: canvas ? { width: canvas.width, height: canvas.height } : null,
+            pointerTrace: window.__beceDrawingPointerTrace || []
+          };
+        }, { x: x1, y: y1 });
 
         const countInk = () => drawing.evaluate(canvas => {
           const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
@@ -1163,7 +1653,7 @@ async function main() {
           return count;
         });
         const inkAfterDraw = await countInk();
-        if (!inkAfterDraw) throw new Error('Drawing with pointer input did not leave any marks. ' + JSON.stringify({ bounds, viewportBounds, visibleWidth, visibleHeight, x1, y1, x2, y2 }));
+        if (!inkAfterDraw) throw new Error('Drawing with pointer input did not leave any marks. ' + JSON.stringify({ bounds, viewportBounds, visibleWidth, visibleHeight, x1, y1, x2, y2, drawingDiagnostics }));
         bugCaptureStage = 'undo annotation';
         await page.getByRole('button', { name: 'Undo', exact: true }).click({ timeout: 5000 });
         const inkAfterUndo = await countInk();
@@ -1173,22 +1663,201 @@ async function main() {
         const inkAfterRedo = await countInk();
         if (!inkAfterRedo) throw new Error('Redo did not restore the annotation.');
 
+        // A long editing session must keep only the most recent 20 full states.
+        // Verify the first two of 22 new strokes remain after 20 undos, that
+        // the stack is then empty, and that a fresh edit clears the redo stack.
+        if (viewport.name === 'phone-390') {
+          bugCaptureStage = 'bounded long-session undo and redo';
+          const clearHistoryButton = page.getByRole('button', { name: 'Clear', exact: true });
+          if (!(await clearHistoryButton.isVisible())) {
+            await page.locator('.bug-studio-history-more').click({ timeout: 5000 });
+          }
+          await clearHistoryButton.click({ timeout: 5000 });
+          if (await countInk() !== 0) throw new Error('Clear did not reset the drawing canvas before history-cap testing.');
+          const historyGeometry = await page.evaluate(() => {
+            const canvas = document.querySelector('.bug-editor-drawing');
+            const viewport = document.querySelector('.bug-editor-viewport');
+            if (!canvas || !viewport) throw new Error('Long-session drawing geometry is missing.');
+            const c = canvas.getBoundingClientRect();
+            const v = viewport.getBoundingClientRect();
+            const left = Math.max(c.left, v.left);
+            const top = Math.max(c.top, v.top);
+            const right = Math.min(c.right, v.right);
+            const bottom = Math.min(c.bottom, v.bottom);
+            return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+          });
+          if (historyGeometry.width < 120 || historyGeometry.height < 180) {
+            throw new Error('The visible drawing surface is too small for long-session history testing: '
+              + JSON.stringify(historyGeometry));
+          }
+          for (let index = 0; index < 22; index++) {
+            const y = historyGeometry.top + historyGeometry.height * (0.08 + index * 0.84 / 21);
+            const x1 = historyGeometry.left + historyGeometry.width * 0.12;
+            const x2 = historyGeometry.left + historyGeometry.width * 0.78;
+            await page.mouse.move(x1, y);
+            await page.mouse.down();
+            await page.mouse.move(x2, y + 2, { steps: 2 });
+            await page.mouse.up();
+          }
+          const inkAfterLongSession = await countInk();
+          if (!inkAfterLongSession) throw new Error('The 22-action drawing session produced no visible annotations.');
+          const undoButton = page.getByRole('button', { name: 'Undo', exact: true });
+          const redoButton = page.getByRole('button', { name: 'Redo', exact: true });
+          for (let index = 0; index < 20; index++) {
+            if (await undoButton.isDisabled()) {
+              throw new Error('Undo history ended before the configured 20-step limit.');
+            }
+            await undoButton.click({ timeout: 5000 });
+          }
+          const inkAfterHistoryLimit = await countInk();
+          if (!inkAfterHistoryLimit || !(await undoButton.isDisabled())) {
+            throw new Error('Undo history did not stop at 20 steps while retaining the two oldest edits.');
+          }
+          for (let index = 0; index < 20; index++) {
+            if (await redoButton.isDisabled()) throw new Error('Redo history ended before restoring all 20 retained states.');
+            await redoButton.click({ timeout: 5000 });
+          }
+          const inkAfterLongRedo = await countInk();
+          if (inkAfterLongRedo !== inkAfterLongSession) {
+            throw new Error('Redo did not restore the complete long-session drawing state.');
+          }
+          await page.mouse.move(historyGeometry.left + historyGeometry.width * 0.2,
+            historyGeometry.top + historyGeometry.height * 0.94);
+          await page.mouse.down();
+          await page.mouse.move(historyGeometry.left + historyGeometry.width * 0.7,
+            historyGeometry.top + historyGeometry.height * 0.94, { steps: 2 });
+          await page.mouse.up();
+          if (!(await redoButton.isDisabled())) {
+            throw new Error('A new annotation did not clear the redo stack.');
+          }
+        }
+
         bugCaptureStage = 'draw privacy cover';
+        if (mobileStudio) await toolGroupToggle('privacy').click({ timeout: 5000 });
         await page.locator('.bug-tool-button[data-tool="cover"]').click({ timeout: 5000 });
-        await page.mouse.move(x1, y1);
+        // Selecting Cover changes the help copy and may reflow the workspace.
+        // Re-measure the visible drawing area after that layout change instead
+        // of reusing the Pen coordinates from the previous viewport geometry.
+        await page.waitForTimeout(120);
+        const coverGeometry = await page.evaluate(() => {
+          const canvas = document.querySelector('.bug-editor-drawing');
+          const viewport = document.querySelector('.bug-editor-viewport');
+          const stage = document.querySelector('.bug-editor-stage');
+          const artboard = document.querySelector('.bug-studio-artboard');
+          if (!canvas || !viewport || !stage || !artboard) throw new Error('Cover drawing surface is missing.');
+          const c = canvas.getBoundingClientRect();
+          const v = viewport.getBoundingClientRect();
+          const stageRect = stage.getBoundingClientRect();
+          const artboardRect = artboard.getBoundingClientRect();
+          const visibleLeft = Math.max(c.left, v.left);
+          const visibleTop = Math.max(c.top, v.top);
+          const visibleRight = Math.min(c.right, v.right);
+          const visibleBottom = Math.min(c.bottom, v.bottom);
+          const visibleWidth = Math.max(0, visibleRight - visibleLeft);
+          const visibleHeight = Math.max(0, visibleBottom - visibleTop);
+          if (visibleWidth < 20 || visibleHeight < 20) {
+            throw new Error('Cover surface has no visible drawing area: ' +
+              JSON.stringify({ canvas: { x:c.x, y:c.y, width:c.width, height:c.height },
+                viewport: { x:v.x, y:v.y, width:v.width, height:v.height } }));
+          }
+          const x1 = visibleLeft + Math.min(18, visibleWidth / 5);
+          const y1 = visibleTop + Math.min(18, visibleHeight / 5);
+          const x2 = visibleLeft + Math.min(135, visibleWidth * 0.6);
+          const y2 = visibleTop + Math.min(75, visibleHeight * 0.6);
+          const centerX = (x1 + x2) / 2;
+          const centerY = (y1 + y2) / 2;
+          const rotation = Number(artboard.dataset.rotation || 0);
+          const displayWidth = rotation === 90 || rotation === 270 ? canvas.height : canvas.width;
+          const scale = stageRect.width / Math.max(1, displayWidth);
+          const visualX = (centerX - artboardRect.left - artboardRect.width / 2) / scale;
+          const visualY = (centerY - artboardRect.top - artboardRect.height / 2) / scale;
+          const radians = rotation * Math.PI / 180;
+          const cosine = Math.cos(radians), sine = Math.sin(radians);
+          let imageX = visualX * cosine + visualY * sine;
+          let imageY = -visualX * sine + visualY * cosine;
+          if (artboard.dataset.flipX === 'true') imageX = -imageX;
+          if (artboard.dataset.flipY === 'true') imageY = -imageY;
+          return {
+            x1, y1, x2, y2,
+            sourceWidth: canvas.width,
+            sourceHeight: canvas.height,
+            imageX: imageX + canvas.width / 2,
+            imageY: imageY + canvas.height / 2,
+            rotation,
+            flipX: artboard.dataset.flipX === 'true',
+            flipY: artboard.dataset.flipY === 'true'
+          };
+        });
+        await page.mouse.move(coverGeometry.x1, coverGeometry.y1);
         await page.mouse.down();
-        await page.mouse.move(x2, y2, { steps: 5 });
+        await page.mouse.move(coverGeometry.x2, coverGeometry.y2, { steps: 5 });
         await page.mouse.up();
 
+        bugCaptureStage = 'draw spotlight focus';
+        if (mobileStudio) await toolGroupToggle('focus-frame').click({ timeout: 5000 });
+        await page.locator('.bug-tool-button[data-tool="spotlight"]').click({ timeout: 5000 });
+        await page.waitForTimeout(120);
+        const spotlightGeometry = await page.evaluate(() => {
+          const canvas = document.querySelector('.bug-editor-drawing');
+          const viewport = document.querySelector('.bug-editor-viewport');
+          if (!canvas || !viewport) throw new Error('Spotlight drawing surface is missing.');
+          const c = canvas.getBoundingClientRect();
+          const v = viewport.getBoundingClientRect();
+          const left = Math.max(c.left, v.left);
+          const top = Math.max(c.top, v.top);
+          const width = Math.max(0, Math.min(c.right, v.right) - left);
+          const height = Math.max(0, Math.min(c.bottom, v.bottom) - top);
+          if (width < 20 || height < 20) throw new Error('Spotlight has no visible drawing area.');
+          return {
+            x1: left + Math.min(20, width / 5),
+            y1: top + Math.min(20, height / 5),
+            x2: left + Math.min(150, width * 0.65),
+            y2: top + Math.min(90, height * 0.65)
+          };
+        });
+        await page.mouse.move(spotlightGeometry.x1, spotlightGeometry.y1);
+        await page.mouse.down();
+        await page.mouse.move(spotlightGeometry.x2, spotlightGeometry.y2, { steps: 5 });
+        await page.mouse.up();
+        const layerCountAfterSpotlight = Number(await page.locator('.bug-studio-layer-count').textContent());
+        if (layerCountAfterSpotlight < 3) throw new Error('Spotlight did not create an editable annotation layer.');
+
         bugCaptureStage = 'save annotated screenshot';
-        await page.getByRole('button', { name: 'Use screenshot', exact: true }).click({ timeout: 5000 });
+        const useScreenshotButton = page.getByRole('button', { name: 'Use screenshot', exact: true });
+        const saveButtonBounds = await useScreenshotButton.boundingBox();
+        const saveButtonHitTest = await page.evaluate(bounds => {
+          if (!bounds) return { hit: false, reason: 'Save button has no visible bounds.' };
+          const x = bounds.x + bounds.width / 2;
+          const y = bounds.y + bounds.height / 2;
+          const target = document.elementFromPoint(x, y);
+          const button = Array.from(document.querySelectorAll('.bug-studio-actions button'))
+            .find(node => node.textContent.trim() === 'Use screenshot');
+          const canvas = document.querySelector('.bug-editor-drawing');
+          const viewport = document.querySelector('.bug-editor-viewport');
+          const rect = node => {
+            if (!node) return null;
+            const r = node.getBoundingClientRect();
+            return { x:r.x, y:r.y, width:r.width, height:r.height, bottom:r.bottom };
+          };
+          return {
+            hit: !!button && !!target && (button === target || button.contains(target)),
+            target: target ? target.tagName + (typeof target.className === 'string' ? '.' + target.className.trim().replace(/\\s+/g, '.') : '') : null,
+            button: rect(button),
+            canvas: rect(canvas),
+            viewport: rect(viewport)
+          };
+        }, saveButtonBounds);
+        if (!saveButtonHitTest.hit) {
+          throw new Error('Screenshot canvas overlaps or intercepts the Use screenshot action: ' + JSON.stringify(saveButtonHitTest));
+        }
+        await useScreenshotButton.click({ timeout: 5000 });
         await page.waitForFunction(() => window.__beceBugCaptureTest?.done === true, null, { timeout: 12000 });
         const outcome = await page.evaluate(() => window.__beceBugCaptureTest);
         if (!outcome.captureTargetIsBody || !outcome.hasIgnoreFilter) {
           throw new Error('Capture did not target the app document or exclude capture controls.');
         }
         if (!outcome.payload?.original || !outcome.payload?.annotated
-          || outcome.payload.width > 1280 || outcome.payload.height > 1280) {
+          || outcome.payload.width !== 320 || outcome.payload.height !== 512) {
           throw new Error('Original and annotated compressed images were not returned correctly.');
         }
         if (outcome.payload.screen !== 'shop' || !String(outcome.payload.route || '').includes('#/shop')) {
@@ -1197,7 +1866,7 @@ async function main() {
         if (!outcome.payload.redactedOriginal || !outcome.payload.originalData) {
           throw new Error('Privacy-cover metadata or original image is missing.');
         }
-        const redactionPixel = await page.evaluate(async dataUrl => {
+        const redactionPixel = await page.evaluate(async ({ dataUrl, probe, outputWidth, outputHeight }) => {
           const image = new Image();
           image.src = dataUrl;
           await image.decode();
@@ -1206,10 +1875,29 @@ async function main() {
           surface.height = image.naturalHeight;
           const ctx = surface.getContext('2d');
           ctx.drawImage(image, 0, 0);
-          const pixel = ctx.getImageData(50, 50, 1, 1).data;
-          return pixel[0] > 160 && pixel[0] > pixel[1] * 1.4 && pixel[0] > pixel[2] * 1.4;
-        }, outcome.payload.originalData);
-        if (!redactionPixel) throw new Error('Privacy cover was not baked into the unmarked original.');
+          const dx = (probe.imageX - probe.sourceWidth / 2) * (probe.flipX ? -1 : 1);
+          const dy = (probe.imageY - probe.sourceHeight / 2) * (probe.flipY ? -1 : 1);
+          const radians = probe.rotation * Math.PI / 180;
+          const cosine = Math.cos(radians), sine = Math.sin(radians);
+          const rotatedX = dx * cosine - dy * sine + (probe.rotation % 180 ? probe.sourceHeight : probe.sourceWidth) / 2;
+          const rotatedY = dx * sine + dy * cosine + (probe.rotation % 180 ? probe.sourceWidth : probe.sourceHeight) / 2;
+          const transformedWidth = probe.rotation % 180 ? probe.sourceHeight : probe.sourceWidth;
+          const transformedHeight = probe.rotation % 180 ? probe.sourceWidth : probe.sourceHeight;
+          const x = Math.max(0, Math.min(surface.width - 1,
+            Math.round(rotatedX * outputWidth / transformedWidth)));
+          const y = Math.max(0, Math.min(surface.height - 1,
+            Math.round(rotatedY * outputHeight / transformedHeight)));
+          const pixel = ctx.getImageData(x, y, 1, 1).data;
+          return { x, y, rgba: [...pixel], darkCoverBakedIn: pixel[0] < 85 && pixel[1] < 100 && pixel[2] < 120 };
+        }, {
+          dataUrl: outcome.payload.originalData,
+          probe: coverGeometry,
+          outputWidth: outcome.payload.width,
+          outputHeight: outcome.payload.height
+        });
+        if (!redactionPixel.darkCoverBakedIn) {
+          throw new Error('Privacy cover was not baked into the unmarked original: ' + JSON.stringify(redactionPixel));
+        }
 
         bugCaptureStage = 'open and navigate saved screenshot viewer';
         await page.evaluate(() => {
@@ -1242,6 +1930,68 @@ async function main() {
         });
         const viewerZoomAfter = await viewerStage.evaluate(node => node.style.transform);
         if (viewerZoomBefore === viewerZoomAfter) throw new Error('Bug screenshot viewer did not support pinch zoom.');
+
+        bugCaptureStage = 'draggable before-and-after comparison';
+        const compareButton = viewer.getByRole('button', { name: 'Compare slider', exact: true });
+        await compareButton.click({ timeout: 5000 });
+        const compareControls = viewer.locator('.bug-viewer-compare-controls');
+        const compareWrap = viewer.locator('.bug-image-viewer-compare');
+        if (!(await compareControls.isVisible()) || await compareWrap.evaluate(node => node.hidden)) {
+          throw new Error('Before-and-after comparison did not open.');
+        }
+        const compareSlider = viewer.locator('.bug-viewer-compare-slider');
+        await compareSlider.evaluate(node => {
+          node.value = '72';
+          node.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        const compareState = await page.evaluate(() => ({
+          clipPath: document.querySelector('.bug-image-viewer-compare-original')?.style.clipPath || '',
+          divider: document.querySelector('.bug-image-viewer-compare-divider')?.style.left || '',
+          label: document.querySelector('.bug-viewer-compare-readout')?.textContent || '',
+          originalSource: document.querySelector('.bug-image-viewer-compare-original')?.getAttribute('src') || '',
+          markedSource: document.querySelector('.bug-image-viewer-compare-marked')?.getAttribute('src') || ''
+        }));
+        if (!compareState.clipPath.includes('28%') || compareState.divider !== '72%'
+          || compareState.label !== '72% original'
+          || !compareState.originalSource.startsWith('data:image/jpeg;base64,')
+          || !compareState.markedSource.startsWith('data:image/jpeg;base64,')) {
+          throw new Error('Before-and-after divider did not update both screenshot layers: ' + JSON.stringify(compareState));
+        }
+        await viewer.getByRole('button', { name: /^Original/ }).click({ timeout: 5000 });
+        if (await compareControls.isVisible()) throw new Error('Switching to Original did not exit comparison mode.');
+        await viewer.getByRole('button', { name: 'Marked-up', exact: true }).click({ timeout: 5000 });
+
+        bugCaptureStage = 'side-by-side screenshot comparison';
+        await viewer.getByRole('button', { name: 'Side by side', exact: true }).click({ timeout: 5000 });
+        const sideBySide = viewer.locator('.bug-image-viewer-side-by-side');
+        if (!(await sideBySide.isVisible()) || await compareControls.isVisible()) {
+          throw new Error('Side-by-side comparison did not open.');
+        }
+        const sideBySideState = await page.evaluate(() => {
+          const wrap = document.querySelector('.bug-image-viewer-side-by-side');
+          const original = document.querySelector('.bug-image-viewer-side-image');
+          const marked = document.querySelectorAll('.bug-image-viewer-side-image')[1];
+          const rect = node => node ? node.getBoundingClientRect() : null;
+          return {
+            panes: document.querySelectorAll('.bug-image-viewer-side-pane').length,
+            originalSrc: original && original.getAttribute('src') || '',
+            markedSrc: marked && marked.getAttribute('src') || '',
+            originalRect: rect(original),
+            markedRect: rect(marked),
+            stageRect: rect(document.querySelector('.bug-image-viewer-stage')),
+            wrapHidden: !wrap || wrap.hidden
+          };
+        });
+        if (sideBySideState.panes !== 2 || sideBySideState.wrapHidden
+          || !sideBySideState.originalSrc.startsWith('data:image/jpeg;base64,')
+          || !sideBySideState.markedSrc.startsWith('data:image/jpeg;base64,')
+          || !sideBySideState.originalRect || !sideBySideState.markedRect
+          || sideBySideState.markedRect.x <= sideBySideState.originalRect.x) {
+          throw new Error('Side-by-side viewer did not show both screenshot versions in separate panes: ' + JSON.stringify(sideBySideState));
+        }
+        await viewer.getByRole('button', { name: 'Marked-up', exact: true }).click({ timeout: 5000 });
+        if (await sideBySide.isVisible()) throw new Error('Switching back to Marked-up did not close side-by-side view.');
+
         await viewer.locator('.bug-image-viewer-head button').click();
         await viewer.waitFor({ state: 'detached', timeout: 5000 });
 
@@ -1267,6 +2017,1054 @@ async function main() {
       }
 
       await context.close();
+    }
+
+    // Exercise the private, offline Screenshot Studio project library without
+    // touching a Firebase player account. Firebase SDK loading is stubbed in this
+    // isolated browser context; the editor must use its device-guest project space.
+    {
+      const projectContext = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 2,
+        isMobile: true,
+        hasTouch: true,
+        reducedMotion: 'reduce',
+        serviceWorkers: 'block',
+        acceptDownloads: true,
+      });
+      const projectPage = await projectContext.newPage();
+      projectPage.on('pageerror', error => report.pageErrors.push({
+        viewport: 'project-library-phone-390', message: String(error), stack: error.stack || '',
+      }));
+      projectPage.on('console', message => {
+        if (message.type() === 'error') report.consoleErrors.push({
+          viewport: 'project-library-phone-390', message: message.text().slice(0, 500),
+        });
+      });
+      let projectStage = 'project library test initialization';
+      try {
+        await projectPage.route('https://www.gstatic.com/firebasejs/**', route =>
+          route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
+        await projectPage.goto(BASE + '/#/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await projectPage.waitForFunction(() => window.BeceBugCapture
+          && typeof window.BeceBugCapture.editFile === 'function', null, { timeout: 30000 });
+        await projectPage.evaluate(() => {
+          // Isolate IndexedDB projects from real player identities in this QA page.
+          window.firebase = null;
+          const canvas = document.createElement('canvas');
+          canvas.width = 640;
+          canvas.height = 400;
+          const context = canvas.getContext('2d');
+          context.fillStyle = '#eef2f7';
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.fillStyle = '#2563eb';
+          context.fillRect(30, 30, 120, 70);
+          const data = canvas.toDataURL('image/png');
+          const bytes = Uint8Array.from(atob(data.split(',')[1]), character => character.charCodeAt(0));
+          const file = new File([bytes], 'local-project-qa.png', { type: 'image/png' });
+          window.BeceBugCapture.editFile(file, () => {}, () => {});
+        });
+        await projectPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
+        projectStage = 'open the local project library';
+        const projectsButton = projectPage.getByRole('button', { name: 'Open local screenshot project library' });
+        await projectsButton.click({ timeout: 5000 });
+        await projectPage.locator('.bug-project-library-overlay').waitFor({ state: 'visible', timeout: 5000 });
+        const emptyLibrary = await projectPage.locator('.bug-project-library-card > .bug-project-library-list .bug-project-library-empty').textContent();
+        const signedOutCloudInfo = await projectPage.locator('.bug-project-cloud-panel .bug-project-library-notice').textContent();
+        const cloudDisclosureOpen = await projectPage.locator('.bug-project-cloud-disclosure').evaluate(node => node.open);
+        if (!emptyLibrary || !emptyLibrary.includes('Your saved screenshots will appear here')) {
+          throw new Error('A fresh local project library should show a friendly empty state: ' + String(emptyLibrary));
+        }
+        if (!signedOutCloudInfo || !signedOutCloudInfo.includes('Sign in to back up projects')
+          || !signedOutCloudInfo.includes('not uploaded automatically') || cloudDisclosureOpen) {
+          throw new Error('Cloud settings should be collapsed initially and explain that local projects are not automatically uploaded.');
+        }
+        await projectPage.locator('.bug-project-library-head button').click();
+        const drawGroup = projectPage.locator('.bug-studio-tool-group[data-group="essentials"] .bug-studio-tool-group-toggle');
+        projectStage = 're-edit saved project and create a separate draft';
+        await drawGroup.click({ timeout: 5000 });
+        const pen = projectPage.locator('.bug-tool-button[data-tool="pen"]');
+        await pen.click({ timeout: 5000 });
+        const drawOnCanvas = async (offset = 0) => {
+          const area = await projectPage.evaluate(() => {
+            const canvas = document.querySelector('.bug-editor-drawing');
+            const viewport = document.querySelector('.bug-editor-viewport');
+            if (!canvas || !viewport) throw new Error('Project test drawing surface is missing.');
+            const c = canvas.getBoundingClientRect();
+            const v = viewport.getBoundingClientRect();
+            const left = Math.max(c.left, v.left);
+            const top = Math.max(c.top, v.top);
+            const right = Math.min(c.right, v.right);
+            const bottom = Math.min(c.bottom, v.bottom);
+            if (right - left < 60 || bottom - top < 40) {
+              throw new Error('Project test drawing surface is not visible: ' + JSON.stringify({ c, v }));
+            }
+            return { x: left + (right - left) * 0.25, y: top + (bottom - top) * 0.35 };
+          });
+          await projectPage.mouse.move(area.x, area.y + offset);
+          await projectPage.mouse.down();
+          await projectPage.mouse.move(area.x + 65, area.y + 45 + offset, { steps: 6 });
+          await projectPage.mouse.up();
+          await projectPage.waitForTimeout(1000);
+        };
+        projectStage = 'draw the first stroke and wait for auto-save';
+        await drawOnCanvas();
+        await projectsButton.click({ timeout: 5000 });
+        await projectPage.locator('.bug-project-library-row').first().waitFor({ state: 'visible', timeout: 8000 });
+        let projectRows = projectPage.locator('.bug-project-library-row');
+        if (await projectRows.count() !== 1
+          || !(await projectRows.first().textContent()).includes('Auto-saved draft')
+          || await projectRows.first().locator('.bug-project-thumbnail').count() !== 1) {
+          throw new Error('The edited screenshot should appear as a private auto-saved project card with a preview.');
+        }
+        await projectRows.first().getByRole('button', { name: 'Open', exact: true }).click();
+        await projectPage.locator('.bug-studio-layer-count').waitFor({ state: 'visible', timeout: 8000 });
+        await projectPage.waitForFunction(() =>
+          Number(document.querySelector('.bug-studio-layer-count')?.textContent || 0) === 1,
+          null, { timeout: 8000 });
+        const firstLayerInk = await projectPage.locator('.bug-editor-drawing').evaluate(canvas => {
+          const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+          let count = 0;
+          for (let index = 3; index < pixels.length; index += 4) if (pixels[index] > 0) count++;
+          return count;
+        });
+        if (!firstLayerInk) throw new Error('Reopening the automatic draft did not restore its editable drawing.');
+        await projectsButton.click({ timeout: 5000 });
+        projectStage = 'save named manual project version';
+        await projectPage.getByLabel('Project name').fill('QA local project');
+        await projectPage.getByRole('button', { name: 'Save project', exact: true }).click({ timeout: 5000 });
+        await projectPage.waitForFunction(() =>
+          Array.from(document.querySelectorAll('.bug-project-library-details span'))
+            .some(node => node.textContent.includes('Saved · v1')),
+          null, { timeout: 8000 });
+        await projectPage.locator('.bug-project-library-head button').click();
+        await drawGroup.click({ timeout: 5000 });
+        await pen.click({ timeout: 5000 });
+        await drawOnCanvas(24);
+        await projectsButton.click({ timeout: 5000 });
+        await projectPage.waitForFunction(() => document.querySelectorAll('.bug-project-library-row').length === 2,
+          null, { timeout: 8000 });
+        const versionedRows = await projectPage.locator('.bug-project-library-details').allTextContents();
+        if (!versionedRows.some(text => text.includes('Saved · v1'))
+          || !versionedRows.some(text => text.includes('Auto-saved draft'))) {
+          throw new Error('Editing a saved project must preserve its manual version and create a separate draft: ' + JSON.stringify(versionedRows));
+        }
+        projectStage = 'export and re-import editable project';
+        const downloadPromise = projectPage.waitForEvent('download', { timeout: 8000 });
+        await projectPage.getByRole('button', { name: 'Export project', exact: true }).click({ timeout: 5000 });
+        const projectDownload = await downloadPromise;
+        const projectFilePath = await projectDownload.path();
+        if (!projectDownload.suggestedFilename().endsWith('.beceproject') || !projectFilePath) {
+          throw new Error('Editable project export did not create a .beceproject file.');
+        }
+        const importInput = projectPage.locator('.bug-project-library-actions input[type="file"]');
+        await importInput.setInputFiles(projectFilePath);
+        await projectPage.locator('.bug-project-library-overlay').waitFor({ state: 'detached', timeout: 8000 });
+        await projectPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 8000 });
+        await projectsButton.click({ timeout: 5000 });
+        await projectPage.waitForFunction(() =>
+          document.querySelectorAll('.bug-project-library-row').length === 3,
+          null, { timeout: 8000 });
+        projectRows = projectPage.locator('.bug-project-library-row');
+        if (!(await projectRows.allTextContents()).some(text => text.includes('Saved · v1'))) {
+          throw new Error('The imported editable project did not appear in the current device library.');
+        }
+
+        projectStage = 'check per-player local-library privacy';
+        // A different player UID on this browser must see a separate private library.
+        await projectPage.evaluate(() => {
+          window.firebase = { auth: () => ({ currentUser: { uid: 'qa-isolated-other-player' } }) };
+        });
+        await projectPage.locator('.bug-project-library-head button').click();
+        await projectsButton.click({ timeout: 5000 });
+        const otherPlayerLocalLibrary = projectPage.locator('.bug-project-local-list');
+        await otherPlayerLocalLibrary.locator('.bug-project-library-empty').waitFor({ state: 'visible', timeout: 5000 });
+        const otherPlayerLibrary = await otherPlayerLocalLibrary.locator('.bug-project-library-empty').textContent();
+        const otherPlayerProjectCount = await otherPlayerLocalLibrary.locator('.bug-project-library-row').count();
+        if (!otherPlayerLibrary || !otherPlayerLibrary.includes('Your saved screenshots will appear here') || otherPlayerProjectCount !== 0) {
+          throw new Error('A different player UID could see another player’s local screenshot projects.');
+        }
+        await projectPage.locator('.bug-project-library-head button').click();
+        await projectPage.evaluate(() => { window.firebase = null; });
+        await projectsButton.click({ timeout: 5000 });
+        await projectPage.waitForFunction(() => document.querySelectorAll('.bug-project-library-row').length === 3,
+          null, { timeout: 8000 });
+        projectRows = projectPage.locator('.bug-project-library-row');
+
+        projectStage = 'check concurrent revision-conflict handling';
+        // Simulate a second tab committing a newer revision of the autosaved draft.
+        const draftRow = projectRows.filter({ hasText: 'Auto-saved draft' }).first();
+        if (await draftRow.count() !== 1) throw new Error('The local draft required for conflict testing is missing.');
+        const staleDraftId = await draftRow.getAttribute('data-project-id');
+        if (!staleDraftId) throw new Error('The saved draft does not expose its project-record ID to the test.');
+        await draftRow.getByRole('button', { name: 'Open', exact: true }).click();
+        await projectPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 8000 });
+        await projectPage.evaluate(async id => {
+          const database = await new Promise((resolve, reject) => {
+            const request = indexedDB.open('bece-hub-screenshot-projects', 1);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error || new Error('Could not open the QA project database.'));
+          });
+          try {
+            await new Promise((resolve, reject) => {
+              const transaction = database.transaction('projects', 'readwrite');
+              const store = transaction.objectStore('projects');
+              const request = store.get(id);
+              request.onsuccess = () => {
+                const record = request.result;
+                if (!record) {
+                  transaction.abort();
+                  reject(new Error('The project record disappeared during the conflict test.'));
+                  return;
+                }
+                record.revisionToken = 'rev-simulated-second-tab-token';
+                record.updatedAt = Date.now() + 50000;
+                store.put(record);
+              };
+              transaction.oncomplete = resolve;
+              transaction.onerror = () => reject(transaction.error || new Error('The simulated second-tab update failed.'));
+              transaction.onabort = () => reject(transaction.error || new Error('The simulated second-tab update was aborted.'));
+            });
+          } finally {
+            database.close();
+          }
+        }, staleDraftId);
+        await drawGroup.click({ timeout: 5000 });
+        await pen.click({ timeout: 5000 });
+        await drawOnCanvas(52);
+        await projectPage.waitForFunction(() =>
+          (document.querySelector('.bug-studio-note')?.textContent || '').includes('changed in another tab'),
+          null, { timeout: 8000 });
+        await projectsButton.click({ timeout: 5000 });
+        await projectPage.getByLabel('Project name').fill('QA conflict recovery');
+        await projectPage.getByRole('button', { name: 'Save project', exact: true }).click({ timeout: 5000 });
+        await projectPage.waitForFunction(() =>
+          Array.from(document.querySelectorAll('.bug-project-library-details span'))
+            .some(node => node.textContent.includes('Saved · v2')),
+          null, { timeout: 8000 });
+        const secondTabStillWon = await projectPage.evaluate(async id => {
+          const database = await new Promise((resolve, reject) => {
+            const request = indexedDB.open('bece-hub-screenshot-projects', 1);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+          try {
+            return await new Promise((resolve, reject) => {
+              const transaction = database.transaction('projects', 'readonly');
+              const request = transaction.objectStore('projects').get(id);
+              request.onsuccess = () => resolve(request.result?.revisionToken === 'rev-simulated-second-tab-token');
+              request.onerror = () => reject(request.error);
+            });
+          } finally {
+            database.close();
+          }
+        }, staleDraftId);
+        if (!secondTabStillWon) {
+          throw new Error('The stale editor overwrote the newer revision written by the simulated second tab.');
+        }
+        report.screenshotProjectChecks.push({
+          viewport: 'phone-390',
+          emptyLibrary: true,
+          autosavedDraft: true,
+          reopenedEditableLayer: true,
+          numberedManualVersion: true,
+          editPreservesPreviousVersion: true,
+          editableProjectExport: true,
+          projectImport: true,
+          playerLibraryIsolation: true,
+          concurrentRevisionConflictDetected: true,
+          conflictingEditsSavedAsSeparateVersion: true,
+          newerTabRevisionPreserved: true,
+        });
+        console.log('Screenshot project library passed — phone-390');
+      } catch (error) {
+        let diagnostic = {};
+        try {
+          diagnostic = await projectPage.evaluate(() => ({
+            rows: [...document.querySelectorAll('.bug-project-library-row')].map(row => row.innerText.slice(0, 180)),
+            notice: document.querySelector('.bug-project-library-overlay .bug-project-library-notice')?.textContent || '',
+            editorOpen: !!document.querySelector('.bug-editor-overlay'),
+            libraryOpen: !!document.querySelector('.bug-project-library-overlay'),
+            layerCount: document.querySelector('.bug-studio-layer-count')?.textContent || '',
+            projectName: document.querySelector('[aria-label="Project name"]')?.value || '',
+            note: document.querySelector('.bug-studio-note')?.textContent || ''
+          }));
+          const failureShot = path.join('artifacts/ui-audit/screenshots/phone-390', 'project-library-failure.png');
+          fs.mkdirSync(path.dirname(failureShot), { recursive: true });
+          await projectPage.screenshot({ path: failureShot, fullPage: true, animations: 'disabled' });
+          report.screenshots.push(failureShot);
+        } catch {}
+        report.failures.push('phone-390/project-library [' + projectStage + ']: ' + String(error)
+          + ' · state=' + JSON.stringify(diagnostic));
+      } finally {
+        await projectContext.close();
+      }
+    }
+
+    // Ensure privacy masks, image adjustments and rotation survive a project
+    // save/reopen cycle and are still baked into the privacy-safe report original.
+    {
+      const privacyContext = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 2,
+        isMobile: true,
+        hasTouch: true,
+        reducedMotion: 'reduce',
+        serviceWorkers: 'block',
+      });
+      const privacyPage = await privacyContext.newPage();
+      privacyPage.on('pageerror', error => report.pageErrors.push({
+        viewport: 'project-privacy-phone-390', message: String(error), stack: error.stack || '',
+      }));
+      try {
+        await privacyPage.route('https://www.gstatic.com/firebasejs/**', route =>
+          route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
+        await privacyPage.goto(BASE + '/#/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await privacyPage.waitForFunction(() => window.BeceBugCapture
+          && typeof window.BeceBugCapture.editFile === 'function', null, { timeout: 30000 });
+        await privacyPage.evaluate(() => {
+          window.firebase = null;
+          const canvas = document.createElement('canvas');
+          canvas.width = 640;
+          canvas.height = 400;
+          const context = canvas.getContext('2d');
+          context.fillStyle = '#f7f7f7';
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.fillStyle = '#ef4444';
+          context.fillRect(220, 120, 200, 160);
+          const data = canvas.toDataURL('image/png');
+          const bytes = Uint8Array.from(atob(data.split(',')[1]), character => character.charCodeAt(0));
+          window.__privacyProjectResult = null;
+          const file = new File([bytes], 'privacy-project-qa.png', { type: 'image/png' });
+          window.BeceBugCapture.editFile(file, result => {
+            window.__privacyProjectResult = {
+              originalData: result.originalData,
+              annotatedData: result.annotatedData,
+              redactedOriginal: result.redactedOriginal,
+            };
+          }, () => {});
+        });
+        await privacyPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
+        await privacyPage.locator('.bug-studio-tool-group[data-group="privacy"] .bug-studio-tool-group-toggle')
+          .click({ timeout: 5000 });
+        await privacyPage.locator('.bug-tool-button[data-tool="cover"]').click({ timeout: 5000 });
+        const coverArea = await privacyPage.evaluate(() => {
+          const canvas = document.querySelector('.bug-editor-drawing');
+          const viewport = document.querySelector('.bug-editor-viewport');
+          if (!canvas || !viewport) throw new Error('Privacy project canvas is missing.');
+          const c = canvas.getBoundingClientRect(), v = viewport.getBoundingClientRect();
+          const left = Math.max(c.left, v.left), top = Math.max(c.top, v.top);
+          const width = Math.min(c.right, v.right) - left;
+          const height = Math.min(c.bottom, v.bottom) - top;
+          if (width < 60 || height < 40) throw new Error('Privacy project canvas is not visible.');
+          return {
+            x1: left + width * 0.32, y1: top + height * 0.32,
+            x2: left + width * 0.68, y2: top + height * 0.68,
+          };
+        });
+        await privacyPage.mouse.move(coverArea.x1, coverArea.y1);
+        await privacyPage.mouse.down();
+        await privacyPage.mouse.move(coverArea.x2, coverArea.y2, { steps: 6 });
+        await privacyPage.mouse.up();
+        await privacyPage.waitForFunction(() =>
+          Number(document.querySelector('.bug-studio-layer-count')?.textContent || 0) === 1,
+          null, { timeout: 5000 });
+        const lockedMaskCount = await privacyPage.locator('.bug-studio-layer-action[title="Privacy layers are locked on"]').count();
+        if (lockedMaskCount !== 1) throw new Error('Privacy cover should remain locked on as a protected editable layer.');
+
+        await privacyPage.getByRole('button', { name: 'Adjust image', exact: true }).click({ timeout: 5000 });
+        await privacyPage.getByRole('button', { name: 'Rotate +90°', exact: true }).click({ timeout: 5000 });
+        await privacyPage.locator('input[aria-label="Image brightness"]').evaluate(input => {
+          input.value = '120';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        await privacyPage.locator('input[aria-label="Image contrast"]').evaluate(input => {
+          input.value = '110';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        const beforeSaveAdjustments = await privacyPage.evaluate(() => ({
+          brightnessInput: document.querySelector('input[aria-label="Image brightness"]')?.value,
+          contrastInput: document.querySelector('input[aria-label="Image contrast"]')?.value,
+          previewFilter: document.querySelector('.bug-editor-image')?.style.filter,
+        }));
+        if (beforeSaveAdjustments.brightnessInput !== '120'
+          || beforeSaveAdjustments.contrastInput !== '110'
+          || !/brightness\(120%\)/.test(beforeSaveAdjustments.previewFilter)
+          || !/contrast\(110%\)/.test(beforeSaveAdjustments.previewFilter)) {
+          throw new Error('Image adjustment controls did not update the preview before saving: ' + JSON.stringify(beforeSaveAdjustments));
+        }
+        await privacyPage.locator('.bug-studio-projects-button').click({ timeout: 5000 });
+        await privacyPage.getByLabel('Project name').fill('Privacy and adjustments QA');
+        await privacyPage.getByRole('button', { name: 'Save project', exact: true }).click({ timeout: 5000 });
+        await privacyPage.waitForFunction(() =>
+          Array.from(document.querySelectorAll('.bug-project-library-details span'))
+            .some(node => node.textContent.includes('Saved · v1')),
+          null, { timeout: 8000 });
+        await privacyPage.locator('.bug-project-library-head button').click();
+        await privacyPage.getByRole('button', { name: 'Close', exact: true }).click({ timeout: 5000 });
+        await privacyPage.locator('.bug-editor-overlay').waitFor({ state: 'detached', timeout: 8000 });
+
+        await privacyPage.evaluate(() => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 640; canvas.height = 400;
+          const context = canvas.getContext('2d');
+          context.fillStyle = '#f7f7f7'; context.fillRect(0, 0, 640, 400);
+          context.fillStyle = '#ef4444'; context.fillRect(220, 120, 200, 160);
+          const data = canvas.toDataURL('image/png');
+          const bytes = Uint8Array.from(atob(data.split(',')[1]), character => character.charCodeAt(0));
+          const file = new File([bytes], 'privacy-project-reopen-qa.png', { type: 'image/png' });
+          window.BeceBugCapture.editFile(file, result => {
+            window.__privacyProjectResult = {
+              originalData: result.originalData,
+              annotatedData: result.annotatedData,
+              redactedOriginal: result.redactedOriginal,
+            };
+          }, () => {});
+        });
+        await privacyPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
+        await privacyPage.locator('.bug-studio-projects-button').click({ timeout: 5000 });
+        const savedPrivacyRow = privacyPage.locator('.bug-project-library-row').filter({ hasText: 'Privacy and adjustments QA' });
+        await savedPrivacyRow.waitFor({ state: 'visible', timeout: 8000 });
+        await savedPrivacyRow.getByRole('button', { name: 'Open', exact: true }).click({ timeout: 5000 });
+        await privacyPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 8000 });
+        const restored = await privacyPage.evaluate(() => {
+          const artboard = document.querySelector('.bug-studio-artboard');
+          const image = document.querySelector('.bug-editor-image');
+          const brightness = document.querySelector('input[aria-label="Image brightness"]');
+          const contrast = document.querySelector('input[aria-label="Image contrast"]');
+          return {
+            rotation: artboard && artboard.dataset.rotation,
+            brightness: image && getComputedStyle(image).filter,
+            styleFilter: image && image.style.filter,
+            brightnessInput: brightness && brightness.value,
+            contrastInput: contrast && contrast.value,
+            layerCount: Number(document.querySelector('.bug-studio-layer-count')?.textContent || 0),
+            lockedMaskCount: document.querySelectorAll('.bug-studio-layer-action[title="Privacy layers are locked on"]').length,
+          };
+        });
+        if (restored.rotation !== '90'
+          || restored.brightnessInput !== '120' || restored.contrastInput !== '110'
+          || !/brightness\(120%\)/.test(restored.styleFilter)
+          || !/contrast\(110%\)/.test(restored.styleFilter)
+          || restored.layerCount !== 1 || restored.lockedMaskCount !== 1) {
+          throw new Error('Project reopen did not restore the privacy mask and image edits: ' + JSON.stringify(restored));
+        }
+        await privacyPage.getByRole('button', { name: 'Use screenshot', exact: true }).click({ timeout: 5000 });
+        await privacyPage.waitForFunction(() => !!window.__privacyProjectResult?.originalData, null, { timeout: 15000 });
+        const redaction = await privacyPage.evaluate(async () => {
+          const result = window.__privacyProjectResult;
+          const image = new Image();
+          image.src = result.originalData;
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+          const context = canvas.getContext('2d');
+          context.drawImage(image, 0, 0);
+          const pixel = context.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data;
+          return {
+            flag: result.redactedOriginal === true,
+            center: [pixel[0], pixel[1], pixel[2]],
+          };
+        });
+        if (!redaction.flag || redaction.center[0] > 80 || redaction.center[1] > 80 || redaction.center[2] > 80) {
+          throw new Error('Privacy mask was not baked into the privacy-safe original after project reopen: ' + JSON.stringify(redaction));
+        }
+        report.screenshotProjectChecks.push({
+          viewport: 'phone-390',
+          privacyMaskReopenedAsEditableLockedLayer: true,
+          rotationAndFiltersRestored: true,
+          privacyMaskBakedIntoSafeOriginalAfterReopen: true,
+        });
+        console.log('Screenshot project privacy recovery passed — phone-390');
+      } catch (error) {
+        report.failures.push('phone-390/project-privacy-recovery: ' + String(error));
+      } finally {
+        await privacyContext.close();
+      }
+    }
+
+    // Verify built-in reusable annotation templates in a non-Owner browser.
+    // This isolates the template picker from all live player accounts and shared data.
+    {
+      const templateContext = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 2,
+        isMobile: true,
+        hasTouch: true,
+        reducedMotion: 'reduce',
+        serviceWorkers: 'block',
+      });
+      const templatePage = await templateContext.newPage();
+      templatePage.on('pageerror', error => report.pageErrors.push({
+        viewport: 'template-library-phone-390', message: String(error), stack: error.stack || '',
+      }));
+      try {
+        await templatePage.route('https://www.gstatic.com/firebasejs/**', route =>
+          route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
+        await templatePage.goto(BASE + '/#/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await templatePage.waitForFunction(() => window.BeceBugCapture
+          && typeof window.BeceBugCapture.editFile === 'function', null, { timeout: 30000 });
+        await templatePage.evaluate(() => {
+          window.firebase = null;
+          if (typeof S !== 'undefined') {
+            S.db = null;
+            S.uid = '';
+            S.isOwner = false;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = 640;
+          canvas.height = 400;
+          const context = canvas.getContext('2d');
+          context.fillStyle = '#f0f4f8';
+          context.fillRect(0, 0, 640, 400);
+          const data = canvas.toDataURL('image/png');
+          const bytes = Uint8Array.from(atob(data.split(',')[1]), character => character.charCodeAt(0));
+          const file = new File([bytes], 'builtin-templates-qa.png', { type: 'image/png' });
+          window.BeceBugCapture.editFile(file, () => {}, () => {});
+        });
+        await templatePage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
+        const templatesButton = templatePage.getByRole('button', { name: 'Open screenshot templates' });
+        await templatesButton.click({ timeout: 5000 });
+        await templatePage.locator('.bug-template-library-row').first().waitFor({ state: 'visible', timeout: 5000 });
+        if (await templatePage.locator('.bug-template-library-row').count() !== 3) {
+          throw new Error('A non-Owner library should show the three built-in templates only.');
+        }
+        if (await templatePage.locator('.bug-template-save-button').count() !== 0) {
+          throw new Error('A non-Owner should not see the shared-template publishing control.');
+        }
+        const applyBuiltIn = async name => {
+          const row = templatePage.locator('.bug-template-library-row').filter({ hasText: name });
+          await row.getByRole('button', { name: 'Apply', exact: true }).click({ timeout: 5000 });
+          await templatePage.locator('.bug-template-library-overlay').waitFor({ state: 'detached', timeout: 5000 });
+        };
+        await applyBuiltIn('Highlight a problem');
+        let layerCount = Number(await templatePage.locator('.bug-studio-layer-count').textContent());
+        if (layerCount !== 3) throw new Error('The problem highlight template should add three editable layers.');
+        await templatesButton.click({ timeout: 5000 });
+        await applyBuiltIn('Step by step');
+        layerCount = Number(await templatePage.locator('.bug-studio-layer-count').textContent());
+        if (layerCount !== 9) throw new Error('The step-by-step template should add six layers without replacing existing ones.');
+        await templatesButton.click({ timeout: 5000 });
+        await applyBuiltIn('Focus area');
+        layerCount = Number(await templatePage.locator('.bug-studio-layer-count').textContent());
+        if (layerCount !== 10) throw new Error('The focus template should add one editable spotlight layer.');
+        const privacyLayerCount = await templatePage.locator('.bug-studio-layer-action[title="Privacy layers are locked on"]').count();
+        if (privacyLayerCount !== 0) throw new Error('Built-in reusable templates must not apply privacy masks to unrelated screenshots.');
+        report.screenshotTemplateChecks.push({
+          viewport: 'phone-390',
+          threeBuiltInsAvailable: true,
+          problemHighlightAddsEditableLayers: true,
+          stepByStepAddsEditableLayers: true,
+          focusAreaAddsEditableSpotlight: true,
+          templatesApplyAdditively: true,
+          privacyMasksExcluded: true,
+          ownerPublishingControlHiddenForPlayer: true,
+        });
+        console.log('Screenshot template library passed — phone-390');
+      } catch (error) {
+        report.failures.push('phone-390/template-library: ' + String(error));
+      } finally {
+        await templateContext.close();
+      }
+    }
+
+    // Verify the Owner publishing flow with an isolated role and mock Firestore
+    // client. No Firebase account or live document is created by this browser test.
+    {
+      const ownerTemplateContext = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 2,
+        isMobile: true,
+        hasTouch: true,
+        reducedMotion: 'reduce',
+        serviceWorkers: 'block',
+      });
+      const ownerTemplatePage = await ownerTemplateContext.newPage();
+      ownerTemplatePage.on('pageerror', error => report.pageErrors.push({
+        viewport: 'owner-template-mock-phone-390', message: String(error), stack: error.stack || '',
+      }));
+      try {
+        await ownerTemplatePage.route('https://www.gstatic.com/firebasejs/**', route =>
+          route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
+        await ownerTemplatePage.goto(BASE + '/#/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await ownerTemplatePage.waitForFunction(() => window.BeceBugCapture
+          && typeof window.BeceBugCapture.editFile === 'function', null, { timeout: 30000 });
+        await ownerTemplatePage.evaluate(() => {
+          window.firebase = null;
+          if (typeof S !== 'undefined') {
+            S.db = null;
+            S.uid = '';
+            S.isOwner = false;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = 640;
+          canvas.height = 400;
+          const context = canvas.getContext('2d');
+          context.fillStyle = '#f0f4f8';
+          context.fillRect(0, 0, 640, 400);
+          const data = canvas.toDataURL('image/png');
+          const bytes = Uint8Array.from(atob(data.split(',')[1]), character => character.charCodeAt(0));
+          const file = new File([bytes], 'owner-template-mock-qa.png', { type: 'image/png' });
+          window.BeceBugCapture.editFile(file, () => {}, () => {});
+        });
+        await ownerTemplatePage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
+        await ownerTemplatePage.getByRole('button', { name: 'Open screenshot templates' }).click({ timeout: 5000 });
+        await ownerTemplatePage.locator('.bug-template-library-row').first().waitFor({ state: 'visible', timeout: 5000 });
+        const firstBuiltIn = ownerTemplatePage.locator('.bug-template-library-row').filter({ hasText: 'Highlight a problem' });
+        await firstBuiltIn.getByRole('button', { name: 'Apply', exact: true }).click({ timeout: 5000 });
+        await ownerTemplatePage.locator('.bug-template-library-overlay').waitFor({ state: 'detached', timeout: 5000 });
+        await ownerTemplatePage.evaluate(() => {
+          window.__ownerTemplateWrites = [];
+          window.__mockOwnerTemplates = [];
+          const mockCollection = {
+            where() { return this; },
+            limit() { return this; },
+            get: async () => ({
+              forEach(callback) {
+                window.__mockOwnerTemplates.forEach(record => callback({
+                  id: record.id,
+                  data: () => record.data
+                }));
+              }
+            }),
+            add: async data => {
+              window.__ownerTemplateWrites.push({
+                collection: 'screenshotTemplates',
+                data: JSON.parse(JSON.stringify(data, (key, value) => value && value.__serverTimestamp === true ? 'SERVER_TIMESTAMP_FIXTURE' : value))
+              });
+              window.__mockOwnerTemplates.push({ id: 'mock-owner-template-1', data: { ...data } });
+              return { id: 'mock-owner-template-1' };
+            },
+            doc: id => ({
+              update: async data => {
+                window.__ownerTemplateWrites.push({ id, update: data });
+                const record = window.__mockOwnerTemplates.find(item => item.id === id);
+                if (record) Object.assign(record.data, data);
+              },
+              delete: async () => {
+                window.__ownerTemplateWrites.push({ id, deleted: true });
+                window.__mockOwnerTemplates = window.__mockOwnerTemplates.filter(item => item.id !== id);
+              }
+            })
+          };
+          window.__mockOwnerDb = { collection: name => {
+            if (name !== 'screenshotTemplates') throw new Error('Unexpected mock collection: ' + name);
+            return mockCollection;
+          }};
+          window.BECE_STAFF_CONTEXT = () => ({
+            db: window.__mockOwnerDb,
+            uid: 'isolated-owner-role-fixture',
+            isOwner: true
+          });
+          window.firebase = {
+            firestore: {
+              FieldValue: {
+                serverTimestamp: () => ({ __serverTimestamp: true })
+              }
+            }
+          };
+        });
+        await ownerTemplatePage.getByRole('button', { name: 'Open screenshot templates' }).click({ timeout: 5000 });
+        const saveOwnerTemplate = ownerTemplatePage.getByRole('button', { name: 'Share template with players', exact: true });
+        await saveOwnerTemplate.waitFor({ state: 'visible', timeout: 5000 });
+        if (await saveOwnerTemplate.isDisabled()) throw new Error('An active isolated Owner fixture should be able to publish a template.');
+        const promptValues = ['QA reusable template', 'Reusable annotation data only.'];
+        ownerTemplatePage.on('dialog', async dialog => {
+          if (dialog.type() === 'prompt') await dialog.accept(promptValues.shift() || 'QA template');
+          else await dialog.accept();
+        });
+        await saveOwnerTemplate.click({ timeout: 5000 });
+        await ownerTemplatePage.waitForFunction(() =>
+          Array.isArray(window.__ownerTemplateWrites) && window.__ownerTemplateWrites.some(item => item.collection === 'screenshotTemplates'),
+          null, { timeout: 8000 });
+        const savedTemplate = await ownerTemplatePage.evaluate(() => {
+          const item = window.__ownerTemplateWrites.find(entry => entry.collection === 'screenshotTemplates');
+          return item && {
+            keys: Object.keys(item.data).sort(),
+            name: item.data.name,
+            active: item.data.active,
+            createdAt: item.data.createdAt,
+            updatedAt: item.data.updatedAt,
+            layers: JSON.parse(item.data.layersJson || '[]')
+          };
+        });
+        const expectedKeys = ['active', 'createdAt', 'description', 'layersJson', 'name', 'updatedAt'].sort();
+        if (!savedTemplate || JSON.stringify(savedTemplate.keys) !== JSON.stringify(expectedKeys)
+          || savedTemplate.name !== 'QA reusable template' || savedTemplate.active !== true
+          || savedTemplate.createdAt !== 'SERVER_TIMESTAMP_FIXTURE'
+          || savedTemplate.updatedAt !== 'SERVER_TIMESTAMP_FIXTURE'
+          || !Array.isArray(savedTemplate.layers) || !savedTemplate.layers.length
+          || savedTemplate.layers.some(layer => ['cover', 'blur', 'pixelate', 'crop', 'eraser'].includes(layer.tool))) {
+          throw new Error('Owner template publishing did not create a bounded annotation-only document: ' + JSON.stringify(savedTemplate));
+        }
+        const ownerTemplateRow = ownerTemplatePage.locator('.bug-template-library-row').filter({ hasText: 'QA reusable template' });
+        await ownerTemplateRow.waitFor({ state: 'visible', timeout: 5000 });
+        await ownerTemplateRow.getByRole('button', { name: 'Unpublish', exact: true }).click({ timeout: 5000 });
+        await ownerTemplateRow.getByRole('button', { name: 'Publish', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+        await ownerTemplateRow.getByRole('button', { name: 'Publish', exact: true }).click({ timeout: 5000 });
+        await ownerTemplateRow.getByRole('button', { name: 'Unpublish', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+        // The page-level dialog handler above already accepts the delete confirmation.
+        await ownerTemplateRow.getByRole('button', { name: 'Delete', exact: true }).click({ timeout: 5000 });
+        await ownerTemplateRow.waitFor({ state: 'detached', timeout: 5000 });
+        const ownerLifecycle = await ownerTemplatePage.evaluate(() => ({
+          unpublishRecorded: window.__ownerTemplateWrites.some(item => item.id === 'mock-owner-template-1' && item.update?.active === false),
+          republishRecorded: window.__ownerTemplateWrites.some(item => item.id === 'mock-owner-template-1' && item.update?.active === true),
+          deleteRecorded: window.__ownerTemplateWrites.some(item => item.id === 'mock-owner-template-1' && item.deleted === true),
+          mockLibraryEmpty: window.__mockOwnerTemplates.length === 0
+        }));
+        if (!ownerLifecycle.unpublishRecorded || !ownerLifecycle.republishRecorded
+          || !ownerLifecycle.deleteRecorded || !ownerLifecycle.mockLibraryEmpty) {
+          throw new Error('Owner template management actions did not complete the expected lifecycle: ' + JSON.stringify(ownerLifecycle));
+        }
+        report.screenshotTemplateChecks.push({
+          viewport: 'phone-390',
+          isolatedOwnerFixtureCanPublish: true,
+          sharedRecordContainsOnlyTemplateFields: true,
+          noOwnerUidOrScreenshotPayloadPublished: true,
+          privacyMasksExcludedFromPublishedTemplate: true,
+          ownerCanUnpublishTemplate: true,
+          ownerCanRepublishTemplate: true,
+          ownerCanDeleteTemplate: true,
+        });
+        console.log('Owner template publishing and management passed — isolated mock only');
+      } catch (error) {
+        report.failures.push('phone-390/owner-template-publishing: ' + String(error));
+      } finally {
+        await ownerTemplateContext.close();
+      }
+    }
+
+    // Verify selected-layer properties update the chosen object and keep privacy layers locked.
+    {
+      const propertyContext = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 2,
+        isMobile: true,
+        hasTouch: true,
+        reducedMotion: 'reduce',
+        serviceWorkers: 'block',
+      });
+      const propertyPage = await propertyContext.newPage();
+      propertyPage.on('pageerror', error => report.pageErrors.push({
+        viewport: 'layer-properties-phone-390', message: String(error), stack: error.stack || '',
+      }));
+      try {
+        await propertyPage.route('https://www.gstatic.com/firebasejs/**', route =>
+          route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
+        await propertyPage.goto(BASE + '/#/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await propertyPage.waitForFunction(() => window.BeceBugCapture
+          && typeof window.BeceBugCapture.editFile === 'function', null, { timeout: 30000 });
+        await propertyPage.evaluate(() => {
+          window.firebase = null;
+          if (typeof S !== 'undefined') {
+            S.db = null;
+            S.uid = '';
+            S.isOwner = false;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = 640;
+          canvas.height = 400;
+          const context = canvas.getContext('2d');
+          context.fillStyle = '#f0f4f8';
+          context.fillRect(0, 0, 640, 400);
+          const data = canvas.toDataURL('image/png');
+          const bytes = Uint8Array.from(atob(data.split(',')[1]), character => character.charCodeAt(0));
+          const file = new File([bytes], 'layer-properties-qa.png', { type: 'image/png' });
+          window.BeceBugCapture.editFile(file, () => {}, () => {});
+        });
+        await propertyPage.locator('.bug-editor-overlay').waitFor({ state: 'visible', timeout: 10000 });
+        const drawGroup = propertyPage.locator('.bug-studio-tool-group[data-group="essentials"] .bug-studio-tool-group-toggle');
+        await drawGroup.click({ timeout: 5000 });
+        await propertyPage.locator('.bug-tool-button[data-tool="pen"]').click({ timeout: 5000 });
+        const drawPoint = async (drag = true) => {
+          const point = await propertyPage.evaluate(() => {
+            const canvas = document.querySelector('.bug-editor-drawing');
+            const viewport = document.querySelector('.bug-editor-viewport');
+            if (!canvas || !viewport) throw new Error('Layer property test drawing surface is missing.');
+            const c = canvas.getBoundingClientRect();
+            const v = viewport.getBoundingClientRect();
+            const left = Math.max(c.left, v.left);
+            const top = Math.max(c.top, v.top);
+            const right = Math.min(c.right, v.right);
+            const bottom = Math.min(c.bottom, v.bottom);
+            if (right - left < 60 || bottom - top < 40) throw new Error('Layer property test canvas is not visible.');
+            return {
+              x: left + (right - left) * 0.28,
+              y: top + (bottom - top) * 0.32,
+              textX: left + (right - left) * 0.16,
+              textY: top + (bottom - top) * 0.2
+            };
+          });
+          let targetPoint = point;
+          if (drag) {
+            await propertyPage.mouse.move(point.x, point.y);
+            await propertyPage.mouse.down();
+            await propertyPage.mouse.move(point.x + 58, point.y + 34, { steps: 5 });
+            await propertyPage.mouse.up();
+          } else {
+            // Keep the text comfortably inside the visible artboard so every handle is reachable on phones.
+            targetPoint = { x: point.textX, y: point.textY };
+            await propertyPage.mouse.click(targetPoint.x, targetPoint.y);
+          }
+          await propertyPage.waitForTimeout(250);
+          return targetPoint;
+        };
+        await drawPoint(true);
+        await propertyPage.waitForFunction(() =>
+          Number(document.querySelector('.bug-studio-layer-count')?.textContent || 0) === 1,
+          null, { timeout: 8000 });
+        const editProperties = propertyPage.getByRole('button', { name: 'Edit selected layer properties' });
+        await editProperties.click({ timeout: 5000 });
+        await propertyPage.locator('.bug-studio-layer-properties:not([hidden])').waitFor({ state: 'visible', timeout: 5000 });
+        const colour = propertyPage.locator('[aria-label="Selected layer colour"]');
+        const width = propertyPage.locator('[aria-label="Selected layer stroke width"]');
+        if (await colour.isDisabled() || await width.isDisabled()) {
+          throw new Error('A normal drawing layer should expose colour and stroke-width controls.');
+        }
+        await colour.evaluate(input => {
+          input.value = '#12ab34';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        await width.evaluate(input => {
+          input.value = '23';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        if (await colour.inputValue() !== '#12ab34' || await width.inputValue() !== '23') {
+          throw new Error('Selected drawing-layer properties did not retain their edited values.');
+        }
+        await propertyPage.getByRole('button', { name: 'Close layer properties' }).click();
+        await propertyPage.locator('.bug-tool-button[data-tool="text"]').click({ timeout: 5000 });
+        await propertyPage.locator('[aria-label="Text to insert"]').fill('Initial label');
+        await drawPoint(false);
+        await propertyPage.waitForFunction(() =>
+          Number(document.querySelector('.bug-studio-layer-count')?.textContent || 0) === 2,
+          null, { timeout: 8000 });
+        await editProperties.click({ timeout: 5000 });
+        const selectedText = propertyPage.locator('[aria-label="Selected layer text"]');
+        const fontSize = propertyPage.locator('[aria-label="Selected layer font size"]');
+        if (await selectedText.isDisabled() || await fontSize.isDisabled()) {
+          throw new Error('A text layer should expose text and font-size controls.');
+        }
+        await selectedText.fill('Updated label');
+        await fontSize.evaluate(input => {
+          input.value = '56';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        if (await selectedText.inputValue() !== 'Updated label' || await fontSize.inputValue() !== '56') {
+          throw new Error('Selected text-layer properties did not retain their edited values.');
+        }
+        const sheetBounds = await propertyPage.locator('.bug-studio-layer-properties').evaluate(node => {
+          const rect = node.getBoundingClientRect();
+          return { left: rect.left, right: rect.right, viewportWidth: window.innerWidth, scrollWidth: node.scrollWidth, clientWidth: node.clientWidth };
+        });
+        if (sheetBounds.left < -1 || sheetBounds.right > sheetBounds.viewportWidth + 1
+          || sheetBounds.scrollWidth > sheetBounds.clientWidth + 2) {
+          throw new Error('The mobile layer-property sheet overflows the viewport: ' + JSON.stringify(sheetBounds));
+        }
+
+        // Move the text layer directly on the screenshot, not from the layer list.
+        // On mobile, choosing another tool group collapses Navigate. Reopen it before using Move.
+        const activateMoveTool = async () => {
+          const navigateGroup = propertyPage.locator('.bug-studio-tool-group[data-group="essentials"]');
+          if (await navigateGroup.getAttribute('data-expanded') !== 'true') {
+            await navigateGroup.locator('.bug-studio-tool-group-toggle').click({ timeout: 5000 });
+          }
+          await propertyPage.locator('.bug-tool-button[data-tool="move"]').click({ timeout: 5000 });
+        };
+        await propertyPage.getByRole('button', { name: 'Close layer properties' }).click();
+        const textLayerId = await propertyPage.locator('.bug-studio-layer-row.is-selected').getAttribute('data-layer-id');
+        if (!textLayerId) throw new Error('The text layer did not expose its selected identity.');
+        await activateMoveTool();
+        // The mobile toolbar can change workspace geometry when switching groups.
+        // Read the selected layer's current centre only after that responsive reflow.
+        const textInterior = await propertyPage.locator('.bug-studio-selection-overlay').evaluate(node => {
+          const handles = JSON.parse(node.dataset.transformHandles || '{}');
+          const center = handles.center;
+          if (!center) throw new Error('The selected text layer has no current canvas bounds after switching to Move mode.');
+          const artboard = node.closest('.bug-studio-artboard');
+          const stage = node.closest('.bug-studio-stage');
+          const stageRect = stage?.getBoundingClientRect();
+          if (!artboard || !stageRect) throw new Error('The rotated screenshot artboard is missing from the editor.');
+          const imageWidth = node.width;
+          const imageHeight = node.height;
+          const rotation = ((Number(artboard.dataset.rotation) || 0) % 360 + 360) % 360;
+          const displayWidth = rotation === 90 || rotation === 270 ? imageHeight : imageWidth;
+          const displayHeight = rotation === 90 || rotation === 270 ? imageWidth : imageHeight;
+          const radians = rotation * Math.PI / 180;
+          let localX = center.x - imageWidth / 2;
+          let localY = center.y - imageHeight / 2;
+          if (artboard.dataset.flipX === 'true') localX = -localX;
+          if (artboard.dataset.flipY === 'true') localY = -localY;
+          const visualX = localX * Math.cos(radians) - localY * Math.sin(radians);
+          const visualY = localX * Math.sin(radians) + localY * Math.cos(radians);
+          const scale = stageRect.width / Math.max(1, displayWidth);
+          const x = stageRect.left + (displayWidth / 2 + visualX) * scale;
+          const y = stageRect.top + (displayHeight / 2 + visualY) * scale;
+          const hit = document.elementFromPoint(x, y);
+          return {
+            x, y, rotation, flipX: artboard.dataset.flipX, flipY: artboard.dataset.flipY,
+            targetClass: hit?.className?.baseVal || hit?.className || hit?.tagName || ''
+          };
+        });
+        const beforeLayerMove = await propertyPage.locator('.bug-editor-drawing').evaluate(canvas => canvas.toDataURL('image/png'));
+        await propertyPage.mouse.move(textInterior.x, textInterior.y);
+        await propertyPage.mouse.down();
+        await propertyPage.mouse.move(textInterior.x + 49, textInterior.y + 36, { steps: 6 });
+        await propertyPage.mouse.up();
+        await propertyPage.waitForTimeout(300);
+        const afterLayerMove = await propertyPage.locator('.bug-editor-drawing').evaluate(canvas => canvas.toDataURL('image/png'));
+        const selectedAfterMove = await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-id');
+        const textSelectionOutline = await propertyPage.locator('.bug-studio-selection-overlay').evaluate(node => {
+          const context = node.getContext('2d');
+          const imageData = context.getImageData(0, 0, node.width, node.height).data;
+          let hasVisiblePixels = false;
+          for (let i = 3; i < imageData.length; i += 4) {
+            if (imageData[i] > 0) { hasVisiblePixels = true; break; }
+          }
+          return { layerId: node.dataset.selectedLayerId, locked: node.dataset.locked, hasVisiblePixels };
+        });
+        if (selectedAfterMove !== textLayerId || beforeLayerMove === afterLayerMove) {
+          const navigationMode = await propertyPage.locator('.bug-editor-viewport').getAttribute('data-navigation-mode');
+          throw new Error('Direct canvas text move failed: ' + JSON.stringify({
+            expectedLayerId: textLayerId, selectedLayerId: selectedAfterMove,
+            canvasChanged: beforeLayerMove !== afterLayerMove, navigationMode, textInterior,
+            rotation: await propertyPage.locator('.bug-studio-artboard').getAttribute('data-rotation'),
+            stageRect: await propertyPage.locator('.bug-studio-stage').boundingBox(),
+            overlayRect: await propertyPage.locator('.bug-studio-selection-overlay').boundingBox()
+          }));
+        }
+        if (textSelectionOutline.layerId !== textLayerId || textSelectionOutline.locked !== 'false'
+          || !textSelectionOutline.hasVisiblePixels) {
+          throw new Error('The selected text layer did not show its separate editor-only selection outline.');
+        }
+
+        const selectionHandleClientPoint = async name => propertyPage.locator('.bug-studio-selection-overlay').evaluate((node, key) => {
+          const handles = JSON.parse(node.dataset.transformHandles || '{}');
+          const point = handles[key];
+          if (!point) throw new Error('Missing Screenshot Studio transform handle: ' + key);
+          const rect = node.getBoundingClientRect();
+          return { x: rect.left + point.x * rect.width / node.width,
+            y: rect.top + point.y * rect.height / node.height };
+        }, name);
+        const initialFontSize = Number(await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-font-size'));
+        const resizePoint = await selectionHandleClientPoint('se');
+        const resizeViewport = await propertyPage.locator('.bug-editor-viewport').boundingBox();
+        if (!resizeViewport || resizePoint.x < resizeViewport.x || resizePoint.x > resizeViewport.x + resizeViewport.width
+          || resizePoint.y < resizeViewport.y || resizePoint.y > resizeViewport.y + resizeViewport.height) {
+          throw new Error('The text resize handle is outside the visible canvas: ' + JSON.stringify({ resizePoint, resizeViewport }));
+        }
+        await propertyPage.mouse.move(resizePoint.x, resizePoint.y);
+        await propertyPage.mouse.down();
+        await propertyPage.mouse.move(resizePoint.x + 34, resizePoint.y + 26, { steps: 6 });
+        await propertyPage.mouse.up();
+        await propertyPage.waitForTimeout(250);
+        const resizedFontSize = Number(await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-font-size'));
+        const resizeTransform = await propertyPage.locator('.bug-studio-selection-overlay').getAttribute('data-last-layer-transform');
+        if (!(resizedFontSize > initialFontSize)) {
+          throw new Error('Dragging a corner handle did not resize the selected text layer: ' + JSON.stringify({
+            initialFontSize, resizedFontSize, resizePoint, resizeTransform,
+            selectedLayerId: await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-id'),
+            viewportMode: await propertyPage.locator('.bug-editor-viewport').getAttribute('data-navigation-mode')
+          }));
+        }
+        const rotationTargets = await propertyPage.locator('.bug-studio-selection-overlay').evaluate(node => {
+          const handles = JSON.parse(node.dataset.transformHandles || '{}');
+          const point = handles.rotate, center = handles.center;
+          if (!point || !center) throw new Error('The selected text layer has no rotation handle.');
+          const dx = point.x - center.x, dy = point.y - center.y;
+          const angle = Math.atan2(dy, dx) + 0.65;
+          const distance = Math.hypot(dx, dy);
+          const end = { x: center.x + Math.cos(angle) * distance, y: center.y + Math.sin(angle) * distance };
+          const rect = node.getBoundingClientRect();
+          const client = value => ({ x: rect.left + value.x * rect.width / node.width,
+            y: rect.top + value.y * rect.height / node.height });
+          return { start: client(point), end: client(end) };
+        });
+        await propertyPage.mouse.move(rotationTargets.start.x, rotationTargets.start.y);
+        await propertyPage.mouse.down();
+        await propertyPage.mouse.move(rotationTargets.end.x, rotationTargets.end.y, { steps: 6 });
+        await propertyPage.mouse.up();
+        await propertyPage.waitForTimeout(250);
+        const selectedRotation = Number(await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-rotation'));
+        if (!Number.isFinite(selectedRotation) || Math.abs(selectedRotation) < 0.2) {
+          throw new Error('Dragging the rotation handle did not rotate the selected text layer.');
+        }
+
+        // A privacy cover can be selected, but canvas dragging must never move it.
+        await propertyPage.locator('.bug-studio-tool-group[data-group="privacy"] .bug-studio-tool-group-toggle').click({ timeout: 5000 });
+        await propertyPage.locator('.bug-tool-button[data-tool="cover"]').click({ timeout: 5000 });
+        const coverStart = await propertyPage.evaluate(() => {
+          const canvas = document.querySelector('.bug-editor-drawing');
+          const viewport = document.querySelector('.bug-editor-viewport');
+          const c = canvas.getBoundingClientRect(), v = viewport.getBoundingClientRect();
+          return { x: Math.max(c.left, v.left) + Math.min(c.width, v.width) * .58,
+            y: Math.max(c.top, v.top) + Math.min(c.height, v.height) * .62 };
+        });
+        await propertyPage.mouse.move(coverStart.x, coverStart.y);
+        await propertyPage.mouse.down();
+        await propertyPage.mouse.move(coverStart.x + 44, coverStart.y + 36, { steps: 5 });
+        await propertyPage.mouse.up();
+        await propertyPage.waitForFunction(() =>
+          Number(document.querySelector('.bug-studio-layer-count')?.textContent || 0) === 3,
+          null, { timeout: 8000 });
+        const coverLayerId = await propertyPage.locator('.bug-studio-layer-row.is-selected').getAttribute('data-layer-id');
+        await activateMoveTool();
+        // Re-read the cover centre after the mobile toolbar reflows back to Navigate.
+        const coverCenter = await propertyPage.locator('.bug-studio-selection-overlay').evaluate(node => {
+          const center = JSON.parse(node.dataset.selectedLayerCenter || 'null');
+          if (!center) throw new Error('The selected privacy cover has no current canvas bounds after switching to Move mode.');
+          const rect = node.getBoundingClientRect();
+          return {
+            x: rect.left + center.x * rect.width / node.width,
+            y: rect.top + center.y * rect.height / node.height
+          };
+        });
+        const beforeCoverMove = await propertyPage.locator('.bug-editor-drawing').evaluate(canvas => canvas.toDataURL('image/png'));
+        await propertyPage.mouse.move(coverCenter.x, coverCenter.y);
+        await propertyPage.mouse.down();
+        await propertyPage.mouse.move(coverCenter.x + 62, coverCenter.y + 46, { steps: 6 });
+        await propertyPage.mouse.up();
+        await propertyPage.waitForTimeout(200);
+        const afterCoverMove = await propertyPage.locator('.bug-editor-drawing').evaluate(canvas => canvas.toDataURL('image/png'));
+        const selectedCover = await propertyPage.locator('.bug-editor-drawing').getAttribute('data-selected-layer-id');
+        const lockedOutline = await propertyPage.locator('.bug-studio-selection-overlay').evaluate(node => ({
+          layerId: node.dataset.selectedLayerId,
+          locked: node.dataset.locked
+        }));
+        if (selectedCover !== coverLayerId || beforeCoverMove !== afterCoverMove) {
+          throw new Error('A privacy cover moved or was not protected during direct canvas dragging: ' + JSON.stringify({
+            expectedLayerId: coverLayerId, selectedLayerId: selectedCover,
+            canvasChanged: beforeCoverMove !== afterCoverMove, coverCenter,
+            locked: lockedOutline.locked
+          }));
+        }
+        const privacyHandles = JSON.parse(await propertyPage.locator('.bug-studio-selection-overlay').getAttribute('data-transform-handles') || '{}');
+        if (lockedOutline.layerId !== coverLayerId || lockedOutline.locked !== 'true' || Object.keys(privacyHandles).length !== 0) {
+          throw new Error('A selected privacy cover did not remain protected without resize or rotation handles.');
+        }
+        report.screenshotLayerTransformChecks.push({
+          viewport: 'phone-390', textResizeHandle: true, textRotationHandle: true,
+          privacyMaskHasNoTransformHandles: true
+        });
+        report.screenshotLayerMovementChecks.push({
+          viewport: 'phone-390',
+          directCanvasSelectAndMove: true,
+          emptyCanvasPanRetained: true,
+          privacyCoverLocked: true,
+        });
+        console.log('Screenshot layer movement passed — phone-390');
+        report.screenshotLayerPropertyChecks.push({
+          viewport: 'phone-390',
+          drawingColourAndWidthEditable: true,
+          textAndFontSizeEditable: true,
+          mobileInspectorFits: true,
+        });
+        console.log('Screenshot layer properties passed — phone-390');
+      } catch (error) {
+        report.failures.push('phone-390/layer-properties: ' + String(error));
+      } finally {
+        await propertyContext.close();
+      }
     }
 
     // Exercise actual motion in normal-preference contexts at a phone and a desktop size.
