@@ -253,7 +253,7 @@ assert.match(capture, /const prepareExportCanvas = sourceCanvas =>/);
 assert.match(capture, /out\.filter = imageFilter\(\)/);
 assert.match(capture, /originalContext\.filter = imageFilter\(\)/);
 assert.match(capture, /const imageControls = el\('section', 'bug-studio-adjustments'\)/);
-assert.match(capture, /setStudioButtonFace\(el\('button', 'bug-tool-button'\), 'rotateRight', 'Rotate \\+90°'\)/);
+assert.match(capture, /setStudioButtonFace\(el\('button', 'bug-tool-button'\), 'rotateRight', 'Rotate \+90°'\)/);
 assert.match(capture, /const resizeWidth = document\.createElement\('input'\)/);
 assert.match(styles, /\.bug-studio-adjustments/);
 assert.match(styles, /\.bug-studio-artboard/);
