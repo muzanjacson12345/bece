@@ -3489,13 +3489,41 @@ const Adm = (() => {
     ok('Bug reports exported.'); logAct('export', '', `${rows.length} bug reports to CSV`);
   }
   function bugsTab() {
+    const iconPaths = {
+      bug: 'M8 8h8a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-4a4 4 0 0 1 4-4ZM9 8V6a3 3 0 0 1 6 0v2M3 11h4m10 0h4M3 17h4m10 0h4',
+      search: 'm20 20-4.5-4.5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z', inbox: 'M4 4h16v13H4zM4 13h5l2 3h2l2-3h5',
+      wrench: 'M14.7 6.3a5 5 0 0 0-6.4 6.4L3 18l3 3 5.3-5.3a5 5 0 0 0 6.4-6.4L15 12l-3-3 2.7-2.7Z',
+      check: 'm5 12 4 4L19 6', close: 'M6 6l12 12M18 6 6 18',
+      refresh: 'M20 7v5h-5M4 17v-5h5M5 9a7.5 7.5 0 0 1 13-2l2 2M4 15l2 2a7.5 7.5 0 0 0 13-2',
+      message: 'M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 21l2.1-5.4A8.5 8.5 0 1 1 21 11.5Z',
+      trash: 'M4 7h16M9 7V4h6v3m-9 0 1 14h10l1-14M10 11v6m4-6v6', image: 'M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M9 8h.1',
+      eyeOff: 'm3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.8 10.8 0 0 1 12 5c5.2 0 8.5 4.2 9.5 7-.4 1.1-1.2 2.4-2.4 3.6',
+      copy: 'M8 8h12v13H8zM4 16V3h12', share: 'M12 16V3m-5 5 5-5 5 5M5 13v7h14v-7',
+      external: 'M14 3h7v7m-1-6-9 9M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6',
+      link: 'M10 13a5 5 0 0 0 7.1 0l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7M14 11a5 5 0 0 0-7.1 0l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7'
+    };
+    const boardIcon = name => {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '16'); svg.setAttribute('height', '16');
+      svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor'); svg.setAttribute('stroke-width', '1.8');
+      svg.setAttribute('stroke-linecap', 'round'); svg.setAttribute('stroke-linejoin', 'round'); svg.setAttribute('aria-hidden', 'true');
+      svg.classList.add('bug-board-icon');
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', iconPaths[name] || iconPaths.bug); svg.append(path);
+      return svg;
+    };
+    const action = (label, iconName, classes, handler) => {
+      const button = btn(label, classes, handler); button.classList.add('bug-board-action'); button.prepend(boardIcon(iconName));
+      button.setAttribute('aria-label', label); button.title = label; return button;
+    };
     const w = elx('div', 'bug-board');
     const heading = elx('div', 'bug-board-hero');
+    const headingTitle = elx('h3', '', 'Bug report centre'); headingTitle.prepend(boardIcon('bug'));
     heading.append(elx('div', 'bug-board-kicker', 'SUPPORT WORKSPACE'),
-      elx('h3', '', 'Bug report centre'),
+      headingTitle,
       elx('p', 'adm-info', 'Triage reports, inspect private screenshots, track GitHub links and safely share temporary AI review previews.'));
     const metrics = elx('div', 'bug-board-metrics');
     const q = document.createElement('input'); q.type = 'search'; q.placeholder = 'Search player, report, device or screen…'; q.value = st.bq; q.className = 'adm-search'; q.setAttribute('aria-label', 'Search reports');
+    const searchWrap = elx('label', 'bug-board-search', boardIcon('search'), q);
     const chips = elx('div', 'adm-chips'), info = elx('p', 'adm-info'), list = elx('div', 'adm-list');
     const quick = elx('div', 'bug-board-quick');
     st.bx = st.bx || 'all';
@@ -3520,14 +3548,14 @@ const Adm = (() => {
         || (st.bx === 'shared' && !!b.aiShareUrl && (b.aiShareExpiresAt && typeof b.aiShareExpiresAt.toMillis === 'function' ? b.aiShareExpiresAt.toMillis() : Date.parse(b.aiShareExpiresAt || '') || Number(b.aiShareExpiresAt) || 0) > Date.now());
       const rs = S.bugs.filter(b => (st.bf === 'all' || bugStatus(b) === st.bf) && quickMatch(b) && (!st.bq || `${b.name} ${b.text} ${b.screen} ${b.device} ${b.reply || ''}`.toLowerCase().includes(st.bq)));
       const statData = [
-        ['Open', S.bugs.filter(b => bugStatus(b) === 'open').length],
-        ['Being fixed', S.bugs.filter(b => bugStatus(b) === 'fixing').length],
-        ['Screenshots', S.bugs.filter(b => !!b.hasScreenshot).length],
-        ['GitHub linked', S.bugs.filter(b => !!b.githubIssueUrl).length]
+        ['Open', S.bugs.filter(b => bugStatus(b) === 'open').length, 'inbox'],
+        ['Being fixed', S.bugs.filter(b => bugStatus(b) === 'fixing').length, 'wrench'],
+        ['Screenshots', S.bugs.filter(b => !!b.hasScreenshot).length, 'image'],
+        ['GitHub linked', S.bugs.filter(b => !!b.githubIssueUrl).length, 'link']
       ];
-      metrics.replaceChildren(...statData.map(([label, value]) => {
+      metrics.replaceChildren(...statData.map(([label, value, iconName]) => {
         const tile = elx('div', 'bug-board-metric');
-        tile.append(elx('strong', '', String(value)), elx('span', '', label));
+        tile.append(boardIcon(iconName), elx('strong', '', String(value)), elx('span', '', label));
         return tile;
       }));
       info.textContent = `${rs.length} shown · latest 200 reports are kept in view`;
@@ -3536,20 +3564,20 @@ const Adm = (() => {
         const top = elx('div', 'adm-who', elx('strong', '', b.name || 'Player'), elx('span', 'adm-sub', `${bugCat(b.cat)} \u00B7 ${fmtTime(b.at)} \u00B7 screen: ${b.screen || '?'}`));
         const chip = elx('span', 'bug-chip', `${BUG_STATUS[s0][1]} ${BUG_STATUS[s0][0]}`); chip.dataset.s = s0;
         const acts = [];
-        if (s0 === 'open') acts.push(btn('Being fixed', 'btn-ghost btn-sm', () => bugSet(b, 'fixing')));
-        if (s0 !== 'done') acts.push(btn('Mark fixed', 'btn-primary btn-sm', () => bugSet(b, 'done')));
-        if (s0 !== 'wontfix' && s0 !== 'done') acts.push(btn('Won\u2019t fix', 'btn-ghost btn-sm', () => bugSet(b, 'wontfix')));
-        if (s0 !== 'open') acts.push(btn('Reopen', 'btn-ghost btn-sm', () => bugSet(b, 'open')));
-        acts.push(btn('\u{1F4AC} Reply\u2026', 'btn-ghost btn-sm', () => bugReply(b)));
-        if (S.isOwner) acts.push(btn('\u{1F5D1}\uFE0F Delete', 'btn-ghost btn-sm adm-danger', () => bugDelete(b)));
-        if (b.hasScreenshot) acts.push(btn('View screenshot', 'btn-ghost btn-sm', () => Bugs.viewScreenshot(b)));
+        if (s0 === 'open') acts.push(action('Being fixed', 'wrench', 'btn-ghost btn-sm', () => bugSet(b, 'fixing')));
+        if (s0 !== 'done') acts.push(action('Mark fixed', 'check', 'btn-primary btn-sm', () => bugSet(b, 'done')));
+        if (s0 !== 'wontfix' && s0 !== 'done') acts.push(action('Won\u2019t fix', 'close', 'btn-ghost btn-sm', () => bugSet(b, 'wontfix')));
+        if (s0 !== 'open') acts.push(action('Reopen', 'refresh', 'btn-ghost btn-sm', () => bugSet(b, 'open')));
+        acts.push(action('Reply…', 'message', 'btn-ghost btn-sm', () => bugReply(b)));
+        if (S.isOwner) acts.push(action('Delete', 'trash', 'btn-ghost btn-sm adm-danger', () => bugDelete(b)));
+        if (b.hasScreenshot) acts.push(action('View screenshot', 'image', 'btn-ghost btn-sm', () => Bugs.viewScreenshot(b)));
         const shareExpires = b.aiShareExpiresAt && typeof b.aiShareExpiresAt.toMillis === 'function'
           ? b.aiShareExpiresAt.toMillis()
           : Date.parse(b.aiShareExpiresAt || '') || Number(b.aiShareExpiresAt) || 0;
         const shareIsLive = !!b.aiShareUrl && shareExpires > Date.now();
         if (S.isOwner && b.hasScreenshot && b.githubIssueUrl) {
           if (shareIsLive) {
-            acts.push(btn('Revoke public image', 'btn-ghost btn-sm adm-danger', async () => {
+            acts.push(action('Revoke public image', 'eyeOff', 'btn-ghost btn-sm adm-danger', async () => {
               if (!await ask({ title: 'Revoke public screenshot access?', intro: 'The temporary image link on the public GitHub issue will stop working immediately.', ok: 'Revoke link', danger: true })) return;
               try {
                 await Bugs.revokeScreenshotShare(b.id);
@@ -3561,7 +3589,7 @@ const Adm = (() => {
                 App.toast(error && error.message ? error.message : 'Could not revoke the image link.', 'warn');
               }
             }));
-            acts.push(btn('Copy AI preview link', 'btn-ghost btn-sm', async () => {
+            acts.push(action('Copy AI preview link', 'copy', 'btn-ghost btn-sm', async () => {
               try {
                 await navigator.clipboard.writeText(b.aiShareUrl);
                 App.toast('Temporary AI preview link copied.', 'good');
@@ -3570,7 +3598,7 @@ const Adm = (() => {
               }
             }));
           } else {
-            acts.push(btn('Share screenshot for AI review · 24h', 'btn-ghost btn-sm bug-ai-share', async () => {
+            acts.push(action('Share screenshot · 24h', 'share', 'btn-ghost btn-sm bug-ai-share', async () => {
               if (!await confirmBugImageShare()) return;
               try {
                 const result = await Bugs.shareScreenshot(b.id);
@@ -3585,12 +3613,12 @@ const Adm = (() => {
           }
         }
         if (b.githubIssueUrl) {
-          acts.push(btn('GitHub #' + (b.githubIssueNumber || ''), 'btn-ghost btn-sm', () => window.open(b.githubIssueUrl, '_blank', 'noopener,noreferrer')));
-          acts.push(btn('Sync status', 'btn-ghost btn-sm', async () => {
+          acts.push(action('GitHub #' + (b.githubIssueNumber || ''), 'external', 'btn-ghost btn-sm', () => window.open(b.githubIssueUrl, '_blank', 'noopener,noreferrer')));
+          acts.push(action('Sync status', 'refresh', 'btn-ghost btn-sm', async () => {
             try { await Bugs.syncStatus(b.id); App.toast('GitHub status is up to date.', 'good'); }
             catch (error) { App.toast(error && error.message ? error.message : 'GitHub status sync is not ready.', 'warn'); }
           }));
-        } else acts.push(btn('Sync to GitHub', 'btn-ghost btn-sm', async () => {
+        } else acts.push(action('Sync to GitHub', 'link', 'btn-ghost btn-sm', async () => {
           try {
             const result = await Bugs.syncOne(b.id);
             const issueNumber = Number(result && result.issueNumber);
@@ -3631,7 +3659,7 @@ const Adm = (() => {
         return card;
       }) : [elx('p', 'muted', S.bugs.length ? 'No reports match.' : 'No bug reports yet. When players send one it shows up here.')]));
     }
-    fill(); w.append(heading, metrics, q, chips, quick, info, list);
+    fill(); w.append(heading, metrics, searchWrap, chips, quick, info, list);
     if (S.isOwner) {
       const migrate = btn('Migrate existing reports to GitHub', 'btn-primary btn-sm', async () => {
         migrate.disabled = true; migrate.textContent = 'Migrating…';
