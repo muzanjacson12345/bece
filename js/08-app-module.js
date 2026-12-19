@@ -5375,14 +5375,19 @@ const Adm = (() => {
   }
 
   function bugsTab() {
+    const staffAction = (label, iconName, classes, handler) => bugUiAddIcon(btn(label, classes, handler), iconName);
+    const stageIcon = status => ({ received:'inbox', reviewing:'search', confirmed:'check', planned:'calendar', in_progress:'wrench', blocked:'alert', waiting_for_reporter:'message', ready_for_testing:'check', resolved:'check', closed:'close', reopened:'refresh', duplicate:'copy', wont_fix:'close' }[status] || 'wrench');
+    const filterLabel = (select, iconName) => elx('label', 'bug-board-filter', bugUiIcon(iconName), select);
     const w = elx('div', 'bug-board');
     const heading = elx('div', 'bug-board-hero');
+    const headingTitle = elx('h3', '', 'Bug report centre'); headingTitle.prepend(bugUiIcon('bug'));
     heading.append(elx('div', 'bug-board-kicker', 'SUPPORT WORKSPACE'),
-      elx('h3', '', 'Bug report centre'),
+      headingTitle,
       elx('p', 'adm-info', 'Triage reports, inspect private screenshots, track GitHub links and safely share temporary AI review previews.'));
     const metrics = elx('div', 'bug-board-metrics');
     const charts = elx('div', 'bug-board-charts');
     const q = document.createElement('input'); q.type = 'search'; q.placeholder = 'Search title, player, report, device or screen…'; q.value = st.bq; q.className = 'adm-search'; q.setAttribute('aria-label', 'Search reports');
+    const searchWrap = elx('label', 'bug-board-search', bugUiIcon('search'), q);
     const priorityFilter = document.createElement('select');
     priorityFilter.className = 'adm-sel bug-priority-filter';
     [['all', 'All priorities'], ['low', 'Low priority'], ['medium', 'Medium priority'], ['high', 'High priority'], ['critical', 'Critical priority']].forEach(([value, label]) => priorityFilter.append(new Option(label, value)));
@@ -5567,14 +5572,14 @@ const Adm = (() => {
         return timeValue(b.at) - timeValue(a.at);
       });
       const statData = [
-        ['Received', S.bugs.filter(b => bugStatus(b) === 'received').length],
-        ['In progress', S.bugs.filter(b => ['planned', 'in_progress', 'blocked'].includes(bugStatus(b))).length],
-        ['Screenshots', S.bugs.filter(b => !!b.hasScreenshot).length],
-        ['GitHub linked', S.bugs.filter(b => !!b.githubIssueUrl).length]
+        ['Received', S.bugs.filter(b => bugStatus(b) === 'received').length, 'inbox'],
+        ['In progress', S.bugs.filter(b => ['planned', 'in_progress', 'blocked'].includes(bugStatus(b))).length, 'wrench'],
+        ['Screenshots', S.bugs.filter(b => !!b.hasScreenshot).length, 'image'],
+        ['GitHub linked', S.bugs.filter(b => !!b.githubIssueUrl).length, 'link']
       ];
-      metrics.replaceChildren(...statData.map(([label, value]) => {
+      metrics.replaceChildren(...statData.map(([label, value, iconName]) => {
         const tile = elx('div', 'bug-board-metric');
-        tile.append(elx('strong', '', String(value)), elx('span', '', label));
+        tile.append(bugUiIcon(iconName), elx('strong', '', String(value)), elx('span', '', label));
         return tile;
       }));
       const priorityCounts = ['critical', 'high', 'medium', 'low'].map(priority => ({
@@ -5594,7 +5599,8 @@ const Adm = (() => {
         .slice(0, 6);
       const buildChart = (title, values, kind) => {
         const panel = elx('section', 'bug-board-chart');
-        panel.append(elx('h4', '', title));
+        const chartTitle = elx('h4', '', title); chartTitle.prepend(bugUiIcon(kind === 'priority' ? 'alert' : kind === 'status' ? 'history' : 'tag'));
+        panel.append(chartTitle);
         const maximum = Math.max(1, ...values.map(item => item.count));
         values.forEach(item => {
           const row = elx('div', 'bug-board-chart-row');
@@ -5636,33 +5642,34 @@ const Adm = (() => {
         const isPublicReport = (b.visibility === 'public' && b.visibilityLocked === true) || !!b.githubIssueUrl;
         const assignmentText = b.assignedToUid ? 'Assigned to: ' + (nameOf(b.assignedToUid) || 'Team member') : 'Unassigned';
         const top = elx('div', 'adm-who', elx('strong', '', b.title || bugCat(b.cat)), elx('span', 'adm-sub', `${b.name || 'Player'} · ${bugCat(b.cat)} · ${fmtTime(b.at)} · screen: ${b.screen || '?'} · ${assignmentText}`));
+        top.prepend(bugUiIcon('bug'));
         const chip = elx('span', 'bug-chip', `${BUG_STATUS[s0][1]} ${BUG_STATUS[s0][0]}`); chip.dataset.s = s0;
         const priorityChip = elx('span', 'bug-chip', 'Priority: ' + (b.priority || 'medium')); priorityChip.dataset.priority = b.priority || 'medium';
         const acts = [];
         const nextStage = BUG_NEXT[s0];
-        if (nextStage) acts.push(btn(nextStage[0], 'btn-primary btn-sm', () => bugSet(b, nextStage[1])));
-        acts.push(btn('Change status', 'btn-ghost btn-sm', () => bugChooseStatus(b)));
-        if (!BUG_TERMINAL.has(s0)) acts.push(btn('Close report', 'btn-ghost btn-sm', async () => {
+        if (nextStage) acts.push(staffAction(nextStage[0], stageIcon(nextStage[1]), 'btn-primary btn-sm', () => bugSet(b, nextStage[1])));
+        acts.push(staffAction('Change status', 'sliders', 'btn-ghost btn-sm', () => bugChooseStatus(b)));
+        if (!BUG_TERMINAL.has(s0)) acts.push(staffAction('Close report', 'close', 'btn-ghost btn-sm', async () => {
           if (await ask({ title: 'Close this report?', intro: 'The report will move to Closed.', ok: 'Close report', danger: true })) bugSet(b, 'closed');
         }));
-        acts.push(btn('Discussion', 'btn-ghost btn-sm', () => bugDiscussion(b)));
-        acts.push(btn('Activity', 'btn-ghost btn-sm', () => bugActivity(b)));
-        if (S.isAdmin || S.isOwner) acts.push(btn('Internal note', 'btn-ghost btn-sm', () => bugInternalNote(b)));
+        acts.push(staffAction('Discussion', 'message', 'btn-ghost btn-sm', () => bugDiscussion(b)));
+        acts.push(staffAction('Activity', 'history', 'btn-ghost btn-sm', () => bugActivity(b)));
+        if (S.isAdmin || S.isOwner) acts.push(staffAction('Internal note', 'note', 'btn-ghost btn-sm', () => bugInternalNote(b)));
         if (S.isAdmin || S.isOwner) {
-          acts.push(btn('Review reopen', 'btn-ghost btn-sm', () => bugReviewReopen(b)));
+          acts.push(staffAction('Review reopen', 'refresh', 'btn-ghost btn-sm', () => bugReviewReopen(b)));
         }
         if (S.isOwner) {
-          acts.push(btn('Assign', 'btn-ghost btn-sm', () => bugAssign(b)));
-          acts.push(btn('Delete', 'btn-ghost btn-sm adm-danger', () => bugDelete(b)));
+          acts.push(staffAction('Assign', 'user', 'btn-ghost btn-sm', () => bugAssign(b)));
+          acts.push(staffAction('Delete', 'trash', 'btn-ghost btn-sm adm-danger', () => bugDelete(b)));
         }
-        if (b.hasScreenshot) acts.push(btn('View screenshot', 'btn-ghost btn-sm', () => Bugs.viewScreenshot(b)));
+        if (b.hasScreenshot) acts.push(staffAction('View screenshot', 'image', 'btn-ghost btn-sm', () => Bugs.viewScreenshot(b)));
         const shareExpires = b.aiShareExpiresAt && typeof b.aiShareExpiresAt.toMillis === 'function'
           ? b.aiShareExpiresAt.toMillis()
           : Date.parse(b.aiShareExpiresAt || '') || Number(b.aiShareExpiresAt) || 0;
         const shareIsLive = !!b.aiShareUrl && shareExpires > Date.now();
         if (S.isOwner && b.hasScreenshot && b.githubIssueUrl) {
           if (shareIsLive) {
-            acts.push(btn('Revoke public image', 'btn-ghost btn-sm adm-danger', async () => {
+            acts.push(staffAction('Revoke public image', 'eyeOff', 'btn-ghost btn-sm adm-danger', async () => {
               if (!await ask({ title: 'Revoke public screenshot access?', intro: 'The temporary image link on the public GitHub issue will stop working immediately.', ok: 'Revoke link', danger: true })) return;
               try {
                 await Bugs.revokeScreenshotShare(b.id);
@@ -5674,7 +5681,7 @@ const Adm = (() => {
                 App.toast(error && error.message ? error.message : 'Could not revoke the image link.', 'warn');
               }
             }));
-            acts.push(btn('Copy AI preview link', 'btn-ghost btn-sm', async () => {
+            acts.push(staffAction('Copy AI preview link', 'copy', 'btn-ghost btn-sm', async () => {
               try {
                 await navigator.clipboard.writeText(b.aiShareUrl);
                 App.toast('Temporary AI preview link copied.', 'good');
@@ -5683,7 +5690,7 @@ const Adm = (() => {
               }
             }));
           } else {
-            acts.push(btn('Share screenshot for AI review · 24h', 'btn-ghost btn-sm bug-ai-share', async () => {
+            acts.push(staffAction('Share screenshot for AI review · 24h', 'share', 'btn-ghost btn-sm bug-ai-share', async () => {
               if (!await confirmBugImageShare()) return;
               try {
                 const result = await Bugs.shareScreenshot(b.id);
@@ -5698,12 +5705,12 @@ const Adm = (() => {
           }
         }
         if (b.githubIssueUrl) {
-          acts.push(btn('GitHub #' + (b.githubIssueNumber || ''), 'btn-ghost btn-sm', () => window.open(b.githubIssueUrl, '_blank', 'noopener,noreferrer')));
-          acts.push(btn('Sync status', 'btn-ghost btn-sm', async () => {
+          acts.push(staffAction('GitHub #' + (b.githubIssueNumber || ''), 'external', 'btn-ghost btn-sm', () => window.open(b.githubIssueUrl, '_blank', 'noopener,noreferrer')));
+          acts.push(staffAction('Sync status', 'refresh', 'btn-ghost btn-sm', async () => {
             try { await Bugs.syncStatus(b.id); App.toast('GitHub status is up to date.', 'good'); }
             catch (error) { App.toast(error && error.message ? error.message : 'GitHub status sync is not ready.', 'warn'); }
           }));
-        } else if (isPublicReport) acts.push(btn('Sync to GitHub', 'btn-ghost btn-sm', async () => {
+        } else if (isPublicReport) acts.push(staffAction('Sync to GitHub', 'link', 'btn-ghost btn-sm', async () => {
           try {
             const result = await Bugs.syncOne(b.id);
             const issueNumber = Number(result && result.issueNumber);
@@ -5748,8 +5755,10 @@ const Adm = (() => {
         return card;
       }) : [elx('p', 'muted', S.bugs.length ? 'No reports match.' : 'No bug reports yet. When players send one it shows up here.')]));
     }
-    const filterControls = elx('div', 'bug-board-filters', categoryFilter, priorityFilter, visibilityFilter, assignmentFilter, sortFilter);
-    fill(); w.append(heading, metrics, charts, q, filterControls, chips, quick, info, bulkBar, list);
+    const filterControls = elx('div', 'bug-board-filters',
+      filterLabel(categoryFilter, 'tag'), filterLabel(priorityFilter, 'alert'), filterLabel(visibilityFilter, 'shield'),
+      filterLabel(assignmentFilter, 'user'), filterLabel(sortFilter, 'history'));
+    fill(); w.append(heading, metrics, charts, searchWrap, filterControls, chips, quick, info, bulkBar, list);
     if (S.isOwner) {
       const migrate = btn('Preview & migrate existing reports', 'btn-primary btn-sm', async () => {
         migrate.disabled = true; migrate.textContent = 'Previewing…';
