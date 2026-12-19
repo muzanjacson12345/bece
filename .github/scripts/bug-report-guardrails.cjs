@@ -434,7 +434,7 @@ assert.doesNotMatch(styles, /bug-studio-more-toggle|bug-studio-primary-tool|bug-
 // Touch editing, the responsive editor shell, and the test-only release boundaries.
 assert.match(capture, /points: \['line', 'arrow', 'rect', 'ellipse', 'spotlight', 'crop'\]\.includes\(currentTool\)/);
 assert.match(capture, /handleRadius: 13 \/ Math\.max\(0\.05, scale\)/);
-assert.match(capture, /const radius = Math\.max\(22 \/ Math\.max\(0\.05, scale\), 12\)/);
+assert.match(capture, /const radius = Math\.max\(26 \/ Math\.max\(0\.05, scale\), 14\)/);
 assert.match(capture, /const mobileDrawer = el\('div', 'bug-studio-mobile-drawer'\)/);
 assert.match(capture, /if \(!mobileEditor\) workspace\.append\(layerPanel\)/);
 assert.match(capture, /history\.append\(exportToggle\)/);
