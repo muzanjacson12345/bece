@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 
 const BASE = (process.env.SITE_URL || 'https://muzanjacson12345.github.io/bece').replace(/\/+$/, '');
 const EXPECTED_VIEWPORT = 'content="width=device-width, initial-scale=1, viewport-fit=cover"';
-const EXPECTED_BUILD = 'bece-bug-reports-mobile-bugfix-r101-2026-12-18';
+const EXPECTED_BUILD = 'bece-bug-report-form-stack-r102-2026-12-19';
 const OUTPUT_DIR = process.env.UI_AUDIT_OUTPUT_DIR || 'artifacts/ui-audit';
 const ROUTES = [
   { name: 'home', hash: '#/', screen: 'home' },
