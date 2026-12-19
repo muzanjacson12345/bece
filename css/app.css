@@ -4536,3 +4536,165 @@ pre, code { overflow-wrap: anywhere; }
   .bug-studio-actions { gap:4px; }
   .bug-studio-actions .btn { min-height:34px; padding:4px 5px; font-size:10px; }
 }
+
+
+
+/* 2026-12-19 mobile editor and report polish */
+.bug-studio-zoom { flex-wrap:wrap; }
+.bug-studio-transform-controls {
+  display:inline-flex; align-items:center; justify-content:flex-end; flex-wrap:wrap;
+  gap:6px; min-width:0; padding-left:8px; border-left:1px solid var(--line,rgba(255,255,255,.12));
+}
+.bug-studio-transform-button {
+  display:inline-flex; align-items:center; justify-content:center;
+  min-width:36px; width:36px; min-height:36px; height:36px; padding:5px;
+}
+.bug-studio-resize-label {
+  display:inline-flex; align-items:center; gap:7px; min-width:160px;
+  color:var(--muted,#a5b2a8); font-size:10px; font-weight:750; white-space:nowrap;
+}
+.bug-studio-resize-label input {
+  width:clamp(76px,10vw,128px); min-width:64px; accent-color:var(--primary,#77b87e);
+}
+.bug-studio-resize-readout {
+  min-width:34px; color:var(--ink,#e8eee9);
+  font:700 11px ui-monospace,monospace; text-align:right;
+}
+.bug-studio-transform-controls button:disabled,
+.bug-studio-resize-label input:disabled { opacity:.45; cursor:progress; }
+.bug-studio-shell .bug-studio-icon { flex-shrink:0; }
+.bug-board-hero h3 { display:flex; align-items:center; gap:8px; }
+.bug-board-hero h3 .bug-board-icon { width:19px; height:19px; color:var(--primary,#8dca92); }
+.bug-board-search {
+  display:flex; align-items:center; gap:10px; min-width:0;
+  padding:0 12px; border:1px solid var(--line-strong,var(--line));
+  border-radius:12px; background:var(--surface,var(--surface-2));
+  color:var(--muted,var(--ink));
+}
+.bug-board-search .bug-board-icon { flex:0 0 auto; color:var(--muted); }
+.bug-board-search input {
+  flex:1 1 auto; min-width:0; width:100%; min-height:44px;
+  padding:8px 0; border:0; outline:0; background:transparent;
+  color:var(--ink); box-shadow:none;
+}
+.bug-board-search input:focus { outline:0; box-shadow:none; }
+.bug-board-metric .bug-board-icon { width:17px; height:17px; color:var(--primary,#8dca92); }
+.bug-board-action {
+  display:inline-flex !important; align-items:center; justify-content:center;
+  gap:6px; min-width:0; line-height:1.2;
+}
+.bug-board-action .bug-board-icon { flex:0 0 auto; width:15px; height:15px; }
+.bug-board-action .bug-board-icon + * { min-width:0; }
+.bug-board .adm-btns { align-items:stretch; }
+.bug-board .adm-btns .btn { min-width:0; }
+.bug-card .has-icon { display:inline-flex; align-items:center; justify-content:center; gap:7px; }
+.bug-card .bug-studio-icon { width:16px; height:16px; flex:0 0 auto; }
+.bug-card > h3 { display:flex; align-items:center; gap:9px; }
+.bug-card .adm-lbl { display:flex; align-items:center; gap:7px; }
+.bug-card .adm-lbl .bug-studio-icon { color:var(--muted); }
+.bug-card .bug-shot-preview-meta { min-width:0; }
+.bug-card .bug-shot-preview-meta .btn { align-self:flex-start; }
+.bug-board-action,
+.bug-attach-actions .btn,
+.bug-studio-transform-button,
+.bug-studio-actions .btn {
+  transition:transform .16s ease, border-color .16s ease, background-color .16s ease, box-shadow .16s ease;
+}
+.bug-board-action:active,
+.bug-attach-actions .btn:active,
+.bug-studio-transform-button:active,
+.bug-studio-actions .btn:active { transform:scale(.97); }
+@keyframes bug-report-enter {
+  from { opacity:0; transform:translateY(7px); }
+  to { opacity:1; transform:translateY(0); }
+}
+.bug-board-hero,
+.bug-board-metric,
+.bug-board .adm-bug,
+.bug-card .bug-item {
+  animation:bug-report-enter .22s ease both;
+}
+@media (max-width:700px) {
+  .bug-studio-zoom { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:5px; }
+  .bug-studio-zoom .bug-editor-zoom { flex:1 1 100px; min-width:0; }
+  .bug-studio-zoom .bug-zoom-button { min-width:34px; width:34px; min-height:34px; height:34px; padding:4px; }
+  .bug-studio-transform-controls {
+    order:2; flex:1 0 100%; width:100%; justify-content:space-between;
+    border:0; border-top:1px solid var(--line,rgba(255,255,255,.1));
+    padding:5px 0 0; gap:7px;
+  }
+  .bug-studio-transform-button { min-width:36px; width:36px; height:34px; min-height:34px; }
+  .bug-studio-resize-label { flex:1 1 auto; min-width:0; gap:6px; }
+  .bug-studio-resize-label input { flex:1 1 auto; width:100%; min-width:55px; }
+  .bug-studio-resize-readout { min-width:32px; }
+  .bug-studio-tool-group-title { display:none; }
+  .bug-studio-tool-button { min-width:43px; min-height:36px; gap:4px; padding:5px 4px; }
+  .bug-studio-tool-button .bug-studio-icon { width:15px; height:15px; }
+  .bug-studio-tool-button .bug-studio-button-label { font-size:9px; }
+  .bug-studio-history { flex:0 0 auto; justify-content:flex-start; gap:4px; }
+  .bug-studio-history .bug-tool-button { flex:0 0 36px; min-width:36px; width:36px; min-height:34px; height:34px; padding:4px; }
+  .bug-studio-history .bug-studio-button-label { display:none; }
+  .bug-studio-layers:not(.is-open) { max-height:38px; min-height:38px; }
+  .bug-studio-layers:not(.is-open) .bug-studio-layer-hint,
+  .bug-studio-layers:not(.is-open) .bug-studio-layer-list { display:none; }
+  .bug-studio-layers.is-open { max-height:104px; }
+  .bug-studio-layers.is-open .bug-studio-layer-list { display:flex; }
+  .bug-studio-footer { gap:5px; }
+  .bug-studio-note { max-height:2.7em; overflow:auto; }
+  .bug-studio-actions .btn { min-height:42px; }
+  .bug-ov { align-items:flex-end; padding:8px max(8px,env(safe-area-inset-right)) max(0px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left)); }
+  .bug-card {
+    width:100%; max-width:none; max-height:min(90dvh,820px);
+    border-radius:18px 18px 0 0; padding:16px 14px max(16px,env(safe-area-inset-bottom));
+    gap:9px;
+  }
+  .bug-card h3 { margin:0 0 2px; font-size:18px; }
+  .bug-card > .muted { margin:0; font-size:12px; line-height:1.4; }
+  .bug-card .adm-sel,
+  .bug-card .adm-ta,
+  .bug-card input:not([type='file']) {
+    width:100%; min-width:0; max-width:100%; font-size:16px; box-sizing:border-box;
+  }
+  .bug-card .adm-sel { min-height:44px; }
+  .bug-card .adm-ta { min-height:112px; resize:vertical; }
+  .bug-card .bug-attach-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; width:100%; }
+  .bug-card .bug-attach-actions .btn { min-width:0; min-height:42px; padding:7px 6px; font-size:11px; white-space:normal; }
+  .bug-card .bug-attach-actions .btn:last-child { grid-column:1 / -1; }
+  .bug-card .bug-shot-preview { padding:8px; gap:9px; }
+  .bug-card .bug-shot-preview > img { width:32%; max-height:100px; }
+  .bug-card .adm-info { font-size:11px; line-height:1.4; }
+  .bug-card .cz-row.pin-row { display:grid; grid-template-columns:.8fr 1.2fr; gap:7px; }
+  .bug-card .cz-row.pin-row .btn { min-width:0; min-height:44px; padding:8px 5px; font-size:12px; }
+  .bug-board { gap:9px; }
+  .bug-board-hero { padding:12px; }
+  .bug-board-hero h3 { font-size:17px; }
+  .bug-board-metrics { gap:6px; }
+  .bug-board-metric { display:grid; grid-template-columns:20px 1fr; align-items:center; column-gap:7px; padding:8px 9px; }
+  .bug-board-metric .bug-board-icon { grid-row:span 2; }
+  .bug-board-metric strong { font-size:17px; }
+  .bug-board-metric span { font-size:10px; }
+  .bug-board-search input { min-height:44px; }
+  .bug-board-quick { flex-wrap:nowrap; overflow-x:auto; padding-bottom:3px; scrollbar-width:thin; }
+  .bug-board-quick-chip { flex:0 0 auto; white-space:nowrap; }
+  .bug-board .adm-btns { display:flex; flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px; overscroll-behavior-x:contain; }
+  .bug-board .adm-btns .btn { flex:0 0 auto; min-height:40px; white-space:nowrap; }
+}
+@media (max-width:380px) {
+  .bug-studio-tool-button { min-width:40px; }
+  .bug-studio-tool-button .bug-studio-button-label { font-size:8px; }
+  .bug-studio-resize-label { font-size:9px; }
+  .bug-studio-resize-label input { min-width:40px; }
+  .bug-card { padding-left:11px; padding-right:11px; }
+  .bug-card .bug-attach-actions .btn { font-size:10px; }
+  .bug-board .adm-btns .btn { padding-inline:8px; font-size:10px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .bug-board-hero,
+  .bug-board-metric,
+  .bug-board .adm-bug,
+  .bug-card .bug-item { animation:none !important; }
+  .bug-board-action,
+  .bug-attach-actions .btn,
+  .bug-studio-transform-button,
+  .bug-studio-actions .btn { transition:none !important; }
+}
