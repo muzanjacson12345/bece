@@ -2908,6 +2908,12 @@ const Bugs = (() => {
     const attachBtn = elx('button', 'btn btn-ghost btn-sm', 'Upload screenshot');
     const cameraBtn = elx('button', 'btn btn-ghost btn-sm', 'Take photo');
     const showAppBtn = elx('button', 'btn btn-primary btn-sm', 'Show on App');
+    const captureUi = window.BeceBugCapture;
+    if (captureUi && captureUi.setButtonFace) {
+      captureUi.setButtonFace(attachBtn, 'upload', 'Upload screenshot');
+      captureUi.setButtonFace(cameraBtn, 'camera', 'Take photo');
+      captureUi.setButtonFace(showAppBtn, 'monitor', 'Show on App');
+    }
     [attachBtn, cameraBtn, showAppBtn].forEach(button => { button.type = 'button'; });
     const shotPreview = elx('div', 'bug-shot-preview'); shotPreview.hidden = true;
     const shotActions = elx('div', 'bug-attach-actions', attachBtn, cameraBtn, showAppBtn);
@@ -2917,7 +2923,9 @@ const Bugs = (() => {
       if (!screenshot) { shotPreview.hidden = true; return; }
       shotPreview.hidden = false;
       const preview = elx('img'); preview.src = screenshot.annotatedData; preview.alt = 'Annotated bug screenshot preview';
-      const remove = elx('button', 'btn btn-ghost btn-sm', 'Remove image'); remove.type = 'button';
+      const remove = elx('button', 'btn btn-ghost btn-sm', 'Remove image');
+      if (captureUi && captureUi.setButtonFace) captureUi.setButtonFace(remove, 'trash', 'Remove image');
+      remove.type = 'button';
       remove.onclick = () => { screenshot = null; showShot(); };
       shotPreview.append(preview, elx('div', 'bug-shot-preview-meta',
         elx('strong', '', 'Screenshot ready'),
@@ -2950,10 +2958,17 @@ const Bugs = (() => {
     ta.className = 'adm-ta'; ta.rows = 5; ta.maxLength = 600; ta.placeholder = 'What happened? What were you doing when it went wrong?'; ta.setAttribute('aria-label', 'Describe the problem');
     const cnt = elx('span', 'adm-info', '0 / 600'); ta.oninput = () => { cnt.textContent = `${ta.value.length} / 600`; };
     const msg = elx('p', 'pin-msg'); msg.setAttribute('role', 'alert');
-    const no = elx('button', 'btn btn-ghost', 'Close'), go = elx('button', 'btn btn-primary', 'Send report'); no.type = 'button'; go.type = 'submit';
+    const no = elx('button', 'btn btn-ghost', 'Close'), go = elx('button', 'btn btn-primary', 'Send report');
+    if (captureUi && captureUi.setButtonFace) {
+      captureUi.setButtonFace(no, 'close', 'Close');
+      captureUi.setButtonFace(go, 'send', 'Send report');
+    }
+    no.type = 'button'; go.type = 'submit';
     const close = () => { document.removeEventListener('keydown', esc); App.dismissOverlay(ov); }, esc = e => { if (e.key === 'Escape') close(); };
     no.onclick = close; ov.addEventListener('click', e => { if (e.target === ov) close(); }); document.addEventListener('keydown', esc);
-    f.append(elx('h3', '', '\u{1F41E} Report a bug'), elx('p', 'muted', 'Tell us what went wrong. A real person reads every report.'), elx('label', 'adm-lbl', 'What kind of problem?'), cat, elx('label', 'adm-lbl', 'What happened?'), ta, cnt, elx('label', 'adm-lbl', 'Add a screenshot (optional)'), shotActions, filePicker, cameraPicker, shotHint, shotPreview,
+    const reportTitle = elx('h3', '', 'Report a bug');
+    if (captureUi && captureUi.icon) reportTitle.prepend(captureUi.icon('bug', 18));
+    f.append(reportTitle, elx('p', 'muted', 'Tell us what went wrong. A real person reads every report.'), elx('label', 'adm-lbl', 'What kind of problem?'), cat, elx('label', 'adm-lbl', 'What happened?'), ta, cnt, elx('label', 'adm-lbl', 'Add a screenshot (optional)'), shotActions, filePicker, cameraPicker, shotHint, shotPreview,
       elx('p', 'adm-info', `We also send your name, the page you are on and your device (${deviceInfo()}). Only an anonymous tracking summary is sent to our public GitHub project. Your full description and screenshots stay private in BECE Hub and are visible only to you and authorised staff.`), msg, elx('div', 'cz-row pin-row', no, go));
     const mine = S.myBugs.slice(0, 5);
     if (mine.length) {
