@@ -3777,11 +3777,13 @@ const Bugs = (() => {
     if (!report || !report.id || !S.db) return;
     const staffMode = arguments[1] === true;
     const publicDiscussion = arguments[2] === true || (report.visibility === 'public' && report.visibilityLocked === true);
-    const returnToPublicFeed = arguments[3] && arguments[3].returnToPublicFeed === true;
+    const discussionOptions = arguments[3] || {};
+    const returnToPublicFeed = discussionOptions.returnToPublicFeed === true;
+    const reusedOverlay = discussionOptions.reuseOverlay || null;
     const commentsRef = publicDiscussion
       ? S.db.collection('publicBugReports').doc(report.id).collection('comments')
       : S.db.collection('bugReports').doc(report.id).collection('comments');
-    const overlay = elx('div', 'pin-ov bug-thread-ov');
+    const overlay = reusedOverlay || elx('div', 'pin-ov bug-thread-ov');
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-label', publicDiscussion ? 'Public report discussion' : 'Private report conversation');
@@ -3825,7 +3827,7 @@ const Bugs = (() => {
         : 'Send a message to the support team. Only authorised people can read this conversation.')
     );
     empty.hidden = true;
-    list.append(message, empty);
+    list.append(olderButton, message, empty);
 
     const replyBar = elx('div', 'bug-chat-reply-bar');
     const replyLabel = elx('span', 'bug-chat-reply-label', '');
@@ -3856,6 +3858,18 @@ const Bugs = (() => {
     let sending = false;
     let initialSnapshot = true;
     let unsubscribe = null;
+    let liveCommentDocs = new Map();
+    let olderCommentDocs = new Map();
+    let ancestorCommentDocs = new Map();
+    let olderCursor = null;
+    let hasOlderComments = false;
+    let loadingOlderComments = false;
+    let snapshotSequence = 0;
+    let commentById = new Map();
+    const expandedThreads = new Set();
+    const olderButton = elx('button', 'bug-chat-load-older', 'Load older comments');
+    olderButton.type = 'button';
+    olderButton.hidden = true;
     const timeValue = value => value && typeof value.toMillis === 'function' ? value.toMillis()
       : (value && Number.isFinite(value.seconds) ? value.seconds * 1000 : Number(value) || Date.parse(value || '') || 0);
     const timeLabel = value => {
@@ -3868,11 +3882,40 @@ const Bugs = (() => {
       return result || 'C';
     };
     const authorFor = comment => {
-      if (comment.uid === S.uid) return String(nameOf(S.uid) || 'You');
-      if (comment.name) return String(comment.name).slice(0, 40);
+      if (comment && comment.name) return String(comment.name).trim().slice(0, 40) || 'Player';
+      if (comment && comment.uid === S.uid) return String(nameOf(S.uid) || 'You');
       if (publicDiscussion) return 'Community member';
-      if (comment.uid && report.uid && comment.uid !== report.uid) return 'BECE Hub support';
+      if (comment && comment.uid && report.uid && comment.uid !== report.uid) return 'BECE Hub support';
       return 'Report participant';
+    };
+    const openCommenterProfile = async (uid, trigger) => {
+      const playerUid = String(uid || '').trim();
+      if (!playerUid || !S.db) return;
+      try {
+        let player = playerUid === S.uid
+          ? { id: S.uid, ...(S.doc || {}) }
+          : (S.players || []).find(entry => entry.id === playerUid);
+        if (!player) {
+          const snapshot = await S.db.doc('players/' + playerUid).get();
+          if (!snapshot.exists) {
+            App.toast('This player profile is not available.', 'warn');
+            return;
+          }
+          player = { id: playerUid, ...(snapshot.data() || {}) };
+        }
+        S.names[playerUid] = String(player.displayName || player.name || 'Player').slice(0, 40);
+        showFriend(player);
+        const modal = $('friend-modal');
+        if (modal) {
+          modal.dataset.returnToDiscussion = 'true';
+          const close = modal.querySelector('.friend-box button');
+          if (close) close.setAttribute('aria-label', 'Close player profile and return to discussion');
+        }
+      } catch (error) {
+        console.warn('Could not open commenter profile:', error && (error.code || error.message) || 'unknown');
+        App.toast('Could not open this player profile. Please try again.', 'warn');
+        if (trigger && trigger.isConnected) trigger.focus();
+      }
     };
     const clearReply = () => {
       replyTo = '';
@@ -3900,58 +3943,194 @@ const Bugs = (() => {
     cancelReply.addEventListener('click', clearReply);
     overlay.addEventListener('click', event => { if (event.target === overlay) close(); });
     const render = () => {
+      const oldListRect = list.getBoundingClientRect();
       const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 110;
+      const firstVisible = [...list.querySelectorAll('[data-comment-id]')].find(node => {
+        const rect = node.getBoundingClientRect();
+        return rect.bottom > oldListRect.top && rect.top < oldListRect.bottom;
+      });
+      const anchorId = firstVisible && firstVisible.dataset.commentId;
+      const anchorTop = firstVisible ? firstVisible.getBoundingClientRect().top : 0;
+
+      const merged = new Map([
+        ...olderCommentDocs,
+        ...ancestorCommentDocs,
+        ...liveCommentDocs
+      ]);
+      comments = [...merged.values()].sort((a, b) =>
+        timeValue(a.at) - timeValue(b.at) || String(a.id).localeCompare(String(b.id))
+      );
+
+      const nodes = new Map(comments.map(comment => [comment.id, { ...comment, replies: [] }]));
+      const roots = [];
+      nodes.forEach(comment => {
+        const parentId = String(comment.parentId || '');
+        const parent = parentId && parentId !== comment.id ? nodes.get(parentId) : null;
+        if (parent) parent.replies.push(comment);
+        else roots.push(comment);
+      });
+      const sortThread = (a, b) =>
+        timeValue(a.at) - timeValue(b.at) || String(a.id).localeCompare(String(b.id));
+      roots.sort(sortThread);
+      nodes.forEach(comment => comment.replies.sort(sortThread));
+      commentById = nodes;
+
       list.replaceChildren();
+      olderButton.hidden = !hasOlderComments;
+      olderButton.disabled = loadingOlderComments;
+      olderButton.textContent = loadingOlderComments ? 'Loading older comments…' : 'Load older comments';
+      if (hasOlderComments) list.append(olderButton);
       message.hidden = true;
       list.append(message);
-      const byId = new Map(comments.map(comment => [comment.id, comment]));
+
       empty.hidden = comments.length > 0;
       if (!comments.length) list.append(empty);
-      comments.forEach(comment => {
+
+      const profileButton = (comment, authorName) => {
+        if (!comment.uid) return elx('strong', 'bug-chat-author', authorName);
+        const author = elx('button', 'bug-chat-author bug-chat-author-link', authorName);
+        author.type = 'button';
+        author.setAttribute('aria-label', 'Open ' + authorName + "'s player profile");
+        author.addEventListener('click', event => {
+          event.preventDefault();
+          event.stopPropagation();
+          openCommenterProfile(comment.uid, author);
+        });
+        return author;
+      };
+
+      const renderComment = (comment, depth = 0) => {
         const authorName = authorFor(comment);
-        const parent = comment.parentId ? byId.get(comment.parentId) : null;
         const own = comment.uid === S.uid;
-        const item = elx('article', 'bug-chat-message' + (comment.parentId ? ' is-reply' : '') + (own ? ' is-own' : ''));
+        const item = elx('article', 'bug-chat-message' + (depth ? ' is-reply' : '') + (own ? ' is-own' : ''));
         item.dataset.commentId = comment.id;
+        item.style.setProperty('--reply-depth', String(Math.min(depth, 3)));
+
         const avatar = elx('span', 'bug-chat-avatar', initials(authorName));
         avatar.setAttribute('aria-hidden', 'true');
-        const roleLabel = comment.uid && report.uid && comment.uid === report.uid
-          ? 'REPORTER'
-          : (comment.uid && report.uid && comment.uid !== report.uid && !publicDiscussion ? 'SUPPORT TEAM' : (own ? 'YOU' : ''));
+
+        const roleLabel = own
+          ? 'YOU'
+          : (comment.uid && report.uid && comment.uid === report.uid
+            ? 'REPORTER'
+            : (comment.uid && report.uid && comment.uid !== report.uid && !publicDiscussion ? 'SUPPORT TEAM' : ''));
+        const authorLine = elx('div', 'bug-chat-author-line',
+          profileButton(comment, authorName),
+          roleLabel ? elx('span', 'bug-chat-role', roleLabel) : null
+        );
         const meta = elx('div', 'bug-chat-message-meta',
-          elx('div', 'bug-chat-author-line',
-            elx('strong', 'bug-chat-author', authorName),
-            roleLabel ? elx('span', 'bug-chat-role', roleLabel) : null
-          ),
+          authorLine,
           elx('time', 'bug-chat-time', timeLabel(comment.at))
         );
         const body = elx('p', 'bug-chat-message-text', String(comment.text || ''));
-        const content = elx('div', 'bug-chat-message-content');
-        if (parent) {
-          content.append(elx('div', 'bug-chat-reply-reference', '↳ Replying to ' + authorFor(parent) + ': ' + String(parent.text || '').slice(0, 96)));
-        } else if (comment.parentId) {
-          content.append(elx('div', 'bug-chat-reply-reference', '↳ Replying to an earlier message'));
-        }
-        content.append(meta, body);
+        const content = elx('div', 'bug-chat-message-content', meta, body);
+
+        const actions = elx('div', 'bug-chat-message-actions');
         const reply = elx('button', 'bug-chat-reply-action', 'Reply');
         reply.type = 'button';
         reply.addEventListener('click', () => {
           replyTo = comment.id;
-          replyLabel.textContent = 'Replying to ' + authorName + ' · ' + String(comment.text || '').slice(0, 80);
+          replyLabel.textContent = 'Replying to ' + authorName + ' · ' + String(comment.text || '').slice(0, 90);
           replyBar.hidden = false;
+          input.placeholder = 'Write a reply…';
           input.focus();
         });
-        content.append(reply);
+        actions.append(reply);
+
+        const childReplies = comment.replies || [];
+        if (childReplies.length) {
+          const expanded = expandedThreads.has(comment.id);
+          const toggle = elx('button', 'bug-chat-view-replies', expanded
+            ? 'Hide replies'
+            : (childReplies.length === 1 ? 'View 1 reply' : 'View ' + childReplies.length + ' replies'));
+          toggle.type = 'button';
+          toggle.setAttribute('aria-expanded', String(expanded));
+          toggle.setAttribute('aria-controls', 'bug-chat-replies-' + comment.id);
+          toggle.addEventListener('click', () => {
+            if (expandedThreads.has(comment.id)) expandedThreads.delete(comment.id);
+            else expandedThreads.add(comment.id);
+            render();
+          });
+          actions.append(toggle);
+        }
+        content.append(actions);
         item.append(avatar, content);
-        list.append(item);
-      });
-      const total = comments.length;
-      count.textContent = total + (total === 1 ? ' message' : ' messages');
-      message.hidden = true;
+
+        if (childReplies.length && expandedThreads.has(comment.id)) {
+          const replies = elx('div', 'bug-chat-replies');
+          replies.id = 'bug-chat-replies-' + comment.id;
+          replies.setAttribute('aria-label', childReplies.length + ' replies to ' + authorName);
+          childReplies.forEach(child => replies.append(renderComment(child, depth + 1)));
+          item.append(replies);
+        }
+        return item;
+      };
+
+      roots.forEach(root => list.append(renderComment(root, 0)));
+
+      const replyCount = Math.max(0, comments.length - roots.length);
+      count.textContent = comments.length + (comments.length === 1 ? ' comment' : ' comments')
+        + (replyCount ? ' · ' + replyCount + (replyCount === 1 ? ' reply' : ' replies') : '');
+
       if (initialSnapshot || nearBottom) {
         requestAnimationFrame(() => { if (!closed) list.scrollTop = list.scrollHeight; });
+      } else if (anchorId) {
+        requestAnimationFrame(() => {
+          if (closed) return;
+          const anchor = [...list.querySelectorAll('[data-comment-id]')].find(node => node.dataset.commentId === anchorId);
+          if (anchor) list.scrollTop += anchor.getBoundingClientRect().top - anchorTop;
+        });
       }
       initialSnapshot = false;
+    };
+
+    const loadOlderComments = async () => {
+      if (!hasOlderComments || !olderCursor || loadingOlderComments || closed) return;
+      loadingOlderComments = true;
+      render();
+      try {
+        const snapshot = await commentsRef.orderBy('at', 'desc').startAfter(olderCursor).limit(100).get();
+        snapshot.docs.forEach(doc => {
+          olderCommentDocs.set(doc.id, {
+            id: doc.id,
+            ...doc.data({ serverTimestamps: 'estimate' })
+          });
+        });
+        olderCursor = snapshot.docs.length ? snapshot.docs[snapshot.docs.length - 1] : olderCursor;
+        hasOlderComments = snapshot.docs.length === 100;
+        await hydrateMissingParents();
+      } catch (error) {
+        console.warn('Could not load older discussion comments:', error && (error.code || error.message) || 'unknown');
+        App.toast('Older comments could not be loaded. Please try again.', 'warn');
+      } finally {
+        loadingOlderComments = false;
+        if (!closed) render();
+      }
+    };
+    olderButton.addEventListener('click', loadOlderComments);
+
+    const hydrateMissingParents = async () => {
+      for (let level = 0; level < 8 && !closed; level++) {
+        const known = new Map([...olderCommentDocs, ...ancestorCommentDocs, ...liveCommentDocs]);
+        const missingIds = [...new Set([...known.values()]
+          .map(comment => String(comment.parentId || ''))
+          .filter(parentId => parentId && !known.has(parentId) && !ancestorCommentDocs.has(parentId)))]
+          .slice(0, 30);
+        if (!missingIds.length || ancestorCommentDocs.size >= 80) return;
+        const parentSnapshots = await Promise.all(missingIds.map(id =>
+          commentsRef.doc(id).get().catch(() => null)
+        ));
+        let added = 0;
+        parentSnapshots.forEach(snapshot => {
+          if (!snapshot || !snapshot.exists || ancestorCommentDocs.size >= 80) return;
+          ancestorCommentDocs.set(snapshot.id, {
+            id: snapshot.id,
+            ...snapshot.data({ serverTimestamps: 'estimate' })
+          });
+          added++;
+        });
+        if (!added) return;
+      }
     };
     const postMessage = async event => {
       if (event) event.preventDefault();
@@ -3977,7 +4156,16 @@ const Bugs = (() => {
           commentData.uid = S.uid;
           commentData.name = String(nameOf(S.uid) || (staffMode ? 'Staff' : 'Player')).slice(0, 40);
         }
+        const replyTargetId = replyTo;
         await commentsRef.add(commentData);
+        if (replyTargetId) {
+          let target = commentById.get(replyTargetId);
+          let safetyDepth = 0;
+          while (target && safetyDepth++ < 8) {
+            expandedThreads.add(target.id);
+            target = target.parentId ? commentById.get(target.parentId) : null;
+          }
+        }
         if (staffMode && report.uid && report.uid !== S.uid) {
           await addBugNotification(
             report.uid,
@@ -4012,15 +4200,33 @@ const Bugs = (() => {
     });
 
     card.append(header, context, elx('div', 'bug-chat-stream-head', count), list, composer);
-    overlay.append(card);
-    document.body.append(overlay);
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', publicDiscussion ? 'Public report discussion' : 'Private report conversation');
+    if (reusedOverlay) {
+      overlay.classList.remove('bug-ov', 'bug-public-ov');
+      overlay.classList.add('bug-thread-ov');
+      overlay.id = 'bug-thread-ov';
+      overlay.replaceChildren(card);
+    } else {
+      overlay.classList.add('bug-thread-ov');
+      overlay.append(card);
+      document.body.append(overlay);
+    }
     try {
-      unsubscribe = commentsRef.orderBy('at', 'desc').limit(100).onSnapshot(snapshot => {
+      unsubscribe = commentsRef.orderBy('at', 'desc').limit(100).onSnapshot(async snapshot => {
         if (closed) return;
-        comments = snapshot.docs.map(doc => ({
+        const sequence = ++snapshotSequence;
+        liveCommentDocs = new Map(snapshot.docs.map(doc => [doc.id, {
           id: doc.id,
           ...doc.data({ serverTimestamps: 'estimate' })
-        })).sort((a, b) => timeValue(a.at) - timeValue(b.at));
+        }]));
+        if (!olderCommentDocs.size) {
+          olderCursor = snapshot.docs.length ? snapshot.docs[snapshot.docs.length - 1] : null;
+          hasOlderComments = snapshot.docs.length === 100;
+        }
+        await hydrateMissingParents();
+        if (closed || sequence !== snapshotSequence) return;
         render();
       }, error => {
         if (closed) return;
@@ -4028,6 +4234,7 @@ const Bugs = (() => {
         console.error('Public/private report discussion listener failed:', errorCode, error);
         message.textContent = 'Messages could not be loaded (' + errorCode + '). Check your connection and try again.';
         message.hidden = false;
+        olderButton.hidden = true;
         list.replaceChildren(message);
         count.textContent = 'Messages unavailable';
       });
@@ -4389,23 +4596,37 @@ const Bugs = (() => {
           if (discussionOpening) return;
           discussionOpening = true;
           const publicReport = { ...report, visibility: 'public', visibilityLocked: true };
+          // Save the exact feed position and stop its live listener before swapping
+          // this same overlay to the conversation. This avoids two modal layers
+          // racing during mobile transitions.
+          publicFeedState.query = search.value;
+          publicFeedState.filter = activeFilter;
+          publicFeedState.category = currentCategory;
+          publicFeedState.sort = sortFilter.value || 'newest';
+          publicFeedState.scrollTop = list.scrollTop;
+          if (unsubscribe) {
+            unsubscribe();
+            unsubscribe = null;
+          }
+          document.removeEventListener('keydown', onKey);
           let opening;
           try {
-            // Mount the chat first. It has a higher overlay layer than the feed,
-            // so the conversation appears immediately while the feed closes.
-            opening = openDiscussion(publicReport, false, true, { returnToPublicFeed: true });
-            close(false);
+            opening = openDiscussion(publicReport, false, true, {
+              returnToPublicFeed: true,
+              reuseOverlay: ov
+            });
           } catch (error) {
             discussionOpening = false;
             console.error('Could not open public report discussion:', error);
             App.toast('Discussion failed to open (' + String(error && (error.code || error.message) || 'unknown error').slice(0, 90) + '). Please try again.', 'warn');
+            App.dismissOverlay(ov, () => openPublic());
             return;
           }
           Promise.resolve(opening).catch(error => {
             discussionOpening = false;
             console.error('Could not open public report discussion:', error);
             App.toast('Discussion failed to open (' + String(error && (error.code || error.message) || 'unknown error').slice(0, 90) + '). Please try again.', 'warn');
-            openPublic();
+            App.dismissOverlay(ov, () => openPublic());
           });
         };
         item.tabIndex = 0;
