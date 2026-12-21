@@ -2997,6 +2997,7 @@ window.addEventListener('bece:screenshot-studio-finished', () => {
 });
 
 const Bugs = (() => {
+  const publicFeedState = { query: '', filter: 'all', category: 'all', sort: 'newest', scrollTop: 0 };
   const defaultTaxonomy = {
     categories: BUG_CATS.map(([id, label]) => ({ id, label })),
     tags: []
@@ -3766,6 +3767,7 @@ const Bugs = (() => {
     if (!report || !report.id || !S.db) return;
     const staffMode = arguments[1] === true;
     const publicDiscussion = arguments[2] === true || (report.visibility === 'public' && report.visibilityLocked === true);
+    const returnToPublicFeed = arguments[3] && arguments[3].returnToPublicFeed === true;
     const commentsRef = publicDiscussion
       ? S.db.collection('publicBugReports').doc(report.id).collection('comments')
       : S.db.collection('bugReports').doc(report.id).collection('comments');
@@ -3776,9 +3778,10 @@ const Bugs = (() => {
     const card = elx('section', 'card pin-card bug-thread-card bug-chat-card');
     const status = BUG_STATUS[bugStatusKey(report.status || 'received')] || BUG_STATUS.received;
     const titleText = String(report.title || bugCat(report.cat) || 'Bug report');
-    const closeButton = elx('button', 'bug-chat-close', '×');
+    const closeButton = elx('button', 'bug-chat-close', returnToPublicFeed ? '‹' : '×');
     closeButton.type = 'button';
-    closeButton.setAttribute('aria-label', 'Close discussion');
+    closeButton.setAttribute('aria-label', returnToPublicFeed ? 'Back to public reports' : 'Close discussion');
+    closeButton.title = returnToPublicFeed ? 'Back to public reports' : 'Close discussion';
     const headerCopy = elx('div', 'bug-chat-header-copy',
       elx('span', 'bug-chat-kicker', publicDiscussion ? '# PUBLIC COMMUNITY' : 'PRIVATE SUPPORT'),
       elx('h3', 'bug-chat-title', titleText),
@@ -3872,6 +3875,7 @@ const Bugs = (() => {
       closed = true;
       if (unsubscribe) unsubscribe();
       App.dismissOverlay(overlay);
+      if (returnToPublicFeed) setTimeout(() => openPublic(), 180);
     };
     closeButton.addEventListener('click', close);
     cancelReply.addEventListener('click', clearReply);
@@ -4057,6 +4061,7 @@ const Bugs = (() => {
     search.placeholder = 'Search reports, topics or keywords…';
     search.maxLength = 120;
     search.setAttribute('aria-label', 'Search public reports');
+    search.value = publicFeedState.query;
     const clearSearch = elx('button', 'bug-community-clear-search', '×');
     clearSearch.type = 'button';
     clearSearch.setAttribute('aria-label', 'Clear search');
@@ -4068,6 +4073,7 @@ const Bugs = (() => {
     const sortFilter = document.createElement('select');
     sortFilter.className = 'bug-community-select';
     sortFilter.setAttribute('aria-label', 'Sort public reports');
+    sortFilter.value = publicFeedState.sort || 'newest';
     [
       ['newest', 'Newest first'],
       ['oldest', 'Oldest first'],
@@ -4091,6 +4097,7 @@ const Bugs = (() => {
       button.setAttribute('aria-pressed', key === 'all' ? 'true' : 'false');
       button.addEventListener('click', () => {
         activeFilter = key;
+        publicFeedState.filter = key;
         render();
       });
       filterButtons.set(key, button);
@@ -4125,12 +4132,17 @@ const Bugs = (() => {
     let reports = [];
     let unsubscribe = null;
     let loadState = 'loading';
-    let activeFilter = 'all';
-    let currentCategory = 'all';
+    let activeFilter = publicFeedState.filter || 'all';
+    let currentCategory = publicFeedState.category || 'all';
     const close = (restoreFocus = true) => {
       document.removeEventListener('keydown', onKey);
       if (unsubscribe) unsubscribe();
       unsubscribe = null;
+      publicFeedState.query = search.value;
+      publicFeedState.filter = activeFilter;
+      publicFeedState.category = currentCategory;
+      publicFeedState.sort = sortFilter.value || 'newest';
+      publicFeedState.scrollTop = list.scrollTop;
       App.dismissOverlay(ov);
       if (restoreFocus && previousFocus && previousFocus.isConnected) {
         setTimeout(() => {
@@ -4184,13 +4196,14 @@ const Bugs = (() => {
     };
     const priorityRank = value => ({ critical: 4, high: 3, medium: 2, low: 1 })[String(value || 'medium').toLowerCase()] || 2;
     const updateCategoryOptions = () => {
-      const selected = categoryFilter.value || currentCategory;
+      const selected = publicFeedState.category || categoryFilter.value || currentCategory;
       const categories = Array.from(new Set(reports.map(report => String(report.cat || 'other'))))
         .sort((left, right) => categoryName(left).localeCompare(categoryName(right)));
       categoryFilter.replaceChildren(new Option('All topics', 'all'));
       categories.forEach(category => categoryFilter.append(new Option(categoryName(category), category)));
       categoryFilter.value = categories.includes(selected) ? selected : 'all';
       currentCategory = categoryFilter.value;
+      publicFeedState.category = currentCategory;
     };
     const renderStats = () => {
       const openCount = reports.filter(report => statusBucket(report) === 'open').length;
@@ -4303,6 +4316,10 @@ const Bugs = (() => {
             categoryFilter.value = 'all';
             currentCategory = 'all';
             activeFilter = 'all';
+            publicFeedState.category = 'all';
+            publicFeedState.filter = 'all';
+            publicFeedState.query = '';
+            publicFeedState.sort = 'newest';
             sortFilter.value = 'newest';
             render();
           }
@@ -4343,10 +4360,12 @@ const Bugs = (() => {
         }
         const openPublicDiscussion = () => {
           const publicReport = { ...report, visibility: 'public', visibilityLocked: true };
-          openDiscussion(publicReport, false, true).catch(error => {
+          close(false);
+          setTimeout(() => openDiscussion(publicReport, false, true, { returnToPublicFeed: true }).catch(error => {
             console.error('Could not open public report discussion:', error);
             App.toast('The discussion could not be opened. Please try again.', 'warn');
-          });
+            openPublic();
+          }), 180);
         };
         item.tabIndex = 0;
         item.setAttribute('aria-label', 'Open discussion for ' + String(report.title || 'Community report'));
@@ -4382,17 +4401,25 @@ const Bugs = (() => {
       });
     };
 
-    search.addEventListener('input', render);
+    search.addEventListener('input', () => {
+      publicFeedState.query = search.value;
+      render();
+    });
     clearSearch.addEventListener('click', () => {
       search.value = '';
+      publicFeedState.query = '';
       render();
       search.focus();
     });
     categoryFilter.addEventListener('change', () => {
       currentCategory = categoryFilter.value || 'all';
+      publicFeedState.category = currentCategory;
       render();
     });
-    sortFilter.addEventListener('change', render);
+    sortFilter.addEventListener('change', () => {
+      publicFeedState.sort = sortFilter.value;
+      render();
+    });
 
     card.append(
       elx('header', 'bug-community-header',
@@ -4440,6 +4467,7 @@ const Bugs = (() => {
       }
     }
     subscribe();
+    if (publicFeedState.scrollTop) requestAnimationFrame(() => { list.scrollTop = publicFeedState.scrollTop; });
     if (window.matchMedia && window.matchMedia('(min-width: 701px)').matches) {
       setTimeout(() => search.focus(), 80);
     }
