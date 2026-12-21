@@ -159,7 +159,7 @@ for (const privateField of [
 assert.match(worker, /await savePublicBugProjection\(reportId, publishedReport, accessToken\)/);
 assert.match(publicProjection, /visibilityLocked: \{ booleanValue: true \}/);
 const reporterDiscussion = section(app, 'async function openDiscussion(report)', 'async function openActivity(report)', 'reporter discussion');
-assert.match(reporterDiscussion, /const publicDiscussion = report\.visibility === 'public' && report\.visibilityLocked === true/);
+assert.match(reporterDiscussion, /const publicDiscussion = arguments\[2\] === true \|\| \(report\.visibility === 'public' && report\.visibilityLocked === true\)/);
 assert.match(reporterDiscussion, /const staffMode = arguments\[1\] === true/);
 assert.match(reporterDiscussion, /S\.db\.collection\('publicBugReports'\)/);
 assert.match(reporterDiscussion, /S\.db\.collection\('bugReports'\)/);
