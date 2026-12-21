@@ -163,6 +163,8 @@ assert.match(reporterDiscussion, /const publicDiscussion = arguments\[2\] === tr
 assert.match(reporterDiscussion, /returnToPublicFeed/);
 const publicFeed = section(app, 'function openPublic()', "document.addEventListener('click', e =>", 'public feed handoff');
 assert.match(publicFeed, /openDiscussion\(publicReport, false, true, \{ returnToPublicFeed: true \}\)/);
+assert.match(publicFeed, /discussionOpening/);
+assert.match(publicFeed, /opening = openDiscussion\(publicReport, false, true, \{ returnToPublicFeed: true \}\)/);
 assert.match(publicFeed, /close\(false, \(\) =>/);
 assert.match(publicFeed, /publicFeedState\.scrollTop/);
 assert.match(reporterDiscussion, /App\.dismissOverlay\(overlay, \(\) => \{/);
