@@ -2962,17 +2962,45 @@ const BUG_CATS = [['bug', '\u{1F41E} Something is broken'], ['display', '\u{1F4F
 function buildBugCommentTree(comments, timeValue) {
   const byId = new Map((Array.isArray(comments) ? comments : []).map(comment => [
     String(comment.id),
-    { ...comment, id: String(comment.id), children: [] }
+    {
+      ...comment,
+      id: String(comment.id),
+      // Older releases used replyTo; normalize them into the current parentId field.
+      parentId: String(comment.parentId || comment.replyTo || ''),
+      children: []
+    }
   ]));
   const roots = [];
+  const compare = (a, b) =>
+    timeValue(a.at) - timeValue(b.at) || String(a.id).localeCompare(String(b.id));
+
+  // Break malformed self-links, missing-parent links and cycles safely so no
+  // comment can disappear from the visible tree.
   byId.forEach(comment => {
-    const parentId = String(comment.parentId || '');
-    const parent = parentId && parentId !== comment.id ? byId.get(parentId) : null;
+    let parentId = comment.parentId;
+    if (!parentId || parentId === comment.id || !byId.has(parentId)) {
+      comment.parentId = '';
+      return;
+    }
+    const seen = new Set([comment.id]);
+    let cursor = byId.get(parentId);
+    let hops = 0;
+    while (cursor && cursor.parentId && hops++ < 64) {
+      if (seen.has(cursor.id)) {
+        comment.parentId = '';
+        break;
+      }
+      seen.add(cursor.id);
+      cursor = byId.get(cursor.parentId);
+    }
+    if (hops >= 64) comment.parentId = '';
+  });
+
+  byId.forEach(comment => {
+    const parent = comment.parentId && byId.get(comment.parentId);
     if (parent) parent.children.push(comment);
     else roots.push(comment);
   });
-  const compare = (a, b) =>
-    timeValue(a.at) - timeValue(b.at) || String(a.id).localeCompare(String(b.id));
   roots.sort(compare);
   byId.forEach(comment => comment.children.sort(compare));
   return { roots, byId };
@@ -4010,6 +4038,7 @@ const Bugs = (() => {
         return author;
       };
 
+      let pendingScrollCommentId = '';
       const renderComment = (comment, depth = 0) => {
         const authorName = authorFor(comment);
         const own = comment.uid === S.uid;
@@ -4034,14 +4063,26 @@ const Bugs = (() => {
           authorLine,
           elx('time', 'bug-chat-time', timeLabel(comment.at))
         );
+        const parentComment = comment.parentId ? commentById.get(comment.parentId) : null;
+        const replyReference = parentComment
+          ? elx('div', 'bug-chat-reply-reference',
+              '↳ Replying to ',
+              profileButton(parentComment, authorFor(parentComment)))
+          : null;
         const body = elx('p', 'bug-chat-message-text', String(comment.text || ''));
-        const content = elx('div', 'bug-chat-message-content', meta, body);
+        const content = elx('div', 'bug-chat-message-content', meta, replyReference, body);
 
         const actions = elx('div', 'bug-chat-message-actions');
         const reply = elx('button', 'bug-chat-reply-action', 'Reply');
         reply.type = 'button';
         reply.addEventListener('click', () => {
           replyTo = comment.id;
+          let ancestor = comment;
+          let safetyDepth = 0;
+          while (ancestor && safetyDepth++ < 64) {
+            expandedThreads.add(ancestor.id);
+            ancestor = ancestor.parentId ? commentById.get(ancestor.parentId) : null;
+          }
           replyLabel.textContent = 'Replying to ' + authorName + ' · ' + String(comment.text || '').slice(0, 90);
           replyBar.hidden = false;
           input.placeholder = 'Write a reply…';
@@ -4084,7 +4125,15 @@ const Bugs = (() => {
       count.textContent = comments.length + (comments.length === 1 ? ' comment' : ' comments')
         + (replyCount ? ' · ' + replyCount + (replyCount === 1 ? ' reply' : ' replies') : '');
 
-      if (initialSnapshot || nearBottom) {
+      if (pendingScrollCommentId) {
+        const targetId = pendingScrollCommentId;
+        pendingScrollCommentId = '';
+        requestAnimationFrame(() => {
+          if (closed) return;
+          const target = [...list.querySelectorAll('[data-comment-id]')].find(node => node.dataset.commentId === targetId);
+          if (target) target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        });
+      } else if (initialSnapshot || nearBottom) {
         requestAnimationFrame(() => { if (!closed) list.scrollTop = list.scrollHeight; });
       } else if (anchorId) {
         requestAnimationFrame(() => {
@@ -4169,11 +4218,12 @@ const Bugs = (() => {
           commentData.name = String(nameOf(S.uid) || (staffMode ? 'Staff' : 'Player')).slice(0, 40);
         }
         const replyTargetId = replyTo;
-        await commentsRef.add(commentData);
+        const createdComment = await commentsRef.add(commentData);
+        pendingScrollCommentId = replyTargetId || createdComment.id;
         if (replyTargetId) {
           let target = commentById.get(replyTargetId);
           let safetyDepth = 0;
-          while (target && safetyDepth++ < 8) {
+          while (target && safetyDepth++ < 64) {
             expandedThreads.add(target.id);
             target = target.parentId ? commentById.get(target.parentId) : null;
           }
