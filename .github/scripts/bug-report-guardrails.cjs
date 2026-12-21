@@ -185,6 +185,15 @@ assert.match(reporterDiscussion, /commentsRef\.orderBy\('at', 'desc'\)\.limit\(1
 assert.match(reporterDiscussion, /bug-chat-composer/);
 
 assert.match(reporterDiscussion, /buildBugCommentTree\(comments, timeValue\)/);
+
+assert.match(app, /parentId: String\(comment\.parentId \|\| comment\.replyTo \|\| ''\)/);
+assert.match(app, /const seen = new Set\(\[comment\.id\]\)/);
+assert.match(reporterDiscussion, /const parentComment = comment\.parentId \? commentById\.get\(comment\.parentId\) : null/);
+assert.match(reporterDiscussion, /pendingScrollCommentId = replyTargetId \|\| createdComment\.id/);
+assert.match(reporterDiscussion, /target\.scrollIntoView\(\{ block: 'nearest', behavior: 'smooth' \}\)/);
+assert.match(reporterDiscussion, /while \(ancestor && safetyDepth\+\+ < 64\)/);
+assert.match(styles, /Threaded community comments: clearer YouTube-style reply branches/);
+
 assert.match(reporterDiscussion, /renderComment\(child, depth \+ 1\)/);
 assert.match(reporterDiscussion, /item\.dataset\.depth = String\(Math\.min\(depth, 3\)\)/);
 assert.match(reporterDiscussion, /const loadOlderComments = async/);
