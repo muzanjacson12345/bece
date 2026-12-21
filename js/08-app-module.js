@@ -2956,6 +2956,15 @@ function openPin(mode, renew) {
 /* ===== Bug reports: players send them, staff triage them ===== */
 const BUGS_API_URL = 'https://bece-hub-gems-api.abeikcrentsil.workers.dev/bugs';
 const BUG_CATS = [['bug', '\u{1F41E} Something is broken'], ['display', '\u{1F4F1} Looks wrong on my phone'], ['content', '\u{1F4DA} Wrong answer or note'], ['idea', '\u{1F4A1} Idea or suggestion'], ['other', 'Something else']];
+
+const bugCategoryLabel = category => {
+  const categories = S.bugTaxonomy && Array.isArray(S.bugTaxonomy.categories)
+    ? S.bugTaxonomy.categories : [];
+  const custom = categories.find(item => item && item.id === category);
+  if (custom && custom.label) return String(custom.label);
+  const fallback = BUG_CATS.find(([id]) => id === category);
+  return fallback ? fallback[1] : BUG_CATS[4][1];
+};
 const BUG_STATUS = {
   received: ['Received', '📥'],
   reviewing: ['Under review', '🔎'],
@@ -3777,7 +3786,7 @@ const Bugs = (() => {
     overlay.setAttribute('aria-label', publicDiscussion ? 'Public report discussion' : 'Private report conversation');
     const card = elx('section', 'card pin-card bug-thread-card bug-chat-card');
     const status = BUG_STATUS[bugStatusKey(report.status || 'received')] || BUG_STATUS.received;
-    const titleText = String(report.title || bugCat(report.cat) || 'Bug report');
+    const titleText = String(report.title || bugCategoryLabel(report.cat) || 'Bug report');
     const closeButton = elx('button', 'bug-chat-close', returnToPublicFeed ? '‹' : '×');
     closeButton.type = 'button';
     closeButton.setAttribute('aria-label', returnToPublicFeed ? 'Back to public reports' : 'Close discussion');
@@ -3798,7 +3807,7 @@ const Bugs = (() => {
       elx('div', 'bug-chat-context-chips',
         elx('span', 'bug-chat-chip', status[1] + ' ' + status[0]),
         elx('span', 'bug-chat-chip', 'Priority · ' + String(report.priority || 'medium')),
-        elx('span', 'bug-chat-chip', bugCat(report.cat))
+        elx('span', 'bug-chat-chip', bugCategoryLabel(report.cat))
       ),
       elx('p', 'bug-chat-context-text', String(report.text || '').slice(0, 280))
     );
