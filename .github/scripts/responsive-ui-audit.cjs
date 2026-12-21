@@ -263,7 +263,7 @@ async function main() {
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
 
-    ['PWA cache includes the updated screenshot capture and editor UI', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes("'./css/app.css'") && serviceWorkerSource.includes('bece-v158')],
+    ['PWA cache includes the updated screenshot capture and editor UI', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes("'./css/app.css'") && serviceWorkerSource.includes('bece-v160')],
     ['Test preview notice stays out of bug-report and staff screens', source.includes('body:has(.bug-ov) #bece-test-preview-banner') && source.includes('body:has(#screen-admin:not([hidden])) #bece-test-preview-banner')],
     ['Public GitHub issues are anonymous tracking references; private notes and unapproved screenshots stay out', gemsWorkerSource.includes('The author deliberately published this report in BECE Hub.') && gemsWorkerSource.includes('This GitHub issue is an anonymous tracking reference') && !gemsWorkerSource.includes("bugStringField(report, 'text')")],
     ['GitHub issue lookup includes the required issue qualifier and remains idempotent', gemsWorkerSource.includes('is:issue in:body') && gemsWorkerSource.includes('nextPageToken') && gemsWorkerSource.includes('githubIssueNumber') && gemsWorkerSource.includes('BECE_REPORT_ID:')],
@@ -2611,16 +2611,16 @@ async function main() {
         await useScreenshotButton.click({ timeout: 5000 });
         await page.waitForFunction(() => window.__beceBugCaptureTest?.done === true, null, { timeout: 12000 });
         const outcome = await page.evaluate(() => window.__beceBugCaptureTest);
-        if (!outcome.captureTargetIsBody || !outcome.hasIgnoreFilter) {
-          throw new Error('Capture did not target the app document or exclude capture controls.');
+        // This is deliberately a manual file upload. It must not claim to
+        // be a capture of the current app page or inherit the page route.
+        if (outcome.payload?.screen !== '' || outcome.payload?.route !== '') {
+          throw new Error('A manually uploaded image must not be labelled as a captured app screen.');
         }
         if (!outcome.payload?.original || !outcome.payload?.annotated
           || outcome.payload.width !== 320 || outcome.payload.height !== 512) {
           throw new Error('Original and annotated compressed images were not returned correctly.');
         }
-        if (outcome.payload.screen !== 'shop' || !String(outcome.payload.route || '').includes('#/shop')) {
-          throw new Error('Captured app section and route were not preserved.');
-        }
+
         if (!outcome.payload.redactedOriginal || !outcome.payload.originalData) {
           throw new Error('Privacy-cover metadata or original image is missing.');
         }
