@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
+const vm = require('node:vm');
 
 const read = path => fs.readFileSync(path, 'utf8');
 const worker = read('workers/gems-api/src/index.js');
@@ -167,10 +168,12 @@ assert.match(reporterDiscussion, /bugCategoryLabel\(report\.cat\)/);
 assert.match(reporterDiscussion, /const publicDiscussion = arguments\[2\] === true \|\| \(report\.visibility === 'public' && report\.visibilityLocked === true\)/);
 assert.match(reporterDiscussion, /returnToPublicFeed/);
 const publicFeed = section(app, 'function openPublic()', "document.addEventListener('click', e =>", 'public feed handoff');
-assert.match(publicFeed, /openDiscussion\(publicReport, false, true, \{ returnToPublicFeed: true \}\)/);
+assert.match(publicFeed, /openDiscussion\(publicReport, false, true, \{[\s\S]*returnToPublicFeed: true,[\s\S]*reuseOverlay: ov[\s\S]*\}\)/);
 assert.match(publicFeed, /discussionOpening/);
-assert.match(publicFeed, /opening = openDiscussion\(publicReport, false, true, \{ returnToPublicFeed: true \}\)/);
-assert.match(publicFeed, /close\(false, \(\) =>/);
+assert.match(publicFeed, /opening = openDiscussion\(publicReport, false, true, \{[\s\S]*reuseOverlay: ov[\s\S]*\}\)/);
+assert.match(publicFeed, /document\.removeEventListener\('keydown', onKey\)/);
+assert.doesNotMatch(publicFeed, /close\(false/);
+assert.match(reporterDiscussion, /overlay\.replaceChildren\(card\)/);
 assert.match(publicFeed, /publicFeedState\.scrollTop/);
 assert.match(reporterDiscussion, /App\.dismissOverlay\(overlay, \(\) => \{/);
 assert.match(reporterDiscussion, /const staffMode = arguments\[1\] === true/);
@@ -179,6 +182,41 @@ assert.match(reporterDiscussion, /S\.db\.collection\('bugReports'\)/);
 assert.match(reporterDiscussion, /if \(!publicDiscussion\) \{[\s\S]*commentData\.uid = S\.uid/);
 assert.match(reporterDiscussion, /commentsRef\.orderBy\('at', 'desc'\)\.limit\(100\)\.onSnapshot/);
 assert.match(reporterDiscussion, /bug-chat-composer/);
+
+assert.match(reporterDiscussion, /buildBugCommentTree\(comments, timeValue\)/);
+assert.match(reporterDiscussion, /renderComment\(child, depth \+ 1\)/);
+assert.match(reporterDiscussion, /View ' \+ childReplies\.length \+ ' replies/);
+assert.match(reporterDiscussion, /startAfter\(olderCursor\)\.limit\(100\)/);
+assert.match(reporterDiscussion, /hydrateMissingParents/);
+assert.match(reporterDiscussion, /openCommenterProfile\(comment\.uid, author\)/);
+assert.match(reporterDiscussion, /comment && comment\.name/);
+assert.ok(reporterDiscussion.indexOf('const olderButton =') < reporterDiscussion.indexOf('list.append(olderButton, message, empty)'), 'older comment control must be declared before the list is mounted');
+assert.match(styles, /\.bug-chat-replies/);
+assert.match(styles, /\.bug-chat-author-link/);
+assert.match(styles, /body:has\(\.bug-thread-ov\) \.friend-modal/);
+
+// Exercise the actual production tree builder with a reply-to-reply fixture.
+// Replies must remain beneath their direct parent, and each level is ordered by time.
+const commentTreeSource = section(app, 'function buildBugCommentTree(', '\\nconst bugCategoryLabel', 'nested comment tree builder').trim();
+const buildTree = vm.runInNewContext('(' + commentTreeSource + ')');
+const testTree = buildTree([
+  { id: 'root', parentId: '', at: 100 },
+  { id: 'reply-later', parentId: 'root', at: 300 },
+  { id: 'reply-first', parentId: 'root', at: 200 },
+  { id: 'reply-to-reply', parentId: 'reply-later', at: 400 },
+  { id: 'another-root', parentId: '', at: 500 }
+], value => Number(value || 0));
+const treeSnapshot = JSON.parse(JSON.stringify({
+  roots: testTree.roots.map(node => node.id),
+  firstRootChildren: testTree.byId.get('root').children.map(node => node.id),
+  nestedChildren: testTree.byId.get('reply-later').children.map(node => node.id)
+}));
+assert.deepEqual(treeSnapshot, {
+  roots: ['root', 'another-root'],
+  firstRootChildren: ['reply-first', 'reply-later'],
+  nestedChildren: ['reply-to-reply']
+});
+
 const staffDiscussion = section(app, 'async function bugDiscussion(b)', 'async function bugInternalNote(b)', 'staff discussion');
 assert.match(staffDiscussion, /return openDiscussion\(b, true\)/);
 assert.doesNotMatch(app, /Bug Team assignments/);
