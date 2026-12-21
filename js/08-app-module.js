@@ -4075,6 +4075,8 @@ const Bugs = (() => {
     ].forEach(([value, label]) => sortFilter.append(new Option(label, value)));
 
     const filterBar = elx('div', 'bug-community-filter-bar');
+    filterBar.setAttribute('role', 'group');
+    filterBar.setAttribute('aria-label', 'Filter public reports by status');
     const filterButtons = new Map();
     const filterOptions = [
       ['all', 'All'],
@@ -4097,9 +4099,12 @@ const Bugs = (() => {
 
     const stats = elx('div', 'bug-community-stats');
     const message = elx('p', 'bug-public-count', 'Loading the latest community reports…');
+    message.setAttribute('role', 'status');
+    message.setAttribute('aria-live', 'polite');
     const list = elx('div', 'bug-public-list');
     list.setAttribute('role', 'list');
     list.setAttribute('aria-label', 'Public bug reports');
+    list.setAttribute('aria-busy', 'true');
     const tools = elx('div', 'bug-community-tools',
       elx('label', 'bug-community-search-wrap',
         elx('span', 'bug-community-search-icon', '⌕'),
@@ -4236,6 +4241,7 @@ const Bugs = (() => {
       list.append(empty);
     };
     const render = () => {
+      list.setAttribute('aria-busy', loadState === 'loading' ? 'true' : 'false');
       const term = search.value.trim().toLowerCase();
       clearSearch.hidden = !term;
       renderStats();
