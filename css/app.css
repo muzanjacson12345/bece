@@ -9331,3 +9331,6 @@ body:has(#screen-admin:not([hidden])) #bece-test-preview-banner {
   .bug-public-item,
   .bug-public-skeleton { animation:none; transition:none; }
 }
+
+/* Keep keyboard-focused reports visible while the community feed scrolls. */
+.bug-public-list { scroll-padding-block:12px; }
