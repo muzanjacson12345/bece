@@ -3427,7 +3427,8 @@ const Bugs = (() => {
       privacyConfirm.checked = false;
     });
     const screenshots = [];
-    let savedReportRef = null, savedReportData = null, submissionCounted = false, publicationDone = false;
+    let savedReportRef = null, savedReportData = null, reportSaveAttempted = false, reportSaved = false,
+      submissionCounted = false, publicationDone = false, submitStage = 'report';
     const uploadedScreenshotIds = new Set();
     const filePicker = document.createElement('input');
     filePicker.type = 'file'; filePicker.accept = 'image/*'; filePicker.multiple = true; filePicker.hidden = true;
@@ -3676,11 +3677,31 @@ const Bugs = (() => {
       go.textContent = submissionCounted ? 'Retrying uploads…' : 'Sending…';
       msg.textContent = '';
       try {
-        await S.db.runTransaction(async transaction => {
-          const snapshot = await transaction.get(savedReportRef);
-          if (!snapshot.exists) transaction.set(savedReportRef, savedReportData);
-          else if ((snapshot.data() || {}).uid !== S.uid) throw new Error('REPORT_ACCESS_DENIED');
-        });
+        submitStage = 'report';
+        if (!reportSaved) {
+          // A newly generated report ID is not readable under the private-report
+          // rules until its document exists. Create directly instead of reading
+          // the missing document inside a transaction first.
+          if (reportSaveAttempted) {
+            try {
+              const existingSnapshot = await savedReportRef.get();
+              if (existingSnapshot.exists) {
+                const existingReport = existingSnapshot.data() || {};
+                if (existingReport.uid !== S.uid) throw new Error('REPORT_ACCESS_DENIED');
+                reportSaved = true;
+              }
+            } catch (lookupError) {
+              if (!lookupError || lookupError.code !== 'permission-denied') throw lookupError;
+              // A not-yet-created report is intentionally not readable. In that
+              // case, let the following direct write be checked by allow create.
+            }
+          }
+          if (!reportSaved) {
+            reportSaveAttempted = true;
+            await savedReportRef.set(savedReportData);
+            reportSaved = true;
+          }
+        }
         if (!submissionCounted) {
           let day = {}; try { day = JSON.parse(lsGet('bug-day') || '{}'); } catch {}
           if (day.d !== today()) day = { d: today(), n: 0 };
@@ -3691,6 +3712,7 @@ const Bugs = (() => {
           ta.disabled = cat.disabled = titleInput.disabled = priority.disabled = visibility.disabled = privacyConfirm.disabled = true; tagPanel.querySelectorAll('input').forEach(node => { node.disabled = true; });
         }
 
+        submitStage = 'screenshots';
         let uploadErrors = 0;
         for (const shot of screenshots) {
           if (uploadedScreenshotIds.has(shot.attachmentId)) continue;
@@ -3709,6 +3731,7 @@ const Bugs = (() => {
           return;
         }
 
+        submitStage = 'publication';
         let publication = null;
         if (savedReportData.requestedVisibility === 'public') {
           try {
@@ -3734,8 +3757,13 @@ const Bugs = (() => {
         }
         close();
       } catch (er) {
+        console.error('Bug report submission failed at ' + submitStage + ':', er);
         msg.textContent = er && er.code === 'permission-denied'
-          ? 'Could not send. Check that the latest Firestore rules are published and your account is allowed to report.'
+          ? (submitStage === 'report'
+              ? 'Firestore blocked the report creation. Check the selected category and tags against the saved report categories.'
+              : submitStage === 'screenshots'
+                ? 'Your report was saved, but Firestore blocked a screenshot upload. Retry the upload or send the report without a screenshot.'
+                : 'Your report was saved, but the publishing step was blocked. Please retry or keep the report private.')
           : 'Could not send: ' + ((er && er.message) || 'network problem');
         go.disabled = false;
         go.textContent = savedReportRef ? 'Retry report save' : 'Send report';
