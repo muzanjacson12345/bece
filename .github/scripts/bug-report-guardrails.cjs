@@ -246,7 +246,7 @@ assert.match(publicRules, /keys\(\)\.hasOnly\(\['text', 'parentId', 'at', 'uid',
 assert.match(publicRules, /function publicCommentIdentityIsValid\(\)/);
 assert.match(publicRules, /request\.resource\.data\.get\('uid', ''\) == request\.auth\.uid/);
 assert.match(publicRules, /players\/\$\(request\.auth\.uid\)/);
-assert.match(publicRules, /request\.resource\.data\.get\('displayName'/);
+assert.match(publicRules, /get\('displayName', ''\)/);
 const privateReportRules = section(rules, 'match /bugReports/{id}', 'match /players/{id}', 'private bug report rules');
 const privateReadRule = section(privateReportRules, 'allow read: if signedIn()', 'allow create:', 'private report read rule');
 assert.doesNotMatch(privateReadRule, /visibility/);
