@@ -1117,6 +1117,7 @@ function friendHead(p, title, box) {
   h.append(bubble(p, 64), t); return h;
 }
 function showFriend(p) {
+  const returnFocus = document.activeElement;
   const old = $('friend-modal'); if (old) old.remove();
   const wk = weekStart(), live = p.lastDay === today() || p.lastDay === yesterday();
   const tExp = p.totalExp || 0, wExp = p.weekKey === wk ? p.weekExp || 0 : 0, { level, into } = lv(tExp);
@@ -1136,7 +1137,7 @@ function showFriend(p) {
   if (!rec.length) ul.append(o('li', 'muted', 'No quizzes finished yet.'));
   rec.forEach(r => { const li = o('li'), q = o('p'); q.append(document.createTextNode(`${r.kind === 'daily' ? 'Daily quiz' : 'Practised ' + r.subject} \u00B7 ${r.correct}/${r.total}`)); li.append(q, o('span', 'activity-exp', `+${r.exp}`), o('span', 'activity-time', ago(r.at))); ul.append(li); });
   const close = o('button', 'btn btn-ghost btn-sm', 'Close'); close.type = 'button';
-  const onKey = e => { if (e.key === 'Escape') shut(); }, shut = () => { document.removeEventListener('keydown', onKey); App.dismissOverlay(m); };
+  const onKey = e => { if (e.key === 'Escape') shut(); }, shut = () => { document.removeEventListener('keydown', onKey); App.dismissOverlay(m, () => { if (returnFocus && returnFocus.isConnected && typeof returnFocus.focus === 'function') returnFocus.focus({ preventScroll: true }); }); };
   close.onclick = shut; m.onclick = e => { if (e.target === m) shut(); }; document.addEventListener('keydown', onKey);
   box.append(friendHead(p, title, box), tiles, mt, o('p', 'muted', dd), o('p', 'eyebrow', 'Recent sessions'), ul, close); m.append(box); document.body.append(m); close.focus();
 }
@@ -3827,7 +3828,7 @@ const Bugs = (() => {
         : 'Send a message to the support team. Only authorised people can read this conversation.')
     );
     empty.hidden = true;
-    list.append(olderButton, message, empty);
+
 
     const replyBar = elx('div', 'bug-chat-reply-bar');
     const replyLabel = elx('span', 'bug-chat-reply-label', '');
@@ -3870,6 +3871,7 @@ const Bugs = (() => {
     const olderButton = elx('button', 'bug-chat-load-older', 'Load older comments');
     olderButton.type = 'button';
     olderButton.hidden = true;
+    list.append(olderButton, message, empty);
     const timeValue = value => value && typeof value.toMillis === 'function' ? value.toMillis()
       : (value && Number.isFinite(value.seconds) ? value.seconds * 1000 : Number(value) || Date.parse(value || '') || 0);
     const timeLabel = value => {
