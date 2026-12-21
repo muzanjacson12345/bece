@@ -159,6 +159,11 @@ for (const privateField of [
 assert.match(worker, /await savePublicBugProjection\(reportId, publishedReport, accessToken\)/);
 assert.match(publicProjection, /visibilityLocked: \{ booleanValue: true \}/);
 const reporterDiscussion = section(app, 'async function openDiscussion(report)', 'async function openActivity(report)', 'reporter discussion');
+
+assert.match(app, /const bugCategoryLabel = category =>/);
+assert.doesNotMatch(reporterDiscussion, /\\bbugCat\\s*\\(/, 'reporter discussion must not depend on the Admin-only bugCat helper');
+assert.match(reporterDiscussion, /bugCategoryLabel\\(report\\.cat\\)/);
+
 assert.match(reporterDiscussion, /const publicDiscussion = arguments\[2\] === true \|\| \(report\.visibility === 'public' && report\.visibilityLocked === true\)/);
 assert.match(reporterDiscussion, /returnToPublicFeed/);
 const publicFeed = section(app, 'function openPublic()', "document.addEventListener('click', e =>", 'public feed handoff');
