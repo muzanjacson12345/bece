@@ -9334,3 +9334,16 @@ body:has(#screen-admin:not([hidden])) #bece-test-preview-banner {
 
 /* Keep keyboard-focused reports visible while the community feed scrolls. */
 .bug-public-list { scroll-padding-block:12px; }
+
+/* Public report cards are intentional, keyboard-accessible discussion entry points. */
+.bug-public-item[tabindex='0'] { cursor:pointer; }
+.bug-public-item[tabindex='0']:focus-visible {
+  outline:2px solid var(--primary);
+  outline-offset:3px;
+  border-color:var(--primary);
+}
+@media (hover:hover) {
+  .bug-public-item[tabindex='0']:hover .bug-public-item-title { color:var(--primary); }
+}
+/* Keep the conversation above the feed and every ordinary app overlay. */
+.bug-thread-ov { z-index:10120!important; }
