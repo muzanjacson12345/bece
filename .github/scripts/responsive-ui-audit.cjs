@@ -894,7 +894,84 @@ async function main() {
                     + JSON.stringify(meActionLayout));
                 }
               }
-              const studioEntryButton = page.getByRole('button', { name: /Screenshot Studio/ }).first();
+              const publicReportsButton = page.getByRole('button', { name: /Public reports/ }).first();
+              if (!(await publicReportsButton.count())) {
+                report.failures.push(viewport.name + '/friends-me: Public Reports shortcut is missing');
+              } else {
+                await publicReportsButton.click();
+                const publicPanel = page.locator('#bug-public-ov .bug-public-card');
+                await publicPanel.waitFor({ state: 'visible', timeout: 5000 });
+                await page.waitForTimeout(300);
+                const publicGeometry = await publicPanel.evaluate(card => {
+                  const rect = node => {
+                    const r = node.getBoundingClientRect();
+                    return { left:r.left, right:r.right, top:r.top, bottom:r.bottom, width:r.width, height:r.height };
+                  };
+                  const actions = card.querySelector('.bug-community-header-actions');
+                  const filters = card.querySelector('.bug-community-filter-bar');
+                  const list = card.querySelector('.bug-public-list');
+                  const items = [...card.querySelectorAll('.bug-public-item')];
+                  const buttons = [...(actions?.querySelectorAll('button') || [])];
+                  const actionRect = actions && rect(actions);
+                  const filterTops = [...(filters?.querySelectorAll('button') || [])]
+                    .map(button => Math.round(button.getBoundingClientRect().top));
+                  const overflowingItems = items.filter(item => item.scrollWidth > item.clientWidth + 2).length;
+                  const badDiscussionButtons = items.filter(item => {
+                    const button = item.querySelector('.bug-public-discuss');
+                    if (!button) return true;
+                    const b = button.getBoundingClientRect();
+                    const i = item.getBoundingClientRect();
+                    return b.left < i.left - 1 || b.right > i.right + 1;
+                  }).length;
+                  const cardRect = rect(card);
+                  return {
+                    cardRect,
+                    cardScrollWidth:card.scrollWidth,
+                    cardClientWidth:card.clientWidth,
+                    actionButtonsInside:!!(actionRect && buttons.every(button => {
+                      const b=button.getBoundingClientRect();
+                      return b.left >= actionRect.left-1 && b.right <= actionRect.right+1;
+                    })),
+                    filterRows:new Set(filterTops).size,
+                    listExists:!!list,
+                    overflowingItems,
+                    badDiscussionButtons,
+                    itemCount:items.length,
+                    documentWidth:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth),
+                    viewportWidth:window.innerWidth
+                  };
+                });
+                if (!publicGeometry.listExists || publicGeometry.cardRect.left < -1
+                  || publicGeometry.cardRect.right > viewport.width + 1
+                  || publicGeometry.cardScrollWidth > publicGeometry.cardClientWidth + 2
+                  || !publicGeometry.actionButtonsInside
+                  || publicGeometry.filterRows > 1
+                  || publicGeometry.overflowingItems
+                  || publicGeometry.badDiscussionButtons
+                  || publicGeometry.documentWidth > publicGeometry.viewportWidth + 2) {
+                  report.failures.push(viewport.name + '/public-reports: controls or report cards overlap or overflow: '
+                    + JSON.stringify(publicGeometry));
+                }
+                const filterButtons = page.locator('#bug-public-ov .bug-community-filter');
+                if (await filterButtons.count() === 4) {
+                  await page.locator('#bug-public-ov .bug-community-filter[data-filter="open"]').click();
+                  const selectedFilter = await page.locator('#bug-public-ov .bug-community-filter[data-filter="open"]').getAttribute('aria-pressed');
+                  if (selectedFilter !== 'true') {
+                    report.failures.push(viewport.name + '/public-reports: status filters do not update their selected state');
+                  }
+                  await page.locator('#bug-public-ov .bug-community-filter[data-filter="all"]').click();
+                } else {
+                  report.failures.push(viewport.name + '/public-reports: expected four status filters');
+                }
+                await page.locator('#bug-public-ov .bug-community-select[aria-label="Sort public reports"]').selectOption('oldest');
+                await page.locator('#bug-public-ov .bug-community-select[aria-label="Sort public reports"]').selectOption('newest');
+                await page.locator('#bug-public-ov .bug-public-search').fill('no-such-public-report-search-term');
+                await page.locator('#bug-public-ov .bug-community-clear-search').click();
+                await page.locator('#bug-public-ov .bug-community-close').click();
+                await publicPanel.waitFor({ state: 'detached', timeout: 5000 });
+              }
+
+                            const studioEntryButton = page.getByRole('button', { name: /Screenshot Studio/ }).first();
               if (!(await studioEntryButton.count())) {
                 report.failures.push(`${viewport.name}/friends-me: separate Screenshot Studio entry is missing`);
               } else {
