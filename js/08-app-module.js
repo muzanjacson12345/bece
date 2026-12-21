@@ -3232,14 +3232,6 @@ const Bugs = (() => {
     }).catch(() => {
       // The built-in categories remain available if the settings read fails.
     }).finally(() => { S.bugTaxonomyReady = true; });
-    S.assignedBugs = [];
-    if (S.assignedBugsUnsub) S.assignedBugsUnsub();
-    S.assignedBugsUnsub = S.db.collection('bugReports').where('assignedToUid', '==', S.uid).onSnapshot(sn => {
-      S.assignedBugs = sn.docs.map(doc => {
-        const data = doc.data({ serverTimestamps: 'estimate' }) || {};
-        return { id: doc.id, ...data, at: data.at && data.at.toMillis ? data.at.toMillis() : Date.now() };
-      }).sort((a, b) => b.at - a.at);
-    }, () => { S.assignedBugs = []; });
     S.db.collection('bugReports').where('uid', '==', S.uid).onSnapshot(sn => {
       S.myBugs = sn.docs.map(d => { const x = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...x, at: x.at && x.at.toMillis ? x.at.toMillis() : Date.now() }; }).sort((a, b) => b.at - a.at);
       let seen = {}; try { seen = JSON.parse(lsGet('bug-seen') || '{}'); } catch {}
@@ -3858,7 +3850,7 @@ const Bugs = (() => {
       return millis ? fmtTime(millis) : 'Just now';
     };
     const initials = value => {
-      const parts = String(value || 'Community').trim().split(/\\s+/).filter(Boolean).slice(0, 2);
+      const parts = String(value || 'Community').trim().split(/\s+/).filter(Boolean).slice(0, 2);
       const result = parts.map(part => Array.from(part)[0] || '').join('').toUpperCase();
       return result || 'C';
     };
@@ -4016,49 +4008,7 @@ const Bugs = (() => {
       message.hidden = false;
       count.textContent = 'Messages unavailable';
     }
-  }async function openAssigned() {
-    const reports = Array.isArray(S.assignedBugs) ? S.assignedBugs : [];
-    const overlay = elx('div', 'pin-ov bug-assigned-ov');
-    const card = elx('section', 'card pin-card bug-assigned-card');
-    const heading = elx('h3', '', 'Reports assigned to me');
-    const intro = elx('p', 'adm-info', 'These are the reports you have specifically been authorised to access. Private staff notes and the full staff queue remain restricted.');
-    const list = elx('div', 'bug-assigned-list');
-    const close = elx('button', 'btn btn-ghost', 'Close');
-    close.type = 'button';
-    close.onclick = () => App.dismissOverlay(overlay);
-    reports.forEach(report => {
-      const status = BUG_STATUS[bugStatusKey(report.status || 'open')] || BUG_STATUS.received;
-      const item = elx('article', 'bug-assigned-item');
-      item.append(
-        elx('strong', '', report.title || bugCat(report.cat)),
-        elx('span', 'bug-chip', status[1] + ' ' + status[0]),
-        elx('p', 'bug-assigned-description', String(report.text || '').slice(0, 260)),
-        elx('span', 'muted', 'Priority: ' + (report.priority || 'medium') + ' · Assigned by ' + (nameOf(report.assignedByUid) || 'Owner'))
-      );
-      const actions = elx('div', 'bug-item-actions');
-      const discussion = elx('button', 'btn btn-ghost btn-sm', 'Discussion');
-      const activity = elx('button', 'btn btn-ghost btn-sm', 'Activity');
-      discussion.type = activity.type = 'button';
-      discussion.onclick = () => Bugs.openDiscussion(report);
-      activity.onclick = () => Bugs.openActivity(report);
-      actions.append(discussion, activity);
-      if (report.hasScreenshot) {
-        const screenshots = elx('button', 'btn btn-ghost btn-sm', 'Screenshots');
-        screenshots.type = 'button';
-        screenshots.onclick = () => Bugs.viewScreenshot(report);
-        actions.append(screenshots);
-      }
-      item.append(actions);
-      list.append(item);
-    });
-    if (!reports.length) list.append(elx('p', 'muted', 'No reports are currently assigned to you.'));
-    card.append(heading, intro, list, close);
-    overlay.append(card);
-    overlay.onclick = event => { if (event.target === overlay) App.dismissOverlay(overlay); };
-    document.body.append(overlay);
-  }
-
-  async function openActivity(report) {
+  }async function openActivity(report) {
     if (!report || !report.id) return;
     const overlay = elx('div', 'pin-ov bug-activity-ov');
     const card = elx('section', 'card pin-card bug-activity-card');
@@ -4210,7 +4160,9 @@ const Bugs = (() => {
     if (window.matchMedia && window.matchMedia('(min-width: 701px)').matches) {
       setTimeout(() => search.focus(), 60);
     }
-  }document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#bug-open')) open(); });
+  }
+
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#bug-open')) open(); });
   return { open, openPublic, openDiscussion, openActivity, openUpdates, addNotification: addBugNotification, start, syncOne, publishReport, syncStatus, shareScreenshot, revokeScreenshotShare, previewMigration, migrateExisting, previewLegacyScreenshotMigration, migrateLegacyScreenshots, previewLegacyScreenshotRollback, rollbackLegacyScreenshots, viewScreenshot };
 })();
 
