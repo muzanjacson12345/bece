@@ -3815,7 +3815,7 @@ const Bugs = (() => {
         : 'Send a message to the support team. Only authorised people can read this conversation.')
     );
     empty.hidden = true;
-    list.append(empty);
+    list.append(message, empty);
 
     const replyBar = elx('div', 'bug-chat-reply-bar');
     const replyLabel = elx('span', 'bug-chat-reply-label', '');
@@ -3874,16 +3874,26 @@ const Bugs = (() => {
       if (closed) return;
       closed = true;
       if (unsubscribe) unsubscribe();
+      document.removeEventListener('keydown', onKey);
       App.dismissOverlay(overlay, () => {
         if (returnToPublicFeed) openPublic();
       });
     };
+    const onKey = event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        close();
+      }
+    };
     closeButton.addEventListener('click', close);
+    document.addEventListener('keydown', onKey);
     cancelReply.addEventListener('click', clearReply);
     overlay.addEventListener('click', event => { if (event.target === overlay) close(); });
     const render = () => {
       const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 110;
       list.replaceChildren();
+      message.hidden = true;
+      list.append(message);
       const byId = new Map(comments.map(comment => [comment.id, comment]));
       empty.hidden = comments.length > 0;
       if (!comments.length) list.append(empty);
@@ -3991,7 +4001,7 @@ const Bugs = (() => {
       }
     });
 
-    card.append(header, context, elx('div', 'bug-chat-stream-head', count), message, list, composer);
+    card.append(header, context, elx('div', 'bug-chat-stream-head', count), list, composer);
     overlay.append(card);
     document.body.append(overlay);
     try {
@@ -4006,11 +4016,13 @@ const Bugs = (() => {
         if (closed) return;
         message.textContent = 'The conversation could not be loaded. Check your connection and try again.';
         message.hidden = false;
+        list.replaceChildren(message);
         count.textContent = 'Messages unavailable';
       });
     } catch {
       message.textContent = 'The conversation could not be loaded. Check your connection and try again.';
       message.hidden = false;
+      list.replaceChildren(message);
       count.textContent = 'Messages unavailable';
     }
   }async function openActivity(report) {
