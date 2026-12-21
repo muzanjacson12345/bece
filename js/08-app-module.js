@@ -4040,6 +4040,7 @@ const Bugs = (() => {
   function openPublic() {
     if ($('bug-public-ov')) return;
     if (!S.db) return App.toast('Public reports need an internet connection. Reload and try again.', 'warn');
+    const previousFocus = document.activeElement;
     const ov = elx('div', 'pin-ov bug-ov bug-public-ov');
     ov.id = 'bug-public-ov';
     ov.setAttribute('role', 'dialog');
@@ -4049,20 +4050,88 @@ const Bugs = (() => {
     const closeButton = elx('button', 'bug-community-close', '×');
     closeButton.type = 'button';
     closeButton.setAttribute('aria-label', 'Close public reports');
+
     const search = document.createElement('input');
     search.type = 'search';
     search.className = 'adm-search bug-public-search';
-    search.placeholder = 'Search reports by title or topic…';
+    search.placeholder = 'Search reports, topics or keywords…';
     search.maxLength = 120;
     search.setAttribute('aria-label', 'Search public reports');
-    const message = elx('p', 'adm-info bug-public-count', 'Loading community reports…');
+    const clearSearch = elx('button', 'bug-community-clear-search', '×');
+    clearSearch.type = 'button';
+    clearSearch.setAttribute('aria-label', 'Clear search');
+    clearSearch.hidden = true;
+
+    const categoryFilter = document.createElement('select');
+    categoryFilter.className = 'bug-community-select';
+    categoryFilter.setAttribute('aria-label', 'Filter by topic');
+    const sortFilter = document.createElement('select');
+    sortFilter.className = 'bug-community-select';
+    sortFilter.setAttribute('aria-label', 'Sort public reports');
+    [
+      ['newest', 'Newest first'],
+      ['oldest', 'Oldest first'],
+      ['priority', 'Highest priority']
+    ].forEach(([value, label]) => sortFilter.append(new Option(label, value)));
+
+    const filterBar = elx('div', 'bug-community-filter-bar');
+    const filterButtons = new Map();
+    const filterOptions = [
+      ['all', 'All'],
+      ['open', 'Open'],
+      ['progress', 'In progress'],
+      ['closed', 'Closed']
+    ];
+    filterOptions.forEach(([key, label]) => {
+      const button = elx('button', 'bug-community-filter', label);
+      button.type = 'button';
+      button.dataset.filter = key;
+      button.setAttribute('aria-pressed', key === 'all' ? 'true' : 'false');
+      button.addEventListener('click', () => {
+        activeFilter = key;
+        render();
+      });
+      filterButtons.set(key, button);
+      filterBar.append(button);
+    });
+
+    const stats = elx('div', 'bug-community-stats');
+    const message = elx('p', 'bug-public-count', 'Loading the latest community reports…');
     const list = elx('div', 'bug-public-list');
+    list.setAttribute('role', 'list');
+    list.setAttribute('aria-label', 'Public bug reports');
+    const tools = elx('div', 'bug-community-tools',
+      elx('label', 'bug-community-search-wrap',
+        elx('span', 'bug-community-search-icon', '⌕'),
+        search,
+        clearSearch
+      ),
+      elx('div', 'bug-community-filter-row',
+        filterBar,
+        elx('div', 'bug-community-selects', categoryFilter, sortFilter)
+      )
+    );
+    const intro = elx('p', 'bug-community-intro',
+      'Real reports from BECE Hub players. Find an issue, check its progress and join the conversation.'
+    );
+    const reportButton = elx('button', 'btn btn-primary bug-community-report', '＋ Report a problem');
+    reportButton.type = 'button';
+
     let reports = [];
     let unsubscribe = null;
-    const close = () => {
+    let loadState = 'loading';
+    let activeFilter = 'all';
+    let currentCategory = 'all';
+    const close = (restoreFocus = true) => {
       document.removeEventListener('keydown', onKey);
       if (unsubscribe) unsubscribe();
+      unsubscribe = null;
       App.dismissOverlay(ov);
+      if (restoreFocus && previousFocus && previousFocus.isConnected) {
+        setTimeout(() => {
+          if (previousFocus.isConnected && typeof previousFocus.focus === 'function') previousFocus.focus();
+        }, 30);
+      }
     };
     const onKey = event => {
       if (event.key === 'Escape') {
@@ -4070,95 +4139,281 @@ const Bugs = (() => {
         close();
       }
     };
-    closeButton.addEventListener('click', close);
+    closeButton.addEventListener('click', () => close());
     ov.addEventListener('click', event => { if (event.target === ov) close(); });
     document.addEventListener('keydown', onKey);
+    reportButton.addEventListener('click', () => {
+      close(false);
+      setTimeout(() => open(), 90);
+    });
+
     const categoryName = category => {
       const custom = (S.bugTaxonomy && S.bugTaxonomy.categories || []).find(item => item.id === category);
       if (custom) return custom.label;
       const item = BUG_CATS.find(([key]) => key === category);
       return item ? item[1] : 'Other report';
     };
+    const reportMillis = report => {
+      const value = report && report.at;
+      return value && typeof value.toMillis === 'function' ? value.toMillis()
+        : (value && Number.isFinite(value.seconds) ? value.seconds * 1000 : Date.parse(value || '') || 0);
+    };
+    const relativeTime = millis => {
+      if (!millis) return 'Recently';
+      const age = Math.max(0, Date.now() - millis);
+      if (age < 60000) return 'Just now';
+      if (age < 3600000) return Math.floor(age / 60000) + 'm ago';
+      if (age < 86400000) return Math.floor(age / 3600000) + 'h ago';
+      if (age < 604800000) return Math.floor(age / 86400000) + 'd ago';
+      return new Date(millis).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    };
+    const statusBucket = report => {
+      const key = bugStatusKey(report.status || 'received');
+      if (BUG_TERMINAL.has(key)) return 'closed';
+      if (['in_progress', 'ready_for_testing', 'planned', 'blocked', 'waiting_for_reporter'].includes(key)) return 'progress';
+      return 'open';
+    };
+    const statusDetails = report => {
+      const key = bugStatusKey(report.status || 'received');
+      return BUG_STATUS[key] || BUG_STATUS.received;
+    };
+    const priorityRank = value => ({ critical: 4, high: 3, medium: 2, low: 1 })[String(value || 'medium').toLowerCase()] || 2;
+    const updateCategoryOptions = () => {
+      const selected = categoryFilter.value || currentCategory;
+      const categories = Array.from(new Set(reports.map(report => String(report.cat || 'other'))))
+        .sort((left, right) => categoryName(left).localeCompare(categoryName(right)));
+      categoryFilter.replaceChildren(new Option('All topics', 'all'));
+      categories.forEach(category => categoryFilter.append(new Option(categoryName(category), category)));
+      categoryFilter.value = categories.includes(selected) ? selected : 'all';
+      currentCategory = categoryFilter.value;
+    };
+    const renderStats = () => {
+      const openCount = reports.filter(report => statusBucket(report) === 'open').length;
+      const progressCount = reports.filter(report => statusBucket(report) === 'progress').length;
+      const closedCount = reports.filter(report => statusBucket(report) === 'closed').length;
+      const recentCount = reports.length >= 50 ? '50+' : String(reports.length);
+      stats.replaceChildren(
+        elx('div', 'bug-community-stat',
+          elx('strong', '', recentCount),
+          elx('span', '', 'Recent reports')
+        ),
+        elx('div', 'bug-community-stat',
+          elx('strong', '', String(progressCount)),
+          elx('span', '', 'Being worked on')
+        ),
+        elx('div', 'bug-community-stat',
+          elx('strong', '', String(closedCount)),
+          elx('span', '', 'Closed')
+        )
+      );
+      const counts = {
+        all: reports.length,
+        open: openCount,
+        progress: progressCount,
+        closed: closedCount
+      };
+      filterButtons.forEach((button, key) => {
+        button.setAttribute('aria-pressed', key === activeFilter ? 'true' : 'false');
+        const label = filterOptions.find(option => option[0] === key)[1];
+        button.replaceChildren(
+          document.createTextNode(label),
+          elx('span', 'bug-community-filter-count', String(counts[key]))
+        );
+      });
+    };
+    const showEmpty = (heading, copy, actionLabel, action) => {
+      const empty = elx('div', 'bug-public-empty',
+        elx('span', 'bug-community-empty-mark', '⌕'),
+        elx('strong', '', heading),
+        elx('span', '', copy)
+      );
+      if (actionLabel && action) {
+        const button = elx('button', 'btn btn-ghost bug-community-empty-action', actionLabel);
+        button.type = 'button';
+        button.addEventListener('click', action);
+        empty.append(button);
+      }
+      list.append(empty);
+    };
     const render = () => {
       const term = search.value.trim().toLowerCase();
-      const visible = reports.filter(report => {
-        const searchable = [
-          report.title, report.text, report.cat, categoryName(report.cat),
-          report.screen, report.status, report.priority
-        ].map(value => String(value || '')).join(' ').toLowerCase();
-        return !term || searchable.includes(term);
-      });
+      clearSearch.hidden = !term;
+      renderStats();
       list.replaceChildren();
-      message.textContent = reports.length
-        ? (visible.length + ' of ' + reports.length + ' public reports')
-        : 'No public reports have been published yet.';
-      if (!visible.length) {
-        const empty = elx('div', 'bug-public-empty',
-          elx('strong', '', reports.length ? 'No matching reports' : 'The community is quiet for now.'),
-          elx('span', '', reports.length
-            ? 'Try a shorter search or a different word.'
-            : 'Public reports will appear here when someone chooses to share one.')
-        );
-        list.append(empty);
+
+      if (loadState === 'loading' && !reports.length) {
+        message.textContent = 'Loading the latest community reports…';
+        for (let index = 0; index < 3; index++) {
+          const skeleton = elx('div', 'bug-public-skeleton');
+          skeleton.setAttribute('aria-hidden', 'true');
+          list.append(skeleton);
+        }
         return;
       }
-      visible.forEach(report => {
-        const status = BUG_STATUS[bugStatusKey(report.status || 'open')] || BUG_STATUS.received;
-        const millis = report.at && typeof report.at.toMillis === 'function'
-          ? report.at.toMillis()
-          : (report.at && Number.isFinite(report.at.seconds) ? report.at.seconds * 1000 : Date.parse(report.at || '') || 0);
-        const when = millis ? new Date(millis).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'Recently';
+      if (loadState === 'error') {
+        message.textContent = 'The community feed could not be reached.';
+        showEmpty('We could not load the reports', 'Check your connection and try again. Your reports and conversations have not been changed.', 'Try again', subscribe);
+        return;
+      }
+
+      const matches = reports.filter(report => {
+        const searchable = [
+          report.title, report.text, report.cat, categoryName(report.cat),
+          report.screen, report.status, report.priority,
+          ...(Array.isArray(report.tags) ? report.tags : [])
+        ].map(value => String(value || '')).join(' ').toLowerCase();
+        const matchesSearch = !term || searchable.includes(term);
+        const matchesStatus = activeFilter === 'all' || statusBucket(report) === activeFilter;
+        const matchesCategory = currentCategory === 'all' || String(report.cat || 'other') === currentCategory;
+        return matchesSearch && matchesStatus && matchesCategory;
+      });
+      const sortMode = sortFilter.value || 'newest';
+      matches.sort((left, right) => {
+        if (sortMode === 'oldest') return reportMillis(left) - reportMillis(right);
+        if (sortMode === 'priority') {
+          const difference = priorityRank(right.priority) - priorityRank(left.priority);
+          return difference || reportMillis(right) - reportMillis(left);
+        }
+        return reportMillis(right) - reportMillis(left);
+      });
+
+      message.textContent = matches.length + ' shown · ' + reports.length + ' recent public reports';
+      if (!reports.length) {
+        showEmpty(
+          'Be the first to start a discussion',
+          'There are no public reports yet. Sharing a clear report helps the community spot and solve issues together.',
+          'Report a problem',
+          () => { close(false); setTimeout(() => open(), 90); }
+        );
+        return;
+      }
+      if (!matches.length) {
+        showEmpty(
+          'No reports match those filters',
+          'Try another keyword or clear the selected filters to see more of the community feed.',
+          'Clear filters',
+          () => {
+            search.value = '';
+            categoryFilter.value = 'all';
+            currentCategory = 'all';
+            activeFilter = 'all';
+            sortFilter.value = 'newest';
+            render();
+          }
+        );
+        return;
+      }
+
+      matches.forEach(report => {
+        const status = statusDetails(report);
+        const statusKey = bugStatusKey(report.status || 'received');
+        const priority = String(report.priority || 'medium').toLowerCase();
+        const millis = reportMillis(report);
         const item = elx('article', 'bug-public-item');
-        const meta = elx('div', 'bug-public-item-meta',
+        item.setAttribute('role', 'listitem');
+        item.dataset.status = statusKey;
+        item.dataset.priority = priority;
+
+        const top = elx('div', 'bug-public-item-top',
           elx('span', 'bug-public-topic', categoryName(report.cat)),
-          elx('span', 'bug-public-status', status[0]),
-          elx('span', 'bug-public-priority', String(report.priority || 'medium') + ' priority')
+          elx('span', 'bug-public-date', relativeTime(millis))
         );
-        const title = elx('h4', 'bug-public-item-title', String(report.title || categoryName(report.cat)));
-        const excerpt = elx('p', 'bug-public-item-text', String(report.text || ''));
-        const details = elx('div', 'bug-public-item-details',
-          elx('span', '', when),
-          report.screen ? elx('span', '', 'Section · ' + String(report.screen)) : null
+        const badges = elx('div', 'bug-public-item-badges');
+        const statusBadge = elx('span', 'bug-public-status', status[1] + ' ' + status[0]);
+        statusBadge.dataset.status = statusKey;
+        const priorityBadge = elx('span', 'bug-public-priority', priority.charAt(0).toUpperCase() + priority.slice(1) + ' priority');
+        priorityBadge.dataset.priority = priority;
+        badges.append(statusBadge, priorityBadge);
+
+        const title = elx('h4', 'bug-public-item-title', String(report.title || categoryName(report.cat) || 'Community report'));
+        const description = String(report.text || '').trim();
+        const excerpt = elx('p', 'bug-public-item-text',
+          description || 'No additional description was shared with this public report.'
         );
-        const discuss = elx('button', 'btn btn-primary btn-sm bug-public-discuss', 'Join discussion');
+        const details = elx('div', 'bug-public-item-details');
+        if (report.screen) details.append(elx('span', '', '▣ ' + String(report.screen)));
+        if (Number.isFinite(Number(report.commentCount)) && Number(report.commentCount) > 0) {
+          details.append(elx('span', '', '💬 ' + Number(report.commentCount) + ' replies'));
+        }
+        const discuss = elx('button', 'btn btn-primary bug-public-discuss',
+          elx('span', 'bug-public-discuss-icon', '▤'),
+          elx('span', '', 'Open discussion'),
+          elx('span', 'bug-public-discuss-arrow', '→')
+        );
         discuss.type = 'button';
+        discuss.setAttribute('aria-label', 'Open discussion: ' + String(report.title || 'Community report'));
         discuss.addEventListener('click', () => openDiscussion(report));
-        item.append(meta, title, excerpt, elx('div', 'bug-public-item-footer', details, discuss));
+        item.append(
+          top,
+          badges,
+          title,
+          excerpt,
+          elx('div', 'bug-public-item-footer', details, discuss)
+        );
         list.append(item);
       });
     };
+
     search.addEventListener('input', render);
+    clearSearch.addEventListener('click', () => {
+      search.value = '';
+      render();
+      search.focus();
+    });
+    categoryFilter.addEventListener('change', () => {
+      currentCategory = categoryFilter.value || 'all';
+      render();
+    });
+    sortFilter.addEventListener('change', render);
+
     card.append(
       elx('header', 'bug-community-header',
         elx('div', 'bug-community-title-wrap',
-          elx('span', 'bug-community-kicker', 'BECE HUB COMMUNITY'),
-          elx('h3', '', 'Public discussions')
+          elx('span', 'bug-community-kicker', 'BECE HUB · PLAYER COMMUNITY'),
+          elx('h3', '', 'Public reports'),
+          intro
         ),
-        closeButton
+        elx('div', 'bug-community-header-actions', reportButton, closeButton)
       ),
-      elx('p', 'bug-community-intro', 'Browse reports shared by the community and join the conversation. Private reports and screenshots stay private.'),
-      elx('label', 'bug-community-search-wrap', elx('span', '', '⌕'), search),
+      stats,
+      tools,
       message,
       list
     );
     ov.append(card);
     document.body.append(ov);
-    try {
-      unsubscribe = S.db.collection('publicBugReports')
-        .where('visibility', '==', 'public')
-        .orderBy('at', 'desc')
-        .limit(50)
-        .onSnapshot(snapshot => {
-          reports = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-          render();
-        }, () => {
-          message.textContent = 'Public reports could not be loaded. Check your connection and try again.';
-        });
-    } catch {
-      message.textContent = 'Public reports could not be loaded. Check your connection and try again.';
+
+    function subscribe() {
+      if (unsubscribe) unsubscribe();
+      loadState = 'loading';
+      message.textContent = 'Loading the latest community reports…';
+      render();
+      try {
+        unsubscribe = S.db.collection('publicBugReports')
+          .where('visibility', '==', 'public')
+          .orderBy('at', 'desc')
+          .limit(50)
+          .onSnapshot(snapshot => {
+            reports = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            loadState = 'ready';
+            updateCategoryOptions();
+            render();
+          }, () => {
+            unsubscribe = null;
+            loadState = 'error';
+            reports = [];
+            render();
+          });
+      } catch {
+        unsubscribe = null;
+        loadState = 'error';
+        reports = [];
+        render();
+      }
     }
+    subscribe();
     if (window.matchMedia && window.matchMedia('(min-width: 701px)').matches) {
-      setTimeout(() => search.focus(), 60);
+      setTimeout(() => search.focus(), 80);
     }
   }
 
