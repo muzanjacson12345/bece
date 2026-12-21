@@ -3431,7 +3431,7 @@ const Bugs = (() => {
     [attachBtn, cameraBtn, showAppBtn].forEach(button => { button.type = 'button'; });
     showAppBtn.disabled = true;
     showAppBtn.title = 'Live on-screen capture is temporarily disabled. Upload an image or take a photo instead.';
-    showAppBtn.setAttribute('aria-label', 'Show on App — Coming soon');
+    showAppBtn.setAttribute('aria-label', 'Show on App · Coming soon');
     bugUiDecorateAction(attachBtn, 'upload');
     bugUiDecorateAction(cameraBtn, 'camera');
     bugUiDecorateAction(showAppBtn, 'capture');
