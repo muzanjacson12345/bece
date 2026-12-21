@@ -3765,7 +3765,7 @@ const Bugs = (() => {
   async function openDiscussion(report) {
     if (!report || !report.id || !S.db) return;
     const staffMode = arguments[1] === true;
-    const publicDiscussion = report.visibility === 'public' && report.visibilityLocked === true;
+    const publicDiscussion = arguments[2] === true || (report.visibility === 'public' && report.visibilityLocked === true);
     const commentsRef = publicDiscussion
       ? S.db.collection('publicBugReports').doc(report.id).collection('comments')
       : S.db.collection('bugReports').doc(report.id).collection('comments');
@@ -4341,6 +4341,24 @@ const Bugs = (() => {
         if (Number.isFinite(Number(report.commentCount)) && Number(report.commentCount) > 0) {
           details.append(elx('span', '', '💬 ' + Number(report.commentCount) + ' replies'));
         }
+        const openPublicDiscussion = () => {
+          const publicReport = { ...report, visibility: 'public', visibilityLocked: true };
+          openDiscussion(publicReport, false, true).catch(error => {
+            console.error('Could not open public report discussion:', error);
+            App.toast('The discussion could not be opened. Please try again.', 'warn');
+          });
+        };
+        item.tabIndex = 0;
+        item.setAttribute('aria-label', 'Open discussion for ' + String(report.title || 'Community report'));
+        item.addEventListener('click', event => {
+          if (event.target.closest('button, a, input, select, textarea')) return;
+          openPublicDiscussion();
+        });
+        item.addEventListener('keydown', event => {
+          if (event.target !== item || !['Enter', ' '].includes(event.key)) return;
+          event.preventDefault();
+          openPublicDiscussion();
+        });
         const discuss = elx('button', 'btn btn-primary bug-public-discuss',
           elx('span', 'bug-public-discuss-icon', '▤'),
           elx('span', '', 'Open discussion'),
@@ -4348,7 +4366,11 @@ const Bugs = (() => {
         );
         discuss.type = 'button';
         discuss.setAttribute('aria-label', 'Open discussion: ' + String(report.title || 'Community report'));
-        discuss.addEventListener('click', () => openDiscussion(report));
+        discuss.addEventListener('click', event => {
+          event.preventDefault();
+          event.stopPropagation();
+          openPublicDiscussion();
+        });
         item.append(
           top,
           badges,
