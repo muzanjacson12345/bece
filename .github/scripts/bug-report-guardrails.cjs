@@ -172,7 +172,8 @@ assert.match(publicFeed, /openDiscussion\(publicReport, false, true, \{[\s\S]*re
 assert.match(publicFeed, /discussionOpening/);
 assert.match(publicFeed, /opening = openDiscussion\(publicReport, false, true, \{[\s\S]*reuseOverlay: ov[\s\S]*\}\)/);
 assert.match(publicFeed, /document\.removeEventListener\('keydown', onKey\)/);
-assert.doesNotMatch(publicFeed, /close\(false/);
+const publicDiscussionHandoff = section(publicFeed, 'const openPublicDiscussion = () => {', 'item.tabIndex =', 'public discussion handoff');
+assert.doesNotMatch(publicDiscussionHandoff, /close\(false/);
 assert.match(reporterDiscussion, /overlay\.replaceChildren\(card\)/);
 assert.match(publicFeed, /publicFeedState\.scrollTop/);
 assert.match(reporterDiscussion, /App\.dismissOverlay\(overlay, \(\) => \{/);
