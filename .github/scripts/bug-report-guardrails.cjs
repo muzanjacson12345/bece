@@ -185,6 +185,10 @@ assert.match(reporterDiscussion, /bug-chat-composer/);
 
 assert.match(reporterDiscussion, /buildBugCommentTree\(comments, timeValue\)/);
 assert.match(reporterDiscussion, /renderComment\(child, depth \+ 1\)/);
+assert.match(reporterDiscussion, /item\.dataset\.depth = String\(Math\.min\(depth, 3\)\)/);
+assert.match(reporterDiscussion, /const loadOlderComments = async/);
+assert.match(app, /App\.dismissOverlay\(m, \(\) => \{ if \(returnFocus && returnFocus\.isConnected/);
+
 assert.match(reporterDiscussion, /View ' \+ childReplies\.length \+ ' replies/);
 assert.match(reporterDiscussion, /startAfter\(olderCursor\)\.limit\(100\)/);
 assert.match(reporterDiscussion, /hydrateMissingParents/);
