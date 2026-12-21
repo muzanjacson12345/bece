@@ -972,6 +972,42 @@ async function main() {
                   await firstPublicCard.click();
                   const publicChat = page.locator('.bug-thread-ov[aria-label="Public report discussion"]');
                   await publicChat.waitFor({ state: 'visible', timeout: 5000 });
+                  const chatLayout = await publicChat.evaluate(node => {
+                    const card = node.querySelector('.bug-chat-card');
+                    const stream = node.querySelector('.bug-chat-stream');
+                    const composer = node.querySelector('.bug-chat-composer');
+                    const rect = element => {
+                      const r = element.getBoundingClientRect();
+                      return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};
+                    };
+                    return {
+                      card:card ? rect(card) : null,
+                      stream:stream ? rect(stream) : null,
+                      composer:composer ? rect(composer) : null,
+                      composerVisible:!!(composer && composer.getBoundingClientRect().height > 0),
+                      horizontalOverflow:!!(card && card.scrollWidth > card.clientWidth + 2),
+                      nestedReplyGroups:node.querySelectorAll('.bug-chat-replies').length,
+                      replyToggles:node.querySelectorAll('.bug-chat-view-replies').length,
+                      authorProfileLinks:node.querySelectorAll('.bug-chat-author-link').length,
+                      publicFeedOverlayStillMounted:!!document.querySelector('.bug-public-ov')
+                    };
+                  });
+                  if (!chatLayout.card || !chatLayout.stream || !chatLayout.composerVisible
+                    || chatLayout.horizontalOverflow || chatLayout.publicFeedOverlayStillMounted
+                    || chatLayout.card.left < -1 || chatLayout.card.right > window.innerWidth + 1
+                    || chatLayout.composer.bottom > window.innerHeight + 2) {
+                    report.failures.push(viewport.name + '/public-reports: discussion layout, composer or single-overlay handoff is broken: '
+                      + JSON.stringify(chatLayout));
+                  }
+                  const firstReplyToggle = publicChat.locator('.bug-chat-view-replies').first();
+                  if (await firstReplyToggle.count()) {
+                    await firstReplyToggle.click();
+                    const expanded = await publicChat.locator('.bug-chat-view-replies').first().getAttribute('aria-expanded');
+                    if (expanded !== 'true') {
+                      report.failures.push(viewport.name + '/public-reports: View replies did not expand the comment thread');
+                    }
+                    await publicChat.locator('.bug-chat-view-replies').first().click();
+                  }
                   const backToFeed = publicChat.getByRole('button', { name: 'Back to public reports', exact: true });
                   if (!(await backToFeed.count())) {
                     report.failures.push(viewport.name + '/public-reports: discussion does not provide a back-to-feed control');
