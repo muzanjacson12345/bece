@@ -3896,6 +3896,7 @@ const Bugs = (() => {
     showPublicIdentity.className = 'bug-chat-identity-checkbox';
     showPublicIdentity.checked = false;
     showPublicIdentity.setAttribute('aria-label', 'Show my BECE Hub profile name and profile link on this comment');
+    showPublicIdentity.title = 'Leave unchecked to post anonymously.';
     const publicProfileName = () => String(S.doc && S.doc.displayName || '').slice(0, 40);
     showPublicIdentity.disabled = !publicProfileName().trim();
     const identityLabel = elx('label', 'bug-chat-identity-label',
