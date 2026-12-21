@@ -202,7 +202,7 @@ assert.match(styles, /body:has\(\.bug-thread-ov\) \.friend-modal/);
 
 // Exercise the actual production tree builder with a reply-to-reply fixture.
 // Replies must remain beneath their direct parent, and each level is ordered by time.
-const commentTreeSource = section(app, 'function buildBugCommentTree(', '\\nconst bugCategoryLabel', 'nested comment tree builder').trim();
+const commentTreeSource = section(app, 'function buildBugCommentTree(', 'const bugCategoryLabel = category =>', 'nested comment tree builder').trim();
 const buildTree = vm.runInNewContext('(' + commentTreeSource + ')');
 const testTree = buildTree([
   { id: 'root', parentId: '', at: 100 },
