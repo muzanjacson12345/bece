@@ -4012,15 +4012,19 @@ const Bugs = (() => {
           ...doc.data({ serverTimestamps: 'estimate' })
         })).sort((a, b) => timeValue(a.at) - timeValue(b.at));
         render();
-      }, () => {
+      }, error => {
         if (closed) return;
-        message.textContent = 'The conversation could not be loaded. Check your connection and try again.';
+        const errorCode = String(error && (error.code || error.name) || 'unknown').slice(0, 70);
+        console.error('Public/private report discussion listener failed:', errorCode, error);
+        message.textContent = 'Messages could not be loaded (' + errorCode + '). Check your connection and try again.';
         message.hidden = false;
         list.replaceChildren(message);
         count.textContent = 'Messages unavailable';
       });
-    } catch {
-      message.textContent = 'The conversation could not be loaded. Check your connection and try again.';
+    } catch (error) {
+      const errorCode = String(error && (error.code || error.message) || 'unknown').slice(0, 70);
+      console.error('Report discussion could not start:', errorCode, error);
+      message.textContent = 'Messages could not be loaded (' + errorCode + '). Check your connection and try again.';
       message.hidden = false;
       list.replaceChildren(message);
       count.textContent = 'Messages unavailable';
@@ -4145,6 +4149,7 @@ const Bugs = (() => {
     let reports = [];
     let unsubscribe = null;
     let loadState = 'loading';
+    let discussionOpening = false;
     let activeFilter = publicFeedState.filter || 'all';
     let currentCategory = publicFeedState.category || 'all';
     const close = (restoreFocus = true, afterClose) => {
@@ -4371,13 +4376,26 @@ const Bugs = (() => {
           details.append(elx('span', '', '💬 ' + Number(report.commentCount) + ' replies'));
         }
         const openPublicDiscussion = () => {
+          if (discussionOpening) return;
+          discussionOpening = true;
           const publicReport = { ...report, visibility: 'public', visibilityLocked: true };
-          close(false, () => {
-            openDiscussion(publicReport, false, true, { returnToPublicFeed: true }).catch(error => {
-              console.error('Could not open public report discussion:', error);
-              App.toast('The discussion could not be opened. Please try again.', 'warn');
-              openPublic();
-            });
+          let opening;
+          try {
+            // Mount the chat first. It has a higher overlay layer than the feed,
+            // so the conversation appears immediately while the feed closes.
+            opening = openDiscussion(publicReport, false, true, { returnToPublicFeed: true });
+            close(false);
+          } catch (error) {
+            discussionOpening = false;
+            console.error('Could not open public report discussion:', error);
+            App.toast('Discussion failed to open (' + String(error && (error.code || error.message) || 'unknown error').slice(0, 90) + '). Please try again.', 'warn');
+            return;
+          }
+          Promise.resolve(opening).catch(error => {
+            discussionOpening = false;
+            console.error('Could not open public report discussion:', error);
+            App.toast('Discussion failed to open (' + String(error && (error.code || error.message) || 'unknown error').slice(0, 90) + '). Please try again.', 'warn');
+            openPublic();
           });
         };
         item.tabIndex = 0;
