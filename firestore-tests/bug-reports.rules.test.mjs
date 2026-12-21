@@ -143,7 +143,7 @@ test('public publication starts private and clients cannot publish directly', as
   }));
 });
 
-test('public projections and anonymous comments respect publication boundaries', async () => {
+test('public comments support anonymous or opt-in profile identity without impersonation', async () => {
   await env.withSecurityRulesDisabled(async context => {
     const db = context.firestore();
     await setDoc(doc(db, 'publicBugReports/public-1'), {
@@ -155,6 +155,12 @@ test('public projections and anonymous comments respect publication boundaries',
       title: 'Private projection',
       visibility: 'private',
       visibilityLocked: false
+    });
+    await setDoc(doc(db, 'players/community-member'), {
+      displayName: 'Community Member'
+    });
+    await setDoc(doc(db, 'players/other-member'), {
+      displayName: 'Other Member'
     });
   });
 
@@ -179,9 +185,38 @@ test('public projections and anonymous comments respect publication boundaries',
     parentId: '',
     at: serverTimestamp()
   }));
-  await assertFails(setDoc(doc(member, 'publicBugReports/public-1/comments/comment-with-uid'), {
+  await assertSucceeds(getDoc(doc(member, 'players/community-member')));
+  await assertSucceeds(setDoc(doc(member, 'publicBugReports/public-1/comments/comment-with-profile'), {
     uid: 'community-member',
-    text: 'This comment must not expose an account identifier.',
+    name: 'Community Member',
+    text: 'I am choosing to show my profile on this comment.',
+    parentId: 'comment-1',
+    at: serverTimestamp()
+  }));
+  await assertSucceeds(setDoc(doc(member, 'publicBugReports/public-1/comments/reply-to-profile'), {
+    uid: 'community-member',
+    name: 'Community Member',
+    text: 'This reply is linked to the earlier reply.',
+    parentId: 'comment-with-profile',
+    at: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(member, 'publicBugReports/public-1/comments/comment-with-forged-uid'), {
+    uid: 'other-member',
+    name: 'Other Member',
+    text: 'This must not impersonate another player.',
+    parentId: '',
+    at: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(member, 'publicBugReports/public-1/comments/comment-with-forged-name'), {
+    uid: 'community-member',
+    name: 'Other Member',
+    text: 'This must not use another profile name.',
+    parentId: '',
+    at: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(member, 'publicBugReports/public-1/comments/comment-with-partial-identity'), {
+    uid: 'community-member',
+    text: 'UID without a name must be rejected.',
     parentId: '',
     at: serverTimestamp()
   }));
