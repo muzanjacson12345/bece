@@ -9560,3 +9560,48 @@ body:has(.bug-thread-ov) .friend-modal { z-index:10140; }
   .bug-chat-reply-action,
   .bug-chat-view-replies { min-height:38px; }
 }
+
+
+/* Optional public-comment identity: clear privacy choice without crowding the composer. */
+.bug-chat-identity-control {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:3px 10px;
+  min-width:0;
+  padding:6px 2px 2px;
+}
+.bug-chat-identity-label {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  min-height:30px;
+  color:var(--ink);
+  font-size:11px;
+  font-weight:750;
+  cursor:pointer;
+}
+.bug-chat-identity-checkbox {
+  width:17px;
+  height:17px;
+  margin:0;
+  flex:0 0 auto;
+  accent-color:var(--primary);
+}
+.bug-chat-identity-checkbox:disabled { cursor:not-allowed; opacity:.55; }
+.bug-chat-identity-hint {
+  flex:1 1 180px;
+  min-width:0;
+  color:var(--muted);
+  font-size:9px;
+  line-height:1.35;
+}
+@media (max-width:760px) {
+  .bug-chat-identity-control {
+    align-items:flex-start;
+    gap:2px 8px;
+    padding:4px 1px 2px;
+  }
+  .bug-chat-identity-label { min-height:34px; font-size:11px; }
+  .bug-chat-identity-hint { flex-basis:100%; padding-left:25px; }
+}
