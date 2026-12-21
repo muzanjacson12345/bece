@@ -158,7 +158,7 @@ for (const privateField of [
 }
 assert.match(worker, /await savePublicBugProjection\(reportId, publishedReport, accessToken\)/);
 assert.match(publicProjection, /visibilityLocked: \{ booleanValue: true \}/);
-const reporterDiscussion = section(app, 'async function openDiscussion(report)', 'async function openAssigned()', 'reporter discussion');
+const reporterDiscussion = section(app, 'async function openDiscussion(report)', 'async function openActivity(report)', 'reporter discussion');
 assert.match(reporterDiscussion, /const publicDiscussion = report\.visibility === 'public' && report\.visibilityLocked === true/);
 assert.match(reporterDiscussion, /const staffMode = arguments\[1\] === true/);
 assert.match(reporterDiscussion, /S\.db\.collection\('publicBugReports'\)/);
@@ -183,7 +183,7 @@ const privateReportRules = section(rules, 'match /bugReports/{id}', 'match /play
 const privateReadRule = section(privateReportRules, 'allow read: if signedIn()', 'allow create:', 'private report read rule');
 assert.doesNotMatch(privateReadRule, /visibility/);
 assert.match(app, /S\.db\.collection\('publicBugReports'\)\s*\.where\('visibility', '==', 'public'\)/);
-const publicThread = section(app, 'async function openDiscussion(report)', 'async function openAssigned()', 'public discussion');
+const publicThread = section(app, 'async function openDiscussion(report)', 'async function openActivity(report)', 'public discussion');
 assert.match(publicThread, /collection\('publicBugReports'\)/);
 assert.doesNotMatch(publicThread, /uid: S\.uid/);
 assert.match(app, /collection\('publicBugReports'\)\.doc\(b\.id\)\.collection\('comments'\)/);
