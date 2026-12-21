@@ -466,7 +466,7 @@ assert.match(responsiveAudit, /Selecting Crop from Focus & frame must keep the s
 assert.match(responsiveAudit, /Every one of the 14 editing tools must be reachable in the one editor/);
 assert.match(html, /id="bece-test-preview-banner"[^>]*data-bug-capture-ignore/);
 assert.match(html, /bece-me-tools-mobile-r103-2026-12-19/);
-assert.match(sw, /bece-v158/);
+assert.match(sw, /bece-v160/);
 assert.match(styles, /\.bug-project-cloud-details\s*\{[\s\S]*background:var\(--surface-2\)/);
 assert.match(styles, /\.bug-project-thumb\s*\{[\s\S]*object-fit:cover/);
 assert.match(styles, /\.bug-project-row-menu\[hidden\]\s*\{ display:none !important; \}/);
