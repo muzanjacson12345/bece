@@ -967,6 +967,30 @@ async function main() {
                 await page.locator('#bug-public-ov .bug-community-select[aria-label="Sort public reports"]').selectOption('newest');
                 await page.locator('#bug-public-ov .bug-public-search').fill('no-such-public-report-search-term');
                 await page.locator('#bug-public-ov .bug-community-clear-search').click();
+                if (viewport.width <= 430 && publicGeometry.itemCount > 0) {
+                  const firstPublicCard = page.locator('#bug-public-ov .bug-public-item').first();
+                  await firstPublicCard.click();
+                  const publicChat = page.locator('.bug-thread-ov[aria-label="Public report discussion"]');
+                  await publicChat.waitFor({ state: 'visible', timeout: 5000 });
+                  const backToFeed = publicChat.getByRole('button', { name: 'Back to public reports', exact: true });
+                  if (!(await backToFeed.count())) {
+                    report.failures.push(viewport.name + '/public-reports: discussion does not provide a back-to-feed control');
+                  } else {
+                    await backToFeed.click();
+                    await publicPanel.waitFor({ state: 'visible', timeout: 5000 });
+                    const restoredSearch = await page.locator('#bug-public-ov .bug-public-search').inputValue();
+                    if (restoredSearch !== '') {
+                      report.failures.push(viewport.name + '/public-reports: search state was not restored after discussion');
+                    }
+                  }
+                  const firstDiscussionButton = page.locator('#bug-public-ov .bug-public-discuss').first();
+                  if (await firstDiscussionButton.count()) {
+                    await firstDiscussionButton.click();
+                    await publicChat.waitFor({ state: 'visible', timeout: 5000 });
+                    await publicChat.getByRole('button', { name: 'Back to public reports', exact: true }).click();
+                    await publicPanel.waitFor({ state: 'visible', timeout: 5000 });
+                  }
+                }
                 await page.locator('#bug-public-ov .bug-community-close').click();
                 await publicPanel.waitFor({ state: 'detached', timeout: 5000 });
               }
