@@ -9507,3 +9507,56 @@ body:has(.bug-thread-ov) .friend-modal { z-index:10140; }
     padding:16px;
   }
 }
+
+
+/* Threaded community comments: clearer YouTube-style reply branches and compact phone spacing. */
+.bug-chat-replies {
+  position:relative;
+  margin:7px 0 2px 14px;
+  padding:7px 0 2px 12px;
+  border-left:2px solid color-mix(in srgb,var(--primary) 30%,var(--line));
+}
+.bug-chat-message[data-depth="1"] > .bug-chat-replies { margin-left:7px; }
+.bug-chat-message[data-depth="2"] > .bug-chat-replies,
+.bug-chat-message[data-depth="3"] > .bug-chat-replies { margin-left:0; }
+.bug-chat-reply-reference {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:4px;
+  margin:5px 0 2px;
+  color:var(--muted);
+  font-size:10px;
+  line-height:1.35;
+}
+.bug-chat-reply-reference .bug-chat-author {
+  display:inline;
+  min-height:0;
+  padding:0;
+  font-size:10px;
+}
+.bug-chat-reply-reference + .bug-chat-message-text { margin-top:2px; }
+.bug-chat-message-actions { align-items:center; }
+.bug-chat-reply-action,
+.bug-chat-view-replies { touch-action:manipulation; }
+.bug-chat-message[data-depth="2"],
+.bug-chat-message[data-depth="3"] { background:transparent; }
+.bug-chat-message[data-depth="3"] { border-left:0; }
+.bug-chat-author-link { max-width:100%; }
+.bug-chat-reply-label { overflow-wrap:anywhere; }
+
+@media (max-width:760px) {
+  .bug-chat-replies {
+    margin:6px 0 1px 6px;
+    padding:6px 0 1px 8px;
+    border-left-width:2px;
+  }
+  .bug-chat-message[data-depth="1"] > .bug-chat-replies,
+  .bug-chat-message[data-depth="2"] > .bug-chat-replies,
+  .bug-chat-message[data-depth="3"] > .bug-chat-replies { margin-left:0; }
+  .bug-chat-reply-reference { font-size:10px; }
+  .bug-chat-reply-reference .bug-chat-author { font-size:10px; }
+  .bug-chat-message-actions { margin-top:5px; }
+  .bug-chat-reply-action,
+  .bug-chat-view-replies { min-height:38px; }
+}
