@@ -2959,6 +2959,25 @@ const BUGS_API_URL = 'https://bece-hub-gems-api.abeikcrentsil.workers.dev/bugs';
 const BUG_CATS = [['bug', '\u{1F41E} Something is broken'], ['display', '\u{1F4F1} Looks wrong on my phone'], ['content', '\u{1F4DA} Wrong answer or note'], ['idea', '\u{1F4A1} Idea or suggestion'], ['other', 'Something else']];
 
 // Shared by reporter and community discussions; the Admin module's bugCat helper is private to Adm.
+function buildBugCommentTree(comments, timeValue) {
+  const byId = new Map((Array.isArray(comments) ? comments : []).map(comment => [
+    String(comment.id),
+    { ...comment, id: String(comment.id), children: [] }
+  ]));
+  const roots = [];
+  byId.forEach(comment => {
+    const parentId = String(comment.parentId || '');
+    const parent = parentId && parentId !== comment.id ? byId.get(parentId) : null;
+    if (parent) parent.children.push(comment);
+    else roots.push(comment);
+  });
+  const compare = (a, b) =>
+    timeValue(a.at) - timeValue(b.at) || String(a.id).localeCompare(String(b.id));
+  roots.sort(compare);
+  byId.forEach(comment => comment.children.sort(compare));
+  return { roots, byId };
+}
+
 const bugCategoryLabel = category => {
   const categories = S.bugTaxonomy && Array.isArray(S.bugTaxonomy.categories)
     ? S.bugTaxonomy.categories : [];
@@ -3963,19 +3982,9 @@ const Bugs = (() => {
         timeValue(a.at) - timeValue(b.at) || String(a.id).localeCompare(String(b.id))
       );
 
-      const nodes = new Map(comments.map(comment => [comment.id, { ...comment, replies: [] }]));
-      const roots = [];
-      nodes.forEach(comment => {
-        const parentId = String(comment.parentId || '');
-        const parent = parentId && parentId !== comment.id ? nodes.get(parentId) : null;
-        if (parent) parent.replies.push(comment);
-        else roots.push(comment);
-      });
-      const sortThread = (a, b) =>
-        timeValue(a.at) - timeValue(b.at) || String(a.id).localeCompare(String(b.id));
-      roots.sort(sortThread);
-      nodes.forEach(comment => comment.replies.sort(sortThread));
-      commentById = nodes;
+      const threadTree = buildBugCommentTree(comments, timeValue);
+      const roots = threadTree.roots;
+      commentById = threadTree.byId;
 
       list.replaceChildren();
       olderButton.hidden = !hasOlderComments;
@@ -4039,7 +4048,7 @@ const Bugs = (() => {
         });
         actions.append(reply);
 
-        const childReplies = comment.replies || [];
+        const childReplies = comment.children || [];
         if (childReplies.length) {
           const expanded = expandedThreads.has(comment.id);
           const toggle = elx('button', 'bug-chat-view-replies', expanded
