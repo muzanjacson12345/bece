@@ -8481,7 +8481,7 @@ body:has(#screen-admin:not([hidden])) #bece-test-preview-banner {
 .bug-thread-ov { z-index:10110; padding:16px; }
 .bug-chat-card {
   display:grid;
-  grid-template-rows:auto auto auto auto minmax(140px,1fr) auto;
+  grid-template-rows:auto auto auto minmax(0,1fr) auto;
   gap:0;
   width:min(860px,calc(100vw - 32px));
   height:min(90dvh,920px);
