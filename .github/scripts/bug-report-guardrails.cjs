@@ -215,6 +215,13 @@ assert.match(reportSubmission, /attachmentCount: 0/);
 assert.match(reportSubmission, /hasScreenshot: false/);
 assert.match(reportSubmission, /for \(const shot of screenshots\)/);
 assert.doesNotMatch(reportSubmission, /if \(!screenshots\.length\)/);
+// New report creation must not read a fresh, non-existent document first.
+// The first attempt writes directly; retries verify a possibly committed write.
+assert.match(reportSubmission, /reportSaveAttempted = true/);
+assert.match(reportSubmission, /await savedReportRef\.set\(savedReportData\)/);
+assert.match(reportSubmission, /await savedReportRef\.get\(\)/);
+assert.match(reportSubmission, /lookupError\.code !== 'permission-denied'/);
+assert.doesNotMatch(reportSubmission, /runTransaction/);
 const imageNavigation = section(capture, 'function createImageNavigator', 'function openEditor', 'image navigation');
 assert.match(imageNavigation, /viewport\.style\.touchAction = 'none'/);
 assert.match(imageNavigation, /viewport\.addEventListener\('pointerdown', pointerDown\)/);
