@@ -4016,6 +4016,7 @@ const Bugs = (() => {
         const item = elx('article', 'bug-chat-message' + (depth ? ' is-reply' : '') + (own ? ' is-own' : ''));
         item.dataset.commentId = comment.id;
         item.style.setProperty('--reply-depth', String(Math.min(depth, 3)));
+        item.dataset.depth = String(Math.min(depth, 3));
 
         const avatar = elx('span', 'bug-chat-avatar', initials(authorName));
         avatar.setAttribute('aria-hidden', 'true');
