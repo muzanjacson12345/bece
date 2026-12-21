@@ -3874,8 +3874,9 @@ const Bugs = (() => {
       if (closed) return;
       closed = true;
       if (unsubscribe) unsubscribe();
-      App.dismissOverlay(overlay);
-      if (returnToPublicFeed) setTimeout(() => openPublic(), 180);
+      App.dismissOverlay(overlay, () => {
+        if (returnToPublicFeed) openPublic();
+      });
     };
     closeButton.addEventListener('click', close);
     cancelReply.addEventListener('click', clearReply);
@@ -4073,12 +4074,12 @@ const Bugs = (() => {
     const sortFilter = document.createElement('select');
     sortFilter.className = 'bug-community-select';
     sortFilter.setAttribute('aria-label', 'Sort public reports');
-    sortFilter.value = publicFeedState.sort || 'newest';
     [
       ['newest', 'Newest first'],
       ['oldest', 'Oldest first'],
       ['priority', 'Highest priority']
     ].forEach(([value, label]) => sortFilter.append(new Option(label, value)));
+    sortFilter.value = publicFeedState.sort || 'newest';
 
     const filterBar = elx('div', 'bug-community-filter-bar');
     filterBar.setAttribute('role', 'group');
@@ -4134,7 +4135,7 @@ const Bugs = (() => {
     let loadState = 'loading';
     let activeFilter = publicFeedState.filter || 'all';
     let currentCategory = publicFeedState.category || 'all';
-    const close = (restoreFocus = true) => {
+    const close = (restoreFocus = true, afterClose) => {
       document.removeEventListener('keydown', onKey);
       if (unsubscribe) unsubscribe();
       unsubscribe = null;
@@ -4143,12 +4144,14 @@ const Bugs = (() => {
       publicFeedState.category = currentCategory;
       publicFeedState.sort = sortFilter.value || 'newest';
       publicFeedState.scrollTop = list.scrollTop;
-      App.dismissOverlay(ov);
-      if (restoreFocus && previousFocus && previousFocus.isConnected) {
-        setTimeout(() => {
-          if (previousFocus.isConnected && typeof previousFocus.focus === 'function') previousFocus.focus();
-        }, 30);
-      }
+      App.dismissOverlay(ov, () => {
+        if (typeof afterClose === 'function') afterClose();
+        if (restoreFocus && previousFocus && previousFocus.isConnected) {
+          setTimeout(() => {
+            if (previousFocus.isConnected && typeof previousFocus.focus === 'function') previousFocus.focus();
+          }, 30);
+        }
+      });
     };
     const onKey = event => {
       if (event.key === 'Escape') {
@@ -4159,10 +4162,7 @@ const Bugs = (() => {
     closeButton.addEventListener('click', () => close());
     ov.addEventListener('click', event => { if (event.target === ov) close(); });
     document.addEventListener('keydown', onKey);
-    reportButton.addEventListener('click', () => {
-      close(false);
-      setTimeout(() => open(), 90);
-    });
+    reportButton.addEventListener('click', () => close(false, () => open()));
 
     const categoryName = category => {
       const custom = (S.bugTaxonomy && S.bugTaxonomy.categories || []).find(item => item.id === category);
@@ -4302,7 +4302,7 @@ const Bugs = (() => {
           'Be the first to start a discussion',
           'There are no public reports yet. Sharing a clear report helps the community spot and solve issues together.',
           'Report a problem',
-          () => { close(false); setTimeout(() => open(), 90); }
+          () => close(false, () => open())
         );
         return;
       }
@@ -4360,12 +4360,13 @@ const Bugs = (() => {
         }
         const openPublicDiscussion = () => {
           const publicReport = { ...report, visibility: 'public', visibilityLocked: true };
-          close(false);
-          setTimeout(() => openDiscussion(publicReport, false, true, { returnToPublicFeed: true }).catch(error => {
-            console.error('Could not open public report discussion:', error);
-            App.toast('The discussion could not be opened. Please try again.', 'warn');
-            openPublic();
-          }), 180);
+          close(false, () => {
+            openDiscussion(publicReport, false, true, { returnToPublicFeed: true }).catch(error => {
+              console.error('Could not open public report discussion:', error);
+              App.toast('The discussion could not be opened. Please try again.', 'warn');
+              openPublic();
+            });
+          });
         };
         item.tabIndex = 0;
         item.setAttribute('aria-label', 'Open discussion for ' + String(report.title || 'Community report'));
@@ -4453,6 +4454,7 @@ const Bugs = (() => {
             loadState = 'ready';
             updateCategoryOptions();
             render();
+            if (publicFeedState.scrollTop) requestAnimationFrame(() => { list.scrollTop = publicFeedState.scrollTop; });
           }, () => {
             unsubscribe = null;
             loadState = 'error';
