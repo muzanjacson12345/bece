@@ -462,14 +462,30 @@ service cloud.firestore {
             || (isStaff() && exists(privateReportPath()))
           );
 
-        // Deliberately omit uid and name: public comments do not expose account
-        // identifiers or profile names to other users.
+        // Public comments can be anonymous or explicitly linked to the
+        // signed-in player's own profile. A username cannot be supplied for
+        // another UID or used to impersonate another player's display name.
+        function publicCommentIdentityIsValid() {
+          return !request.resource.data.keys().hasAny(['uid', 'name'])
+            || (
+              request.resource.data.keys().hasAll(['uid', 'name'])
+              && request.resource.data.get('uid', '') == request.auth.uid
+              && request.resource.data.get('name', '') is string
+              && request.resource.data.get('name', '').size() >= 2
+              && request.resource.data.get('name', '').size() <= 40
+              && exists(/databases/$(database)/documents/players/$(request.auth.uid))
+              && get(/databases/$(database)/documents/players/$(request.auth.uid)).data.get('displayName', '')
+                   == request.resource.data.get('name', '')
+            );
+        }
+
         allow create: if signedIn()
           && !isBanned()
           && exists(publicProjectionPath())
           && get(publicProjectionPath()).data.get('visibility', 'private') == 'public'
-          && request.resource.data.keys().hasOnly(['text', 'parentId', 'at'])
+          && request.resource.data.keys().hasOnly(['text', 'parentId', 'at', 'uid', 'name'])
           && request.resource.data.keys().hasAll(['text', 'parentId', 'at'])
+          && publicCommentIdentityIsValid()
           && request.resource.data.text is string
           && request.resource.data.text.size() >= 2
           && request.resource.data.text.size() <= 1000
