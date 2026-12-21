@@ -242,15 +242,22 @@ assert.match(responsiveAudit, /darkCoverBakedIn/);
 const publicRules = section(rules, 'match /publicBugReports/{id}', 'match /bugReports/{id}', 'public report rules');
 assert.match(publicRules, /allow read: if signedIn\(\)/);
 assert.match(publicRules, /allow create, update, delete: if false/);
-assert.match(publicRules, /keys\(\)\.hasOnly\(\['text', 'parentId', 'at'\]\)/);
-assert.doesNotMatch(publicRules, /request\.resource\.data\.uid/);
+assert.match(publicRules, /keys\(\)\.hasOnly\(\['text', 'parentId', 'at', 'uid', 'name'\]\)/);
+assert.match(publicRules, /function publicCommentIdentityIsValid\(\)/);
+assert.match(publicRules, /request\.resource\.data\.get\('uid', ''\) == request\.auth\.uid/);
+assert.match(publicRules, /players\/\$\(request\.auth\.uid\)/);
+assert.match(publicRules, /request\.resource\.data\.get\('displayName'/);
 const privateReportRules = section(rules, 'match /bugReports/{id}', 'match /players/{id}', 'private bug report rules');
 const privateReadRule = section(privateReportRules, 'allow read: if signedIn()', 'allow create:', 'private report read rule');
 assert.doesNotMatch(privateReadRule, /visibility/);
 assert.match(app, /S\.db\.collection\('publicBugReports'\)\s*\.where\('visibility', '==', 'public'\)/);
 const publicThread = section(app, 'async function openDiscussion(report)', 'async function openActivity(report)', 'public discussion');
 assert.match(publicThread, /collection\('publicBugReports'\)/);
-assert.doesNotMatch(publicThread, /uid: S\.uid/);
+assert.match(publicThread, /showPublicIdentity\.checked/);
+assert.match(publicThread, /commentData\.uid = S\.uid/);
+assert.match(publicThread, /commentData\.name = profileName/);
+assert.match(publicThread, /Show my username \+ profile link/);
+assert.match(publicThread, /publicProfileName\(\)/);
 assert.match(app, /collection\('publicBugReports'\)\.doc\(b\.id\)\.collection\('comments'\)/);
 
 // Capture metadata follows the page actually captured. All privacy effects
