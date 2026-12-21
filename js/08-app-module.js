@@ -2957,6 +2957,7 @@ function openPin(mode, renew) {
 const BUGS_API_URL = 'https://bece-hub-gems-api.abeikcrentsil.workers.dev/bugs';
 const BUG_CATS = [['bug', '\u{1F41E} Something is broken'], ['display', '\u{1F4F1} Looks wrong on my phone'], ['content', '\u{1F4DA} Wrong answer or note'], ['idea', '\u{1F4A1} Idea or suggestion'], ['other', 'Something else']];
 
+// Shared by reporter and community discussions; the Admin module's bugCat helper is private to Adm.
 const bugCategoryLabel = category => {
   const categories = S.bugTaxonomy && Array.isArray(S.bugTaxonomy.categories)
     ? S.bugTaxonomy.categories : [];
