@@ -3891,14 +3891,36 @@ const Bugs = (() => {
     input.placeholder = publicDiscussion ? 'Message the community…' : (staffMode ? 'Reply to the reporter…' : 'Message the support team…');
     input.setAttribute('aria-label', publicDiscussion ? 'Community message' : 'Private report message');
     input.setAttribute('enterkeyhint', 'send');
+    const showPublicIdentity = document.createElement('input');
+    showPublicIdentity.type = 'checkbox';
+    showPublicIdentity.className = 'bug-chat-identity-checkbox';
+    showPublicIdentity.checked = false;
+    showPublicIdentity.setAttribute('aria-label', 'Show my BECE Hub profile name and profile link on this comment');
+    const publicProfileName = () => String(S.doc && S.doc.displayName || '').slice(0, 40);
+    showPublicIdentity.disabled = !publicProfileName().trim();
+    const identityLabel = elx('label', 'bug-chat-identity-label',
+      showPublicIdentity,
+      elx('span', '', 'Show my username + profile link')
+    );
+    const identityHint = elx('small', 'bug-chat-identity-hint',
+      showPublicIdentity.disabled
+        ? 'Add a display name to your profile before using this.'
+        : 'Off by default. When enabled, signed-in players can open your BECE Hub profile from this comment.'
+    );
+    const identityControl = elx('div', 'bug-chat-identity-control', identityLabel, identityHint);
+    showPublicIdentity.addEventListener('change', () => {
+      identityHint.textContent = showPublicIdentity.checked
+        ? 'Your BECE Hub username and profile link will be visible on this comment.'
+        : 'This comment will be anonymous. Your choice stays selected for your next comment in this discussion.';
+    });
+
     const send = elx('button', 'btn btn-primary bug-chat-send', 'Send');
     send.type = 'submit';
     const composerHint = elx('span', 'bug-chat-composer-hint', 'Enter to send · Shift + Enter for a new line');
-    const composer = elx('form', 'bug-chat-composer',
-      replyBar,
-      elx('div', 'bug-chat-compose-row', input, send),
-      composerHint
-    );
+    const composerParts = [replyBar];
+    if (publicDiscussion) composerParts.push(identityControl);
+    composerParts.push(elx('div', 'bug-chat-compose-row', input, send), composerHint);
+    const composer = elx('form', 'bug-chat-composer', ...composerParts);
 
     let comments = [];
     let replyTo = '';
@@ -4216,6 +4238,17 @@ const Bugs = (() => {
         if (!publicDiscussion) {
           commentData.uid = S.uid;
           commentData.name = String(nameOf(S.uid) || (staffMode ? 'Staff' : 'Player')).slice(0, 40);
+        } else if (showPublicIdentity.checked) {
+          const profileName = publicProfileName();
+          if (!S.uid || profileName.trim().length < 2) {
+            App.toast('Add a display name to your profile before showing your identity.', 'warn');
+            showPublicIdentity.checked = false;
+            showPublicIdentity.dispatchEvent(new Event('change'));
+            return;
+          }
+          // The rules verify this is the signed-in user's own current profile name.
+          commentData.uid = S.uid;
+          commentData.name = profileName;
         }
         const replyTargetId = replyTo;
         const createdComment = await commentsRef.add(commentData);
