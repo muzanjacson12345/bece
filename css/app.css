@@ -9347,3 +9347,163 @@ body:has(#screen-admin:not([hidden])) #bece-test-preview-banner {
 }
 /* Keep the conversation above the feed and every ordinary app overlay. */
 .bug-thread-ov { z-index:10120!important; }
+
+/* Threaded community comments: keep replies attached to their parent and
+   make each reply group expandable without overflowing narrow phones. */
+.bug-chat-author-link {
+  appearance:none;
+  display:inline;
+  min-width:0;
+  padding:0;
+  border:0;
+  background:transparent;
+  color:var(--ink);
+  font:inherit;
+  font-size:inherit;
+  font-weight:800;
+  text-align:left;
+  text-decoration:none;
+  text-underline-offset:3px;
+  overflow-wrap:anywhere;
+  cursor:pointer;
+}
+.bug-chat-author-link:hover,
+.bug-chat-author-link:focus-visible {
+  color:var(--primary);
+  text-decoration:underline;
+  outline:none;
+}
+.bug-chat-message-actions {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:3px 8px;
+  min-width:0;
+  margin-top:3px;
+}
+.bug-chat-view-replies {
+  display:inline-flex;
+  align-items:center;
+  justify-content:flex-start;
+  min-height:32px;
+  padding:3px 8px;
+  border:0;
+  border-radius:8px;
+  background:var(--primary-soft,rgba(100,160,110,.12));
+  color:var(--primary);
+  font:inherit;
+  font-size:11px;
+  font-weight:800;
+  cursor:pointer;
+}
+.bug-chat-view-replies::before {
+  content:'⌄';
+  margin-right:6px;
+  font-size:15px;
+  line-height:1;
+}
+.bug-chat-view-replies[aria-expanded="true"]::before { content:'⌃'; }
+.bug-chat-replies {
+  display:grid;
+  grid-column:1 / -1;
+  gap:5px;
+  min-width:0;
+  margin:6px 0 0 12px;
+  padding:5px 0 2px 10px;
+  border-left:2px solid var(--primary-soft,var(--line));
+}
+.bug-chat-message[data-depth="3"] > .bug-chat-replies {
+  margin-left:0;
+}
+.bug-chat-message { min-width:0; }
+.bug-chat-message.is-reply { margin-left:0; }
+.bug-chat-load-older {
+  align-self:center;
+  min-height:38px;
+  margin:0 auto 9px;
+  padding:6px 14px;
+  border:1px solid var(--line);
+  border-radius:999px;
+  background:var(--surface-2);
+  color:var(--ink);
+  font:inherit;
+  font-size:11px;
+  font-weight:800;
+  cursor:pointer;
+}
+.bug-chat-load-older:disabled { opacity:.6; cursor:wait; }
+.friend-modal { z-index:1000; }
+body:has(.bug-thread-ov) .friend-modal { z-index:10140; }
+
+@media (max-width:760px) {
+  .bug-thread-ov {
+    z-index:10110;
+    padding:0;
+    align-items:stretch;
+  }
+  .bug-chat-card {
+    width:100%;
+    height:100dvh;
+    max-height:100dvh;
+    min-height:0;
+    border:0;
+    border-radius:0;
+    grid-template-rows:auto auto auto minmax(0,1fr) auto;
+  }
+  .bug-chat-header {
+    gap:9px;
+    padding: max(10px,env(safe-area-inset-top)) 12px 10px;
+  }
+  .bug-chat-title { font-size:15px; }
+  .bug-chat-subtitle { font-size:10px; }
+  .bug-chat-close { min-width:42px; min-height:42px; }
+  .bug-chat-report-context { padding:8px 12px; }
+  .bug-chat-context-text {
+    display:-webkit-box;
+    -webkit-line-clamp:3;
+    -webkit-box-orient:vertical;
+    overflow:hidden;
+  }
+  .bug-chat-stream-head { min-height:28px; padding-inline:12px; }
+  .bug-chat-stream {
+    min-height:0;
+    padding:8px 8px 14px;
+    gap:4px;
+  }
+  .bug-chat-message {
+    grid-template-columns:30px minmax(0,1fr);
+    gap:8px;
+    padding:8px 6px;
+    border-radius:10px;
+  }
+  .bug-chat-avatar { width:30px; height:30px; font-size:10px; }
+  .bug-chat-author { font-size:12px; }
+  .bug-chat-time { font-size:9px; }
+  .bug-chat-message-text { font-size:13px; line-height:1.48; }
+  .bug-chat-message-actions { gap:5px; }
+  .bug-chat-reply-action,
+  .bug-chat-view-replies { min-height:36px; padding-inline:10px; }
+  .bug-chat-replies {
+    margin-left:8px;
+    padding-left:8px;
+    gap:4px;
+  }
+  .bug-chat-message[data-depth="3"] > .bug-chat-replies { margin-left:0; }
+  .bug-chat-load-older { min-height:40px; }
+  .bug-chat-composer {
+    padding:8px 10px max(9px,env(safe-area-inset-bottom));
+    gap:6px;
+  }
+  .bug-chat-input { min-height:44px; font-size:14px; }
+  .bug-chat-send { min-width:64px; min-height:44px; }
+  .bug-chat-composer-hint { display:none; }
+  body:has(.bug-thread-ov) .friend-modal {
+    z-index:10140;
+    padding:10px;
+  }
+  body:has(.bug-thread-ov) .friend-box {
+    width:min(100%,460px);
+    max-height:calc(100dvh - 20px);
+    padding:16px;
+  }
+}
