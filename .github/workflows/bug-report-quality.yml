@@ -49,14 +49,12 @@ jobs:
         with:
           node-version: 22
 
-      - name: Check app core syntax
-        run: node --check js/07-app-core.js
-
-      - name: Check app module syntax
-        run: node --check js/08-app-module.js
-
-      - name: Check screenshot capture syntax
-        run: node --check js/11-bug-capture.js
+      - name: Check every browser JavaScript file
+        run: |
+          for file in js/*.js; do
+            echo "Checking $file"
+            node --check "$file"
+          done
 
       - name: Check Cloudflare Worker module syntax
         run: node --input-type=module --check < workers/gems-api/src/index.js
