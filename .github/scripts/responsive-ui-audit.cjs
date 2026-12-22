@@ -1015,9 +1015,11 @@ async function main() {
                     const socialBubbleWidth = !!(stream && stream.clientWidth > 0
                       && sampleRect.width / stream.clientWidth >= .88
                       && sampleTextRect.width / sampleRect.width >= .70);
-                    const socialBubbleBackground = !!sampleTextStyle.backgroundColor
-                      && sampleTextStyle.backgroundColor !== 'transparent'
-                      && sampleTextStyle.backgroundColor !== 'rgba(0, 0, 0, 0)';
+                    const socialBubbleBackground = (sampleTextStyle.backgroundImage
+                      && sampleTextStyle.backgroundImage !== 'none')
+                      || (!!sampleTextStyle.backgroundColor
+                        && sampleTextStyle.backgroundColor !== 'transparent'
+                        && sampleTextStyle.backgroundColor !== 'rgba(0, 0, 0, 0)');
                     const socialBubbleTextBackground = parseFloat(sampleTextStyle.borderTopLeftRadius) >= 6
                       && parseFloat(sampleTextStyle.borderTopRightRadius) >= 6;
                     const socialBubbleAlignment = sampleStyle.alignSelf !== 'flex-end'
