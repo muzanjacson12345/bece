@@ -40,8 +40,8 @@ const essayPlans = {
 };
 
 // One-sentence 'big idea' shown at the top of each revision note.
-notesDB.integratedScience = [];;
-notesDB.french = [];;
+notesDB.integratedScience = [];
+notesDB.french = [];
 
-const noteTakeaways = {};;
+const noteTakeaways = {};
 
