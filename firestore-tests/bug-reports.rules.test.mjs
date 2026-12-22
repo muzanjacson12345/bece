@@ -143,7 +143,7 @@ test('public publication starts private and clients cannot publish directly', as
   }));
 });
 
-test('public comments support anonymous or opt-in profile identity without impersonation', async () => {
+test('public comments always identify their author and support safe author/admin deletion', async () => {
   await env.withSecurityRulesDisabled(async context => {
     const db = context.firestore();
     await setDoc(doc(db, 'publicBugReports/public-1'), {
@@ -156,16 +156,17 @@ test('public comments support anonymous or opt-in profile identity without imper
       visibility: 'private',
       visibilityLocked: false
     });
-    await setDoc(doc(db, 'players/community-member'), {
-      displayName: 'Community Member'
-    });
-    await setDoc(doc(db, 'players/other-member'), {
-      displayName: 'Other Member'
-    });
+    await setDoc(doc(db, 'players/community-member'), { displayName: 'Community Member' });
+    await setDoc(doc(db, 'players/other-member'), { displayName: 'Other Member' });
+    await setDoc(doc(db, 'players/admin-1'), { displayName: 'Admin Moderator' });
   });
+  await seedAdmin();
 
   const member = env.authenticatedContext('community-member').firestore();
+  const other = env.authenticatedContext('other-member').firestore();
+  const admin = env.authenticatedContext('admin-1').firestore();
   const anonymous = env.unauthenticatedContext().firestore();
+  const comments = 'publicBugReports/public-1/comments/';
 
   await assertSucceeds(getDoc(doc(member, 'publicBugReports/public-1')));
   await assertFails(getDoc(doc(member, 'publicBugReports/private-1')));
@@ -175,51 +176,83 @@ test('public comments support anonymous or opt-in profile identity without imper
     visibility: 'public'
   }));
 
-  await assertSucceeds(setDoc(doc(member, 'publicBugReports/public-1/comments/comment-1'), {
-    text: 'This public report is reproducible.',
+  // Missing or partial identity must fail; public comments cannot be anonymous.
+  await assertFails(setDoc(doc(member, comments + 'anonymous-comment'), {
+    text: 'This must not be anonymous.',
+    parentId: '',
+    at: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(member, comments + 'partial-identity'), {
+    uid: 'community-member',
+    text: 'UID without a name must be rejected.',
     parentId: '',
     at: serverTimestamp()
   }));
   await assertFails(setDoc(doc(member, 'publicBugReports/private-1/comments/comment-1'), {
+    uid: 'community-member',
+    name: 'Community Member',
     text: 'This must stay private.',
     parentId: '',
     at: serverTimestamp()
   }));
+
   await assertSucceeds(getDoc(doc(member, 'players/community-member')));
-  await assertSucceeds(setDoc(doc(member, 'publicBugReports/public-1/comments/comment-with-profile'), {
+  await assertSucceeds(setDoc(doc(member, comments + 'comment-1'), {
     uid: 'community-member',
     name: 'Community Member',
-    text: 'I am choosing to show my profile on this comment.',
+    text: 'This public report is reproducible.',
+    parentId: '',
+    at: serverTimestamp()
+  }));
+  await assertSucceeds(setDoc(doc(member, comments + 'nested-reply'), {
+    uid: 'community-member',
+    name: 'Community Member',
+    text: 'This is a named nested reply.',
     parentId: 'comment-1',
     at: serverTimestamp()
   }));
-  await assertSucceeds(setDoc(doc(member, 'publicBugReports/public-1/comments/reply-to-profile'), {
-    uid: 'community-member',
-    name: 'Community Member',
-    text: 'This reply is linked to the earlier reply.',
-    parentId: 'comment-with-profile',
-    at: serverTimestamp()
-  }));
-  await assertFails(setDoc(doc(member, 'publicBugReports/public-1/comments/comment-with-forged-uid'), {
+  await assertFails(setDoc(doc(member, comments + 'forged-uid'), {
     uid: 'other-member',
     name: 'Other Member',
     text: 'This must not impersonate another player.',
     parentId: '',
     at: serverTimestamp()
   }));
-  await assertFails(setDoc(doc(member, 'publicBugReports/public-1/comments/comment-with-forged-name'), {
+  await assertFails(setDoc(doc(member, comments + 'forged-name'), {
     uid: 'community-member',
     name: 'Other Member',
     text: 'This must not use another profile name.',
     parentId: '',
     at: serverTimestamp()
   }));
-  await assertFails(setDoc(doc(member, 'publicBugReports/public-1/comments/comment-with-partial-identity'), {
-    uid: 'community-member',
-    text: 'UID without a name must be rejected.',
+
+  await assertSucceeds(setDoc(doc(other, comments + 'other-comment'), {
+    uid: 'other-member',
+    name: 'Other Member',
+    text: 'A different player wrote this.',
     parentId: '',
     at: serverTimestamp()
   }));
+  await assertFails(deleteDoc(doc(member, comments + 'other-comment')));
+  await assertSucceeds(deleteDoc(doc(member, comments + 'comment-1')));
+
+  // An active Admin can moderate another player's comment and delete their own.
+  await assertSucceeds(setDoc(doc(member, comments + 'moderated-comment'), {
+    uid: 'community-member',
+    name: 'Community Member',
+    text: 'This comment needs moderation.',
+    parentId: '',
+    at: serverTimestamp()
+  }));
+  await assertSucceeds(setDoc(doc(admin, comments + 'admin-own-comment'), {
+    uid: 'admin-1',
+    name: 'Admin Moderator',
+    text: 'A named Admin comment.',
+    parentId: '',
+    at: serverTimestamp()
+  }));
+  await assertSucceeds(deleteDoc(doc(admin, comments + 'moderated-comment')));
+  await assertSucceeds(deleteDoc(doc(admin, comments + 'admin-own-comment')));
 });
 
 test('only the Owner can assign reports, and targets must be authorised', async () => {
