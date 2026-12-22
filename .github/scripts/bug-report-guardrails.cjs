@@ -559,7 +559,7 @@ assert.match(responsiveAudit, /Selecting Crop from Focus & frame must keep the s
 assert.match(responsiveAudit, /Every one of the 14 editing tools must be reachable in the one editor/);
 assert.match(html, /id="bece-test-preview-banner"[^>]*data-bug-capture-ignore/);
 assert.match(html, /bece-me-tools-mobile-r103-2026-12-19/);
-assert.match(sw, /bece-v174/);
+assert.match(sw, /bece-v175/);
 assert.match(styles, /\.bug-project-cloud-details\s*\{[\s\S]*background:var\(--surface-2\)/);
 assert.match(styles, /\.bug-project-thumb\s*\{[\s\S]*object-fit:cover/);
 assert.match(styles, /\.bug-project-row-menu\[hidden\]\s*\{ display:none !important; \}/);
@@ -883,3 +883,11 @@ assert.match(styles, /\.bug-chat-send\s*\{[\s\S]*border-radius:50% !important/);
 assert.match(responsiveAudit, /socialOuterCardIsGone/);
 assert.match(responsiveAudit, /socialActionsAreQuiet/);
 assert.match(responsiveAudit, /composerFeelsSoft/);
+
+assert.match(styles, /Comment Flow v175/);
+assert.match(app, /reply\.textContent = 'Reply'/);
+assert.doesNotMatch(app, /reply\.append\(bugUiMakeIcon\('reply'\)\)/);
+assert.match(styles, /\.bug-chat-message-text,[\s\S]*\.bug-chat-message\.is-own \.bug-chat-message-text,[\s\S]*background:transparent !important/);
+assert.match(styles, /\.bug-chat-reply-action\s*\{[\s\S]*font-size:11px !important[\s\S]*background:transparent !important/);
+assert.match(responsiveAudit, /replyUsesReadableText/);
+assert.match(responsiveAudit, /commentTextIsPlain/);
