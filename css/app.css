@@ -11643,3 +11643,16 @@ body:has(.bug-thread-ov) .friend-modal { z-index:10140; }
 @media (prefers-reduced-motion:reduce) {
   .notes-subject-button,.notes-topic-item { transition:none!important; }
 }
+
+
+/* Notes subject and level selection feedback on the redesigned controls. */
+.notes-subject-grid [data-notes-sub].motion-note-subject-selected,
+.notes-level-picker [data-level].motion-note-level-selected {
+  transform-origin:center;
+}
+@media (prefers-reduced-motion:reduce) {
+  .notes-subject-grid [data-notes-sub].motion-note-subject-selected,
+  .notes-level-picker [data-level].motion-note-level-selected {
+    animation:none!important; transform:none!important;
+  }
+}
