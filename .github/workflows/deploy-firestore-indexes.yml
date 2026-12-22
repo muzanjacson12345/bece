@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/bug-reporting-centre-upgrade-2026-12-08
+      - test/bug-reporting-centre-preview
     paths:
       - "firebase.json"
       - "firestore.indexes.json"
