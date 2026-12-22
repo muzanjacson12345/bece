@@ -2014,10 +2014,21 @@ const Notes = {
   activeId: null,
   font: store.get('bece_font', 'base'),
   entered: false,
+  isReading: false,
 
   enter() {
     const firstEntry = !this.entered;
-    if (!this.entered) { this.entered = true; this.sub = Setup.subject || 'social'; }
+    if (!this.entered) {
+      this.entered = true;
+      this.sub = store.get('bece_notes_subject', 'social');
+    }
+    // The legacy note records were intentionally retired with this library rebuild.
+    // Clear only the now-orphaned local completion IDs, not quiz or account progress.
+    const hasRevisionNotes = Object.values(notesDB).some(items => Array.isArray(items) && items.length);
+    if (!hasRevisionNotes && studied.size) {
+      studied.clear();
+      store.set('bece_studied', []);
+    }
     this.applyFont();
     this.refresh({ animateTopicEntrance: firstEntry });
   },
@@ -2039,39 +2050,70 @@ const Notes = {
   },
   refresh({ keepScroll = true, animateTopicEntrance = false } = {}) {
     const list = this.list();
-    if (!list.some(n => n.id === this.activeId)) this.activeId = list[0]?.id ?? null;
+    if (!list.some(n => n.id === this.activeId)) {
+      this.activeId = list[0]?.id ?? null;
+      this.isReading = false;
+    }
     document.querySelectorAll('[data-notes-sub]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.notesSub === this.sub)));
     document.querySelectorAll('[data-level]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.level === this.level)));
+    const heading = $('notes-current-heading');
+    if (heading) heading.textContent = SUBJECT_LABEL[this.sub] || this.sub;
     this.renderSidebar(list);
     this.renderNote(list, animateTopicEntrance);
-    if (!keepScroll) this.scrollToReader();
+    if (!keepScroll && this.isReading) this.scrollToReader();
   },
   renderSidebar(list) {
     const sidebar = $('notes-sidebar');
     sidebar.replaceChildren();
     $('notes-count-badge').textContent = plural(list.length, 'topic');
-    if (!list.length) { sidebar.append(el('p', 'empty-state', 'No topics match. Try another keyword or level.')); return; }
+    if (!list.length) {
+      const libraryEmpty = !Object.values(notesDB).some(items => Array.isArray(items) && items.length);
+      const filtered = Boolean(this.query || this.level !== 'all');
+      const empty = el('div', 'notes-empty-state');
+      const visual = el('span', 'notes-empty-visual');
+      visual.append(icon('book'));
+      const title = libraryEmpty ? 'A fresh set of notes is on the way' : (filtered ? 'No topics found' : 'No topics in this subject yet');
+      const description = libraryEmpty
+        ? 'We have cleared the old revision notes so the library can be rebuilt with a better structure, clearer explanations and a much better phone experience.'
+        : 'Try another search or level, or choose a different subject.';
+      empty.append(visual, el('h3', '', title), el('p', '', description));
+      if (filtered && !libraryEmpty) {
+        const reset = el('button', 'notes-empty-reset', 'Clear filters');
+        reset.type = 'button';
+        reset.addEventListener('click', () => {
+          $('note-search').value = '';
+          this.query = '';
+          this.level = 'all';
+          this.refresh();
+        });
+        empty.append(reset);
+      }
+      sidebar.append(empty);
+      return;
+    }
     list.forEach(note => {
-      const active = note.id === this.activeId;
-      const button = el('button', `topic-item${active ? ' is-active' : ''}`);
+      const active = this.isReading && note.id === this.activeId;
+      const button = el('button', `notes-topic-item${active ? ' is-active' : ''}`);
       button.type = 'button';
       button.setAttribute('aria-current', active ? 'true' : 'false');
-      const top = el('span', 'topic-item-top');
-      top.append(el('span', 'topic-level', (note.levelLabel || note.level).replace(/\s*\(.*\)/, '')));
-      if (studied.has(note.id)) { const done = el('span', 'topic-done'); done.append(icon('check')); done.setAttribute('aria-label', 'studied'); top.append(done); }
-      button.append(top, el('span', 'topic-name', note.topic));
+      const top = el('span', 'notes-topic-meta');
+      top.append(el('span', 'notes-topic-level', (note.levelLabel || note.level || 'Revision').replace(/\s*\(.*\)/, '')));
+      const readTime = note.readTime || '';
+      if (readTime) top.append(el('span', 'notes-topic-time', readTime));
+      const title = el('strong', 'notes-topic-title', note.topic || 'Untitled topic');
+      const summary = el('span', 'notes-topic-summary', note.summary || 'Open this topic to review its key ideas.');
+      const bottom = el('span', 'notes-topic-bottom');
+      bottom.append(el('span', '', studied.has(note.id) ? 'Studied' : 'Open topic'), icon('arrow-right'));
+      if (studied.has(note.id)) bottom.classList.add('is-studied');
+      button.append(top, title, summary, bottom);
       button.addEventListener('click', () => this.selectTopic(note.id));
       sidebar.append(button);
-      if (active) requestAnimationFrame(() => {
-        // Keep the active topic visible in the horizontal (mobile) or vertical (desktop) list.
-        const box = sidebar.getBoundingClientRect(), item = button.getBoundingClientRect();
-        if (item.left < box.left || item.right > box.right) sidebar.scrollBy({ left: item.left - box.left - 16, behavior: 'smooth' });
-        if (item.top < box.top || item.bottom > box.bottom) sidebar.scrollBy({ top: item.top - box.top - 16, behavior: 'smooth' });
-      });
     });
   },
   renderNote(list, animateTopicEntrance = false) {
     const note = list.find(n => n.id === this.activeId);
+    const reader = $('note-reader');
+    const root = $('notes-content');
     const body = $('note-body');
     body.classList.toggle('motion-note-content-enter', Boolean(animateTopicEntrance));
     body.replaceChildren();
@@ -2079,20 +2121,18 @@ const Notes = {
     outline.replaceChildren();
     const prev = $('note-prev-btn'), next = $('note-next-btn');
     if (!note) {
-      $('note-header-title').textContent = 'No matching topics';
-      $('note-header-summary').textContent = 'Try a shorter keyword or choose a different JHS level.';
+      reader.hidden = true;
+      root.classList.remove('is-reading');
+      $('note-header-title').textContent = '';
+      $('note-header-summary').textContent = '';
       ['note-level-badge', 'note-strand-badge', 'note-read-time'].forEach(id => { $(id).textContent = ''; $(id).hidden = true; });
       $('note-outline').hidden = true;
       document.querySelector('.note-actions').hidden = true;
       prev.hidden = next.hidden = true;
-      const empty = el('div', 'empty-state');
-      const reset = el('button', 'btn btn-ghost', 'Clear search & show all levels');
-      reset.type = 'button';
-      reset.addEventListener('click', () => { $('note-search').value = ''; this.query = ''; this.level = 'all'; this.refresh(); });
-      empty.append(el('p', '', 'There’s more to explore.'), reset);
-      body.append(empty);
       return;
     }
+    reader.hidden = !this.isReading;
+    root.classList.toggle('is-reading', this.isReading);
     ['note-level-badge', 'note-strand-badge', 'note-read-time'].forEach(id => { $(id).hidden = false; });
     $('note-outline').hidden = false;
     document.querySelector('.note-actions').hidden = false;
@@ -2128,11 +2168,17 @@ const Notes = {
     next.dataset.last = String(last);
   },
   selectTopic(id) {
-    if (!id || this.activeId === id) return;
+    if (!id || (this.activeId === id && this.isReading)) return;
     this.activeId = id;
+    this.isReading = true;
     this.refresh({ keepScroll: false, animateTopicEntrance: true });
-    const selected = $('notes-sidebar').querySelector('.topic-item[aria-current="true"]');
-    replayMotion(selected, 'motion-note-topic-selected');
+    const selected = $('notes-sidebar').querySelector('.notes-topic-item[aria-current="true"]');
+    if (selected) replayMotion(selected, 'motion-note-topic-selected');
+  },
+  backToLibrary() {
+    this.isReading = false;
+    this.refresh();
+    window.scrollTo({ top: $('screen-notes').offsetTop, behavior: reducedMotion() ? 'auto' : 'smooth' });
   },
   renderStudied(id) {
     const button = $('note-studied');
@@ -2179,6 +2225,8 @@ document.querySelectorAll('[data-notes-sub]').forEach(b => b.addEventListener('c
   if (!changed) return;
   Notes.sub = b.dataset.notesSub;
   Notes.activeId = null;
+  Notes.isReading = false;
+  store.set('bece_notes_subject', Notes.sub);
   Notes.refresh({ animateTopicEntrance: true });
   replayMotion(b, 'motion-note-subject-selected');
 }));
@@ -2200,8 +2248,12 @@ document.querySelectorAll('[data-font]').forEach(b => b.addEventListener('click'
 let searchTimer;
 $('note-search').addEventListener('input', event => {
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => { Notes.query = event.target.value.toLowerCase().trim(); Notes.refresh(); }, 150);
+  searchTimer = setTimeout(() => {
+    Notes.query = event.target.value.toLowerCase().trim();
+    Notes.refresh();
+  }, 150);
 });
+$('notes-reader-back').addEventListener('click', () => Notes.backToLibrary());
 $('note-prev-btn').addEventListener('click', () => Notes.step(-1));
 $('note-next-btn').addEventListener('click', () => Notes.step(1));
 $('note-studied').addEventListener('click', () => Notes.toggleStudied());
