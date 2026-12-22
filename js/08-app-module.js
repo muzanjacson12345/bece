@@ -4105,6 +4105,7 @@ const Bugs = (() => {
           remove.append(bugUiMakeIcon('trash'));
           remove.setAttribute('aria-label', 'Delete comment by ' + authorName);
           remove.title = 'Delete comment';
+          remove.dataset.action = 'delete-comment';
           remove.addEventListener('click', async () => {
             if (remove.disabled || !window.confirm('Delete this comment? Replies may remain visible in the discussion.')) return;
             remove.disabled = true;
@@ -4228,6 +4229,9 @@ const Bugs = (() => {
       }
     };
     let messageSaved = false;
+    // Keep one stable Firestore document reference when delivery is uncertain.
+    // Retrying the same message then cannot create a duplicate comment.
+    let pendingComment = null;
     const postMessage = async event => {
       if (event) event.preventDefault();
       const text = input.value.trim();
@@ -4264,11 +4268,68 @@ const Bugs = (() => {
         }
 
         const replyTargetId = replyTo;
-        const createdComment = await commentsRef.add(commentData);
+        const messageText = String(commentData.text || '');
+        if (pendingComment && (
+          pendingComment.data.text !== messageText
+          || String(pendingComment.data.parentId || '') !== String(replyTargetId || '')
+        )) {
+          App.toast('A previous message is still awaiting delivery confirmation. Retry it before writing another message.', 'warn');
+          return;
+        }
+        if (!pendingComment) {
+          pendingComment = {
+            ref: commentsRef.doc(),
+            data: { ...commentData }
+          };
+        }
+        const commentRef = pendingComment.ref;
+        try {
+          await commentRef.set(pendingComment.data);
+          messageSaved = true;
+        } catch (writeError) {
+          // A network interruption can reject the write acknowledgement after
+          // Firestore has already committed the comment. Verify this exact ID
+          // before telling the player that sending failed.
+          let lookupUnavailable = false;
+          let savedMatch = false;
+          try {
+            const savedSnapshot = await commentRef.get({ source: 'server' });
+            if (savedSnapshot.exists) {
+              const savedData = savedSnapshot.data() || {};
+              savedMatch = savedData.uid === S.uid
+                && savedData.text === messageText
+                && String(savedData.parentId || '') === String(replyTargetId || '');
+            }
+          } catch (lookupError) {
+            lookupUnavailable = true;
+          }
+          if (!savedMatch) {
+            const observed = liveCommentDocs.get(commentRef.id);
+            savedMatch = !!observed
+              && observed.uid === S.uid
+              && observed.text === messageText
+              && String(observed.parentId || '') === String(replyTargetId || '');
+          }
+          if (savedMatch) {
+            messageSaved = true;
+          } else if (lookupUnavailable) {
+            // Keep the input read-only and the same document ID for a safe retry.
+            input.readOnly = true;
+            input.classList.add('is-pending-confirmation');
+            App.toast('The connection interrupted confirmation. Your message may already be there. Tap Send again to safely retry.', 'warn');
+            return;
+          } else {
+            pendingComment = null;
+            throw writeError;
+          }
+        }
+        pendingComment = null;
+        input.readOnly = false;
+        input.classList.remove('is-pending-confirmation');
         // The comment write is the send operation. Optional follow-up work must
         // never turn a successfully saved message into a false send failure.
         messageSaved = true;
-        pendingScrollCommentId = replyTargetId || createdComment.id;
+        pendingScrollCommentId = replyTargetId || commentRef.id;
         if (replyTargetId) {
           let target = commentById.get(replyTargetId);
           let safetyDepth = 0;
@@ -4299,6 +4360,9 @@ const Bugs = (() => {
       } catch (error) {
         console.warn('Could not send report discussion message:', error && (error.code || error.message) || 'unknown', error);
         if (messageSaved) {
+          pendingComment = null;
+          input.readOnly = false;
+          input.classList.remove('is-pending-confirmation');
           input.value = '';
           input.style.height = '';
           clearReply();
@@ -4309,8 +4373,8 @@ const Bugs = (() => {
       } finally {
         sending = false;
         send.disabled = false;
-        send.setAttribute('aria-label', 'Send message');
-        send.title = 'Send message';
+        send.setAttribute('aria-label', pendingComment ? 'Retry message delivery' : 'Send message');
+        send.title = pendingComment ? 'Retry message delivery' : 'Send message';
         send.classList.remove('is-sending');
       }
     };
