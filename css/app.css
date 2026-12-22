@@ -9897,3 +9897,244 @@ body:has(.bug-thread-ov) .friend-modal { z-index:10140; }
   .bug-chat-context-text { -webkit-line-clamp:1; }
   .bug-chat-message-actions { gap:5px; }
 }
+
+
+/* Social comment bubbles v172: full-width discussion cards, author rows and clear reply branches. */
+.bug-chat-stream {
+  align-items:stretch;
+  gap:10px;
+  padding:14px 14px 22px;
+}
+.bug-chat-message {
+  display:grid;
+  grid-template-columns:40px minmax(0,1fr);
+  align-items:start;
+  gap:11px;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  align-self:stretch;
+  margin:0;
+  padding:13px 14px 12px;
+  border:1px solid var(--line);
+  border-radius:18px;
+  background:var(--surface-2);
+  box-shadow:0 2px 9px rgba(0,0,0,.035);
+  transition:border-color .16s ease,background .16s ease,box-shadow .16s ease;
+}
+.bug-chat-message.is-own {
+  align-self:stretch;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  grid-template-columns:40px minmax(0,1fr);
+  gap:11px;
+  padding:13px 14px 12px;
+  border:1px solid color-mix(in srgb,var(--primary) 31%,var(--line));
+  border-radius:18px;
+  background:color-mix(in srgb,var(--primary-soft,var(--surface-2)) 48%,var(--surface-2));
+  box-shadow:0 2px 10px color-mix(in srgb,var(--primary) 7%,transparent);
+}
+.bug-chat-message.is-own > .bug-chat-avatar {
+  display:grid !important;
+}
+.bug-chat-avatar {
+  width:40px;
+  height:40px;
+  border-radius:50%;
+  font-size:12px;
+  font-weight:850;
+}
+.bug-chat-message.is-own .bug-chat-avatar {
+  border-color:color-mix(in srgb,var(--primary) 28%,var(--line));
+  background:var(--primary-soft,var(--surface));
+  color:var(--primary);
+}
+.bug-chat-message-content { min-width:0; }
+.bug-chat-message-meta {
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+  flex-wrap:wrap;
+  gap:4px 9px;
+  min-width:0;
+}
+.bug-chat-author-line { gap:7px; }
+.bug-chat-author {
+  color:var(--ink);
+  font-size:13px;
+  font-weight:850;
+  line-height:1.3;
+}
+.bug-chat-role {
+  padding:3px 6px;
+  border:1px solid var(--line);
+  border-radius:999px;
+  background:var(--surface);
+  font-size:8px;
+  letter-spacing:.07em;
+}
+.bug-chat-message.is-own .bug-chat-role {
+  border-color:color-mix(in srgb,var(--primary) 22%,var(--line));
+  background:var(--primary-soft,var(--surface));
+  color:var(--primary);
+}
+.bug-chat-time {
+  margin-left:auto;
+  font-size:10px;
+  white-space:nowrap;
+}
+.bug-chat-message-text {
+  margin:8px 0 0;
+  padding:0 !important;
+  border:0 !important;
+  border-radius:0 !important;
+  background:transparent !important;
+  color:var(--ink);
+  font-size:14px;
+  line-height:1.58;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+.bug-chat-message-actions {
+  display:flex;
+  align-items:center;
+  justify-content:flex-start !important;
+  flex-wrap:wrap;
+  gap:7px;
+  margin-top:10px;
+}
+.bug-chat-message.is-own .bug-chat-message-actions { justify-content:flex-start !important; }
+.bug-chat-replies {
+  grid-column:1 / -1;
+  display:grid;
+  gap:9px;
+  width:100%;
+  min-width:0;
+  margin:11px 0 0 5px;
+  padding:11px 0 0 13px;
+  border-left:2px solid color-mix(in srgb,var(--primary) 34%,var(--line));
+  background:transparent;
+}
+.bug-chat-message.is-reply {
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  margin:0;
+  padding:11px 12px;
+  border:1px solid var(--line);
+  border-radius:15px;
+  background:var(--surface);
+  box-shadow:none;
+}
+.bug-chat-message.is-reply.is-own {
+  border-color:color-mix(in srgb,var(--primary) 27%,var(--line));
+  background:color-mix(in srgb,var(--primary-soft,var(--surface-2)) 38%,var(--surface));
+}
+.bug-chat-message[data-depth="2"],
+.bug-chat-message[data-depth="3"] {
+  border:1px solid var(--line);
+  border-radius:14px;
+  background:var(--surface);
+}
+.bug-chat-view-replies {
+  min-height:34px;
+  padding:5px 10px;
+  border:1px solid var(--line);
+  border-radius:999px;
+  background:var(--surface);
+  color:var(--primary);
+  font-size:11px;
+  font-weight:800;
+}
+.bug-chat-reply-reference {
+  margin:7px 0 0;
+  padding:6px 9px;
+  border-left:3px solid var(--primary);
+  border-radius:0 8px 8px 0;
+  background:var(--surface);
+  font-size:10px;
+}
+.bug-chat-composer {
+  gap:8px;
+  padding:11px 14px max(12px,env(safe-area-inset-bottom));
+}
+.bug-chat-input {
+  min-height:48px;
+  padding:12px 14px;
+  border-radius:16px;
+  font-size:14px;
+}
+.bug-chat-send {
+  width:48px;
+  min-width:48px;
+  min-height:48px;
+  border-radius:15px;
+}
+
+@media (max-width:760px) {
+  .bug-chat-stream {
+    gap:9px;
+    padding:10px 10px max(16px,env(safe-area-inset-bottom));
+  }
+  .bug-chat-message,
+  .bug-chat-message.is-own {
+    display:grid;
+    grid-template-columns:35px minmax(0,1fr);
+    align-self:stretch;
+    width:100%;
+    max-width:100%;
+    min-width:0;
+    gap:9px;
+    padding:11px 11px 10px;
+    border-radius:16px;
+  }
+  .bug-chat-message.is-own > .bug-chat-avatar { display:grid !important; }
+  .bug-chat-avatar {
+    width:35px;
+    height:35px;
+    font-size:11px;
+  }
+  .bug-chat-author { font-size:12px; }
+  .bug-chat-time { font-size:9px; }
+  .bug-chat-message-text {
+    margin-top:7px;
+    font-size:13px;
+    line-height:1.58;
+  }
+  .bug-chat-message-actions {
+    gap:7px;
+    margin-top:9px;
+    justify-content:flex-start !important;
+  }
+  .bug-chat-replies {
+    gap:8px;
+    margin:10px 0 0 2px;
+    padding:10px 0 0 10px;
+  }
+  .bug-chat-message.is-reply,
+  .bug-chat-message.is-reply.is-own {
+    width:100%;
+    max-width:100%;
+    padding:10px;
+    border-radius:14px;
+  }
+  .bug-chat-message.is-reply > .bug-chat-avatar { width:31px; height:31px; }
+  .bug-chat-view-replies { min-height:36px; }
+  .bug-chat-composer {
+    gap:7px;
+    padding:9px 10px max(11px,env(safe-area-inset-bottom));
+  }
+}
+@media (max-width:360px) {
+  .bug-chat-stream { padding-left:8px; padding-right:8px; }
+  .bug-chat-message,
+  .bug-chat-message.is-own {
+    grid-template-columns:31px minmax(0,1fr);
+    gap:8px;
+    padding:10px 9px;
+  }
+  .bug-chat-avatar { width:31px; height:31px; }
+  .bug-chat-message.is-reply > .bug-chat-avatar { width:28px; height:28px; }
+  .bug-chat-message.is-own .bug-chat-time { white-space:normal; }
+}
