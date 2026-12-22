@@ -1956,6 +1956,22 @@ function renderNoteSection(section, index) {
     section.points.forEach(point => list.append(noteRichText('li', point)));
     container.append(list);
   }
+  // Some lesson records provide worked steps and examples separately from the explanation.
+  // Render both so a section never appears empty when those are its only teaching content.
+  if (Array.isArray(section.steps) && section.steps.length) {
+    const steps = el('div', 'note-steps');
+    steps.append(el('h4', '', 'Step by step'));
+    const ordered = el('ol', 'note-step-list');
+    section.steps.forEach(step => ordered.append(noteRichText('li', step)));
+    steps.append(ordered);
+    container.append(steps);
+  }
+  if (typeof section.example === 'string' && section.example.trim()) {
+    const example = el('div', 'note-example');
+    example.append(el('p', 'note-example-label', 'Worked example'));
+    example.append(noteRichText('p', section.example.trim()));
+    container.append(example);
+  }
   if (section.table) {
     const scroll = el('div', 'table-scroll');
     scroll.tabIndex = 0;
@@ -2010,10 +2026,14 @@ const Notes = {
     if (this.level !== 'all') list = list.filter(n => n.level === this.level);
     const q = this.query;
     if (q) {
-      const has = text => typeof text === 'string' && text.toLowerCase().includes(q);
-      list = list.filter(n => has(n.topic) || has(n.summary) || has(n.strand) || n.sections.some(s =>
-        has(s.title) || has(s.theory) || (s.points || []).some(has) || has(s.didYouKnow) || has(s.examTip) || has(s.mnemonic) ||
-        (s.table && s.table.rows.some(r => r.some(has)))));
+      // Search every text field, including nested tables, step lists and worked examples.
+      const has = value => {
+        if (typeof value === 'string') return value.toLowerCase().includes(q);
+        if (Array.isArray(value)) return value.some(has);
+        if (value && typeof value === 'object') return Object.values(value).some(has);
+        return false;
+      };
+      list = list.filter(note => has([note.topic, note.summary, note.strand, note.sections]));
     }
     return list;
   },
