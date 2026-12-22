@@ -867,22 +867,22 @@ assert.match(styles, /\.bug-chat-message\s*\{[\s\S]*width:100%[\s\S]*align-self:
 assert.match(styles, /\.bug-chat-message\.is-own\s*\{[\s\S]*width:100%[\s\S]*background:/);
 assert.match(styles, /\.bug-chat-message\.is-own > \.bug-chat-avatar\s*\{[^}]*display:grid/);
 assert.match(styles, /\.bug-chat-replies\s*\{[\s\S]*grid-column:1\s*\/\s*-1/);
-assert.match(responsiveAudit, /socialBubbleWidth/);
-assert.match(responsiveAudit, /socialBubbleBackground/);
+assert.match(responsiveAudit, /commentFeedWidth/);
+assert.match(responsiveAudit, /commentTextIsPlain/);
 
 assert.match(styles, /Discussion Studio v173/);
 assert.match(styles, /\.bug-chat-message-text\s*\{[\s\S]*border-radius:7px 18px 18px 18px !important/);
 assert.match(styles, /\.bug-chat-message\.is-own \.bug-chat-message-text\s*\{[\s\S]*background:linear-gradient/);
 assert.match(styles, /\.bug-chat-stream-head::before\s*\{[\s\S]*COMMUNITY DISCUSSION/);
-assert.match(responsiveAudit, /socialBubbleTextBackground/);
+assert.match(responsiveAudit, /commentTextIsPlain/);
 
 assert.match(styles, /Quiet Flow v174/);
 assert.match(styles, /\.bug-chat-message-text\s*\{[\s\S]*display:table[\s\S]*width:fit-content[\s\S]*border:0 !important/);
 assert.match(styles, /\.bug-chat-reply-action,[\s\S]*\.bug-chat-delete-action\s*\{[\s\S]*border:0 !important[\s\S]*background:transparent !important/);
 assert.match(styles, /\.bug-chat-input\s*\{[\s\S]*border:0 !important[\s\S]*border-radius:999px/);
 assert.match(styles, /\.bug-chat-send\s*\{[\s\S]*border-radius:50% !important/);
-assert.match(responsiveAudit, /socialOuterCardIsGone/);
-assert.match(responsiveAudit, /socialActionsAreQuiet/);
+assert.match(responsiveAudit, /commentItemIsFlat/);
+assert.match(responsiveAudit, /replyUsesReadableText/);
 assert.match(responsiveAudit, /composerFeelsSoft/);
 
 assert.match(styles, /Comment Flow v175/);
