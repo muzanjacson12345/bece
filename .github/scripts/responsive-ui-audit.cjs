@@ -263,7 +263,7 @@ async function main() {
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
 
-    ['PWA cache includes the updated screenshot capture and editor UI', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes("'./css/app.css'") && serviceWorkerSource.includes('bece-v172')],
+    ['PWA cache includes the updated screenshot capture and editor UI', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes("'./css/app.css'") && serviceWorkerSource.includes('bece-v173')],
     ['Public discussion requires the author profile name and has no anonymous toggle', source.includes("commentData.name = profileName") && !source.includes('showPublicIdentity')],
     ['Public discussion exposes author/Admin comment deletion controls', source.includes("commentsRef.doc(comment.id).delete()") && source.includes('S.isAdmin || S.isOwner') && source.includes('.bug-chat-delete-action')],
     ['Test preview notice stays out of bug-report and staff screens', source.includes('body:has(.bug-ov) #bece-test-preview-banner') && source.includes('body:has(#screen-admin:not([hidden])) #bece-test-preview-banner')],
@@ -1009,12 +1009,19 @@ async function main() {
                     const sampleRect = rect(sample);
                     const streamRect = stream ? rect(stream) : null;
                     const sampleStyle = getComputedStyle(sample);
+                    const sampleTextStyle = getComputedStyle(sampleText);
                     const sampleAvatarStyle = getComputedStyle(sampleAvatar);
+                    const sampleTextRect = rect(sampleText);
                     const socialBubbleWidth = !!(stream && stream.clientWidth > 0
-                      && sampleRect.width / stream.clientWidth >= .88);
+                      && sampleRect.width / stream.clientWidth >= .88
+                      && sampleTextRect.width / sampleRect.width >= .70);
                     const socialBubbleBackground = !!sampleStyle.backgroundColor
                       && sampleStyle.backgroundColor !== 'transparent'
                       && sampleStyle.backgroundColor !== 'rgba(0, 0, 0, 0)';
+                    const socialBubbleTextBackground = !!sampleTextStyle.backgroundColor
+                      && sampleTextStyle.backgroundColor !== 'transparent'
+                      && sampleTextStyle.backgroundColor !== 'rgba(0, 0, 0, 0)'
+                      && parseFloat(sampleTextStyle.borderTopLeftRadius) >= 6;
                     const socialBubbleAlignment = sampleStyle.alignSelf !== 'flex-end'
                       && (!streamRect || sampleRect.left - streamRect.left < 24);
                     const socialBubbleAvatar = sampleAvatarStyle.display !== 'none'
@@ -1027,6 +1034,7 @@ async function main() {
                       composerVisible:!!(composer && composer.getBoundingClientRect().height > 0),
                       socialBubbleWidth,
                       socialBubbleBackground,
+                      socialBubbleTextBackground,
                       socialBubbleAlignment,
                       socialBubbleAvatar,
                       horizontalOverflow:!!(card && card.scrollWidth > card.clientWidth + 2),
@@ -1051,7 +1059,7 @@ async function main() {
                     report.failures.push(viewport.name + '/public-reports: send, reply or delete icon controls are missing or too small: '
                       + JSON.stringify(chatLayout));
                   }
-                  if (!chatLayout.socialBubbleWidth || !chatLayout.socialBubbleBackground
+                  if (!chatLayout.socialBubbleWidth || !chatLayout.socialBubbleBackground || !chatLayout.socialBubbleTextBackground
                     || !chatLayout.socialBubbleAlignment || !chatLayout.socialBubbleAvatar) {
                     report.failures.push(viewport.name + '/public-reports: comments are not displayed as full-width social-style bubbles with visible avatars: '
                       + JSON.stringify(chatLayout));
