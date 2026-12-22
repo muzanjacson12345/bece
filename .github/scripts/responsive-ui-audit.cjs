@@ -263,7 +263,7 @@ async function main() {
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
 
-    ['PWA cache includes the updated screenshot capture and editor UI', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes("'./css/app.css'") && serviceWorkerSource.includes('bece-v173')],
+    ['PWA cache includes the updated screenshot capture and editor UI', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes("'./css/app.css'") && serviceWorkerSource.includes('bece-v174')],
     ['Public discussion requires the author profile name and has no anonymous toggle', source.includes("commentData.name = profileName") && !source.includes('showPublicIdentity')],
     ['Public discussion exposes author/Admin comment deletion controls', source.includes("commentsRef.doc(comment.id).delete()") && source.includes('S.isAdmin || S.isOwner') && source.includes('.bug-chat-delete-action')],
     ['Test preview notice stays out of bug-report and staff screens', source.includes('body:has(.bug-ov) #bece-test-preview-banner') && source.includes('body:has(#screen-admin:not([hidden])) #bece-test-preview-banner')],
@@ -1008,24 +1008,59 @@ async function main() {
                     if (stream) stream.append(sample);
                     const sampleRect = rect(sample);
                     const streamRect = stream ? rect(stream) : null;
+                    const sampleActions = document.createElement('div');
+                    sampleActions.className = 'bug-chat-message-actions';
+                    const sampleReply = document.createElement('button');
+                    sampleReply.className = 'bug-chat-reply-action';
+                    sampleReply.setAttribute('aria-hidden','true');
+                    const sampleDelete = document.createElement('button');
+                    sampleDelete.className = 'bug-chat-delete-action';
+                    sampleDelete.setAttribute('aria-hidden','true');
+                    sampleActions.append(sampleReply,sampleDelete);
+                    sampleContent.append(sampleActions);
                     const sampleStyle = getComputedStyle(sample);
                     const sampleTextStyle = getComputedStyle(sampleText);
                     const sampleAvatarStyle = getComputedStyle(sampleAvatar);
+                    const sampleReplyStyle = getComputedStyle(sampleReply);
+                    const sampleDeleteStyle = getComputedStyle(sampleDelete);
                     const sampleTextRect = rect(sampleText);
+                    const sampleReplyRect = rect(sampleReply);
+                    const sampleDeleteRect = rect(sampleDelete);
                     const socialBubbleWidth = !!(stream && stream.clientWidth > 0
                       && sampleRect.width / stream.clientWidth >= .88
-                      && sampleTextRect.width / sampleRect.width >= .70);
+                      && sampleTextRect.width >= 110
+                      && sampleTextRect.width < sampleRect.width * .995);
                     const socialBubbleBackground = (sampleTextStyle.backgroundImage
                       && sampleTextStyle.backgroundImage !== 'none')
                       || (!!sampleTextStyle.backgroundColor
                         && sampleTextStyle.backgroundColor !== 'transparent'
                         && sampleTextStyle.backgroundColor !== 'rgba(0, 0, 0, 0)');
                     const socialBubbleTextBackground = parseFloat(sampleTextStyle.borderTopLeftRadius) >= 6
-                      && parseFloat(sampleTextStyle.borderTopRightRadius) >= 6;
+                      && parseFloat(sampleTextStyle.borderTopRightRadius) >= 6
+                      && parseFloat(sampleTextStyle.borderTopWidth) === 0;
                     const socialBubbleAlignment = sampleStyle.alignSelf !== 'flex-end'
                       && (!streamRect || sampleRect.left - streamRect.left < 24);
                     const socialBubbleAvatar = sampleAvatarStyle.display !== 'none'
                       && sampleRect.height >= 64;
+                    const socialOuterCardIsGone = (sampleStyle.backgroundColor === 'transparent'
+                      || sampleStyle.backgroundColor === 'rgba(0, 0, 0, 0)')
+                      && parseFloat(sampleStyle.borderTopWidth) === 0
+                      && parseFloat(sampleStyle.boxShadow === 'none' ? '0' : '1') === 0;
+                    const socialActionsAreQuiet = [sampleReplyStyle,sampleDeleteStyle].every(style =>
+                      (style.backgroundColor === 'transparent' || style.backgroundColor === 'rgba(0, 0, 0, 0)')
+                      && parseFloat(style.borderTopWidth) === 0
+                      && style.boxShadow === 'none'
+                    ) && sampleReplyRect.width >= 44 && sampleReplyRect.height >= 44
+                      && sampleDeleteRect.width >= 44 && sampleDeleteRect.height >= 44;
+                    const composerInput = node.querySelector('.bug-chat-input');
+                    const composerSend = node.querySelector('.bug-chat-send');
+                    const composerInputStyle = composerInput ? getComputedStyle(composerInput) : null;
+                    const composerSendStyle = composerSend ? getComputedStyle(composerSend) : null;
+                    const composerFeelsSoft = !!(composerInputStyle && composerSendStyle
+                      && parseFloat(composerInputStyle.borderTopLeftRadius) >= 18
+                      && parseFloat(composerInputStyle.borderTopWidth) === 0
+                      && parseFloat(composerSendStyle.borderTopLeftRadius) >= 20
+                      && parseFloat(composerSendStyle.borderTopWidth) === 0);
                     sample.remove();
                     return {
                       card:card ? rect(card) : null,
@@ -1037,6 +1072,9 @@ async function main() {
                       socialBubbleTextBackground,
                       socialBubbleAlignment,
                       socialBubbleAvatar,
+                      socialOuterCardIsGone,
+                      socialActionsAreQuiet,
+                      composerFeelsSoft,
                       horizontalOverflow:!!(card && card.scrollWidth > card.clientWidth + 2),
                       nestedReplyGroups:node.querySelectorAll('.bug-chat-replies').length,
                       replyToggles:node.querySelectorAll('.bug-chat-view-replies').length,
@@ -1060,8 +1098,9 @@ async function main() {
                       + JSON.stringify(chatLayout));
                   }
                   if (!chatLayout.socialBubbleWidth || !chatLayout.socialBubbleBackground || !chatLayout.socialBubbleTextBackground
-                    || !chatLayout.socialBubbleAlignment || !chatLayout.socialBubbleAvatar) {
-                    report.failures.push(viewport.name + '/public-reports: comments are not displayed as full-width social-style bubbles with visible avatars: '
+                    || !chatLayout.socialBubbleAlignment || !chatLayout.socialBubbleAvatar
+                    || !chatLayout.socialOuterCardIsGone || !chatLayout.socialActionsAreQuiet || !chatLayout.composerFeelsSoft) {
+                    report.failures.push(viewport.name + '/public-reports: discussion still looks boxed/button-heavy or its soft message bubbles, touch controls or composer are broken: '
                       + JSON.stringify(chatLayout));
                   }
                   const firstReplyToggle = publicChat.locator('.bug-chat-view-replies').first();
