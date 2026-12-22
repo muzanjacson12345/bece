@@ -9580,3 +9580,214 @@ body:has(.bug-thread-ov) .friend-modal { z-index:10140; }
   .bug-chat-view-replies { min-height:38px; }
 }
 
+
+
+/* Discussion actions: recognisable icons, compact controls and a cleaner phone layout. */
+.bug-thread-ov { z-index:10120 !important; }
+.bug-chat-message-actions {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px;
+  margin-top:8px;
+}
+.bug-chat-reply-action,
+.bug-chat-delete-action {
+  position:relative;
+  display:inline-grid;
+  place-items:center;
+  flex:0 0 38px;
+  width:38px;
+  min-width:38px;
+  height:38px;
+  min-height:38px;
+  margin:0;
+  padding:0;
+  border:1px solid var(--line);
+  border-radius:11px;
+  background:var(--surface);
+  color:var(--muted);
+  font-size:0;
+  line-height:0;
+  cursor:pointer;
+  touch-action:manipulation;
+  transition:background .16s ease,border-color .16s ease,color .16s ease,transform .16s ease;
+}
+.bug-chat-reply-action .bug-ui-icon,
+.bug-chat-delete-action .bug-ui-icon {
+  display:block;
+  width:17px;
+  height:17px;
+  flex:none;
+}
+.bug-chat-reply-action:hover,
+.bug-chat-reply-action:focus-visible {
+  color:var(--primary);
+  border-color:var(--primary);
+  background:var(--primary-soft, var(--surface-2));
+}
+.bug-chat-delete-action {
+  color:var(--danger,#c44747);
+  border-color:color-mix(in srgb,var(--danger,#c44747) 22%,var(--line));
+  background:color-mix(in srgb,var(--danger,#c44747) 5%,var(--surface));
+}
+.bug-chat-delete-action:hover,
+.bug-chat-delete-action:focus-visible {
+  color:var(--danger,#c44747);
+  border-color:var(--danger,#c44747);
+  background:color-mix(in srgb,var(--danger,#c44747) 12%,var(--surface));
+}
+.bug-chat-reply-action:focus-visible,
+.bug-chat-delete-action:focus-visible {
+  outline:2px solid var(--primary);
+  outline-offset:2px;
+}
+.bug-chat-reply-action:active,
+.bug-chat-delete-action:active { transform:scale(.94); }
+.bug-chat-reply-action:disabled,
+.bug-chat-delete-action:disabled { opacity:.55; cursor:wait; }
+.bug-chat-delete-action.is-deleting::after {
+  content:"";
+  position:absolute;
+  width:13px;
+  height:13px;
+  border:2px solid currentColor;
+  border-top-color:transparent;
+  border-radius:50%;
+  animation:bug-chat-delete-spin .7s linear infinite;
+}
+.bug-chat-delete-action.is-deleting .bug-ui-icon { opacity:.2; }
+@keyframes bug-chat-delete-spin { to { transform:rotate(360deg); } }
+.bug-chat-send {
+  display:grid;
+  place-items:center;
+  min-width:48px;
+  width:48px;
+  min-height:46px;
+  padding:0;
+  border-radius:13px;
+}
+.bug-chat-send .bug-ui-icon { width:18px; height:18px; }
+.bug-chat-send.is-sending .bug-ui-icon { opacity:.65; animation:bug-chat-send-pulse .8s ease-in-out infinite alternate; }
+@keyframes bug-chat-send-pulse { to { transform:scale(.82); opacity:.35; } }
+
+@media (max-width:760px) {
+  .bug-thread-ov {
+    z-index:10120 !important;
+    padding:0;
+    align-items:stretch;
+  }
+  .bug-chat-card {
+    width:100%;
+    height:100dvh;
+    max-height:100dvh;
+    min-height:0;
+    border:0;
+    border-radius:0;
+    grid-template-rows:auto auto auto minmax(0,1fr) auto;
+  }
+  .bug-chat-header {
+    gap:8px;
+    padding:max(10px,env(safe-area-inset-top)) 12px 9px;
+  }
+  .bug-chat-channel-mark {
+    flex-basis:34px;
+    width:34px;
+    height:34px;
+    border-radius:11px;
+    font-size:19px;
+  }
+  .bug-chat-title { font-size:15px; line-height:1.25; }
+  .bug-chat-subtitle { font-size:10px; line-height:1.3; }
+  .bug-chat-report-context {
+    gap:5px;
+    padding:7px 11px;
+  }
+  .bug-chat-context-chips { gap:4px; }
+  .bug-chat-chip {
+    min-height:22px;
+    padding:3px 7px;
+    font-size:9px;
+  }
+  .bug-chat-context-text {
+    display:-webkit-box;
+    -webkit-box-orient:vertical;
+    -webkit-line-clamp:2;
+    overflow:hidden;
+    font-size:10px;
+    line-height:1.35;
+  }
+  .bug-chat-stream-head { min-height:27px; padding:2px 12px; }
+  .bug-chat-count { font-size:10px; }
+  .bug-chat-stream {
+    gap:7px;
+    padding:9px 9px max(14px,env(safe-area-inset-bottom));
+    min-height:0;
+  }
+  .bug-chat-message {
+    grid-template-columns:32px minmax(0,1fr);
+    gap:8px;
+    padding:9px;
+    border:1px solid transparent;
+    border-radius:14px;
+  }
+  .bug-chat-message.is-own {
+    border-color:color-mix(in srgb,var(--primary) 20%,var(--line));
+    background:color-mix(in srgb,var(--primary-soft,rgba(100,160,110,.12)) 58%,var(--surface));
+  }
+  .bug-chat-message.is-reply { margin-left:10px; }
+  .bug-chat-avatar { width:32px; height:32px; font-size:10px; }
+  .bug-chat-message-meta { align-items:flex-start; gap:3px 7px; }
+  .bug-chat-author { font-size:11px; }
+  .bug-chat-time { white-space:nowrap; font-size:9px; }
+  .bug-chat-message-text { font-size:13px; line-height:1.52; }
+  .bug-chat-message-actions { gap:7px; margin-top:8px; }
+  .bug-chat-reply-action,
+  .bug-chat-delete-action {
+    flex-basis:42px;
+    width:42px;
+    min-width:42px;
+    height:42px;
+    min-height:42px;
+    border-radius:12px;
+  }
+  .bug-chat-reply-action .bug-ui-icon,
+  .bug-chat-delete-action .bug-ui-icon { width:18px; height:18px; }
+  .bug-chat-compose-row {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 48px;
+    align-items:end;
+    gap:8px;
+  }
+  .bug-chat-composer {
+    gap:7px;
+    padding:9px 10px max(10px,env(safe-area-inset-bottom));
+  }
+  .bug-chat-input {
+    min-height:48px;
+    max-height:112px;
+    padding:11px 12px;
+    border-radius:14px;
+    font-size:14px;
+    line-height:1.4;
+  }
+  .bug-chat-send {
+    width:48px;
+    min-width:48px;
+    height:48px;
+    min-height:48px;
+    border-radius:14px;
+  }
+}
+@media (max-width:360px) {
+  .bug-chat-header { gap:7px; padding-left:9px; padding-right:9px; }
+  .bug-chat-report-context { padding-left:9px; padding-right:9px; }
+  .bug-chat-stream { padding-left:7px; padding-right:7px; }
+  .bug-chat-message { grid-template-columns:29px minmax(0,1fr); gap:7px; padding:8px; }
+  .bug-chat-avatar { width:29px; height:29px; }
+  .bug-chat-message.is-reply { margin-left:6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bug-chat-delete-action.is-deleting::after,
+  .bug-chat-send.is-sending .bug-ui-icon { animation:none !important; }
+}
