@@ -237,6 +237,9 @@ assert.match(staffDiscussion, /return openDiscussion\(b, true\)/);
 assert.doesNotMatch(app, /Bug Team assignments/);
 assert.match(styles, /bug-chat-composer/);
 assert.match(styles, /grid-template-rows:minmax\(140px,1fr\) auto/);
+assert.match(styles, /\.toasts\s*\{[^}]*z-index:\s*10200/);
+assert.match(styles, /\.bug-thread-ov \{ z-index:10120/);
+assert.match(styles, /\.bug-public-ov \{ z-index:10090/);
 assert.match(styles, /\.bug-studio-viewport \{ height:100%; min-height:0; max-height:none;/);
 assert.match(responsiveAudit, /const coverGeometry = await page\.evaluate/);
 assert.match(responsiveAudit, /darkCoverBakedIn/);
@@ -544,7 +547,7 @@ assert.match(responsiveAudit, /Selecting Crop from Focus & frame must keep the s
 assert.match(responsiveAudit, /Every one of the 14 editing tools must be reachable in the one editor/);
 assert.match(html, /id="bece-test-preview-banner"[^>]*data-bug-capture-ignore/);
 assert.match(html, /bece-me-tools-mobile-r103-2026-12-19/);
-assert.match(sw, /bece-v168/);
+assert.match(sw, /bece-v169/);
 assert.match(styles, /\.bug-project-cloud-details\s*\{[\s\S]*background:var\(--surface-2\)/);
 assert.match(styles, /\.bug-project-thumb\s*\{[\s\S]*object-fit:cover/);
 assert.match(styles, /\.bug-project-row-menu\[hidden\]\s*\{ display:none !important; \}/);
