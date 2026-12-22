@@ -11380,3 +11380,46 @@ body:has(.bug-thread-ov) .friend-modal { z-index:10140; }
 @media (prefers-reduced-motion: reduce) {
   .bug-chat-card *, .bug-chat-card *::before, .bug-chat-card *::after { transition:none !important; animation:none !important; scroll-behavior:auto !important; }
 }
+
+
+/* Notes content completeness: readable worked examples and ordered procedures. */
+.note-steps {
+  margin: 22px 0;
+  padding: 18px 20px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.note-steps h4 { margin: 0 0 12px; }
+.note-step-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 1.45rem;
+}
+.note-step-list li {
+  padding-left: 4px;
+  color: var(--ink-soft);
+  line-height: 1.65;
+}
+.note-step-list li::marker { color: var(--accent); font-weight: 700; }
+.note-example {
+  margin: 22px 0;
+  padding: 16px 18px;
+  border-left: 4px solid var(--accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--accent-soft);
+}
+.note-example-label {
+  margin: 0 0 7px !important;
+  color: var(--accent) !important;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.note-example > p:last-child { margin-bottom: 0; color: var(--ink); }
+@media (max-width: 520px) {
+  .note-steps { padding: 14px 15px; margin-block: 18px; }
+  .note-example { padding: 14px 15px; margin-block: 18px; }
+  .note-step-list { gap: 8px; }
+}
