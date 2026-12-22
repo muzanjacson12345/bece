@@ -812,6 +812,50 @@ async function main() {
                 report.failures.push(`${viewport.name}/notes: ${key} has no visible revision notes`);
               }
             }
+
+            // Verify that structured teaching content is actually rendered, not silently dropped.
+            await page.locator('[data-notes-sub="maths"]').click();
+            const algebraTopic = page.locator('#notes-sidebar .topic-item').filter({ hasText: 'Expressions, Equations and Substitution' }).first();
+            if (!(await algebraTopic.count())) {
+              report.failures.push(`${viewport.name}/notes: the Maths worked-example topic is missing`);
+            } else {
+              await algebraTopic.click();
+              const workedExample = page.locator('#note-body .note-example').first();
+              const exampleText = (await workedExample.textContent().catch(() => '')) || '';
+              if (!(await workedExample.count()) || !/3x \\+ 4 = 19/.test(exampleText)) {
+                report.failures.push(`${viewport.name}/notes: Maths worked examples are not rendered`);
+              }
+              await page.locator('#note-search').fill('subtract 4 from both sides');
+              await page.waitForTimeout(250);
+              const searchedExample = page.locator('#notes-sidebar .topic-item').filter({ hasText: 'Expressions, Equations and Substitution' });
+              if (!(await searchedExample.count())) {
+                report.failures.push(`${viewport.name}/notes: search does not include worked-example text`);
+              }
+              await page.locator('#note-search').fill('');
+              await page.waitForTimeout(200);
+            }
+
+            await page.locator('[data-notes-sub="maths"]').click();
+            const geometryTopic = page.locator('#notes-sidebar .topic-item').filter({ hasText: 'Angles, Triangles, Area and Volume' }).first();
+            if (await geometryTopic.count()) {
+              await geometryTopic.click();
+              if (await page.locator('#note-body .note-steps li').count() < 5) {
+                report.failures.push(`${viewport.name}/notes: Maths geometry procedure steps are missing`);
+              }
+            } else {
+              report.failures.push(`${viewport.name}/notes: the Maths geometry topic is missing`);
+            }
+
+            await page.locator('[data-notes-sub="careerTechnology"]').click();
+            const designTopic = page.locator('#notes-sidebar .topic-item').filter({ hasText: 'Design Thinking, Sketching and Measurement' }).first();
+            if (await designTopic.count()) {
+              await designTopic.click();
+              if (await page.locator('#note-body .note-steps li').count() < 6) {
+                report.failures.push(`${viewport.name}/notes: Career Technology design steps are missing`);
+              }
+            } else {
+              report.failures.push(`${viewport.name}/notes: Career Technology design topic is missing`);
+            }
           }
 
           if (route.name === 'essays') {
