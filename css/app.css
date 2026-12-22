@@ -11656,3 +11656,14 @@ body:has(.bug-thread-ov) .friend-modal { z-index:10140; }
     animation:none!important; transform:none!important;
   }
 }
+
+
+/* Tight, editorial Notes page heading. */
+.notes-page-intro { padding:18px 0 8px; }
+.notes-page-intro h1 { font-size:clamp(30px,4vw,44px); line-height:1.08; letter-spacing:-.035em; }
+.notes-page-intro .muted { margin-top:8px; font-size:14px; }
+@media (max-width:760px) {
+  .notes-page-intro { padding:14px 0 6px; }
+  .notes-page-intro h1 { font-size:clamp(28px,7.2vw,36px); }
+  .notes-page-intro .muted { font-size:13px; }
+}
