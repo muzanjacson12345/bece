@@ -2561,6 +2561,7 @@ const BUG_UI_ICON_PATHS = Object.freeze({
   check: ['m5 12 4 4 10-10'],
   trash: ['M4 7h16','M9 7V4h6v3','m6 7 1 14h10l1-14','M10 11v6','M14 11v6'],
   chat: ['M4 5h16v12H9l-5 4z','M8 9h8','M8 13h5'],
+  reply: ['M9 14 4 9l5-5','M4 9h9a7 7 0 0 1 0 14h-1'],
   activity: ['M3 12h4l3-7 4 14 3-7h4'],
   image: ['M4 4h16v16H4z','m5 16 5-5 4 4 2-2 4 4','M9 9h.01'],
   refresh: ['M20 7v5h-5','M4 17v-5h5','M5 9a7.5 7.5 0 0 1 13-2l2 2','M4 15l2 2a7.5 7.5 0 0 0 13-2'],
@@ -3891,8 +3892,11 @@ const Bugs = (() => {
     input.placeholder = publicDiscussion ? 'Message the community…' : (staffMode ? 'Reply to the reporter…' : 'Message the support team…');
     input.setAttribute('aria-label', publicDiscussion ? 'Community message' : 'Private report message');
     input.setAttribute('enterkeyhint', 'send');
-    const send = elx('button', 'btn btn-primary bug-chat-send', 'Send');
+    const send = elx('button', 'btn btn-primary bug-chat-send');
     send.type = 'submit';
+    send.append(bugUiMakeIcon('send'));
+    send.setAttribute('aria-label', 'Send message');
+    send.title = 'Send message';
     const composerHint = elx('span', 'bug-chat-composer-hint', 'Enter to send · Shift + Enter for a new line');
     const composer = elx('form', 'bug-chat-composer',
       replyBar,
@@ -4073,8 +4077,11 @@ const Bugs = (() => {
         const content = elx('div', 'bug-chat-message-content', meta, replyReference, body);
 
         const actions = elx('div', 'bug-chat-message-actions');
-        const reply = elx('button', 'bug-chat-reply-action', 'Reply');
+        const reply = elx('button', 'bug-chat-reply-action');
         reply.type = 'button';
+        reply.append(bugUiMakeIcon('reply'));
+        reply.setAttribute('aria-label', 'Reply to ' + authorName);
+        reply.title = 'Reply';
         reply.addEventListener('click', () => {
           replyTo = comment.id;
           let ancestor = comment;
@@ -4093,13 +4100,16 @@ const Bugs = (() => {
         // Authors can remove their own public comments. Active Admins and the
         // Owner can also remove any public comment for moderation.
         if (publicDiscussion && (own || S.isAdmin || S.isOwner)) {
-          const remove = elx('button', 'bug-chat-delete-action', 'Delete');
+          const remove = elx('button', 'bug-chat-delete-action');
           remove.type = 'button';
+          remove.append(bugUiMakeIcon('trash'));
           remove.setAttribute('aria-label', 'Delete comment by ' + authorName);
+          remove.title = 'Delete comment';
           remove.addEventListener('click', async () => {
             if (remove.disabled || !window.confirm('Delete this comment? Replies may remain visible in the discussion.')) return;
             remove.disabled = true;
-            remove.textContent = 'Deleting…';
+            remove.classList.add('is-deleting');
+            remove.title = 'Deleting comment…';
             try {
               await commentsRef.doc(comment.id).delete();
               App.toast('Comment deleted.', 'good');
@@ -4107,7 +4117,8 @@ const Bugs = (() => {
               console.warn('Could not delete public discussion comment:', error && (error.code || error.message) || 'unknown');
               App.toast('Could not delete this comment. Check your access and connection.', 'warn');
               remove.disabled = false;
-              remove.textContent = 'Delete';
+              remove.classList.remove('is-deleting');
+              remove.title = 'Delete comment';
             }
           });
           actions.append(remove);
@@ -4216,6 +4227,7 @@ const Bugs = (() => {
         if (!added) return;
       }
     };
+    let messageSaved = false;
     const postMessage = async event => {
       if (event) event.preventDefault();
       const text = input.value.trim();
@@ -4226,8 +4238,11 @@ const Bugs = (() => {
       }
       if (sending) return;
       sending = true;
+      messageSaved = false;
       send.disabled = true;
-      send.textContent = 'Sending…';
+      send.setAttribute('aria-label', 'Sending message');
+      send.title = 'Sending message…';
+      send.classList.add('is-sending');
       try {
         const commentData = {
           text: text.slice(0, 1000),
@@ -4247,8 +4262,12 @@ const Bugs = (() => {
           commentData.uid = S.uid;
           commentData.name = String(nameOf(S.uid) || (staffMode ? 'Staff' : 'Player')).slice(0, 40);
         }
+
         const replyTargetId = replyTo;
         const createdComment = await commentsRef.add(commentData);
+        // The comment write is the send operation. Optional follow-up work must
+        // never turn a successfully saved message into a false send failure.
+        messageSaved = true;
         pendingScrollCommentId = replyTargetId || createdComment.id;
         if (replyTargetId) {
           let target = commentById.get(replyTargetId);
@@ -4258,28 +4277,44 @@ const Bugs = (() => {
             target = target.parentId ? commentById.get(target.parentId) : null;
           }
         }
-        if (staffMode && report.uid && report.uid !== S.uid) {
-          await addBugNotification(
-            report.uid,
-            report,
-            'staff_reply',
-            publicDiscussion ? 'The team replied to your public report.' : 'The team sent a private reply to your report.',
-            bugStatusKey(report.status || 'received')
-          );
-        }
         input.value = '';
         input.style.height = '';
         clearReply();
         input.focus();
-      } catch {
-        App.toast('Could not send this message. Check your connection and report access.', 'warn');
+        App.toast('Message sent.', 'good');
+
+        if (staffMode && report.uid && report.uid !== S.uid) {
+          try {
+            await addBugNotification(
+              report.uid,
+              report,
+              'staff_reply',
+              publicDiscussion ? 'The team replied to your public report.' : 'The team sent a private reply to your report.',
+              bugStatusKey(report.status || 'received')
+            );
+          } catch (notificationError) {
+            console.warn('Message was sent, but its follow-up notification could not be delivered:', notificationError && (notificationError.code || notificationError.message) || 'unknown');
+          }
+        }
+      } catch (error) {
+        console.warn('Could not send report discussion message:', error && (error.code || error.message) || 'unknown', error);
+        if (messageSaved) {
+          input.value = '';
+          input.style.height = '';
+          clearReply();
+          App.toast('Message sent.', 'good');
+        } else {
+          App.toast('Could not send this message. Check your connection and report access.', 'warn');
+        }
       } finally {
         sending = false;
         send.disabled = false;
-        send.textContent = 'Send';
+        send.setAttribute('aria-label', 'Send message');
+        send.title = 'Send message';
+        send.classList.remove('is-sending');
       }
     };
-    composer.addEventListener('submit', postMessage);
+        composer.addEventListener('submit', postMessage);
     input.addEventListener('input', () => {
       input.style.height = 'auto';
       input.style.height = Math.min(132, input.scrollHeight) + 'px';
