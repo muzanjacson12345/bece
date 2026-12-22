@@ -4079,7 +4079,7 @@ const Bugs = (() => {
         const actions = elx('div', 'bug-chat-message-actions');
         const reply = elx('button', 'bug-chat-reply-action');
         reply.type = 'button';
-        reply.append(bugUiMakeIcon('reply'));
+        reply.textContent = 'Reply';
         reply.setAttribute('aria-label', 'Reply to ' + authorName);
         reply.title = 'Reply';
         reply.addEventListener('click', () => {
