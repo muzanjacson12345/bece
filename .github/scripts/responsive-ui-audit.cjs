@@ -263,7 +263,7 @@ async function main() {
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
 
-    ['PWA cache includes the updated screenshot capture and editor UI', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes("'./css/app.css'") && serviceWorkerSource.includes('bece-v175')],
+    ['PWA cache includes the updated screenshot capture and editor UI', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes("'./css/app.css'") && serviceWorkerSource.includes('bece-v177')],
     ['Public discussion requires the author profile name and has no anonymous toggle', source.includes("commentData.name = profileName") && !source.includes('showPublicIdentity')],
     ['Public discussion exposes author/Admin comment deletion controls', source.includes("commentsRef.doc(comment.id).delete()") && source.includes('S.isAdmin || S.isOwner') && source.includes('.bug-chat-delete-action')],
     ['Test preview notice stays out of bug-report and staff screens', source.includes('body:has(.bug-ov) #bece-test-preview-banner') && source.includes('body:has(#screen-admin:not([hidden])) #bece-test-preview-banner')],
@@ -345,16 +345,16 @@ async function main() {
     ['Stage 28 event-specific achievement and challenge feedback remains intact', source.includes('.achievement-item.is-newly-earned .achievement-icon') && source.includes('.challenge-item.is-just-completed .challenge-icon') && source.includes('Stage 28 — Prevent motion replay on live-rendered lists')],
     ['Stage 29 Duel correct and wrong answers use a short, consistent feedback animation', source.includes('Stage 29 — Calm Duel answer feedback') && source.includes('.duel-opts > .option.is-correct') && source.includes('.duel-opts > .option.is-wrong') && source.includes('animation: motion-answer-feedback var(--motion-duel-answer-duration)')],
     ['Stage 29 Duel answer feedback is responsive and respects reduced motion', source.includes('--motion-duel-answer-duration: 225ms') && source.includes('--motion-duel-answer-duration: 255ms') && source.includes('.duel-opts > .option.is-wrong') && source.includes('animation: none !important;')],
-    ['Stage 30 Notes topic selection animates only when a different topic is selected', source.includes('selectTopic(id)') && source.includes('if (!id || this.activeId === id) return;') && source.includes("replayMotion(selected, 'motion-note-topic-selected')") && source.includes('this.selectTopic(target.id)')],
-    ['Stage 30 Notes topic selection has responsive timing and reduced-motion support', source.includes('Stage 30 — Notes topic selection feedback') && source.includes('--motion-note-topic-duration: 185ms') && source.includes('#notes-sidebar .topic-item.motion-note-topic-selected') && source.includes('animation: none !important;')],
+    ['Stage 30 Notes topic selection animates only when a different topic is selected', source.includes('selectTopic(id)') && source.includes('if (!id || (this.activeId === id && this.isReading)) return;') && source.includes("replayMotion(selected, 'motion-note-topic-selected')") && source.includes('this.selectTopic(target.id)')],
+    ['Stage 30 Notes topic selection has responsive timing and reduced-motion support', source.includes('Stage 30 — Notes topic selection feedback') && source.includes('--motion-note-topic-duration: 185ms') && source.includes('#notes-sidebar .notes-topic-item.motion-note-topic-selected') && source.includes('animation: none !important;')],
     ['Stage 31 Notes reading content animates only on initial entry or an explicit topic change', source.includes('this.refresh({ animateTopicEntrance: firstEntry })') && source.includes('this.refresh({ keepScroll: false, animateTopicEntrance: true })') && source.includes('renderNote(list, animateTopicEntrance = false)') && source.includes('body.classList.toggle(\'motion-note-content-enter\', Boolean(animateTopicEntrance))')],
     ['Stage 31 Notes topic content stays still on ordinary refreshes and respects reduced motion', source.includes('#note-body.motion-note-content-enter > .note-section') && source.includes('Stage 31 — Animate Notes content only on a new topic') && source.includes('animation: none !important;')],
     ['Stage 32 Notes text-size control animates only when the selected size changes', source.includes('const changed = Notes.font !== b.dataset.font;') && source.includes("if (changed) replayMotion(b, 'motion-note-font-selected')") && source.includes('[data-font].motion-note-font-selected')],
     ['Stage 32 Notes text-size feedback has responsive timing and reduced-motion support', source.includes('Stage 32 — Notes text-size selection feedback') && source.includes('--motion-note-font-duration: 175ms') && source.includes('[data-font].motion-note-font-selected') && source.includes('animation: none !important;')],
-    ['Stage 33 Notes subject buttons animate only when the subject changes', source.includes('const changed = Notes.sub !== b.dataset.notesSub;') && source.includes('if (!changed) return;') && source.includes("replayMotion(b, 'motion-note-subject-selected')") && source.includes('.toolbar [data-notes-sub].motion-note-subject-selected')],
-    ['Stage 33 Notes subject feedback has responsive timing and reduced-motion support', source.includes('Stage 33 — Notes subject selection feedback') && source.includes('--motion-note-subject-duration: 185ms') && source.includes('.toolbar [data-notes-sub].motion-note-subject-selected') && source.includes('animation: none !important;')],
+    ['Stage 33 Notes subject buttons animate only when the subject changes', source.includes('const changed = Notes.sub !== b.dataset.notesSub;') && source.includes('if (!changed) return;') && source.includes("replayMotion(b, 'motion-note-subject-selected')") && source.includes('.notes-subject-grid [data-notes-sub].motion-note-subject-selected')],
+    ['Stage 33 Notes subject feedback has responsive timing and reduced-motion support', source.includes('Stage 33 — Notes subject selection feedback') && source.includes('--motion-note-subject-duration: 185ms') && source.includes('.notes-subject-grid [data-notes-sub].motion-note-subject-selected') && source.includes('animation: none !important;')],
     ['Stage 34 Notes JHS level buttons animate only on an actual filter change', source.includes('const changed = Notes.level !== b.dataset.level;') && source.includes('if (!changed) return;') && source.includes('const activeTopicRemains = Notes.list().some(note => note.id === Notes.activeId)') && source.includes("replayMotion(b, 'motion-note-level-selected')")],
-    ['Stage 34 new filtered topic content and level feedback respect reduced motion', source.includes('Stage 34 — Notes JHS level selection feedback') && source.includes('--motion-note-level-duration: 185ms') && source.includes('.chip[data-level].motion-note-level-selected') && source.includes('animation: none !important;')],
+    ['Stage 34 new filtered topic content and level feedback respect reduced motion', source.includes('Stage 34 — Notes JHS level selection feedback') && source.includes('--motion-note-level-duration: 185ms') && source.includes('.notes-level-picker [data-level].motion-note-level-selected') && source.includes('animation: none !important;')],
     ['Stage 35 quiz setup animates only deliberate count, subject, length and mode changes', source.includes('Stage 35 — Quiz setup selection feedback') && source.includes('#quiz-subject-count .length-option.motion-setup-count-selected') && source.includes('.subject-choice-grid [data-setup-sub].motion-setup-subject-selected') && source.includes('#length-buttons .length-option.motion-setup-length-selected') && source.includes('.mode-grid .mode-option.motion-setup-mode-selected') && source.includes('motion-setup-count-selected') && source.includes('motion-setup-subject-selected') && source.includes('motion-setup-length-selected') && source.includes('motion-setup-mode-selected')],
     ['Stage 35 quiz setup feedback has touch timing and reduced-motion handling', source.includes('--motion-setup-choice-duration: 185ms') && source.includes('--motion-setup-choice-duration: 215ms') && source.includes('animation: none !important;')],
     ['Stage 36 interactive lesson answers animate the chosen option and feedback message', source.includes('Stage 36 — Interactive lesson answer feedback') && source.includes('.lesson-opt.motion-lesson-answer-correct') && source.includes('.lesson-opt.motion-lesson-answer-wrong') && source.includes('.lesson-fb.motion-lesson-feedback-correct') && source.includes("replayMotion(opts[n], 'motion-lesson-answer-correct')") && source.includes("replayMotion(opts[n], 'motion-lesson-answer-wrong')")],
@@ -805,56 +805,64 @@ async function main() {
           }
 
           if (route.name === 'notes') {
-            for (const key of ['social', 'arts', 'maths', 'computing', 'rme', 'integratedScience', 'french', 'careerTechnology']) {
-              await page.locator(`[data-notes-sub="${key}"]`).click();
-              const noteCount = await page.locator('#notes-sidebar .topic-item').count();
-              if (noteCount < 1) {
-                report.failures.push(`${viewport.name}/notes: ${key} has no visible revision notes`);
+            const subjectKeys = ['social', 'arts', 'maths', 'computing', 'rme', 'integratedScience', 'french', 'careerTechnology'];
+            const subjectButtons = page.locator('.notes-subject-grid [data-notes-sub]');
+            if (await subjectButtons.count() !== subjectKeys.length) {
+              report.failures.push(`${viewport.name}/notes: the new subject grid does not show all eight subjects`);
+            }
+            for (const key of subjectKeys) {
+              const subjectButton = page.locator(`.notes-subject-grid [data-notes-sub="${key}"]`);
+              await subjectButton.click();
+              if (await subjectButton.getAttribute('aria-pressed') !== 'true') {
+                report.failures.push(`${viewport.name}/notes: ${key} does not become the selected subject`);
               }
+              const topicCount = await page.locator('#notes-sidebar .notes-topic-item').count();
+              if (topicCount !== 0) {
+                report.failures.push(`${viewport.name}/notes: legacy topic records remain after the clean restart`);
+              }
+              const emptyState = page.locator('#notes-sidebar .notes-empty-state');
+              const emptyCopy = (await emptyState.textContent().catch(() => '')) || '';
+              if (!(await emptyState.isVisible()) || !/fresh set of notes is on the way/i.test(emptyCopy)) {
+                report.failures.push(`${viewport.name}/notes: the new empty-library state is not visible`);
+              }
+              const heading = (await page.locator('#notes-current-heading').textContent()) || '';
+              if (!heading.trim()) report.failures.push(`${viewport.name}/notes: subject heading is empty`);
             }
 
-            // Verify that structured teaching content is actually rendered, not silently dropped.
-            await page.locator('[data-notes-sub="maths"]').click();
-            const algebraTopic = page.locator('#notes-sidebar .topic-item').filter({ hasText: 'Expressions, Equations and Substitution' }).first();
-            if (!(await algebraTopic.count())) {
-              report.failures.push(`${viewport.name}/notes: the Maths worked-example topic is missing`);
-            } else {
-              await algebraTopic.click();
-              const workedExample = page.locator('#note-body .note-example').first();
-              const exampleText = (await workedExample.textContent().catch(() => '')) || '';
-              if (!(await workedExample.count()) || !/3x \+ 4 = 19/.test(exampleText)) {
-                report.failures.push(`${viewport.name}/notes: Maths worked examples are not rendered`);
+            for (const level of ['all', 'jhs1', 'jhs2', 'jhs3']) {
+              const filter = page.locator(`.notes-level-picker [data-level="${level}"]`);
+              await filter.click();
+              if (await filter.getAttribute('aria-pressed') !== 'true') {
+                report.failures.push(`${viewport.name}/notes: ${level} filter does not become selected`);
               }
-              await page.locator('#note-search').fill('subtract 4 from both sides');
-              await page.waitForTimeout(250);
-              const searchedExample = page.locator('#notes-sidebar .topic-item').filter({ hasText: 'Expressions, Equations and Substitution' });
-              if (!(await searchedExample.count())) {
-                report.failures.push(`${viewport.name}/notes: search does not include worked-example text`);
-              }
-              await page.locator('#note-search').fill('');
-              await page.waitForTimeout(200);
             }
-
-            await page.locator('[data-notes-sub="maths"]').click();
-            const geometryTopic = page.locator('#notes-sidebar .topic-item').filter({ hasText: 'Angles, Triangles, Area and Volume' }).first();
-            if (await geometryTopic.count()) {
-              await geometryTopic.click();
-              if (await page.locator('#note-body .note-steps li').count() < 5) {
-                report.failures.push(`${viewport.name}/notes: Maths geometry procedure steps are missing`);
-              }
-            } else {
-              report.failures.push(`${viewport.name}/notes: the Maths geometry topic is missing`);
+            await page.locator('#note-search').fill('old revision topic');
+            await page.waitForTimeout(220);
+            if (await page.locator('#notes-sidebar .notes-topic-item').count() !== 0) {
+              report.failures.push(`${viewport.name}/notes: retired notes are still searchable`);
             }
-
-            await page.locator('[data-notes-sub="careerTechnology"]').click();
-            const designTopic = page.locator('#notes-sidebar .topic-item').filter({ hasText: 'Design Thinking, Sketching and Measurement' }).first();
-            if (await designTopic.count()) {
-              await designTopic.click();
-              if (await page.locator('#note-body .note-steps li').count() < 6) {
-                report.failures.push(`${viewport.name}/notes: Career Technology design steps are missing`);
-              }
-            } else {
-              report.failures.push(`${viewport.name}/notes: Career Technology design topic is missing`);
+            await page.locator('#note-search').fill('');
+            await page.waitForTimeout(220);
+            if (await page.locator('#note-reader').isVisible()) {
+              report.failures.push(`${viewport.name}/notes: the reader opens without a selected topic`);
+            }
+            const layout = await page.locator('.notes-subject-grid').evaluate(node => {
+              const style = getComputedStyle(node);
+              return {
+                columns: style.gridTemplateColumns.split(' ').length,
+                scrollWidth: node.scrollWidth,
+                clientWidth: node.clientWidth,
+                buttons: [...node.querySelectorAll('button')].map(button => {
+                  const rect = button.getBoundingClientRect();
+                  return { width: rect.width, right: rect.right };
+                })
+              };
+            });
+            if (layout.scrollWidth > layout.clientWidth + 1 || layout.buttons.some(item => item.width < 1 || item.right > viewport.width + 1)) {
+              report.failures.push(`${viewport.name}/notes: subject grid overflows its viewport`);
+            }
+            if (viewport.width <= 760 && layout.columns !== 2) {
+              report.failures.push(`${viewport.name}/notes: phone subject grid is not a balanced two-column layout`);
             }
           }
 
@@ -5254,7 +5262,7 @@ sample.remove();
           sidebar.id = 'notes-topic-motion-test';
           sidebar.id = 'notes-sidebar';
           const topic = document.createElement('button');
-          topic.className = 'topic-item motion-note-topic-selected';
+          topic.className = 'notes-topic-item motion-note-topic-selected';
           sidebar.append(topic);
           document.body.append(sidebar);
           const style = getComputedStyle(topic);
@@ -5303,7 +5311,7 @@ sample.remove();
           button.dataset.notesSub = 'maths';
           button.className = 'motion-note-subject-selected';
           const toolbar = document.createElement('div');
-          toolbar.className = 'toolbar';
+          toolbar.className = 'notes-subject-grid';
           toolbar.append(button);
           document.body.append(toolbar);
           const style = getComputedStyle(button);
@@ -5366,7 +5374,7 @@ sample.remove();
           return buttons.length === 2 && buttons.every(button => window.__auditReducedMotionApplied(button));
         });
         check.notesTopicReducedMotion = await homePage.evaluate(() => {
-          const topic = document.querySelector('#notes-sidebar .topic-item.motion-note-topic-selected');
+          const topic = document.querySelector('#notes-sidebar .notes-topic-item.motion-note-topic-selected');
           return !!topic && window.__auditReducedMotionApplied(topic);
         });
         check.noteContentReducedMotion = await homePage.evaluate(() => {
@@ -5378,11 +5386,11 @@ sample.remove();
           return !!button && window.__auditReducedMotionApplied(button);
         });
         check.noteSubjectReducedMotion = await homePage.evaluate(() => {
-          const button = document.querySelector('.toolbar [data-notes-sub].motion-note-subject-selected');
+          const button = document.querySelector('.notes-subject-grid [data-notes-sub].motion-note-subject-selected');
           return !!button && window.__auditReducedMotionApplied(button);
         });
         check.noteLevelReducedMotion = await homePage.evaluate(() => {
-          const chip = document.querySelector('.chip[data-level].motion-note-level-selected');
+          const chip = document.querySelector('.notes-level-picker [data-level].motion-note-level-selected');
           return !!chip && window.__auditReducedMotionApplied(chip);
         });
         check.duelResultReducedMotion = await homePage.evaluate(() => {
