@@ -3891,37 +3891,14 @@ const Bugs = (() => {
     input.placeholder = publicDiscussion ? 'Message the community…' : (staffMode ? 'Reply to the reporter…' : 'Message the support team…');
     input.setAttribute('aria-label', publicDiscussion ? 'Community message' : 'Private report message');
     input.setAttribute('enterkeyhint', 'send');
-    const showPublicIdentity = document.createElement('input');
-    showPublicIdentity.type = 'checkbox';
-    showPublicIdentity.className = 'bug-chat-identity-checkbox';
-    showPublicIdentity.checked = false;
-    showPublicIdentity.setAttribute('aria-label', 'Show my BECE Hub profile name and profile link on this comment');
-    showPublicIdentity.title = 'Leave unchecked to post anonymously.';
-    const publicProfileName = () => String(S.doc && S.doc.displayName || '').slice(0, 40);
-    showPublicIdentity.disabled = !publicProfileName().trim();
-    const identityLabel = elx('label', 'bug-chat-identity-label',
-      showPublicIdentity,
-      elx('span', '', 'Show my username + profile link')
-    );
-    const identityHint = elx('small', 'bug-chat-identity-hint',
-      showPublicIdentity.disabled
-        ? 'Add a display name to your profile before using this.'
-        : 'Off by default. When enabled, signed-in players can open your BECE Hub profile from this comment.'
-    );
-    const identityControl = elx('div', 'bug-chat-identity-control', identityLabel, identityHint);
-    showPublicIdentity.addEventListener('change', () => {
-      identityHint.textContent = showPublicIdentity.checked
-        ? 'Your BECE Hub username and profile link will be visible on this comment.'
-        : 'This comment will be anonymous. Your choice stays selected for your next comment in this discussion.';
-    });
-
     const send = elx('button', 'btn btn-primary bug-chat-send', 'Send');
     send.type = 'submit';
     const composerHint = elx('span', 'bug-chat-composer-hint', 'Enter to send · Shift + Enter for a new line');
-    const composerParts = [replyBar];
-    if (publicDiscussion) composerParts.push(identityControl);
-    composerParts.push(elx('div', 'bug-chat-compose-row', input, send), composerHint);
-    const composer = elx('form', 'bug-chat-composer', ...composerParts);
+    const composer = elx('form', 'bug-chat-composer',
+      replyBar,
+      elx('div', 'bug-chat-compose-row', input, send),
+      composerHint
+    );
 
     let comments = [];
     let replyTo = '';
@@ -3956,7 +3933,7 @@ const Bugs = (() => {
     const authorFor = comment => {
       if (comment && comment.name) return String(comment.name).trim().slice(0, 40) || 'Player';
       if (comment && comment.uid === S.uid) return String(nameOf(S.uid) || 'You');
-      if (publicDiscussion) return 'Community member';
+      if (publicDiscussion) return 'Earlier anonymous comment';
       if (comment && comment.uid && report.uid && comment.uid !== report.uid) return 'BECE Hub support';
       return 'Report participant';
     };
@@ -4113,6 +4090,29 @@ const Bugs = (() => {
         });
         actions.append(reply);
 
+        // Authors can remove their own public comments. Active Admins and the
+        // Owner can also remove any public comment for moderation.
+        if (publicDiscussion && (own || S.isAdmin || S.isOwner)) {
+          const remove = elx('button', 'bug-chat-delete-action', 'Delete');
+          remove.type = 'button';
+          remove.setAttribute('aria-label', 'Delete comment by ' + authorName);
+          remove.addEventListener('click', async () => {
+            if (remove.disabled || !window.confirm('Delete this comment? Replies may remain visible in the discussion.')) return;
+            remove.disabled = true;
+            remove.textContent = 'Deleting…';
+            try {
+              await commentsRef.doc(comment.id).delete();
+              App.toast('Comment deleted.', 'good');
+            } catch (error) {
+              console.warn('Could not delete public discussion comment:', error && (error.code || error.message) || 'unknown');
+              App.toast('Could not delete this comment. Check your access and connection.', 'warn');
+              remove.disabled = false;
+              remove.textContent = 'Delete';
+            }
+          });
+          actions.append(remove);
+        }
+
         const childReplies = comment.children || [];
         if (childReplies.length) {
           const expanded = expandedThreads.has(comment.id);
@@ -4234,22 +4234,18 @@ const Bugs = (() => {
           parentId: replyTo,
           at: fsv().FieldValue.serverTimestamp()
         };
-        // Public comments deliberately remain anonymous. Private conversations
-        // retain the existing reporter/staff identity fields and Firestore shape.
-        if (!publicDiscussion) {
-          commentData.uid = S.uid;
-          commentData.name = String(nameOf(S.uid) || (staffMode ? 'Staff' : 'Player')).slice(0, 40);
-        } else if (showPublicIdentity.checked) {
-          const profileName = publicProfileName();
-          if (!S.uid || profileName.trim().length < 2) {
-            App.toast('Add a display name to your profile before showing your identity.', 'warn');
-            showPublicIdentity.checked = false;
-            showPublicIdentity.dispatchEvent(new Event('change'));
+        if (publicDiscussion) {
+          // Every public post is associated with the signed-in player's real profile.
+          const profileName = String(S.doc && S.doc.displayName || '').trim().slice(0, 40);
+          if (!S.uid || profileName.length < 2) {
+            App.toast('Set a display name on your profile before joining public discussions.', 'warn');
             return;
           }
-          // The rules verify this is the signed-in user's own current profile name.
           commentData.uid = S.uid;
           commentData.name = profileName;
+        } else {
+          commentData.uid = S.uid;
+          commentData.name = String(nameOf(S.uid) || (staffMode ? 'Staff' : 'Player')).slice(0, 40);
         }
         const replyTargetId = replyTo;
         const createdComment = await commentsRef.add(commentData);
@@ -5686,12 +5682,16 @@ const Adm = (() => {
       validate: x => x.t.trim().length < 2 ? 'Write a reply first.' : ''
     });
     if (!value) return;
+    const staffName = String(S.doc && S.doc.displayName || '').trim().slice(0, 40);
+    if (!S.uid || staffName.length < 2) return App.toast('Set a display name on your profile before posting a public reply.', 'warn');
     const reportRef = S.db.doc('bugReports/' + b.id);
     const commentRef = S.db.collection('publicBugReports').doc(b.id).collection('comments').doc();
     const activityRef = reportRef.collection('activity').doc();
     const at = fsv().FieldValue.serverTimestamp();
     if (await run(() => S.db.runTransaction(async transaction => {
       transaction.set(commentRef, {
+        uid: S.uid,
+        name: staffName,
         text: value.t.trim().slice(0, 1000),
         parentId: '',
         at
