@@ -267,7 +267,13 @@ assert.match(publicThread, /commentsRef\.doc\(comment\.id\)\.delete\(\)/);
 assert.match(publicThread, /reply\.append\(bugUiMakeIcon\('reply'\)\)/);
 assert.match(publicThread, /remove\.append\(bugUiMakeIcon\('trash'\)\)/);
 assert.match(publicThread, /send\.append\(bugUiMakeIcon\('send'\)\)/);
-assert.match(publicThread, /const createdComment = await commentsRef\.add\(commentData\);[\s\S]*messageSaved = true;/);
+assert.match(publicThread, /const commentRef = pendingComment\.ref/);
+assert.match(publicThread, /await commentRef\.set\(pendingComment\.data\)/);
+assert.match(publicThread, /commentRef\.get\(\{ source: 'server' \}\)/);
+assert.match(publicThread, /liveCommentDocs\.get\(commentRef\.id\)/);
+assert.match(publicThread, /connection interrupted confirmation/);
+assert.match(publicThread, /pendingComment = null/);
+assert.match(publicThread, /messageSaved = true/);
 assert.match(publicThread, /Message was sent, but its follow-up notification could not be delivered/);
 assert.doesNotMatch(publicThread, /send\.textContent = 'Sending/);
 assert.match(app, /collection\('publicBugReports'\)\.doc\(b\.id\)\.collection\('comments'\)/);
@@ -553,7 +559,7 @@ assert.match(responsiveAudit, /Selecting Crop from Focus & frame must keep the s
 assert.match(responsiveAudit, /Every one of the 14 editing tools must be reachable in the one editor/);
 assert.match(html, /id="bece-test-preview-banner"[^>]*data-bug-capture-ignore/);
 assert.match(html, /bece-me-tools-mobile-r103-2026-12-19/);
-assert.match(sw, /bece-v170/);
+assert.match(sw, /bece-v171/);
 assert.match(styles, /\.bug-project-cloud-details\s*\{[\s\S]*background:var\(--surface-2\)/);
 assert.match(styles, /\.bug-project-thumb\s*\{[\s\S]*object-fit:cover/);
 assert.match(styles, /\.bug-project-row-menu\[hidden\]\s*\{ display:none !important; \}/);
@@ -849,3 +855,8 @@ assert.match(responsiveAudit, /shortcuts are missing icons, overflow, sit below 
 assert.match(responsiveAudit, /Phone Fit control is not an icon-only control inside the zoom row/);
 
 console.log('Performance and bug-report guardrails passed: exact-marker fail-closed sync, public/private data boundary, live staff sessions, migration paging, screenshot redaction, attachment access/cleanup, and Owner-only template publishing.');
+
+assert.match(styles, /\.bug-chat-delete-action \\{[\\s\\S]*width:40px !important/);
+assert.match(styles, /\.bug-chat-message\.is-own \\{[\\s\\S]*align-self:flex-end/);
+assert.match(styles, /\.bug-chat-context-chips \\{[\\s\\S]*overflow-x:auto/);
+assert.match(publicThread, /remove\.dataset\.action = 'delete-comment'/);
