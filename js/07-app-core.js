@@ -2103,8 +2103,16 @@ const Notes = {
       const title = el('strong', 'notes-topic-title', note.topic || 'Untitled topic');
       const summary = el('span', 'notes-topic-summary', note.summary || 'Open this topic to review its key ideas.');
       const bottom = el('span', 'notes-topic-bottom');
-      bottom.append(el('span', '', studied.has(note.id) ? 'Studied' : 'Open topic'), icon('arrow'));
-      if (studied.has(note.id)) bottom.classList.add('is-studied');
+      bottom.append(el('span', '', studied.has(note.id) ? 'Studied' : 'Open topic'));
+      if (studied.has(note.id)) {
+        bottom.classList.add('is-studied');
+        const done = el('span', 'topic-done');
+        done.append(icon('check'));
+        done.setAttribute('aria-label', 'studied');
+        bottom.append(done);
+      } else {
+        bottom.append(icon('arrow'));
+      }
       button.append(top, title, summary, bottom);
       button.addEventListener('click', () => this.selectTopic(note.id));
       sidebar.append(button);
@@ -2198,7 +2206,7 @@ const Notes = {
     this.renderSidebar(this.list());
     replayMotion($('note-studied'), 'motion-note-study-toggle');
     if (!wasStudied) {
-      const completionMark = $('notes-sidebar')?.querySelector('.notes-topic-item[aria-current="true"] .notes-topic-bottom');
+      const completionMark = $('notes-sidebar')?.querySelector('.notes-topic-item[aria-current="true"] .topic-done');
       if (completionMark) replayMotion(completionMark, 'motion-topic-completion');
     }
   },
