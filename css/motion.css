@@ -2202,13 +2202,13 @@ button:disabled,
   100% { transform: scale(1); }
 }
 
-#notes-sidebar .topic-item.motion-note-topic-selected {
+#notes-sidebar .notes-topic-item.motion-note-topic-selected {
   transform-origin: center;
   animation: motion-note-topic-selected var(--motion-note-topic-duration) var(--motion-ease-enter) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #notes-sidebar .topic-item.motion-note-topic-selected {
+  #notes-sidebar .notes-topic-item.motion-note-topic-selected {
     animation: none !important;
     transform: none !important;
   }
@@ -2274,13 +2274,13 @@ button:disabled,
   100% { transform: scale(1); }
 }
 
-.toolbar [data-notes-sub].motion-note-subject-selected {
+.notes-subject-grid [data-notes-sub].motion-note-subject-selected {
   transform-origin: center;
   animation: motion-note-subject-selected var(--motion-note-subject-duration) var(--motion-ease-enter) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .toolbar [data-notes-sub].motion-note-subject-selected {
+  .notes-subject-grid [data-notes-sub].motion-note-subject-selected {
     animation: none !important;
     transform: none !important;
   }
@@ -2307,13 +2307,13 @@ button:disabled,
   100% { transform: scale(1); }
 }
 
-.chip[data-level].motion-note-level-selected {
+.notes-level-picker [data-level].motion-note-level-selected {
   transform-origin: center;
   animation: motion-note-level-selected var(--motion-note-level-duration) var(--motion-ease-enter) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chip[data-level].motion-note-level-selected {
+  .notes-level-picker [data-level].motion-note-level-selected {
     animation: none !important;
     transform: none !important;
   }
