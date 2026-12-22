@@ -49,6 +49,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Check app core syntax
+        run: node --check js/07-app-core.js
+
       - name: Check app module syntax
         run: node --check js/08-app-module.js
 
