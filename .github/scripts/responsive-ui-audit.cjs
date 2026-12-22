@@ -1035,8 +1035,8 @@ async function main() {
                       || (!!sampleTextStyle.backgroundColor
                         && sampleTextStyle.backgroundColor !== 'transparent'
                         && sampleTextStyle.backgroundColor !== 'rgba(0, 0, 0, 0)');
-                    const socialBubbleTextBackground = parseFloat(sampleTextStyle.borderTopLeftRadius) >= 6
-                      && parseFloat(sampleTextStyle.borderTopRightRadius) >= 6
+                    const socialBubbleTextBackground = parseFloat(sampleTextStyle.borderTopLeftRadius) >= 3
+                      && parseFloat(sampleTextStyle.borderTopRightRadius) >= 10
                       && parseFloat(sampleTextStyle.borderTopWidth) === 0;
                     const socialBubbleAlignment = sampleStyle.alignSelf !== 'flex-end'
                       && (!streamRect || sampleRect.left - streamRect.left < 24);
