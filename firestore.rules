@@ -453,8 +453,8 @@ service cloud.firestore {
           return /databases/$(database)/documents/publicBugReports/$(id)/comments/$(parentId);
         }
 
-        // Public viewers can see anonymous community comments. Staff may also
-        // open the thread for private reports, where posting remains disabled.
+        // Signed-in players can read public threads. Staff may also open the
+        // thread for private reports, where posting remains disabled.
         allow read: if signedIn()
           && (
             (exists(publicProjectionPath())
@@ -462,21 +462,17 @@ service cloud.firestore {
             || (isStaff() && exists(privateReportPath()))
           );
 
-        // Public comments can be anonymous or explicitly linked to the
-        // signed-in player's own profile. A username cannot be supplied for
-        // another UID or used to impersonate another player's display name.
+        // Every public comment must identify its authenticated author using
+        // the exact display name stored on that player's own profile.
         function publicCommentIdentityIsValid() {
-          return !request.resource.data.keys().hasAny(['uid', 'name'])
-            || (
-              request.resource.data.keys().hasAll(['uid', 'name'])
-              && request.resource.data.get('uid', '') == request.auth.uid
-              && request.resource.data.get('name', '') is string
-              && request.resource.data.get('name', '').size() >= 2
-              && request.resource.data.get('name', '').size() <= 40
-              && exists(/databases/$(database)/documents/players/$(request.auth.uid))
-              && get(/databases/$(database)/documents/players/$(request.auth.uid)).data.get('displayName', '')
-                   == request.resource.data.get('name', '')
-            );
+          return request.resource.data.keys().hasAll(['uid', 'name'])
+            && request.resource.data.get('uid', '') == request.auth.uid
+            && request.resource.data.get('name', '') is string
+            && request.resource.data.get('name', '').size() >= 2
+            && request.resource.data.get('name', '').size() <= 40
+            && exists(/databases/$(database)/documents/players/$(request.auth.uid))
+            && get(/databases/$(database)/documents/players/$(request.auth.uid)).data.get('displayName', '')
+                 == request.resource.data.get('name', '');
         }
 
         allow create: if signedIn()
@@ -496,7 +492,15 @@ service cloud.firestore {
           && request.resource.data.at is timestamp
           && request.resource.data.at == request.time;
 
-        allow update, delete: if false;
+        allow update: if false;
+        // Authors may remove their own comments. Active Admins and the Owner
+        // may remove any comment for moderation, including comments they wrote.
+        allow delete: if signedIn()
+          && exists(publicProjectionPath())
+          && get(publicProjectionPath()).data.get('visibility', 'private') == 'public'
+          && (isStaff()
+            || (!isBanned()
+              && resource.data.get('uid', '') == request.auth.uid));
       }
     }
 
