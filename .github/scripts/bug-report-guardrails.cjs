@@ -856,7 +856,7 @@ assert.match(responsiveAudit, /Phone Fit control is not an icon-only control ins
 
 console.log('Performance and bug-report guardrails passed: exact-marker fail-closed sync, public/private data boundary, live staff sessions, migration paging, screenshot redaction, attachment access/cleanup, and Owner-only template publishing.');
 
-assert.match(styles, /\.bug-chat-delete-action \\{[\\s\\S]*width:40px !important/);
-assert.match(styles, /\.bug-chat-message\.is-own \\{[\\s\\S]*align-self:flex-end/);
-assert.match(styles, /\.bug-chat-context-chips \\{[\\s\\S]*overflow-x:auto/);
+assert.match(styles, /\.bug-chat-delete-action\s*\{[\s\S]*width:40px !important/);
+assert.match(styles, /\.bug-chat-message\.is-own\s*\{[\s\S]*align-self:flex-end/);
+assert.match(styles, /\.bug-chat-context-chips\s*\{[\s\S]*overflow-x:auto/);
 assert.match(publicThread, /remove\.dataset\.action = 'delete-comment'/);
