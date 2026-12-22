@@ -992,6 +992,10 @@ async function main() {
                       nestedReplyGroups:node.querySelectorAll('.bug-chat-replies').length,
                       replyToggles:node.querySelectorAll('.bug-chat-view-replies').length,
                       authorProfileLinks:node.querySelectorAll('.bug-chat-author-link').length,
+                      sendIcon:!!node.querySelector('.bug-chat-send svg[data-bug-ui-icon="send"]'),
+                      replyIcons:[...node.querySelectorAll('.bug-chat-reply-action')].every(button=>!!button.querySelector('svg[data-bug-ui-icon="reply"]')&&!button.textContent.trim()),
+                      deleteIcons:[...node.querySelectorAll('.bug-chat-delete-action')].every(button=>!!button.querySelector('svg[data-bug-ui-icon="trash"]')&&!button.textContent.trim()),
+                      actionTouchTargets:[...node.querySelectorAll('.bug-chat-reply-action,.bug-chat-delete-action')].every(button=>{const r=button.getBoundingClientRect();return r.width>=40&&r.height>=40}),
                       publicFeedOverlayStillMounted:!!document.querySelector('.bug-public-ov')
                     };
                   });
@@ -1000,6 +1004,10 @@ async function main() {
                     || chatLayout.card.left < -1 || chatLayout.card.right > window.innerWidth + 1
                     || chatLayout.composer.bottom > window.innerHeight + 2) {
                     report.failures.push(viewport.name + '/public-reports: discussion layout, composer or single-overlay handoff is broken: '
+                      + JSON.stringify(chatLayout));
+                  }
+                  if (!chatLayout.sendIcon || !chatLayout.replyIcons || !chatLayout.deleteIcons || !chatLayout.actionTouchTargets) {
+                    report.failures.push(viewport.name + '/public-reports: send, reply or delete icon controls are missing or too small: '
                       + JSON.stringify(chatLayout));
                   }
                   const firstReplyToggle = publicChat.locator('.bug-chat-view-replies').first();
