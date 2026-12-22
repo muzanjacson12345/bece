@@ -2103,7 +2103,7 @@ const Notes = {
       const title = el('strong', 'notes-topic-title', note.topic || 'Untitled topic');
       const summary = el('span', 'notes-topic-summary', note.summary || 'Open this topic to review its key ideas.');
       const bottom = el('span', 'notes-topic-bottom');
-      bottom.append(el('span', '', studied.has(note.id) ? 'Studied' : 'Open topic'), icon('arrow-right'));
+      bottom.append(el('span', '', studied.has(note.id) ? 'Studied' : 'Open topic'), icon('arrow'));
       if (studied.has(note.id)) bottom.classList.add('is-studied');
       button.append(top, title, summary, bottom);
       button.addEventListener('click', () => this.selectTopic(note.id));
@@ -2178,6 +2178,7 @@ const Notes = {
   backToLibrary() {
     this.isReading = false;
     this.refresh();
+    $('reading-progress').style.transform = 'scaleX(0)';
     window.scrollTo({ top: $('screen-notes').offsetTop, behavior: reducedMotion() ? 'auto' : 'smooth' });
   },
   renderStudied(id) {
@@ -2197,7 +2198,7 @@ const Notes = {
     this.renderSidebar(this.list());
     replayMotion($('note-studied'), 'motion-note-study-toggle');
     if (!wasStudied) {
-      const completionMark = $('notes-sidebar')?.querySelector('.topic-item[aria-current="true"] .topic-done');
+      const completionMark = $('notes-sidebar')?.querySelector('.notes-topic-item[aria-current="true"] .notes-topic-bottom');
       if (completionMark) replayMotion(completionMark, 'motion-topic-completion');
     }
   },
