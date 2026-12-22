@@ -180,7 +180,8 @@ assert.match(reporterDiscussion, /App\.dismissOverlay\(overlay, \(\) => \{/);
 assert.match(reporterDiscussion, /const staffMode = arguments\[1\] === true/);
 assert.match(reporterDiscussion, /S\.db\.collection\('publicBugReports'\)/);
 assert.match(reporterDiscussion, /S\.db\.collection\('bugReports'\)/);
-assert.match(reporterDiscussion, /if \(!publicDiscussion\) \{[\s\S]*commentData\.uid = S\.uid/);
+assert.match(reporterDiscussion, /if \(publicDiscussion\) \{[\s\S]*commentData\.uid = S\.uid[\s\S]*commentData\.name = profileName/);
+assert.match(reporterDiscussion, /else \{[\s\S]*commentData\.uid = S\.uid/);
 assert.match(reporterDiscussion, /commentsRef\.orderBy\('at', 'desc'\)\.limit\(100\)\.onSnapshot/);
 assert.match(reporterDiscussion, /bug-chat-composer/);
 
