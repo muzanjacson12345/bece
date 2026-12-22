@@ -981,7 +981,7 @@ const Home = {
         tile(String(history.length), history.length === 1 ? 'recent session' : 'recent sessions'),
         tile(avg === null ? '—' : `${avg}%`, 'average score'),
         tile(best === null ? '—' : `${best}%`, 'best score'),
-        tile(`${studied.size}/${totalNotes}`, 'notes studied'),
+        tile(totalNotes ? `${studied.size}/${totalNotes}` : 'In progress', totalNotes ? 'notes studied' : 'revision notes'),
       );
     }
 
