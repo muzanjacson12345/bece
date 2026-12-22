@@ -559,7 +559,7 @@ assert.match(responsiveAudit, /Selecting Crop from Focus & frame must keep the s
 assert.match(responsiveAudit, /Every one of the 14 editing tools must be reachable in the one editor/);
 assert.match(html, /id="bece-test-preview-banner"[^>]*data-bug-capture-ignore/);
 assert.match(html, /bece-me-tools-mobile-r103-2026-12-19/);
-assert.match(sw, /bece-v171/);
+assert.match(sw, /bece-v172/);
 assert.match(styles, /\.bug-project-cloud-details\s*\{[\s\S]*background:var\(--surface-2\)/);
 assert.match(styles, /\.bug-project-thumb\s*\{[\s\S]*object-fit:cover/);
 assert.match(styles, /\.bug-project-row-menu\[hidden\]\s*\{ display:none !important; \}/);
@@ -860,3 +860,11 @@ assert.match(styles, /\.bug-chat-delete-action\s*\{[\s\S]*width:40px !important/
 assert.match(styles, /\.bug-chat-message\.is-own\s*\{[\s\S]*align-self:flex-end/);
 assert.match(styles, /\.bug-chat-context-chips\s*\{[\s\S]*overflow-x:auto/);
 assert.match(publicThread, /remove\.dataset\.action = 'delete-comment'/);
+
+assert.match(styles, /Social comment bubbles v172/);
+assert.match(styles, /\.bug-chat-message\s*\{[\s\S]*width:100%[\s\S]*align-self:stretch/);
+assert.match(styles, /\.bug-chat-message\.is-own\s*\{[\s\S]*width:100%[\s\S]*background:/);
+assert.match(styles, /\.bug-chat-message\.is-own > \.bug-chat-avatar\s*\{[^}]*display:grid/);
+assert.match(styles, /\.bug-chat-replies\s*\{[\s\S]*grid-column:1\s*\/\s*-1/);
+assert.match(responsiveAudit, /socialBubbleWidth/);
+assert.match(responsiveAudit, /socialBubbleBackground/);
