@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   deploy-rules:
-    # One-time release gate tied to the user's explicit approval in this change.
+    # One-time release gate tied to the user's explicit approval in this change. Retry after Firebase Rules Admin permission was granted.
     if: contains(github.event.head_commit.message, '[deploy-approved-public-comment-rules]')
     name: Deploy approved Firestore rules only
     runs-on: ubuntu-latest
