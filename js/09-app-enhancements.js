@@ -185,5 +185,10 @@
     Setup.renderSubject();
     if(changed)replayMotion(one,"motion-setup-subject-selected");
   });
+  // Discard completion IDs for the revision notes that were retired in this clean restart.
+  if (!Object.values(notesDB).some(items => Array.isArray(items) && items.length) && studied.size) {
+    studied.clear();
+    store.set("bece_studied", []);
+  }
   Home.render();
 })();
