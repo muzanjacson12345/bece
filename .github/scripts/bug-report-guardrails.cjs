@@ -559,7 +559,7 @@ assert.match(responsiveAudit, /Selecting Crop from Focus & frame must keep the s
 assert.match(responsiveAudit, /Every one of the 14 editing tools must be reachable in the one editor/);
 assert.match(html, /id="bece-test-preview-banner"[^>]*data-bug-capture-ignore/);
 assert.match(html, /bece-me-tools-mobile-r103-2026-12-19/);
-assert.match(sw, /bece-v173/);
+assert.match(sw, /bece-v174/);
 assert.match(styles, /\.bug-project-cloud-details\s*\{[\s\S]*background:var\(--surface-2\)/);
 assert.match(styles, /\.bug-project-thumb\s*\{[\s\S]*object-fit:cover/);
 assert.match(styles, /\.bug-project-row-menu\[hidden\]\s*\{ display:none !important; \}/);
@@ -874,3 +874,12 @@ assert.match(styles, /\.bug-chat-message-text\s*\{[\s\S]*border-radius:7px 18px 
 assert.match(styles, /\.bug-chat-message\.is-own \.bug-chat-message-text\s*\{[\s\S]*background:linear-gradient/);
 assert.match(styles, /\.bug-chat-stream-head::before\s*\{[\s\S]*COMMUNITY DISCUSSION/);
 assert.match(responsiveAudit, /socialBubbleTextBackground/);
+
+assert.match(styles, /Quiet Flow v174/);
+assert.match(styles, /\.bug-chat-message-text\s*\{[\s\S]*display:table[\s\S]*width:fit-content[\s\S]*border:0 !important/);
+assert.match(styles, /\.bug-chat-reply-action,[\s\S]*\.bug-chat-delete-action\s*\{[\s\S]*border:0 !important[\s\S]*background:transparent !important/);
+assert.match(styles, /\.bug-chat-input\s*\{[\s\S]*border:0 !important[\s\S]*border-radius:999px/);
+assert.match(styles, /\.bug-chat-send\s*\{[\s\S]*border-radius:50% !important/);
+assert.match(responsiveAudit, /socialOuterCardIsGone/);
+assert.match(responsiveAudit, /socialActionsAreQuiet/);
+assert.match(responsiveAudit, /composerFeelsSoft/);
