@@ -1015,13 +1015,11 @@ async function main() {
                     const socialBubbleWidth = !!(stream && stream.clientWidth > 0
                       && sampleRect.width / stream.clientWidth >= .88
                       && sampleTextRect.width / sampleRect.width >= .70);
-                    const socialBubbleBackground = !!sampleStyle.backgroundColor
-                      && sampleStyle.backgroundColor !== 'transparent'
-                      && sampleStyle.backgroundColor !== 'rgba(0, 0, 0, 0)';
-                    const socialBubbleTextBackground = !!sampleTextStyle.backgroundColor
+                    const socialBubbleBackground = !!sampleTextStyle.backgroundColor
                       && sampleTextStyle.backgroundColor !== 'transparent'
-                      && sampleTextStyle.backgroundColor !== 'rgba(0, 0, 0, 0)'
-                      && parseFloat(sampleTextStyle.borderTopLeftRadius) >= 6;
+                      && sampleTextStyle.backgroundColor !== 'rgba(0, 0, 0, 0)';
+                    const socialBubbleTextBackground = parseFloat(sampleTextStyle.borderTopLeftRadius) >= 6
+                      && parseFloat(sampleTextStyle.borderTopRightRadius) >= 6;
                     const socialBubbleAlignment = sampleStyle.alignSelf !== 'flex-end'
                       && (!streamRect || sampleRect.left - streamRect.left < 24);
                     const socialBubbleAvatar = sampleAvatarStyle.display !== 'none'
