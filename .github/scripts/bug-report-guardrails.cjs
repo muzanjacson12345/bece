@@ -244,21 +244,26 @@ assert.match(publicRules, /allow read: if signedIn\(\)/);
 assert.match(publicRules, /allow create, update, delete: if false/);
 assert.match(publicRules, /keys\(\)\.hasOnly\(\['text', 'parentId', 'at', 'uid', 'name'\]\)/);
 assert.match(publicRules, /function publicCommentIdentityIsValid\(\)/);
+assert.match(publicRules, /keys\(\)\.hasAll\(\['uid', 'name'\]\)/);
 assert.match(publicRules, /request\.resource\.data\.get\('uid', ''\) == request\.auth\.uid/);
 assert.match(publicRules, /players\/\$\(request\.auth\.uid\)/);
 assert.match(publicRules, /get\('displayName', ''\)/);
+assert.match(publicRules, /allow delete: if signedIn\(\)[\s\S]*isStaff\(\)[\s\S]*resource\.data\.get\('uid', ''\) == request\.auth\.uid/);
+assert.match(publicRules, /exists\(publicProjectionPath\(\)\)[\s\S]*visibility', 'private'\) == 'public'/);
 const privateReportRules = section(rules, 'match /bugReports/{id}', 'match /players/{id}', 'private bug report rules');
 const privateReadRule = section(privateReportRules, 'allow read: if signedIn()', 'allow create:', 'private report read rule');
 assert.doesNotMatch(privateReadRule, /visibility/);
 assert.match(app, /S\.db\.collection\('publicBugReports'\)\s*\.where\('visibility', '==', 'public'\)/);
 const publicThread = section(app, 'async function openDiscussion(report)', 'async function openActivity(report)', 'public discussion');
 assert.match(publicThread, /collection\('publicBugReports'\)/);
-assert.match(publicThread, /showPublicIdentity\.checked/);
-assert.match(publicThread, /commentData\.uid = S\.uid/);
-assert.match(publicThread, /commentData\.name = profileName/);
-assert.match(publicThread, /Show my username \+ profile link/);
-assert.match(publicThread, /publicProfileName\(\)/);
+assert.doesNotMatch(publicThread, /showPublicIdentity|identityControl/);
+assert.match(publicThread, /if \(publicDiscussion\)[\s\S]*commentData\.uid = S\.uid[\s\S]*commentData\.name = profileName/);
+assert.match(publicThread, /S\.isAdmin \|\| S\.isOwner/);
+assert.match(publicThread, /commentsRef\.doc\(comment\.id\)\.delete\(\)/);
 assert.match(app, /collection\('publicBugReports'\)\.doc\(b\.id\)\.collection\('comments'\)/);
+const publicStaffReply = section(app, 'async function bugReply(b)', 'async function bugDiscussion(b)', 'staff public reply');
+assert.match(publicStaffReply, /uid: S\.uid/);
+assert.match(publicStaffReply, /name: staffName/);
 
 // Capture metadata follows the page actually captured. All privacy effects
 // (opaque cover, blur and pixelation) are locked into the safe original copy
