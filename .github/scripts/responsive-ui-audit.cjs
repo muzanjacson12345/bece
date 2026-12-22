@@ -822,7 +822,7 @@ async function main() {
               await algebraTopic.click();
               const workedExample = page.locator('#note-body .note-example').first();
               const exampleText = (await workedExample.textContent().catch(() => '')) || '';
-              if (!(await workedExample.count()) || !/3x \\+ 4 = 19/.test(exampleText)) {
+              if (!(await workedExample.count()) || !/3x \+ 4 = 19/.test(exampleText)) {
                 report.failures.push(`${viewport.name}/notes: Maths worked examples are not rendered`);
               }
               await page.locator('#note-search').fill('subtract 4 from both sides');
