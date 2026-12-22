@@ -460,39 +460,91 @@
       <a href="#/notes" role="tab" data-notes-view="notes" aria-selected="true"><svg class="icon"><use href="#i-book"/></svg> Notes</a>
       <a href="#/notes?view=essays" role="tab" data-notes-view="essays" aria-selected="false"><svg class="icon"><use href="#i-pen"/></svg> Essays</a>
     </div>
-    <div id="notes-content">
+    <div id="notes-content" class="notes-content">
+      <section class="notes-browse" aria-label="Revision library">
+        <div class="notes-welcome">
+          <div class="notes-welcome-copy">
+            <p class="eyebrow">YOUR STUDY SPACE</p>
+            <h2>What would you like to learn?</h2>
+            <p>Choose a subject and level. Your revision library is being rebuilt with a clearer, easier-to-read format.</p>
+          </div>
+          <div class="notes-welcome-mark" aria-hidden="true">📚</div>
+        </div>
 
-    <div class="toolbar">
-      <div class="segmented" role="group" aria-label="Subject">
-        <button type="button" data-notes-sub="social" aria-pressed="true">Social Studies</button>
-        <button type="button" data-notes-sub="arts" aria-pressed="false">Creative Arts</button>
-        <button type="button" data-notes-sub="maths" aria-pressed="false">Maths</button>
-        <button type="button" data-notes-sub="computing" aria-pressed="false">Computing</button>
-        <button type="button" data-notes-sub="rme" aria-pressed="false">RME</button>
-        <button type="button" data-notes-sub="integratedScience" aria-pressed="false">Integrated Science</button>
-        <button type="button" data-notes-sub="french" aria-pressed="false">French</button><button type="button" data-notes-sub="careerTechnology" aria-pressed="false">Career Technology</button>
-      </div>
-      <div class="chip-row" role="group" aria-label="JHS level">
-        <button type="button" class="chip" data-level="all" aria-pressed="true">All levels</button>
-        <button type="button" class="chip" data-level="jhs1" aria-pressed="false">JHS 1</button>
-        <button type="button" class="chip" data-level="jhs2" aria-pressed="false">JHS 2</button>
-        <button type="button" class="chip" data-level="jhs3" aria-pressed="false">JHS 3</button>
-      </div>
-      <label class="search"><svg class="icon"><use href="#i-search"/></svg><input type="search" id="note-search" placeholder="Search a topic or concept…" aria-label="Search revision notes" autocomplete="off"></label>
-      <div class="segmented segmented-sm" role="group" aria-label="Text size">
-        <button type="button" data-font="sm" aria-pressed="false" aria-label="Smaller text">A−</button>
-        <button type="button" data-font="base" aria-pressed="true" aria-label="Normal text">A</button>
-        <button type="button" data-font="lg" aria-pressed="false" aria-label="Larger text">A+</button>
-      </div>
-    </div>
+        <label class="notes-search-field" for="note-search">
+          <svg class="icon"><use href="#i-search"/></svg>
+          <input type="search" id="note-search" placeholder="Search topics and key ideas…" aria-label="Search revision notes" autocomplete="off">
+          <span class="notes-search-hint">Search</span>
+        </label>
 
-    <div class="notes-layout">
-      <aside class="notes-topics" aria-label="Topics">
-        <div class="topics-head"><span>GES syllabus topics</span><span id="notes-count-badge"></span></div>
-        <div id="notes-sidebar" class="topic-list"></div>
-      </aside>
+        <div class="notes-section-heading">
+          <div>
+            <p class="eyebrow">STEP 1</p>
+            <h2>Choose a subject</h2>
+          </div>
+          <span class="notes-section-meta">8 subjects</span>
+        </div>
+        <div class="notes-subject-grid" role="group" aria-label="Choose a revision subject">
+          <button class="notes-subject-button" type="button" data-notes-sub="social" aria-pressed="true">
+            <span class="notes-subject-icon">🌍</span><span class="notes-subject-copy"><strong>Social Studies</strong><small>People &amp; society</small></span><span class="notes-subject-check" aria-hidden="true">✓</span>
+          </button>
+          <button class="notes-subject-button" type="button" data-notes-sub="arts" aria-pressed="false">
+            <span class="notes-subject-icon">🎨</span><span class="notes-subject-copy"><strong>Creative Arts</strong><small>Art &amp; culture</small></span><span class="notes-subject-check" aria-hidden="true">✓</span>
+          </button>
+          <button class="notes-subject-button" type="button" data-notes-sub="maths" aria-pressed="false">
+            <span class="notes-subject-icon">➗</span><span class="notes-subject-copy"><strong>Mathematics</strong><small>Numbers &amp; logic</small></span><span class="notes-subject-check" aria-hidden="true">✓</span>
+          </button>
+          <button class="notes-subject-button" type="button" data-notes-sub="computing" aria-pressed="false">
+            <span class="notes-subject-icon">💻</span><span class="notes-subject-copy"><strong>Computing</strong><small>Digital skills</small></span><span class="notes-subject-check" aria-hidden="true">✓</span>
+          </button>
+          <button class="notes-subject-button" type="button" data-notes-sub="rme" aria-pressed="false">
+            <span class="notes-subject-icon">🤝</span><span class="notes-subject-copy"><strong>RME</strong><small>Values &amp; beliefs</small></span><span class="notes-subject-check" aria-hidden="true">✓</span>
+          </button>
+          <button class="notes-subject-button" type="button" data-notes-sub="integratedScience" aria-pressed="false">
+            <span class="notes-subject-icon">🔬</span><span class="notes-subject-copy"><strong>Integrated Science</strong><small>Living &amp; physical world</small></span><span class="notes-subject-check" aria-hidden="true">✓</span>
+          </button>
+          <button class="notes-subject-button" type="button" data-notes-sub="french" aria-pressed="false">
+            <span class="notes-subject-icon">🇫🇷</span><span class="notes-subject-copy"><strong>French</strong><small>Words &amp; sentences</small></span><span class="notes-subject-check" aria-hidden="true">✓</span>
+          </button>
+          <button class="notes-subject-button" type="button" data-notes-sub="careerTechnology" aria-pressed="false">
+            <span class="notes-subject-icon">🛠️</span><span class="notes-subject-copy"><strong>Career Technology</strong><small>Design &amp; practical skills</small></span><span class="notes-subject-check" aria-hidden="true">✓</span>
+          </button>
+        </div>
 
-      <article class="notes-reader card" aria-labelledby="note-header-title" id="note-reader">
+        <div class="notes-topic-toolbar">
+          <div>
+            <p class="eyebrow">STEP 2</p>
+            <h2>Choose your level</h2>
+          </div>
+          <div class="notes-level-picker" role="group" aria-label="Filter by JHS level">
+            <button type="button" data-level="all" aria-pressed="true">All</button>
+            <button type="button" data-level="jhs1" aria-pressed="false">JHS 1</button>
+            <button type="button" data-level="jhs2" aria-pressed="false">JHS 2</button>
+            <button type="button" data-level="jhs3" aria-pressed="false">JHS 3</button>
+          </div>
+        </div>
+
+        <section class="notes-topic-section" aria-labelledby="notes-current-heading">
+          <div class="notes-topic-heading">
+            <div>
+              <p class="eyebrow">YOUR REVISION LIBRARY</p>
+              <h2 id="notes-current-heading">Social Studies</h2>
+            </div>
+            <span id="notes-count-badge" class="notes-topic-count">0 topics</span>
+          </div>
+          <div id="notes-sidebar" class="notes-topic-list" aria-live="polite"></div>
+        </section>
+      </section>
+
+      <article class="notes-reader" aria-labelledby="note-header-title" id="note-reader" hidden>
+        <div class="notes-reader-top">
+          <button id="notes-reader-back" class="notes-reader-back" type="button"><svg class="icon"><use href="#i-back"/></svg><span>All subjects</span></button>
+          <div class="segmented segmented-sm notes-font-picker" role="group" aria-label="Text size">
+            <button type="button" data-font="sm" aria-pressed="false" aria-label="Smaller text">A−</button>
+            <button type="button" data-font="base" aria-pressed="true" aria-label="Normal text">A</button>
+            <button type="button" data-font="lg" aria-pressed="false" aria-label="Larger text">A+</button>
+          </div>
+        </div>
         <div class="note-meta">
           <span id="note-level-badge" class="badge badge-accent"></span>
           <span id="note-strand-badge" class="badge"></span>
@@ -512,7 +564,6 @@
         </div>
       </article>
     </div>
-  </div>
 <div id="notes-essay-view" hidden>
 <div class="container container-mid">
     <div class="page-intro">
