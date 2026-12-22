@@ -559,7 +559,7 @@ assert.match(responsiveAudit, /Selecting Crop from Focus & frame must keep the s
 assert.match(responsiveAudit, /Every one of the 14 editing tools must be reachable in the one editor/);
 assert.match(html, /id="bece-test-preview-banner"[^>]*data-bug-capture-ignore/);
 assert.match(html, /bece-me-tools-mobile-r103-2026-12-19/);
-assert.match(sw, /bece-v172/);
+assert.match(sw, /bece-v173/);
 assert.match(styles, /\.bug-project-cloud-details\s*\{[\s\S]*background:var\(--surface-2\)/);
 assert.match(styles, /\.bug-project-thumb\s*\{[\s\S]*object-fit:cover/);
 assert.match(styles, /\.bug-project-row-menu\[hidden\]\s*\{ display:none !important; \}/);
@@ -868,3 +868,9 @@ assert.match(styles, /\.bug-chat-message\.is-own > \.bug-chat-avatar\s*\{[^}]*di
 assert.match(styles, /\.bug-chat-replies\s*\{[\s\S]*grid-column:1\s*\/\s*-1/);
 assert.match(responsiveAudit, /socialBubbleWidth/);
 assert.match(responsiveAudit, /socialBubbleBackground/);
+
+assert.match(styles, /Discussion Studio v173/);
+assert.match(styles, /\.bug-chat-message-text\s*\{[\s\S]*border-radius:7px 18px 18px 18px !important/);
+assert.match(styles, /\.bug-chat-message\.is-own \.bug-chat-message-text\s*\{[\s\S]*background:linear-gradient/);
+assert.match(styles, /\.bug-chat-stream-head::before\s*\{[\s\S]*COMMUNITY DISCUSSION/);
+assert.match(responsiveAudit, /socialBubbleTextBackground/);
