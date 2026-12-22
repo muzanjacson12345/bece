@@ -224,6 +224,5 @@
     Setup.renderSubject();
     if(changed)replayMotion(one,"motion-setup-subject-selected");
   });
-  document.querySelectorAll("[data-notes-sub='careerTechnology']").forEach(btn=>btn.addEventListener("click",()=>{Notes.sub=btn.dataset.notesSub;Notes.activeId=null;Notes.refresh({keepScroll:false});}));
   Home.render();
 })();
