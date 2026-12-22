@@ -5323,10 +5323,13 @@ sample.remove();
         check.noteSubjectFeedback = noteSubjectMotion.name === 'motion-note-subject-selected'
           && noteSubjectMotion.duration >= .17 && noteSubjectMotion.duration <= .23;
         const noteLevelMotion = await homePage.evaluate(() => {
+          const picker = document.createElement('div');
+          picker.className = 'notes-level-picker';
           const chip = document.createElement('button');
-          chip.className = 'chip motion-note-level-selected';
+          chip.className = 'motion-note-level-selected';
           chip.dataset.level = 'jhs2';
-          document.body.append(chip);
+          picker.append(chip);
+          document.body.append(picker);
           const style = getComputedStyle(chip);
           return {
             name: style.animationName,
