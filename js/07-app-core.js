@@ -2074,7 +2074,7 @@ const Notes = {
       visual.append(icon('book'));
       const title = libraryEmpty ? 'A fresh set of notes is on the way' : (filtered ? 'No topics found' : 'No topics in this subject yet');
       const description = libraryEmpty
-        ? 'We have cleared the old revision notes so the library can be rebuilt with a better structure, clearer explanations and a much better phone experience.'
+        ? 'We’re preparing a fresh set of revision notes with clearer explanations, useful examples and a layout that is easier to use on phones. New topics will appear here as they are ready.'
         : 'Try another search or level, or choose a different subject.';
       empty.append(visual, el('h3', '', title), el('p', '', description));
       if (filtered && !libraryEmpty) {
