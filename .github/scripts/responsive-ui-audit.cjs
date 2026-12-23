@@ -263,7 +263,7 @@ async function main() {
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
 
-    ['PWA cache includes the updated screenshot capture and editor UI', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes("'./css/app.css'") && serviceWorkerSource.includes('bece-v177')],
+    ['PWA cache includes the updated screenshot capture and editor UI', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes("'./css/app.css'") && serviceWorkerSource.includes('bece-v178')],
     ['Public discussion requires the author profile name and has no anonymous toggle', source.includes("commentData.name = profileName") && !source.includes('showPublicIdentity')],
     ['Public discussion exposes author/Admin comment deletion controls', source.includes("commentsRef.doc(comment.id).delete()") && source.includes('S.isAdmin || S.isOwner') && source.includes('.bug-chat-delete-action')],
     ['Test preview notice stays out of bug-report and staff screens', source.includes('body:has(.bug-ov) #bece-test-preview-banner') && source.includes('body:has(#screen-admin:not([hidden])) #bece-test-preview-banner')],
@@ -4154,7 +4154,7 @@ sample.remove();
         };
       });
       const motionPage = await motionContext.newPage();
-      const check = { viewport: viewport.name, reducedMotion: false, screen: false, homeHero: false, toastEnter: false, toastExit: false, overlayExit: false, overlayPanelExit: false, overlayReducedMotion: false, announcementEnter: false, announcementExit: false, rewardClaimFeedback: false, rewardClaimReducedMotion: false, challengeCompletionFeedback: false, challengeCompletionReducedMotion: false, newAchievementFeedback: false, newAchievementReducedMotion: false, bookmarkSaveFeedback: false, bookmarkRemoveFeedback: false, bookmarkReducedMotion: false, boardFilterFeedback: false, boardFilterReducedMotion: false, duelModeFeedback: false, duelOptionFeedback: false, duelReducedMotion: false, duelResultHeading: false, duelResultReducedMotion: false, adminSectionMotion: false, adminSectionReducedMotion: false, noteStudyFeedback: false, noteStudyReducedMotion: false, profileStatusMotion: false, profileStatusReducedMotion: false, appearanceModeFeedback: false, appearanceModeReducedMotion: false, repeatEntrySuppressed: false, targetedRewardMotionPreserved: false, duelAnswerFeedback: false, duelAnswerReducedMotion: false, notesTopicFeedback: false, notesTopicReducedMotion: false, noteContentEntrance: false, noteContentReducedMotion: false, noteFontFeedback: false, noteFontReducedMotion: false, noteSubjectFeedback: false, noteSubjectReducedMotion: false, noteLevelFeedback: false, noteLevelReducedMotion: false, setupCountFeedback: false, setupSubjectFeedback: false, setupLengthFeedback: false, setupModeFeedback: false, lessonAnswerFeedback: false, lessonNumericFeedback: false, workedStepFeedback: false, labSolvedFeedback: false, shopConfirmationFeedback: false, profilePhotoSaveFeedback: false, essayDraftFeedback: false, adminActionConfirmationFeedback: false, duelLifecycleFeedback: false, flashConfidenceFeedback: false, achievementProgressFeedback: false, dailyStreakMilestoneFeedback: false, quizSessionEntryFeedback: false, topicCompletionFeedback: false, resultsTopicBreakdownFeedback: false, dailyChallengeProgressFeedback: false, reviewExplanationFeedback: false, reviewFilterFeedback: false, notesOutlineFocusFeedback: false, learningAidRevealFeedback: false, questionMapSelectionFeedback: false, duelInviteShareFeedback: false, duelSetupPaneFeedback: false, recallPromptFeedback: false, unansweredWarningFeedback: false, questionMapExpansionFeedback: false, dailyChallengeSummaryFeedback: false, flashcardFilterFeedback: false, quizQuestionNumberFeedback: false, navigationIcon: false, mobileHeaderPinned: false, coinFlightVisible: false, coinFlightParticles: false, queuedCoinFlightVisible: false, quizStart: false, quizWalletMarkup: false, question: false, answerFeedback: false, results: false, notes: false, notesPanel: false, essaysPanel: false, coinsPanel: false, gemsPanel: false, flashcard: false };
+      const check = { viewport: viewport.name, reducedMotion: false, screen: false, homeHero: false, toastEnter: false, toastExit: false, overlayExit: false, overlayPanelExit: false, overlayReducedMotion: false, announcementEnter: false, announcementExit: false, rewardClaimFeedback: false, rewardClaimReducedMotion: false, challengeCompletionFeedback: false, challengeCompletionReducedMotion: false, newAchievementFeedback: false, newAchievementReducedMotion: false, bookmarkSaveFeedback: false, bookmarkRemoveFeedback: false, bookmarkReducedMotion: false, boardFilterFeedback: false, boardFilterReducedMotion: false, duelModeFeedback: false, duelOptionFeedback: false, duelReducedMotion: false, duelResultHeading: false, duelResultReducedMotion: false, adminSectionMotion: false, adminSectionReducedMotion: false, noteStudyFeedback: false, noteStudyReducedMotion: false, profileStatusMotion: false, profileStatusReducedMotion: false, appearanceModeFeedback: false, appearanceModeReducedMotion: false, repeatEntrySuppressed: false, targetedRewardMotionPreserved: false, duelAnswerFeedback: false, duelAnswerReducedMotion: false, notesTopicFeedback: false, notesTopicReducedMotion: false, noteContentEntrance: false, noteContentReducedMotion: false, noteFontFeedback: false, noteFontReducedMotion: false, noteSubjectFeedback: false, noteSubjectReducedMotion: false, noteLevelFeedback: false, noteLevelReducedMotion: false, setupCountFeedback: false, setupSubjectFeedback: false, setupLengthFeedback: false, setupModeFeedback: false, lessonAnswerFeedback: false, lessonNumericFeedback: false, workedStepFeedback: false, labSolvedFeedback: false, shopConfirmationFeedback: false, profilePhotoSaveFeedback: false, essayDraftFeedback: false, adminActionConfirmationFeedback: false, duelLifecycleFeedback: false, flashConfidenceFeedback: false, achievementProgressFeedback: false, dailyStreakMilestoneFeedback: false, quizSessionEntryFeedback: false, topicCompletionFeedback: false, resultsTopicBreakdownFeedback: false, dailyChallengeProgressFeedback: false, reviewExplanationFeedback: false, reviewFilterFeedback: false, notesOutlineFocusFeedback: false, learningAidRevealFeedback: false, questionMapSelectionFeedback: false, duelInviteShareFeedback: false, duelSetupPaneFeedback: false, recallPromptFeedback: false, unansweredWarningFeedback: false, questionMapExpansionFeedback: false, dailyChallengeSummaryFeedback: false, flashcardFilterFeedback: false, quizQuestionNumberFeedback: false, navigationIcon: false, mobileHeaderPinned: false, coinFlightVisible: false, coinFlightParticles: false, queuedCoinFlightVisible: false, quizStart: false, quizWalletMarkup: false, question: false, answerFeedback: false, results: false, notesEmptyState: false, notesPanel: false, essaysPanel: false, coinsPanel: false, gemsPanel: false, flashcard: false };
       let stage = 'quiz setup';
       try {
         await motionPage.goto(`${BASE}/#/practice`, { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -5602,11 +5602,24 @@ sample.remove();
         const alternateNotesSubject = notesPage.locator('[data-notes-sub]:not([data-notes-sub="social"])').first();
         if (await alternateNotesSubject.count()) await alternateNotesSubject.click();
         await notesPage.locator('[data-notes-sub="social"]').click();
-        await notesPage.waitForFunction(() => !!document.querySelector('#note-body > .note-section'), null, { timeout: 10000 });
+        await notesPage.waitForFunction(() => {
+          const empty = document.querySelector('#notes-sidebar .notes-empty-state');
+          const title = empty?.querySelector('h3')?.textContent?.trim() || '';
+          return title === 'A fresh set of notes is on the way'
+            && document.querySelector('#note-reader')?.hidden === true
+            && !document.querySelector('#note-body > .note-section');
+        }, null, { timeout: 10000 });
         await notesPage.waitForTimeout(50);
-        check.notes = await notesPage.evaluate(() => {
-          const section = document.querySelector('#note-body > .note-section');
-          return !!section && getComputedStyle(section).animationName === 'motion-learning-rise';
+        check.notesEmptyState = await notesPage.evaluate(() => {
+          const empty = document.querySelector('#notes-sidebar .notes-empty-state');
+          const title = empty?.querySelector('h3')?.textContent?.trim() || '';
+          const description = empty?.querySelector('p')?.textContent || '';
+          const selectedSubject = document.querySelector('[data-notes-sub="social"]')?.getAttribute('aria-pressed');
+          return title === 'A fresh set of notes is on the way'
+            && description.includes('fresh set of revision notes')
+            && selectedSubject === 'true'
+            && document.querySelector('#note-reader')?.hidden === true
+            && !document.querySelector('#note-body > .note-section');
         });
         await notesPage.close();
 
