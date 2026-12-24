@@ -16,14 +16,14 @@ The experience must be engaging and accessible on small Android screens without 
 ## 2. Fixed decisions and scope
 
 - Keep the eight initial Notes subjects and the JHS 1, JHS 2 and JHS 3 level choices already approved.
-- Mathematics is the first subject to receive published Notes content.
+- Mathematics is the first subject to receive Notes content. Its curriculum map may be visible while lesson content is being prepared; no lesson is marked published until its complete package, answer key, interactions, and curriculum alignment pass review.
 - Show all four official Basic 7 Mathematics strands and their Basic 7 sub-strands immediately. The exact official strand names are Number, Algebra, Geometry and Measurement, and Handling Data. Use the source labels as published; do not silently rename them.
 - The official Basic 7 sub-strands are:
   - Number: Number and Numeration Systems; Number Operations; Fractions, Decimals and Percentages; Number: Ratios and Proportion.
   - Algebra: Patterns and Relations; Algebraic Expressions; Variables and Equations.
   - Geometry and Measurement: Shape and Space; Measurement; Position and Transformation.
   - Handling Data: Data; Chance or Probability.
-- Only the first lesson in the Number strand is published in this milestone: JHS 1 → Number → Number and Numeration Systems → Place Value and Large Numbers.
+- The first lesson candidate is JHS 1 → Number → Number and Numeration Systems → Place Value and Large Numbers. The map records its source audit while the unit remains in preparation; publish it only after the completed lesson is validated and reviewed.
 - Align the first lesson to NaCCA content standard B7.1.1.1 and the first indicator B7.1.1.1.1. Keep the standard and indicator identifiers in the content metadata. Explain the difference between official curriculum labels and BECE Hub's learner-friendly lesson titles.
 - All other Mathematics sub-strands/topics must be visibly marked as in preparation; never imply they are completed or available.
 - Other subjects and JHS 2/JHS 3 remain honest empty/preparation states. Do not invent curriculum content or learner progress.
@@ -101,7 +101,7 @@ The content validator rejects unknown block types, missing IDs/titles, duplicate
 
 The renderer uses DOM APIs and textContent for prose. Its MathML support is an explicit allowlist of elements and no event handlers or arbitrary attributes. Every expression includes a plain-language or linear-text alternative. Tables use semantic table markup. Images/diagrams require meaningful alternative text and local assets; no remote dependency is required for the first lesson.
 
-The Place Value Explorer is a registered, allowlisted activity, not executable content data. It receives only validated parameters and reports interactions through local callbacks.
+The Place Value Explorer is a registered, allowlisted activity, not executable content data. The lesson remains unavailable to learners until the final content package and all activity answer states pass review. It receives only validated parameters and reports interactions through local callbacks.
 
 ## 7. Reader state and privacy
 
