@@ -147,7 +147,7 @@
     }
 
     const header = element(documentRef, 'header', 'notes-reader-header');
-    const levelMatch = /^jhs-(\\d+)$/i.exec(String(lesson.levelId || ''));
+    const levelMatch = /^jhs-(\d+)$/i.exec(String(lesson.levelId || ''));
     const levelLabel = levelMatch ? 'JHS ' + levelMatch[1] : String(lesson.levelId || 'LEVEL').replace(/-/g, ' ').toUpperCase();
     const subjectLabel = String(lesson.subjectId || 'SUBJECT').replace(/-/g, ' ').toUpperCase();
     header.appendChild(element(documentRef, 'p', 'notes-reader-eyebrow',
@@ -216,7 +216,7 @@
       const selected = sections[currentIndex];
       position.textContent = 'Reading position · section ' + (currentIndex + 1) + ' of ' + sections.length;
       progress.setAttribute('aria-valuenow', String(currentIndex + 1));
-      tocList.children.forEach((item, itemIndex) => {
+      Array.from(tocList.children).forEach((item, itemIndex) => {
         const link = item.children && item.children[0];
         if (link) link.setAttribute('aria-current', String(itemIndex === currentIndex ? 'location' : 'false'));
       });
