@@ -58,9 +58,6 @@ jobs:
             node --check "$file"
           done
 
-      - name: Run Notes foundation contract tests
-        run: node --test tests/notes/*.test.js
-
       - name: Check Cloudflare Worker module syntax
         run: node --input-type=module --check < workers/gems-api/src/index.js
 
@@ -74,6 +71,9 @@ jobs:
 
       - name: Check bug-report privacy and idempotency guardrails
         run: node .github/scripts/bug-report-guardrails.cjs
+
+      - name: Run Notes foundation contract tests
+        run: node --test tests/notes/*.test.js
 
   firestore-rules:
     name: Bug report Firestore authorization tests
