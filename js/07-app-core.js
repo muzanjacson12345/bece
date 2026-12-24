@@ -832,6 +832,18 @@ function renderNotesDashboard() {
     selectSubject(subjectId) {
       window.BECE?.NotesStorage?.writePreference('selected-subject', subjectId);
       renderNotesDashboard();
+    },
+    openSubject(subjectId, levelId) {
+      if (subjectId !== 'mathematics' || levelId !== 'jhs-1') return;
+      const curriculumView = window.BECE?.NotesCurriculumView;
+      const curriculum = window.BECE?.NotesMathCurriculum?.getJhs1?.();
+      if (!curriculumView || !curriculum) {
+        renderNotesDashboard();
+        return;
+      }
+      curriculumView.renderCurriculumView($('notes-content'), curriculum, {
+        onBack: renderNotesDashboard
+      });
     }
   });
 }
