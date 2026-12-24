@@ -178,3 +178,111 @@
     transition-duration: .01ms !important;
   }
 }
+
+.notes-dashboard-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.notes-dashboard-main { min-width: 0; }
+.notes-subject-card[data-selected="true"] {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+.notes-subject-select {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.notes-subject-select:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 5px;
+  border-radius: 9px;
+}
+.notes-subject-mark {
+  display: grid;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 13px;
+  background: var(--accent-soft);
+  color: var(--primary);
+  font-size: 21px;
+}
+.notes-subject-title {
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.notes-subject-status {
+  justify-self: start;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 750;
+}
+.notes-subject-overview {
+  display: grid;
+  align-content: start;
+  gap: 13px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.notes-current-heading {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.notes-empty-state {
+  display: grid;
+  gap: 9px;
+  padding: 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 15px;
+  background: var(--surface-2);
+}
+.notes-empty-state h3,
+.notes-empty-state p { margin: 0; }
+.notes-empty-state h3 {
+  font-size: 16px;
+  line-height: 1.35;
+}
+.notes-empty-state p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+@media (min-width: 980px) {
+  .notes-dashboard-layout {
+    grid-template-columns: minmax(0, 1.55fr) minmax(260px, .8fr);
+    gap: 18px;
+  }
+  .notes-subject-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .notes-subject-overview {
+    position: sticky;
+    top: 16px;
+  }
+}
