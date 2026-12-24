@@ -15,6 +15,10 @@ function requireNotesCore() {
   return notesCore;
 }
 
+test.beforeEach(() => {
+  if (notesCore) notesCore.destroy();
+});
+
 test('Notes initialization is safe to call repeatedly', () => {
   const api = requireNotesCore();
   const first = api.init({});
