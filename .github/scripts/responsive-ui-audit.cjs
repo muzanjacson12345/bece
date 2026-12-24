@@ -856,22 +856,18 @@ async function main() {
               if (!heading.trim()) report.failures.push(`${viewport.name}/notes: subject heading is empty`);
             }
 
-            for (const level of ['all', 'jhs1', 'jhs2', 'jhs3']) {
-              const filter = page.locator(`.notes-level-picker [data-level="${level}"]`);
-              await filter.click();
-              if (await filter.getAttribute('aria-pressed') !== 'true') {
-                report.failures.push(`${viewport.name}/notes: ${level} filter does not become selected`);
+            const levelSelect = page.locator('#notes-content .notes-level-select');
+            for (const level of ['jhs-1', 'jhs-2', 'jhs-3']) {
+              await levelSelect.selectOption(level);
+              if (await levelSelect.inputValue() !== level) {
+                report.failures.push(`${viewport.name}/notes: ${level} is not selected in the dashboard level control`);
               }
             }
-            await page.locator('#note-search').fill('old revision topic');
-            await page.waitForTimeout(220);
             if (await page.locator('#notes-sidebar .notes-topic-item').count() !== 0) {
-              report.failures.push(`${viewport.name}/notes: retired notes are still searchable`);
+              report.failures.push(`${viewport.name}/notes: legacy topic records remain in the new dashboard`);
             }
-            await page.locator('#note-search').fill('');
-            await page.waitForTimeout(220);
             if (await page.locator('#note-reader').isVisible()) {
-              report.failures.push(`${viewport.name}/notes: the reader opens without a selected topic`);
+              report.failures.push(`${viewport.name}/notes: the reader opens without a published lesson`);
             }
             const layout = await page.locator('.notes-subject-grid').evaluate(node => {
               const style = getComputedStyle(node);
