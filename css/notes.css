@@ -226,7 +226,8 @@
   font-size: 17px;
   font-weight: 800;
   line-height: 1.3;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 .notes-subject-status {
   justify-self: start;
