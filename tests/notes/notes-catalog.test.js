@@ -47,3 +47,134 @@ test('catalogue lookup returns null for an unknown subject', () => {
   const api = requireCatalogueApi();
   assert.equal(api.getSubjectById(emptyCatalogue, 'not-a-subject'), null);
 });
+
+
+function subject(overrides = {}) {
+  return {
+    id: 'mathematics',
+    title: 'Mathematics',
+    shortTitle: 'Maths',
+    icon: 'calculator',
+    levels: [],
+    ...overrides
+  };
+}
+
+function level(overrides = {}) {
+  return { id: 'jhs-1', title: 'JHS 1', strands: [], ...overrides };
+}
+
+function strand(overrides = {}) {
+  return { id: 'number', title: 'Number', ...overrides };
+}
+
+test('catalogue validator requires the versioned top-level contract', () => {
+  const api = requireCatalogueApi();
+  for (const invalid of [
+    null,
+    {},
+    { schemaVersion: 1, catalogueVersion: 'missing-subjects' },
+    { schemaVersion: 1, catalogueVersion: '', subjects: [] },
+    { schemaVersion: 1, catalogueVersion: 'wrong-subject-type', subjects: {} }
+  ]) {
+    const result = api.validateCatalogue(invalid);
+    assert.equal(result.valid, false);
+    assert.ok(result.errors.length > 0);
+  }
+});
+
+test('catalogue validator rejects non-trimmed or blank display titles', () => {
+  const api = requireCatalogueApi();
+  const result = api.validateCatalogue({
+    schemaVersion: 1,
+    catalogueVersion: 'bad-title',
+    subjects: [subject({ title: ' Mathematics ' })]
+  });
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(issue => String(issue.path).includes('title')));
+});
+
+test('catalogue validator enforces stable slug identifiers at each hierarchy level', () => {
+  const api = requireCatalogueApi();
+  const result = api.validateCatalogue({
+    schemaVersion: 1,
+    catalogueVersion: 'bad-ids',
+    subjects: [subject({
+      id: 'Mathematics!',
+      levels: [level({
+        id: 'JHS 1',
+        strands: [strand({ id: 'Number & Algebra' })]
+      })]
+    })]
+  });
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(issue => String(issue.path).includes('id')));
+});
+
+test('catalogue validator rejects duplicate level identifiers within a subject', () => {
+  const api = requireCatalogueApi();
+  const result = api.validateCatalogue({
+    schemaVersion: 1,
+    catalogueVersion: 'duplicate-levels',
+    subjects: [subject({
+      levels: [level(), level({ title: 'JHS One duplicate' })]
+    })]
+  });
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(issue => String(issue.path).includes('levels')));
+});
+
+test('catalogue validator rejects duplicate strand identifiers within a level', () => {
+  const api = requireCatalogueApi();
+  const result = api.validateCatalogue({
+    schemaVersion: 1,
+    catalogueVersion: 'duplicate-strands',
+    subjects: [subject({
+      levels: [level({
+        strands: [strand(), strand({ title: 'Number copy' })]
+      })]
+    })]
+  });
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(issue => String(issue.path).includes('strands')));
+});
+
+test('catalogue validator accepts the same level and strand identifiers in separate scopes', () => {
+  const api = requireCatalogueApi();
+  const result = api.validateCatalogue({
+    schemaVersion: 1,
+    catalogueVersion: 'scoped-identifiers',
+    subjects: [
+      subject({ id: 'mathematics', levels: [level({ strands: [strand()] })] }),
+      subject({ id: 'integrated-science', title: 'Integrated Science', shortTitle: 'Science', icon: 'flask',
+        levels: [level({ strands: [strand()] })] })
+    ]
+  });
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.errors, []);
+});
+
+test('catalogue lookup safely returns null for unknown subjects and levels', () => {
+  const api = requireCatalogueApi();
+  assert.equal(api.getSubjectById(emptyCatalogue, 'unknown'), null);
+  assert.equal(api.getLevelById(subject(), 'unknown'), null);
+});
+
+test('catalogue lookup returns the matching subject and level by stable ID', () => {
+  const api = requireCatalogueApi();
+  const catalogue = {
+    schemaVersion: 1,
+    catalogueVersion: 'lookup-fixture',
+    subjects: [subject({ levels: [level()] })]
+  };
+  assert.equal(api.getSubjectById(catalogue, 'mathematics').title, 'Mathematics');
+  assert.equal(api.getLevelById(catalogue.subjects[0], 'jhs-1').title, 'JHS 1');
+});
+
+test('getCatalogue returns the explicitly empty catalogue without mutating it', () => {
+  const api = requireCatalogueApi();
+  const catalogue = api.getCatalogue();
+  assert.deepEqual(catalogue, emptyCatalogue);
+  assert.equal(catalogue.subjects.length, 0);
+  assert.ok(Object.isFrozen(catalogue));
+});
