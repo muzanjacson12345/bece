@@ -180,3 +180,26 @@ test('getCatalogue returns the explicitly empty catalogue without mutating it', 
   assert.deepEqual(api.validateCatalogue(catalogue), { valid: true, errors: [] });
   assert.ok(Object.isFrozen(catalogue));
 });
+
+
+test('catalogue validator rejects malformed nested records without throwing', () => {
+  const api = requireCatalogueApi();
+  const result = api.validateCatalogue({
+    schemaVersion: 1,
+    catalogueVersion: 'malformed-nested',
+    subjects: [subject({ levels: [null, level({ strands: [null] })] })]
+  });
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(issue => String(issue.path).includes('levels[0]')));
+  assert.ok(result.errors.some(issue => String(issue.path).includes('strands[0]')));
+});
+
+test('catalogue validator permits omitted optional subject metadata', () => {
+  const api = requireCatalogueApi();
+  const result = api.validateCatalogue({
+    schemaVersion: 1,
+    catalogueVersion: 'optional-metadata',
+    subjects: [subject({ shortTitle: undefined, icon: undefined })]
+  });
+  assert.deepEqual(result, { valid: true, errors: [] });
+});
