@@ -14,6 +14,7 @@
   const FONT_SIZES = new Set(['small', 'normal', 'large', 'extra-large']);
   const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
   const ANNOTATION_LIMIT = 1200;
+  const RESERVED_IDS = new Set(['constructor', 'prototype']);
   const memory = new Map();
 
   function fallbackStorage() {
@@ -36,7 +37,7 @@
   }
 
   function validId(value) {
-    return typeof value === 'string' && ID_PATTERN.test(value);
+    return typeof value === 'string' && ID_PATTERN.test(value) && !RESERVED_IDS.has(value);
   }
 
   function safeRead(storage, key, fallback) {
