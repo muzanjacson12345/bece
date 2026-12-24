@@ -2293,9 +2293,12 @@ const Notes = {
   },
   scrollToReader() {
     const reader = $('note-reader');
-    const top = reader.getBoundingClientRect().top + window.scrollY - (document.getElementById('site-nav').offsetHeight + 12);
+    const nav = document.getElementById('site-nav');
+    const title = $('note-header-title');
+    if (!reader || !nav || !title) return;
+    const top = reader.getBoundingClientRect().top + window.scrollY - (nav.offsetHeight + 12);
     if (window.scrollY > top || window.innerWidth < 760) window.scrollTo({ top, behavior: reducedMotion() ? 'auto' : 'smooth' });
-    $('note-header-title').focus({ preventScroll: true });
+    title.focus({ preventScroll: true });
   },
   applyFont() {
     document.body.dataset.font = this.font;
@@ -2340,17 +2343,21 @@ $('note-prev-btn').addEventListener('click', () => Notes.step(-1));
 $('note-next-btn').addEventListener('click', () => Notes.step(1));
 $('note-studied').addEventListener('click', () => Notes.toggleStudied());
 document.querySelector('[data-action="notes-practise"]').addEventListener('click', () => Setup.open(Notes.sub));
-// Reading progress bar for the open note.
+// Legacy reading progress applies only while the legacy note-reader is mounted.
+// The new Notes platform renders its own reader and must not query these retired IDs.
 let progressFrame = 0;
 window.addEventListener('scroll', () => {
   if (currentScreen !== 'notes' || progressFrame) return;
+  if (!$('note-reader') || !$('reading-progress')) return;
   progressFrame = requestAnimationFrame(() => {
     progressFrame = 0;
     const reader = $('note-reader');
+    const progress = $('reading-progress');
+    if (currentScreen !== 'notes' || !reader || !progress) return;
     const rect = reader.getBoundingClientRect();
     const total = rect.height - window.innerHeight * 0.6;
     const pct = total > 0 ? Math.min(1, Math.max(0, -rect.top / total)) : 0;
-    $('reading-progress').style.transform = `scaleX(${pct})`;
+    progress.style.transform = `scaleX(${pct})`;
   });
 }, { passive: true });
 
