@@ -120,3 +120,52 @@ test('invalid navigation models render a safe unavailable state', () => {
   assert.ok(nodes.some(node => node.getAttribute?.('role') === 'status'));
   assert.ok(nodes.some(node => /unavailable/i.test(node.textContent)));
 });
+
+
+test('curriculum view renders nested published topics and only opens validated lessons', () => {
+  const { root } = makeDom();
+  let opened = null;
+  const curriculum = {
+    valid: true,
+    sourceReferences: [],
+    strands: [
+      {
+        id: 'number',
+        title: 'Number',
+        subStrands: [{
+          id: 'numeration',
+          title: 'Number and Numeration Systems',
+          topics: [{
+            id: 'place-value',
+            title: 'Place Value',
+            publicationState: 'published',
+            lessonId: 'place-value-lesson',
+            lessons: [],
+            subtopics: [{
+              id: 'large-numbers',
+              title: 'Large Numbers',
+              lessons: [{
+                lessonId: 'place-value-lesson',
+                title: 'Place Value and Large Numbers',
+                openable: true
+              }]
+            }]
+          }]
+        }]
+      },
+      { id: 'algebra', title: 'Algebra', subStrands: [] },
+      { id: 'geometry', title: 'Geometry and Measurement', subStrands: [] },
+      { id: 'data', title: 'Handling Data', subStrands: [] }
+    ]
+  };
+  requireView().renderCurriculumView(root, curriculum, {
+    openLesson(lessonId) { opened = lessonId; }
+  });
+  const nodes = flatten(root.children[0]);
+  assert.ok(nodes.some(node => node.className === 'notes-curriculum-topic-title' && node.textContent === 'Place Value'));
+  assert.ok(nodes.some(node => node.className === 'notes-curriculum-subtopic-title' && node.textContent === 'Large Numbers'));
+  const open = nodes.find(node => node.getAttribute?.('data-action') === 'open-lesson');
+  assert.ok(open);
+  open.click();
+  assert.equal(opened, 'place-value-lesson');
+});
