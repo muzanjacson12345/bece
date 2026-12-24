@@ -171,14 +171,22 @@ test('catalogue lookup returns the matching subject and level by stable ID', () 
   assert.equal(api.getLevelById(catalogue.subjects[0], 'jhs-1').title, 'JHS 1');
 });
 
-test('getCatalogue returns the explicitly empty catalogue without mutating it', () => {
+test('getCatalogue returns only the eight approved subject shells and three JHS levels', () => {
   const api = requireCatalogueApi();
   const catalogue = api.getCatalogue();
   assert.equal(catalogue.schemaVersion, 1);
   assert.equal(typeof catalogue.catalogueVersion, 'string');
-  assert.equal(catalogue.subjects.length, 0);
+  assert.deepEqual(catalogue.subjects.map(item => item.id), [
+    'mathematics', 'integrated-science', 'ict', 'french',
+    'creative-arts', 'rme', 'social-studies', 'career-technology'
+  ]);
+  catalogue.subjects.forEach(item => {
+    assert.deepEqual(item.levels.map(level => level.id), ['jhs-1', 'jhs-2', 'jhs-3']);
+    item.levels.forEach(level => assert.deepEqual(level.strands, []));
+  });
   assert.deepEqual(api.validateCatalogue(catalogue), { valid: true, errors: [] });
   assert.ok(Object.isFrozen(catalogue));
+  assert.ok(Object.isFrozen(catalogue.subjects));
 });
 
 
