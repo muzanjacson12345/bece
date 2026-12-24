@@ -812,6 +812,25 @@ function navigate(screen, { replace = false } = {}) {
   setHash(hash, replace);
   if (replace) render(screen); else onRouteChange();
 }
+function renderNotesDashboard() {
+  const dashboard = window.BECE?.NotesDashboard;
+  const catalogue = window.BECE?.NotesCatalog?.getCatalogue();
+  if (!dashboard || !catalogue) {
+    Notes.enter();
+    return;
+  }
+  const preferences = {
+    selectedLevelId: window.BECE?.NotesStorage?.readPreference('selected-level', 'jhs-1') || 'jhs-1'
+  };
+  const model = dashboard.buildDashboardModel(catalogue, preferences, {});
+  dashboard.renderDashboard($('notes-content'), model, {
+    selectLevel(levelId) {
+      window.BECE?.NotesStorage?.writePreference('selected-level', levelId);
+      renderNotesDashboard();
+    }
+  });
+}
+
 async function onRouteChange() {
   const target = routeFromHash();
   if (!target) { if (!currentScreen) render('home'); return; }
@@ -853,9 +872,7 @@ function render(screen) {
   });
   currentScreen = screen;
   if (screen === 'home') Home.render();
-  if (currentScreen !== 'notes' && screen !== 'notes') {
-    window.BECE?.Notes?.onRouteChange({ route: screen });
-  }
+  if (screen !== 'notes') window.BECE?.Notes?.onRouteChange({ route: screen });
   if (screen === 'notes') {
     const essayView = /(?:[?&])view=essays(?:&|$)/.test(currentHash()) || /^#\/essays(?:[?#]|$)/.test(currentHash());
     $('notes-content').hidden = essayView;
@@ -867,7 +884,7 @@ function render(screen) {
     // Switch the visible panel before running either renderer, so a renderer error
     // can never leave the selected panel showing the previous panel.
     if (essayView) Essays.enter();
-    else Notes.enter();
+    else renderNotesDashboard();
   }
   if (screen === 'setup') Setup.enter();
   if (screen === 'shop') window.Shop?.selectTab(currentHash().startsWith('#/gemshop') ? 'gems' : 'coins');
@@ -901,7 +918,7 @@ document.addEventListener('click', event => {
   window.BECE?.Notes?.onRouteChange({ route: 'notes', view: essayView ? 'essays' : 'notes' });
   if (!essayView) window.BECE?.Notes?.mount($('notes-content'), { route: 'notes', view: 'notes' });
   if (essayView) Essays.enter();
-  else Notes.enter();
+  else renderNotesDashboard();
 });
 
 // Give the protected staff destination its own capture-phase route handler.
