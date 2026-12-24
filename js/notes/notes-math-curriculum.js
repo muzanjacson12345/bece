@@ -15,11 +15,6 @@
     url: 'https://nacca.gov.gh/wp-content/uploads/2023/06/MATHEMATICS.pdf'
   });
 
-  const CURRICULUM_REFERENCES = Object.freeze({
-    contentStandard: 'B7.1.1.1',
-    indicators: Object.freeze(['B7.1.1.1.1'])
-  });
-
   function deepFreeze(value) {
     if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
     Object.keys(value).forEach(key => deepFreeze(value[key]));
@@ -32,6 +27,8 @@
       title,
       sourceOrder: number,
       availability: 'in-preparation',
+      sourceAuditStatus: 'not-started',
+      verifiedCurriculumReferences: [],
       topics: []
     };
   }
@@ -51,17 +48,14 @@
             id: 'number-and-numeration-systems',
             title: 'Number and Numeration Systems',
             sourceOrder: 1,
-            availability: 'partially-published',
-            topics: [
-              {
-                id: 'place-value-and-large-numbers',
-                title: 'Place Value and Large Numbers',
-                sourceOrder: 1,
-                publicationState: 'published',
-                lessonId: 'math-jhs1-place-value-large-numbers',
-                curriculumReferences: CURRICULUM_REFERENCES
-              }
-            ]
+            availability: 'in-preparation',
+            sourceAuditStatus: 'in-progress',
+            verifiedCurriculumReferences: [{
+              contentStandard: 'B7.1.1.1',
+              indicators: ['B7.1.1.1.1'],
+              sourcePage: 3
+            }],
+            topics: []
           },
           subStrand('number-operations', 'Number Operations', 2),
           subStrand('fractions-decimals-and-percentages', 'Fractions, Decimals and Percentages', 3),
@@ -114,7 +108,7 @@
     curriculum.strands.forEach(strand => {
       (Array.isArray(strand.subStrands) ? strand.subStrands : []).forEach(sub => {
         (Array.isArray(sub.topics) ? sub.topics : []).forEach(topic => {
-          if (topic && topic.publicationState === 'published') {
+          if (topic && topic.publicationState === 'published' && topic.lessonId) {
             published.push({
               strandId: strand.id,
               strandTitle: strand.title,
