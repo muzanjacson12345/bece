@@ -55,6 +55,11 @@
               indicators: ['B7.1.1.1.1'],
               sourcePage: 3
             }],
+            draftPreview: {
+              title: 'Place Value and Large Numbers',
+              lessonId: 'math-jhs1-place-value-large-numbers',
+              status: 'draft'
+            },
             topics: []
           },
           subStrand('number-operations', 'Number Operations', 2),
