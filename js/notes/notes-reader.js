@@ -99,22 +99,25 @@
     const back = clickButton(documentRef, '← Curriculum', 'back', () => {
       if (typeof actions.onBack === 'function') actions.onBack();
     }, 'notes-reader-back');
-    back.setAttribute('aria-label', 'Back to Mathematics curriculum');
+    back.setAttribute('aria-label', 'Back to curriculum');
     topbar.appendChild(back);
 
     const controls = element(documentRef, 'div', 'notes-reader-controls');
     const fontGroup = element(documentRef, 'div', 'notes-reader-font-controls');
+    const fontButtons = [];
     fontGroup.setAttribute('role', 'group');
     fontGroup.setAttribute('aria-label', 'Reading text size');
     FONT_SIZES.forEach(size => {
       const labels = { small: 'A−', normal: 'A', large: 'A+', 'extra-large': 'A++' };
       const control = clickButton(documentRef, labels[size], 'font-size', () => {
         page.setAttribute('data-font-size', size);
+        fontButtons.forEach(button => button.setAttribute('aria-pressed', String(button.getAttribute('data-font-size') === size)));
         if (typeof actions.onFontSizeChange === 'function') actions.onFontSizeChange(size);
       }, 'notes-reader-font-button');
       control.setAttribute('data-font-size', size);
       control.setAttribute('aria-label', 'Set text size: ' + size.replace('-', ' '));
       control.setAttribute('aria-pressed', String(size === fontSize));
+      fontButtons.push(control);
       fontGroup.appendChild(control);
     });
     const bookmark = clickButton(
@@ -144,8 +147,11 @@
     }
 
     const header = element(documentRef, 'header', 'notes-reader-header');
+    const levelMatch = /^jhs-(\\d+)$/i.exec(String(lesson.levelId || ''));
+    const levelLabel = levelMatch ? 'JHS ' + levelMatch[1] : String(lesson.levelId || 'LEVEL').replace(/-/g, ' ').toUpperCase();
+    const subjectLabel = String(lesson.subjectId || 'SUBJECT').replace(/-/g, ' ').toUpperCase();
     header.appendChild(element(documentRef, 'p', 'notes-reader-eyebrow',
-      'JHS 1 · MATHEMATICS · ' + (lesson.curriculumReferences[0]?.contentStandard || 'CURRICULUM REVIEW')));
+      levelLabel + ' · ' + subjectLabel + ' · ' + (lesson.curriculumReferences[0]?.contentStandard || 'CURRICULUM REVIEW')));
     header.appendChild(element(documentRef, 'h1', 'notes-reader-title', lesson.title));
     header.appendChild(element(documentRef, 'p', 'notes-reader-summary', lesson.summary));
     if (Number.isInteger(lesson.estimatedMinutes)) {
@@ -161,6 +167,31 @@
       header.appendChild(outcomes);
     }
     page.appendChild(header);
+
+    const references = element(documentRef, 'details', 'notes-reader-references');
+    references.appendChild(element(documentRef, 'summary', '', 'Curriculum and source references'));
+    const referenceList = element(documentRef, 'ul', 'notes-reader-reference-list');
+    (Array.isArray(lesson.curriculumReferences) ? lesson.curriculumReferences : []).forEach(reference => {
+      const indicators = Array.isArray(reference.indicators) ? reference.indicators.join(', ') : '';
+      const pageLabel = Number.isInteger(reference.sourcePage) ? ' · NaCCA p. ' + reference.sourcePage : '';
+      referenceList.appendChild(element(documentRef, 'li', '', reference.contentStandard + ' · ' + indicators + pageLabel));
+    });
+    (Array.isArray(lesson.sourceReferences) ? lesson.sourceReferences : []).forEach(reference => {
+      const item = element(documentRef, 'li', '');
+      item.appendChild(element(documentRef, 'span', '', [
+        reference.issuer, reference.document, reference.edition
+      ].filter(Boolean).join(' · ')));
+      if (typeof reference.url === 'string' && /^https:\/\//i.test(reference.url)) {
+        const link = element(documentRef, 'a', '', reference.url);
+        link.setAttribute('href', reference.url);
+        link.setAttribute('target', '_blank');
+        link.setAttribute('rel', 'noopener noreferrer');
+        item.appendChild(link);
+      }
+      referenceList.appendChild(item);
+    });
+    references.appendChild(referenceList);
+    page.appendChild(references);
 
     const navigation = element(documentRef, 'nav', 'notes-reader-outline');
     navigation.setAttribute('aria-label', 'Lesson contents');
@@ -216,7 +247,6 @@
 
     const body = element(documentRef, 'div', 'notes-reader-body');
     const sectionNodes = new Map();
-    let globalSectionIndex = 0;
     lesson.parts.forEach((part, partIndex) => {
       if (!part || !Array.isArray(part.sections)) return;
       const partNode = element(documentRef, 'section', 'notes-reader-part');
@@ -235,7 +265,7 @@
           : [];
         rendered.forEach(node => sectionNode.appendChild(node));
 
-        const annotation = annotationFor(savedState, section.id);
+        let annotation = annotationFor(savedState, section.id);
         const annotationPanel = element(documentRef, 'div', 'notes-reader-annotation');
         const label = element(documentRef, 'label', '', 'My note for this section');
         const input = element(documentRef, 'textarea', 'notes-reader-annotation-input');
@@ -248,40 +278,62 @@
         status.setAttribute('role', 'status');
         label.appendChild(input);
         const actionsNode = element(documentRef, 'div', 'notes-reader-annotation-actions');
+        let removeButton = null;
+        const removeAnnotation = () => {
+          const result = typeof actions.onAnnotationRemove === 'function'
+            ? actions.onAnnotationRemove(lesson.id, section.id)
+            : { saved: false };
+          if (result && result.saved === false) {
+            status.textContent = 'This note could not be removed.';
+            return;
+          }
+          if (savedState.annotations && typeof savedState.annotations === 'object') {
+            delete savedState.annotations[section.id];
+          }
+          annotation = null;
+          input.value = '';
+          status.textContent = 'Local note removed.';
+          actionsNode.replaceChildren(save);
+          removeButton = null;
+        };
+        const showRemoveButton = () => {
+          if (removeButton) return;
+          removeButton = clickButton(documentRef, 'Remove note', 'annotation-remove', removeAnnotation,
+            'notes-reader-annotation-remove');
+          removeButton.setAttribute('data-section-id', section.id);
+          removeButton.setAttribute('data-annotation-action', 'remove');
+          actionsNode.appendChild(removeButton);
+        };
         const save = clickButton(documentRef, 'Save note', 'annotation-save', () => {
+          const text = typeof input.value === 'string' ? input.value.trim() : '';
+          if (!text) {
+            status.textContent = 'Write a note before saving it.';
+            return;
+          }
           if (typeof actions.onAnnotationSave !== 'function') {
             status.textContent = 'Local note storage is unavailable.';
             return;
           }
-          const result = actions.onAnnotationSave(lesson.id, section.id, input.value);
+          const result = actions.onAnnotationSave(lesson.id, section.id, text);
           if (result && result.saved === false) {
             status.textContent = 'This note could not be saved. Check its length and try again.';
           } else {
+            savedState.annotations = savedState.annotations || {};
+            savedState.annotations[section.id] = { text };
+            annotation = { text };
+            input.value = text;
             status.textContent = 'Note saved locally on this device.';
+            showRemoveButton();
           }
         }, 'notes-reader-annotation-save');
         save.setAttribute('data-section-id', section.id);
         save.setAttribute('data-annotation-action', 'save');
         actionsNode.appendChild(save);
-        if (annotation) {
-          const remove = clickButton(documentRef, 'Remove note', 'annotation-remove', () => {
-            const result = typeof actions.onAnnotationRemove === 'function'
-              ? actions.onAnnotationRemove(lesson.id, section.id)
-              : { saved: false };
-            status.textContent = result && result.saved === false
-              ? 'This note could not be removed.'
-              : 'Local note removed.';
-            input.value = '';
-          }, 'notes-reader-annotation-remove');
-          remove.setAttribute('data-section-id', section.id);
-          remove.setAttribute('data-annotation-action', 'remove');
-          actionsNode.appendChild(remove);
-        }
+        if (annotation) showRemoveButton();
         annotationPanel.append(label, actionsNode, status);
         sectionNode.appendChild(annotationPanel);
         partNode.appendChild(sectionNode);
         sectionNodes.set(section.id, sectionNode);
-        globalSectionIndex += 1;
       });
       body.appendChild(partNode);
     });
