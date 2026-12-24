@@ -157,7 +157,7 @@
             addError(errors, path + '.attributes.' + name, 'Unsupported MathML attribute.');
             return;
           }
-          checkString(node.attributes[name], path + '.attributes.' + name, errors, { max: 80 });
+          checkString(node.attributes[name], path + '.attributes.' + name, errors, { max: 80, pattern: /^[A-Za-z0-9\\s.,%+\\-]+$/ });
         });
       }
     }
@@ -355,7 +355,7 @@
     } else {
       const sectionIds = new Set();
       const blockIds = new Set();
-      const state = { textLength: lesson.title.length + lesson.summary.length, blocks: 0 };
+      const state = {\n        textLength: (typeof lesson.title === 'string' ? lesson.title.length : 0) +\n          (typeof lesson.summary === 'string' ? lesson.summary.length : 0),\n        blocks: 0\n      };
       lesson.sections.forEach((section, index) => {
         const path = 'sections[' + index + ']';
         if (!isRecord(section)) {
