@@ -157,7 +157,7 @@
             addError(errors, path + '.attributes.' + name, 'Unsupported MathML attribute.');
             return;
           }
-          checkString(node.attributes[name], path + '.attributes.' + name, errors, { max: 80, pattern: /^[A-Za-z0-9\\s.,%+\\-]+$/ });
+          checkString(node.attributes[name], path + '.attributes.' + name, errors, { max: 80, pattern: /^[A-Za-z0-9\s.,%+-]+$/ });
         });
       }
     }
