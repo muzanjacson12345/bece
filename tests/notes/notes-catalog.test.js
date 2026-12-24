@@ -237,14 +237,19 @@ test('getCatalogue exposes only the verified JHS 1 Mathematics curriculum map', 
 });
 
 
-test('Maths curriculum script loads before the catalogue and is included in the versioned offline shell', () => {
+test('Maths curriculum and content validator load in order and are included in the offline shell', () => {
   const index = fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8');
   const serviceWorker = fs.readFileSync(path.join(__dirname, '../../sw.js'), 'utf8');
   const mathScript = index.indexOf('<script src="js/notes/notes-math-curriculum.js"></script>');
+  const validationScript = index.indexOf('<script src="js/notes/notes-content-validation.js"></script>');
   const catalogueScript = index.indexOf('<script src="js/notes/notes-catalog.js"></script>');
+  const coreScript = index.indexOf('<script src="js/notes/notes-core.js"></script>');
   assert.ok(mathScript >= 0, 'the Maths curriculum module must be loaded by the app shell');
+  assert.ok(validationScript > mathScript, 'the content validator must load after its curriculum dependency');
   assert.ok(catalogueScript > mathScript, 'the Maths curriculum must load before the catalogue');
+  assert.ok(coreScript > validationScript, 'the content validator must load before Notes core');
   assert.match(serviceWorker, /const CACHE = 'bece-v179';/);
   assert.match(serviceWorker, /'\.\/js\/notes\/notes-math-curriculum\.js'/);
+  assert.match(serviceWorker, /'\.\/js\/notes\/notes-content-validation\.js'/);
   assert.match(serviceWorker, /ks\.filter\(k => k !== CACHE\)/);
 });
