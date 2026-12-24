@@ -17,7 +17,7 @@ test('typed content renderer loads after validation and is included in the versi
   assert.ok(rendererScript > validatorScript, 'the typed renderer must load after lesson validation');
   assert.ok(readerScript > rendererScript, 'the reader must load after the typed renderer');
   assert.ok(notesCoreScript > readerScript, 'the reader must load before Notes integration');
-  assert.match(serviceWorker, /const CACHE = 'bece-v185';/);
+  assert.match(serviceWorker, /const CACHE = 'bece-v186';/);
   assert.match(serviceWorker, /'\.\/js\/notes\/notes-content-renderer\.js'/);
   assert.match(serviceWorker, /'\.\/js\/notes\/notes-reader-state\.js'/);
   assert.match(serviceWorker, /'\.\/js\/notes\/notes-reader\.js'/);
