@@ -15,7 +15,7 @@ test('typed content renderer loads after validation and is included in the versi
   assert.ok(validatorScript >= 0, 'the lesson validator must load in the app shell');
   assert.ok(rendererScript > validatorScript, 'the typed renderer must load after lesson validation');
   assert.ok(notesCoreScript > rendererScript, 'the renderer must load before Notes integration');
-  assert.match(serviceWorker, /const CACHE = 'bece-v180';/);
+  assert.match(serviceWorker, /const CACHE = 'bece-v181';/);
   assert.match(serviceWorker, /'\.\/js\/notes\/notes-content-renderer\.js'/);
   assert.match(serviceWorker, /ks\.filter\(k => k !== CACHE\)/);
 });
