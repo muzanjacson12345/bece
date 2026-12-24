@@ -50,6 +50,9 @@ Do not seed the learner-facing catalogue with fake Mathematics lessons. The draf
 - `js/notes/notes-navigation.js`: new subject/level/strand/topic/subtopic navigation model.
 - `js/notes/notes-content-validation.js`: lesson, hierarchy, metadata, and typed-block validation.
 - `js/notes/notes-content-renderer.js`: safe DOM renderer for approved block types.
+- `js/notes/notes-reader.js`: full-screen reader renderer, TOC, reading progress, font controls, bookmarks, and local annotations.
+- `js/notes/notes-reader-state.js`: local-only reader state adapter built on the existing Notes storage boundary.
+- `js/notes/notes-curriculum-view.js`: source-backed Mathematics curriculum browser with an explicitly labelled draft-preview entry.
 - `js/notes/notes-math-curriculum.js`: source-backed JHS 1 Mathematics strand/sub-strand outline; no published topics.
 - `js/notes/notes-math-activities.js`: accessible, reusable Place Value Explorer and Quick Check adapters.
 - `js/notes/content/mathematics/jhs-1.js`: draft-only first Mathematics lesson package; not added to learner-facing catalogue.
@@ -90,6 +93,8 @@ MathML is restricted to a safe element/attribute allowlist, a maximum nesting de
 - `BECE.NotesNavigation.buildTree(catalogue, contentIndex, subjectId, levelId)`
 - `BECE.NotesContentValidation.validateLesson(lesson)`
 - `BECE.NotesContentRenderer.renderBlocks(document, blocks, options)`
+- `BECE.NotesReader.renderReader(root, lesson, state, actions)`
+- `BECE.NotesReaderState.createReaderStateApi()`
 - `BECE.NotesReader.mount(root, lesson, context, actions)`
 - `BECE.NotesReader.unmount(root)`
 
