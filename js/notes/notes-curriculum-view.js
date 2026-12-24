@@ -45,7 +45,7 @@
     );
     page.appendChild(header);
 
-    if (!curriculum || !Array.isArray(curriculum.strands) || curriculum.strands.length !== 4 ||
+    if (!curriculum || curriculum.valid === false || !Array.isArray(curriculum.strands) || curriculum.strands.length !== 4 ||
         curriculum.strands.some(strand => !strand || !Array.isArray(strand.subStrands))) {
       const fallback = element(documentRef, 'div', 'notes-curriculum-unavailable',
         'This curriculum is unavailable right now. Return to Notes and try again.');
