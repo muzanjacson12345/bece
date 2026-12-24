@@ -327,7 +327,7 @@
 
     checkKeys(lesson, [
       'schemaVersion', 'id', 'subjectId', 'levelId', 'title', 'summary',
-      'contentVersion', 'status', 'curriculumReferences', 'sourceReferences', 'sections'
+      'contentVersion', 'status', 'curriculumReferences', 'sourceReferences', 'parts'
     ], '$', errors);
 
     if (lesson.schemaVersion !== 1) addError(errors, 'schemaVersion', 'Only lesson schema version 1 is supported.');
@@ -350,9 +350,10 @@
       }
     }
 
-    if (!Array.isArray(lesson.sections) || lesson.sections.length > 100) {
-      addError(errors, 'sections', 'Sections must be an array of at most 100 sections.');
+    if (!Array.isArray(lesson.parts) || lesson.parts.length > 50) {
+      addError(errors, 'parts', 'Parts must be an array of at most 50 parts.');
     } else {
+      const partIds = new Set();
       const sectionIds = new Set();
       const blockIds = new Set();
       const state = {
@@ -360,30 +361,54 @@
           (typeof lesson.summary === 'string' ? lesson.summary.length : 0),
         blocks: 0
       };
-      lesson.sections.forEach((section, index) => {
-        const path = 'sections[' + index + ']';
-        if (!isRecord(section)) {
-          addError(errors, path, 'Sections must be objects.');
+      lesson.parts.forEach((part, partIndex) => {
+        const partPath = 'parts[' + partIndex + ']';
+        if (!isRecord(part)) {
+          addError(errors, partPath, 'Parts must be objects.');
           return;
         }
-        checkKeys(section, ['id', 'title', 'blocks'], path, errors);
-        checkId(section.id, path + '.id', errors);
-        if (typeof section.id === 'string' && ID_PATTERN.test(section.id)) {
-          if (sectionIds.has(section.id)) addError(errors, path + '.id', 'Section IDs must be unique within the lesson.');
-          sectionIds.add(section.id);
+        checkKeys(part, ['id', 'title', 'sections'], partPath, errors);
+        checkId(part.id, partPath + '.id', errors);
+        if (typeof part.id === 'string' && ID_PATTERN.test(part.id)) {
+          if (partIds.has(part.id)) addError(errors, partPath + '.id', 'Part IDs must be unique within the lesson.');
+          partIds.add(part.id);
         }
-        checkString(section.title, path + '.title', errors, { max: 180 });
-        if (!Array.isArray(section.blocks) || section.blocks.length > 200) {
-          addError(errors, path + '.blocks', 'Section blocks must be an array of at most 200 blocks.');
+        if (checkString(part.title, partPath + '.title', errors, { max: 180 })) {
+          state.textLength += part.title.length;
+        }
+        if (!Array.isArray(part.sections) || part.sections.length > 100) {
+          addError(errors, partPath + '.sections', 'Part sections must be an array of at most 100 sections.');
           return;
         }
-        section.blocks.forEach((block, blockIndex) => {
-          state.blocks += 1;
-          validateBlock(block, path + '.blocks[' + blockIndex + ']', errors, state, blockIds);
+        part.sections.forEach((section, sectionIndex) => {
+          const sectionPath = partPath + '.sections[' + sectionIndex + ']';
+          if (!isRecord(section)) {
+            addError(errors, sectionPath, 'Sections must be objects.');
+            return;
+          }
+          checkKeys(section, ['id', 'title', 'blocks'], sectionPath, errors);
+          checkId(section.id, sectionPath + '.id', errors);
+          if (typeof section.id === 'string' && ID_PATTERN.test(section.id)) {
+            if (sectionIds.has(section.id)) {
+              addError(errors, sectionPath + '.id', 'Section IDs must be unique within the lesson.');
+            }
+            sectionIds.add(section.id);
+          }
+          if (checkString(section.title, sectionPath + '.title', errors, { max: 180 })) {
+            state.textLength += section.title.length;
+          }
+          if (!Array.isArray(section.blocks) || section.blocks.length > 200) {
+            addError(errors, sectionPath + '.blocks', 'Section blocks must be an array of at most 200 blocks.');
+            return;
+          }
+          section.blocks.forEach((block, blockIndex) => {
+            state.blocks += 1;
+            validateBlock(block, sectionPath + '.blocks[' + blockIndex + ']', errors, state, blockIds);
+          });
         });
       });
       if (state.textLength > MAX_LESSON_TEXT) {
-        addError(errors, 'sections', 'Lesson text exceeds the maximum supported content length.');
+        addError(errors, 'parts', 'Lesson text exceeds the maximum supported content length.');
       }
     }
 
