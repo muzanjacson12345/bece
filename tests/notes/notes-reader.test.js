@@ -92,8 +92,8 @@ test('reader font-size controls, bookmark and back actions are interactive and l
 });
 
 test('reader section annotations can be saved and removed with visible status feedback', () => {
-  const { root } = makeDom(); const calls = [];
-  requireReader().renderReader(root, lessonFixture(), { annotations:[] }, {
+  const { root } = makeDom(); const calls = []; const state = { annotations:[] };
+  requireReader().renderReader(root, lessonFixture(), state, {
     onAnnotationSave(lessonId, sectionId, text) { calls.push(['save', lessonId, sectionId, text]); },
     onAnnotationRemove(lessonId, sectionId) { calls.push(['remove', lessonId, sectionId]); }
   });
@@ -104,11 +104,13 @@ test('reader section annotations can be saved and removed with visible status fe
   assert.deepEqual(calls[0], ['save','math-jhs1-place-value-large-numbers','powers-of-ten','Each place is ten times the one to its right.']);
   const status = find(root.children[0], node => node.getAttribute?.('data-annotation-status') === 'powers-of-ten');
   assert.match(status.textContent, /saved locally/i);
+  assert.deepEqual(state.annotations, [{ sectionId: 'powers-of-ten', text: 'Each place is ten times the one to its right.' }]);
   const remove = find(root.children[0], node => node.getAttribute?.('data-annotation-action') === 'remove' && node.getAttribute?.('data-section-id') === 'powers-of-ten');
   assert.ok(remove, 'a saved annotation should expose its remove control');
   remove.click();
   assert.deepEqual(calls[1], ['remove','math-jhs1-place-value-large-numbers','powers-of-ten']);
   assert.match(status.textContent, /removed locally/i);
+  assert.deepEqual(state.annotations, []);
   assert.equal(find(root.children[0], node => node.getAttribute?.('data-annotation-action') === 'remove' && node.getAttribute?.('data-section-id') === 'powers-of-ten'), null);
 });
 
