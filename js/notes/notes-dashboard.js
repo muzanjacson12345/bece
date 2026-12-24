@@ -33,24 +33,24 @@
 
   const LEGACY_SUBJECT_KEYS = Object.freeze({
     mathematics: 'maths',
-    integrated-science: 'integratedScience',
+    'integrated-science': 'integratedScience',
     ict: 'computing',
     french: 'french',
-    creative-arts: 'arts',
+    'creative-arts': 'arts',
     rme: 'rme',
-    social-studies: 'social',
-    career-technology: 'careerTechnology'
+    'social-studies': 'social',
+    'career-technology': 'careerTechnology'
   });
 
   const SUBJECT_GLYPHS = Object.freeze({
     mathematics: '∑',
-    integrated-science: '⚗',
+    'integrated-science': '⚗',
     ict: '⌨',
     french: '🇫🇷',
-    creative-arts: '🎨',
+    'creative-arts': '🎨',
     rme: '📖',
-    social-studies: '🌍',
-    career-technology: '🛠'
+    'social-studies': '🌍',
+    'career-technology': '🛠'
   });
 
   function validProgress(value) {
