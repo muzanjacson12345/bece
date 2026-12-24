@@ -566,7 +566,7 @@ assert.match(sw, /\.\/js\/notes\/notes-catalog\.js/);
 assert.match(sw, /\.\/js\/notes\/notes-state\.js/);
 assert.match(sw, /\.\/js\/notes\/notes-core\.js/);
 assert.match(sw, /\.\/js\/notes\/notes-dashboard\.js/);
-assert.match(sw, /ks\.filter\(k => k\.startsWith\('bece-v'\) && k !== CACHE/);
+assert.match(sw, /ks\.filter\(k => k !== CACHE/);
 assert.match(styles, /\.bug-project-cloud-details\s*\{[\s\S]*background:var\(--surface-2\)/);
 assert.match(styles, /\.bug-project-thumb\s*\{[\s\S]*object-fit:cover/);
 assert.match(styles, /\.bug-project-row-menu\[hidden\]\s*\{ display:none !important; \}/);
