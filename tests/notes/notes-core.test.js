@@ -36,3 +36,67 @@ test('Notes destroy is safe when called more than once', () => {
   assert.doesNotThrow(() => api.destroy());
   assert.doesNotThrow(() => api.destroy());
 });
+
+
+function makeFakeRoot() {
+  const listeners = new Map();
+  const root = {
+    children: [],
+    addCalls: [],
+    addEventListener(type, handler) {
+      this.addCalls.push({ type, handler });
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add(handler);
+    },
+    removeEventListener(type, handler) {
+      listeners.get(type)?.delete(handler);
+    },
+    replaceChildren(...children) {
+      this.children = [...children];
+    },
+    appendChild(child) {
+      this.children.push(child);
+      return child;
+    },
+    listeners
+  };
+  return root;
+}
+
+test('repeated mount does not duplicate rendered root content', () => {
+  const api = requireNotesCore();
+  const root = makeFakeRoot();
+  api.init({});
+  api.mount(root, { route: 'notes' });
+  const firstRenderCount = root.children.length;
+  assert.ok(firstRenderCount > 0, 'mount should render a root state');
+  api.mount(root, { route: 'notes' });
+  assert.equal(root.children.length, firstRenderCount);
+});
+
+test('mount and route changes do not register duplicate delegated handlers', () => {
+  const api = requireNotesCore();
+  const root = makeFakeRoot();
+  api.init({});
+  api.mount(root, { route: 'notes' });
+  api.mount(root, { route: 'notes', view: 'essays' });
+  api.onRouteChange({ route: 'notes' });
+  api.onRouteChange({ route: 'notes', view: 'essays' });
+  const clickRegistrations = root.addCalls.filter(entry => entry.type === 'click');
+  assert.equal(clickRegistrations.length, 1, 'Notes should register one delegated click handler per root');
+});
+
+test('destroy removes Notes-owned listeners but preserves unrelated root listeners', () => {
+  const api = requireNotesCore();
+  const root = makeFakeRoot();
+  const unrelatedHandler = () => {};
+  root.addEventListener('click', unrelatedHandler);
+  api.init({});
+  api.mount(root, { route: 'notes' });
+  const beforeDestroy = root.listeners.get('click');
+  assert.ok(beforeDestroy?.size > 1, 'the test root should contain unrelated and Notes-owned listeners');
+  api.destroy();
+  const afterDestroy = root.listeners.get('click');
+  assert.ok(afterDestroy?.has(unrelatedHandler), 'unrelated listener must remain registered');
+  assert.equal(afterDestroy?.size, 1, 'all Notes-owned listeners must be removed');
+});
