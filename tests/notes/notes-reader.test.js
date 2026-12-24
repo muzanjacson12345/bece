@@ -104,6 +104,12 @@ test('reader section annotations can be saved and removed with visible status fe
   assert.deepEqual(calls[0], ['save','math-jhs1-place-value-large-numbers','powers-of-ten','Each place is ten times the one to its right.']);
   const status = find(root.children[0], node => node.getAttribute?.('data-annotation-status') === 'powers-of-ten');
   assert.match(status.textContent, /saved locally/i);
+  const remove = find(root.children[0], node => node.getAttribute?.('data-annotation-action') === 'remove' && node.getAttribute?.('data-section-id') === 'powers-of-ten');
+  assert.ok(remove, 'a saved annotation should expose its remove control');
+  remove.click();
+  assert.deepEqual(calls[1], ['remove','math-jhs1-place-value-large-numbers','powers-of-ten']);
+  assert.match(status.textContent, /removed locally/i);
+  assert.equal(find(root.children[0], node => node.getAttribute?.('data-annotation-action') === 'remove' && node.getAttribute?.('data-section-id') === 'powers-of-ten'), null);
 });
 
 test('reader disables unavailable previous/next destinations and safely rejects invalid lessons', () => {
