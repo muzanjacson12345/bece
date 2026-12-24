@@ -436,3 +436,156 @@
     animation: none;
   }
 }
+
+
+/* Source-backed Mathematics curriculum browser */
+.notes-curriculum-page {
+  display: grid;
+  gap: 18px;
+  width: 100%;
+  max-width: 1040px;
+  min-width: 0;
+  margin-inline: auto;
+}
+.notes-curriculum-header {
+  display: grid;
+  justify-items: start;
+  gap: 9px;
+}
+.notes-curriculum-back {
+  min-height: 42px;
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 650;
+}
+.notes-curriculum-back:focus-visible,
+.notes-curriculum-lesson:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+.notes-curriculum-eyebrow {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+.notes-curriculum-title {
+  margin: 0;
+  font-size: clamp(24px, 5vw, 34px);
+  line-height: 1.15;
+  overflow-wrap: normal;
+}
+.notes-curriculum-intro,
+.notes-curriculum-source {
+  max-width: 68ch;
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.notes-curriculum-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.notes-curriculum-summary strong {
+  font-size: 20px;
+  font-weight: 850;
+}
+.notes-curriculum-summary span {
+  margin-right: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.notes-curriculum-strands {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.notes-curriculum-strand {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.notes-curriculum-strand-title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+}
+.notes-curriculum-substrands {
+  display: grid;
+  gap: 9px;
+}
+.notes-curriculum-substrand {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.notes-curriculum-substrand-title {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.notes-curriculum-status {
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 750;
+}
+.notes-curriculum-status[data-status="published"] {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.notes-curriculum-audit,
+.notes-curriculum-preparation {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.notes-curriculum-lesson {
+  justify-self: start;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid var(--primary);
+  border-radius: 10px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font: inherit;
+  font-weight: 750;
+}
+.notes-curriculum-unavailable {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+@media (min-width: 760px) {
+  .notes-curriculum-strands {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
