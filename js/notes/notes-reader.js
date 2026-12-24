@@ -261,6 +261,7 @@
           }
         }, 'notes-reader-annotation-save');
         save.setAttribute('data-section-id', section.id);
+        save.setAttribute('data-annotation-action', 'save');
         actionsNode.appendChild(save);
         if (annotation) {
           const remove = clickButton(documentRef, 'Remove note', 'annotation-remove', () => {
@@ -273,6 +274,7 @@
             input.value = '';
           }, 'notes-reader-annotation-remove');
           remove.setAttribute('data-section-id', section.id);
+          remove.setAttribute('data-annotation-action', 'remove');
           actionsNode.appendChild(remove);
         }
         annotationPanel.append(label, actionsNode, status);
