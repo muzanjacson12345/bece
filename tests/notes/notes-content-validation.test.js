@@ -1,0 +1,194 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+let schemaApi = null;
+try {
+  schemaApi = require('../../js/notes/notes-content-validation.js');
+} catch (error) {
+  if (error.code !== 'MODULE_NOT_FOUND') throw error;
+}
+
+function requireSchemaApi() {
+  assert.ok(schemaApi, 'Notes content validation module must exist before its contract can be used');
+  return schemaApi;
+}
+
+function validLesson(overrides = {}) {
+  return {
+    schemaVersion: 1,
+    id: 'math-jhs1-place-value-large-numbers',
+    subjectId: 'mathematics',
+    levelId: 'jhs-1',
+    title: 'Place Value and Large Numbers',
+    summary: 'Understand how digits represent different powers of ten.',
+    contentVersion: '1.0.0',
+    status: 'draft',
+    curriculumReferences: [],
+    sourceReferences: [],
+    sections: [{
+      id: 'getting-started',
+      title: 'Getting started',
+      blocks: [{
+        id: 'welcome',
+        type: 'paragraph',
+        text: 'A digit has a value determined by its position.'
+      }]
+    }],
+    ...overrides
+  };
+}
+
+function resultFor(lesson) {
+  return requireSchemaApi().validateLesson(lesson);
+}
+
+test('validator accepts a valid draft and a valid empty section outline', () => {
+  assert.deepEqual(resultFor(validLesson()).errors, []);
+  const emptyOutline = validLesson({ sections: [] });
+  assert.deepEqual(resultFor(emptyOutline), { valid: true, errors: [] });
+});
+
+test('validator rejects missing identity, unsupported schema version and invalid status', () => {
+  for (const invalid of [
+    validLesson({ schemaVersion: 99 }),
+    validLesson({ id: 'Not a valid ID' }),
+    validLesson({ title: '   ' }),
+    validLesson({ contentVersion: '' }),
+    validLesson({ status: 'live' })
+  ]) {
+    const result = resultFor(invalid);
+    assert.equal(result.valid, false);
+    assert.ok(result.errors.length > 0);
+  }
+});
+
+test('validator rejects duplicate section IDs and duplicate block IDs', () => {
+  const duplicateSections = validLesson({
+    sections: [
+      { id: 'same-section', title: 'One', blocks: [] },
+      { id: 'same-section', title: 'Two', blocks: [] }
+    ]
+  });
+  const duplicateBlocks = validLesson({
+    sections: [{
+      id: 'one',
+      title: 'One',
+      blocks: [
+        { id: 'same-block', type: 'paragraph', text: 'First' },
+        { id: 'same-block', type: 'paragraph', text: 'Second' }
+      ]
+    }]
+  });
+  assert.equal(resultFor(duplicateSections).valid, false);
+  assert.equal(resultFor(duplicateBlocks).valid, false);
+});
+
+test('published lessons require curriculum references and source provenance', () => {
+  const result = resultFor(validLesson({ status: 'published' }));
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(issue => issue.path === 'curriculumReferences'));
+  assert.ok(result.errors.some(issue => issue.path === 'sourceReferences'));
+  const published = validLesson({
+    status: 'published',
+    curriculumReferences: [{
+      contentStandard: 'B7.1.1.1',
+      indicators: ['B7.1.1.1.1']
+    }],
+    sourceReferences: [{
+      issuer: 'NaCCA',
+      document: 'Mathematics CCP Curriculum',
+      edition: 'September 2020',
+      url: 'https://nacca.gov.gh/wp-content/uploads/2023/06/MATHEMATICS.pdf'
+    }]
+  });
+  assert.equal(resultFor(published).valid, true);
+});
+
+test('validator accepts only the supported typed content blocks', () => {
+  const lesson = validLesson({
+    sections: [{
+      id: 'all-blocks',
+      title: 'Supported blocks',
+      blocks: [
+        { id: 'p', type: 'paragraph', text: 'Text' },
+        { id: 'h', type: 'heading', text: 'Heading', level: 3 },
+        { id: 'k', type: 'key-idea', text: 'Remember this' },
+        { id: 'l', type: 'list', items: ['One', 'Two'] },
+        { id: 'w', type: 'worked-example', prompt: 'Find the value.', steps: [{ id: 's1', text: 'Read the digit.' }] },
+        { id: 't', type: 'table', headers: ['Place', 'Value'], rows: [['Millions', '7,000,000']] },
+        { id: 'm', type: 'math', mathml: { tag: 'mn', text: '10' }, textAlternative: 'ten' },
+        { id: 'pv', type: 'place-value-explorer', number: '305', label: 'Explore 305' },
+        { id: 'q', type: 'quick-check', prompt: 'Which digit is in the hundreds place?', options: [
+          { id: 'a', text: '3' }, { id: 'b', text: '0' }
+        ], correctOptionId: 'a', explanation: 'The 3 represents three hundreds.' }
+      ]
+    }]
+  });
+  assert.equal(resultFor(lesson).valid, true);
+});
+
+test('validator rejects unknown blocks and unsafe markup or event fields', () => {
+  for (const block of [
+    { id: 'unknown', type: 'html', html: '<script>alert(1)</script>' },
+    { id: 'unsafe', type: 'paragraph', text: 'Hello', onclick: 'run()' },
+    { id: 'markup', type: 'paragraph', text: 'Hello', innerHTML: '<b>unsafe</b>' }
+  ]) {
+    const result = resultFor(validLesson({
+      sections: [{ id: 'one', title: 'One', blocks: [block] }]
+    }));
+    assert.equal(result.valid, false);
+  }
+});
+
+test('validator checks malformed MathML trees and requires a text alternative', () => {
+  for (const block of [
+    { id: 'bad-tag', type: 'math', mathml: { tag: 'script', text: 'bad' }, textAlternative: 'bad' },
+    { id: 'bad-attribute', type: 'math', mathml: { tag: 'mi', text: 'x', attributes: { onclick: 'run()' } }, textAlternative: 'x' },
+    { id: 'missing-alt', type: 'math', mathml: { tag: 'mn', text: '7' } },
+    { id: 'bad-child', type: 'math', mathml: { tag: 'mfrac', children: [{ tag: 'mn', text: '2' }] }, textAlternative: 'two over something' }
+  ]) {
+    const result = resultFor(validLesson({
+      sections: [{ id: 'one', title: 'One', blocks: [block] }]
+    }));
+    assert.equal(result.valid, false);
+  }
+});
+
+test('validator bounds MathML nesting, nodes and content length', () => {
+  let deep = { tag: 'mn', text: '1' };
+  for (let index = 0; index < 20; index += 1) {
+    deep = { tag: 'mrow', children: [deep] };
+  }
+  const tooDeep = resultFor(validLesson({
+    sections: [{ id: 'one', title: 'One', blocks: [{
+      id: 'deep-math', type: 'math', mathml: deep, textAlternative: 'one'
+    }] }]
+  }));
+  const tooLong = resultFor(validLesson({ title: 'x'.repeat(300) }));
+  assert.equal(tooDeep.valid, false);
+  assert.equal(tooLong.valid, false);
+});
+
+test('quick checks require unique option IDs and an existing correct answer', () => {
+  const invalid = validLesson({
+    sections: [{ id: 'one', title: 'One', blocks: [{
+      id: 'q', type: 'quick-check', prompt: 'Pick one.',
+      options: [{ id: 'a', text: 'A' }, { id: 'a', text: 'Duplicate' }],
+      correctOptionId: 'missing',
+      explanation: 'Review the place-value chart.'
+    }] }]
+  });
+  assert.equal(resultFor(invalid).valid, false);
+});
+
+test('validator returns structured errors and never throws for malformed roots', () => {
+  for (const invalid of [null, undefined, [], 4, 'lesson', { schemaVersion: 1, sections: [null] }]) {
+    assert.doesNotThrow(() => {
+      const result = resultFor(invalid);
+      assert.equal(result.valid, false);
+      assert.ok(Array.isArray(result.errors));
+    });
+  }
+});
