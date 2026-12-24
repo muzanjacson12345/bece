@@ -31,6 +31,19 @@
     return count;
   }
 
+  function curriculumMapStats(level) {
+    if (!isRecord(level) || !Array.isArray(level.strands) || level.strands.length === 0) {
+      return { hasCurriculumMap: false, strandCount: 0, subStrandCount: 0 };
+    }
+    const strandCount = level.strands.length;
+    const subStrandCount = level.strands.reduce((total, strand) => {
+      return total + (isRecord(strand) && Array.isArray(strand.subStrands)
+        ? strand.subStrands.length
+        : 0);
+    }, 0);
+    return { hasCurriculumMap: strandCount > 0, strandCount, subStrandCount };
+  }
+
   const LEGACY_SUBJECT_KEYS = Object.freeze({
     mathematics: 'maths',
     'integrated-science': 'integratedScience',
@@ -82,6 +95,7 @@
     const subjects = (safeCatalogue.subjects || []).map(subject => {
       const level = (subject.levels || []).find(item => item.id === selectedLevelId);
       const publishedLessonCount = level ? countPublishedLessons(level) : 0;
+      const curriculum = curriculumMapStats(level);
       return {
         id: subject.id,
         legacyKey: LEGACY_SUBJECT_KEYS[subject.id] || subject.id,
@@ -93,6 +107,10 @@
         levelTitle: level ? level.title : null,
         publishedLessonCount,
         canStart: publishedLessonCount > 0,
+        canBrowse: curriculum.hasCurriculumMap,
+        hasCurriculumMap: curriculum.hasCurriculumMap,
+        strandCount: curriculum.strandCount,
+        subStrandCount: curriculum.subStrandCount,
         selected: false,
         progress: validProgress(subjectProgress[subject.id])
       };
@@ -213,13 +231,22 @@
 
         const detail = subject.publishedLessonCount > 0
           ? subject.publishedLessonCount + (subject.publishedLessonCount === 1 ? ' published lesson' : ' published lessons')
-          : 'Lessons are being prepared for this subject.';
+          : subject.canBrowse
+            ? subject.strandCount + ' strands · ' + subject.subStrandCount + ' curriculum areas'
+            : 'Lessons are being prepared for this subject.';
         card.appendChild(element(documentRef, 'p', 'notes-subject-detail', detail));
         card.appendChild(element(documentRef, 'span', 'notes-subject-status',
-          subject.publishedLessonCount > 0 ? 'Content available' : 'In preparation'));
+          subject.publishedLessonCount > 0
+            ? 'Content available'
+            : subject.canBrowse ? 'Curriculum available · lessons in preparation' : 'In preparation'));
 
-        if (subject.canStart && typeof actions.openSubject === 'function') {
-          const button = element(documentRef, 'button', 'notes-subject-open', 'Open subject');
+        if ((subject.canStart || subject.canBrowse) && typeof actions.openSubject === 'function') {
+          const button = element(
+            documentRef,
+            'button',
+            'notes-subject-open',
+            subject.canStart ? 'Open subject' : 'Explore curriculum'
+          );
           button.type = 'button';
           button.addEventListener('click', () => actions.openSubject(subject.id, subject.levelId));
           card.appendChild(button);
