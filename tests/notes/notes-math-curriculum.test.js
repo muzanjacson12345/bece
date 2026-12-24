@@ -65,31 +65,21 @@ test('Basic 7 Mathematics exposes the four official strands and twelve sub-stran
   assert.equal(curriculum.strands.reduce((total, strand) => total + strand.subStrands.length, 0), 12);
 });
 
-test('only Place Value and Large Numbers is published in the first Mathematics pilot map', () => {
-  const curriculum = requireCurriculumApi().getJhs1();
-  const published = [];
-  curriculum.strands.forEach(strand => {
-    strand.subStrands.forEach(subStrand => {
-      (subStrand.topics || []).forEach(topic => {
-        if (topic.publicationState === 'published') {
-          published.push({
-            strand: strand.title,
-            subStrand: subStrand.title,
-            title: topic.title,
-            id: topic.id,
-            lessonId: topic.lessonId
-          });
-        }
-      });
-    });
-  });
-  assert.deepEqual(published, [{
-    strand: 'Number',
-    subStrand: 'Number and Numeration Systems',
+test('the first Mathematics curriculum unit stays in preparation until a real lesson is reviewed', () => {
+  const api = requireCurriculumApi();
+  const curriculum = api.getJhs1();
+  const firstUnit = curriculum.strands[0].subStrands[0];
+  assert.equal(firstUnit.title, 'Number and Numeration Systems');
+  assert.equal(firstUnit.availability, 'in-preparation');
+  assert.deepEqual(firstUnit.topics.map(topic => ({
+    title: topic.title,
+    publicationState: topic.publicationState
+  })), [{
     title: 'Place Value and Large Numbers',
-    id: 'place-value-and-large-numbers',
-    lessonId: 'math-jhs1-place-value-large-numbers'
+    publicationState: 'in-preparation'
   }]);
+  assert.equal(firstUnit.topics[0].lessonId, undefined);
+  assert.deepEqual(api.getPublishedTopics(curriculum), []);
   curriculum.strands.forEach(strand => {
     strand.subStrands.forEach(subStrand => {
       if (strand.title === 'Number' && subStrand.title === 'Number and Numeration Systems') return;
