@@ -24,6 +24,7 @@ on:
     paths:
       - 'index.html'
       - 'css/**'
+      - 'tests/notes/**'
       - 'js/**'
       - 'sw.js'
       - 'firestore.rules'
