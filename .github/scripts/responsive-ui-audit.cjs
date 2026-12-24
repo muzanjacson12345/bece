@@ -880,6 +880,38 @@ async function main() {
                 report.failures.push(`${viewport.name}/notes: ${level} is not selected in the dashboard level control`);
               }
             }
+            await levelSelect.selectOption('jhs-1');
+            const exploreCurriculum = page.locator('#notes-content .notes-subject-open').filter({ hasText: 'Explore curriculum' }).first();
+            if (await exploreCurriculum.count() !== 1) {
+              report.failures.push(`${viewport.name}/notes: Mathematics JHS 1 does not expose its curriculum browser`);
+            } else {
+              await exploreCurriculum.click();
+              const curriculumPage = page.locator('#notes-content .notes-curriculum-page');
+              if (!(await curriculumPage.isVisible())) {
+                report.failures.push(`${viewport.name}/notes: Maths curriculum browser did not open`);
+              } else {
+                if (await curriculumPage.locator('.notes-curriculum-strand').count() !== 4) {
+                  report.failures.push(`${viewport.name}/notes: Maths curriculum does not show all four strands`);
+                }
+                if (await curriculumPage.locator('.notes-curriculum-substrand').count() !== 12) {
+                  report.failures.push(`${viewport.name}/notes: Maths curriculum does not show all twelve sub-strands`);
+                }
+                if (await curriculumPage.locator('.notes-curriculum-lesson').count() !== 0) {
+                  report.failures.push(`${viewport.name}/notes: an unpublished Maths lesson is exposed as openable`);
+                }
+                const curriculumBounds = await curriculumPage.evaluate(node => ({
+                  scrollWidth: node.scrollWidth,
+                  clientWidth: node.clientWidth
+                }));
+                if (curriculumBounds.scrollWidth > curriculumBounds.clientWidth + 1) {
+                  report.failures.push(`${viewport.name}/notes: Maths curriculum browser overflows horizontally`);
+                }
+                await curriculumPage.locator('.notes-curriculum-back').click();
+                if (!(await page.locator('#notes-content .notes-dashboard').isVisible())) {
+                  report.failures.push(`${viewport.name}/notes: Back from Maths curriculum did not restore the dashboard`);
+                }
+              }
+            }
             if (await page.locator('#notes-sidebar .notes-topic-item').count() !== 0) {
               report.failures.push(`${viewport.name}/notes: legacy topic records remain in the new dashboard`);
             }
