@@ -81,9 +81,18 @@ Each block has `id`, `type`, and a validated type-specific `payload`. Initial re
 
 Unknown block types return a structured validation issue and render a safe “content unavailable” fallback at that location. No arbitrary HTML block is supported.
 
+### Curriculum content index
+
+The dashboard catalogue currently contains only subject and level shells with empty strand arrays. Navigation must not pretend those shells contain a curriculum. `contentIndex` is a separate, validated, read-only index with:
+- `topicsById: Record<id, { id, title, subtopicIds: string[] }>`
+- `subtopicsById: Record<id, { id, title, lessonIds: string[] }>`
+- `lessonsById: Record<id, { id, title, status, contentVersion }>`
+
+Each strand in the catalogue references ordered `topicIds`; topic and subtopic references must resolve within the supplied index. Only lessons with `status: 'published'` are learner-openable. The index is an input contract for this phase, not permission to seed real curriculum records.
+
 ### Reader API
 
-- `BECE.NotesNavigation.buildTree(catalogue, subjectId, levelId)`
+- `BECE.NotesNavigation.buildTree(catalogue, contentIndex, subjectId, levelId)`
 - `BECE.NotesContentSchema.validateLesson(lesson)`
 - `BECE.NotesContentRenderer.renderBlocks(document, blocks, options)`
 - `BECE.NotesReader.mount(root, lesson, context, actions)`
@@ -116,10 +125,10 @@ Reader actions are host callbacks: `openLesson(lessonId)`, `openPrevious()`, `op
 - Modify: `js/notes/notes-catalog.js` only if required for validated hierarchy lookup.
 - Create: `tests/notes/notes-navigation.test.js`
 
-- [ ] Write failing tests for Subject → Level → Strand → Topic → Subtopic → Lesson traversal, stable IDs, ordering, and empty levels.
-- [ ] Add tests for missing parents, stale IDs, duplicate IDs, and a subject with no verified published lessons.
+- [ ] Write failing tests for Subject → Level → Strand → Topic → Subtopic → Lesson traversal using the explicit `contentIndex` contract, stable IDs, and source order.
+- [ ] Add tests for unresolved topic/subtopic/lesson references, stale IDs, duplicate IDs, and a subject with no verified published lessons.
 - [ ] Run focused tests and observe RED.
-- [ ] Implement `buildTree(catalogue, subjectId, levelId)` and safe lookup helpers; do not fabricate missing nodes or infer curriculum ordering.
+- [ ] Implement `buildTree(catalogue, contentIndex, subjectId, levelId)` and safe lookup helpers; do not fabricate missing nodes or infer curriculum ordering.
 - [ ] Add navigation-selection tests showing that changing subject/level cannot accidentally retain an invalid descendant lesson.
 - [ ] Run all Notes tests and route regression checks; commit.
 
