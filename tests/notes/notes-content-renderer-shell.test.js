@@ -10,12 +10,16 @@ test('typed content renderer loads after validation and is included in the versi
   const serviceWorker = fs.readFileSync(path.join(__dirname, '../../sw.js'), 'utf8');
   const validatorScript = index.indexOf('<script src="js/notes/notes-content-validation.js"></script>');
   const rendererScript = index.indexOf('<script src="js/notes/notes-content-renderer.js"></script>');
+  const readerScript = index.indexOf('<script src="js/notes/notes-reader.js"></script>');
   const notesCoreScript = index.indexOf('<script src="js/notes/notes-core.js"></script>');
 
   assert.ok(validatorScript >= 0, 'the lesson validator must load in the app shell');
   assert.ok(rendererScript > validatorScript, 'the typed renderer must load after lesson validation');
-  assert.ok(notesCoreScript > rendererScript, 'the renderer must load before Notes integration');
-  assert.match(serviceWorker, /const CACHE = 'bece-v181';/);
+  assert.ok(readerScript > rendererScript, 'the reader must load after the typed renderer');
+  assert.ok(notesCoreScript > readerScript, 'the reader must load before Notes integration');
+  assert.match(serviceWorker, /const CACHE = 'bece-v183';/);
   assert.match(serviceWorker, /'\.\/js\/notes\/notes-content-renderer\.js'/);
+  assert.match(serviceWorker, /'\.\/js\/notes\/notes-reader-state\.js'/);
+  assert.match(serviceWorker, /'\.\/js\/notes\/notes-reader\.js'/);
   assert.match(serviceWorker, /ks\.filter\(k => k !== CACHE\)/);
 });
