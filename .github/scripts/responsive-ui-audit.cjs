@@ -1627,6 +1627,79 @@ sample.remove();
           } catch {}
         }
       }
+      // Direct-load, refresh, in-page tab, browser history, route-away/return,
+      // level preference persistence and theme modes are Notes-specific regressions.
+      try {
+        const waitForNotesView = async expected => page.waitForFunction(view => {
+          const notes = document.querySelector('#notes-content');
+          const essays = document.querySelector('#notes-essay-view');
+          if (!notes || !essays || document.body?.dataset?.screen !== 'notes') return false;
+          return view === 'notes'
+            ? !notes.hidden && essays.hidden && notes.querySelectorAll('.notes-subject-card').length === 8
+            : notes.hidden && !essays.hidden;
+        }, expected, { timeout: 20000 });
+
+        await page.goto(`${BASE}/#/notes`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await waitForNotesView('notes');
+        const levelSelect = page.locator('#notes-content .notes-level-select');
+        await levelSelect.selectOption('jhs-2');
+        await page.waitForFunction(() => document.querySelector('#notes-content .notes-level-select')?.value === 'jhs-2');
+        await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+        await waitForNotesView('notes');
+        if (await page.locator('#notes-content .notes-level-select').inputValue() !== 'jhs-2') {
+          report.failures.push(`${viewport.name}/notes-history: selected JHS level did not survive a refresh`);
+        }
+        await page.locator('#notes-content .notes-level-select').selectOption('jhs-1');
+        await page.waitForFunction(() => document.querySelector('#notes-content .notes-level-select')?.value === 'jhs-1');
+
+        await page.locator('[data-notes-view="essays"]').click();
+        await waitForNotesView('essays');
+        await page.goBack({ waitUntil: 'domcontentloaded', timeout: 20000 });
+        await waitForNotesView('notes');
+        await page.goForward({ waitUntil: 'domcontentloaded', timeout: 20000 });
+        await waitForNotesView('essays');
+
+        await page.goto(`${BASE}/#/`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await page.waitForFunction(() => document.body?.dataset?.screen === 'home', null, { timeout: 20000 });
+        await page.goBack({ waitUntil: 'domcontentloaded', timeout: 20000 });
+        await waitForNotesView('essays');
+        await page.goBack({ waitUntil: 'domcontentloaded', timeout: 20000 });
+        await waitForNotesView('notes');
+
+        await page.goto(`${BASE}/#/notes?view=essays`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await waitForNotesView('essays');
+        await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+        await waitForNotesView('essays');
+
+        const themeCheck = await page.evaluate(() => {
+          const original = window.BeceTheme?.pref || 'auto';
+          window.BeceTheme?.set('light');
+          const lightInk = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim();
+          window.BeceTheme?.set('dark');
+          const darkInk = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim();
+          window.BeceTheme?.set('auto');
+          const autoPref = window.BeceTheme?.pref;
+          window.BeceTheme?.set(original);
+          return { lightInk, darkInk, autoPref };
+        });
+        if (!themeCheck.lightInk || !themeCheck.darkInk || themeCheck.lightInk === themeCheck.darkInk ||
+            themeCheck.autoPref !== 'auto') {
+          report.failures.push(`${viewport.name}/notes-history: Notes theme variables did not respond to light, dark and auto modes`);
+        }
+        report.checks.push({
+          key: `${viewport.name}/notes-history`,
+          directLoad: true,
+          refresh: true,
+          essaysTab: true,
+          backForward: true,
+          routeAwayReturn: true,
+          levelPreference: 'jhs-2 persisted and reset to jhs-1',
+          themeModes: themeCheck
+        });
+      } catch (error) {
+        report.failures.push(`${viewport.name}/notes-history: ${String(error)}`);
+      }
+
       // Live on-screen capture is paused. Continue testing manual image upload,
       // the annotation editor, privacy masks, project saving and screenshot viewing.
       let bugCaptureStage = 'verify live capture is disabled';
