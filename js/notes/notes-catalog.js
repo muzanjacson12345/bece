@@ -1,14 +1,21 @@
 'use strict';
 
 (function attachNotesCatalogue(root, factory) {
-  const api = factory();
+  const mathCurriculumApi = typeof module === 'object' && module.exports
+    ? require('./notes-math-curriculum.js')
+    : root && root.BECE && root.BECE.NotesMathCurriculum;
+  const api = factory({ mathCurriculumApi });
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) {
     root.BECE = root.BECE || {};
     root.BECE.NotesCatalog = api;
   }
-})(typeof window !== 'undefined' ? window : globalThis, function createNotesCatalogueApi() {
+})(typeof window !== 'undefined' ? window : globalThis, function createNotesCatalogueApi(dependencies = {}) {
   const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+  const mathJhs1 = dependencies.mathCurriculumApi &&
+    typeof dependencies.mathCurriculumApi.getJhs1 === 'function'
+    ? dependencies.mathCurriculumApi.getJhs1()
+    : null;
 
   const VERIFIED_LEVELS = Object.freeze([
     Object.freeze({ id: 'jhs-1', title: 'JHS 1', strands: Object.freeze([]) }),
@@ -27,14 +34,19 @@
     { id: 'career-technology', title: 'Career Technology', shortTitle: 'Career Tech', icon: 'toolbox' }
   ].map(subject => Object.freeze({
     ...subject,
-    levels: Object.freeze(VERIFIED_LEVELS.map(level => Object.freeze({
-      id: level.id,
-      title: level.title,
-      strands: Object.freeze([])
-    })))
+    levels: Object.freeze(VERIFIED_LEVELS.map(level => {
+      const strands = subject.id === 'mathematics' && level.id === 'jhs-1' && mathJhs1
+        ? mathJhs1.strands
+        : Object.freeze([]);
+      return Object.freeze({
+        id: level.id,
+        title: level.title,
+        strands
+      });
+    }))
   })));
 
-  const EMPTY_CATALOGUE = Object.freeze({
+  const VERIFIED_CATALOGUE = Object.freeze({
     schemaVersion: 1,
     catalogueVersion: 'notes-shell-v1',
     subjects: VERIFIED_SUBJECTS
@@ -155,7 +167,7 @@
   }
 
   function getCatalogue() {
-    return EMPTY_CATALOGUE;
+    return VERIFIED_CATALOGUE;
   }
 
   function getSubjectById(catalogue, subjectId) {
