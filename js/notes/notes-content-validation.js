@@ -93,9 +93,12 @@
         addError(errors, path, 'Must be an object.');
         return;
       }
-      checkKeys(reference, ['contentStandard', 'indicators'], path, errors);
+      checkKeys(reference, ['contentStandard', 'indicators', 'sourcePage'], path, errors);
       checkString(reference.contentStandard, path + '.contentStandard', errors, { max: 160 });
       checkStringArray(reference.indicators, path + '.indicators', errors, { min: 1, max: 50, itemMax: 160 });
+      if (reference.sourcePage !== undefined && (!Number.isInteger(reference.sourcePage) || reference.sourcePage < 1 || reference.sourcePage > 300)) {
+        addError(errors, path + '.sourcePage', 'Source page must be an integer from 1 to 300.');
+      }
     });
   }
 
@@ -204,7 +207,7 @@
       paragraph: ['id', 'type', 'text'],
       heading: ['id', 'type', 'text', 'level'],
       'key-idea': ['id', 'type', 'text'],
-      list: ['id', 'type', 'items'],
+      list: ['id', 'type', 'items', 'ordered'],
       'worked-example': ['id', 'type', 'prompt', 'steps'],
       table: ['id', 'type', 'headers', 'rows'],
       math: ['id', 'type', 'mathml', 'textAlternative'],
@@ -230,6 +233,9 @@
         }
         break;
       case 'list':
+        if (block.ordered !== undefined && typeof block.ordered !== 'boolean') {
+          addError(errors, path + '.ordered', 'Ordered must be a boolean when provided.');
+        }
         if (checkStringArray(block.items, path + '.items', errors, { min: 1, max: 100, itemMax: 2000 })) {
           block.items.forEach(item => { if (typeof item === 'string') state.textLength += item.length; });
         }
@@ -327,7 +333,7 @@
 
     checkKeys(lesson, [
       'schemaVersion', 'id', 'subjectId', 'levelId', 'title', 'summary',
-      'contentVersion', 'status', 'curriculumReferences', 'sourceReferences', 'parts'
+      'contentVersion', 'status', 'curriculumReferences', 'sourceReferences', 'parts', 'learningOutcomes', 'priorKnowledge', 'estimatedMinutes'
     ], '$', errors);
 
     if (lesson.schemaVersion !== 1) addError(errors, 'schemaVersion', 'Only lesson schema version 1 is supported.');
@@ -338,6 +344,22 @@
     checkString(lesson.summary, 'summary', errors, { max: 2000 });
     checkString(lesson.contentVersion, 'contentVersion', errors, { max: 80 });
     if (!STATUSES.has(lesson.status)) addError(errors, 'status', 'Status must be draft, review or published.');
+    if (lesson.learningOutcomes !== undefined) {
+      if (!Array.isArray(lesson.learningOutcomes) || lesson.learningOutcomes.length < 1 || lesson.learningOutcomes.length > 12) {
+        addError(errors, 'learningOutcomes', 'Learning outcomes must contain between 1 and 12 items.');
+      } else {
+        lesson.learningOutcomes.forEach((outcome, index) => {
+          checkString(outcome, 'learningOutcomes[' + index + ']', errors, { min: 10, max: 300 });
+        });
+      }
+    }
+    if (lesson.priorKnowledge !== undefined) {
+      checkString(lesson.priorKnowledge, 'priorKnowledge', errors, { min: 20, max: 1000 });
+    }
+    if (lesson.estimatedMinutes !== undefined &&
+        (!Number.isInteger(lesson.estimatedMinutes) || lesson.estimatedMinutes < 1 || lesson.estimatedMinutes > 60)) {
+      addError(errors, 'estimatedMinutes', 'Estimated reading time must be an integer from 1 to 60 minutes.');
+    }
 
     validateCurriculumReferences(lesson.curriculumReferences, errors);
     validateSourceReferences(lesson.sourceReferences, errors);
