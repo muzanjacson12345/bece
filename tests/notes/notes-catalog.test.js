@@ -211,3 +211,19 @@ test('catalogue validator permits omitted optional subject metadata', () => {
   });
   assert.deepEqual(result, { valid: true, errors: [] });
 });
+
+
+test('getCatalogue exposes only the verified JHS 1 Mathematics curriculum map', () => {
+  const api = requireCatalogueApi();
+  const maths = require('../../js/notes/notes-math-curriculum.js').getJhs1();
+  const catalogue = api.getCatalogue();
+  const mathematics = api.getSubjectById(catalogue, 'mathematics');
+  assert.ok(mathematics);
+  assert.deepEqual(api.getLevelById(mathematics, 'jhs-1').strands, maths.strands);
+  assert.deepEqual(api.getLevelById(mathematics, 'jhs-2').strands, []);
+  assert.deepEqual(api.getLevelById(mathematics, 'jhs-3').strands, []);
+  catalogue.subjects.filter(subject => subject.id !== 'mathematics').forEach(subject => {
+    subject.levels.forEach(level => assert.deepEqual(level.strands, []));
+  });
+  assert.deepEqual(api.validateCatalogue(catalogue), { valid: true, errors: [] });
+});
