@@ -57,7 +57,7 @@ test('reader renders a semantic lesson heading, all sections, TOC and truthful d
   const nodes = flatten(root.children[0]);
   assert.ok(nodes.some(node => node.tagName === 'H1' && node.textContent === 'Place Value and Large Numbers'));
   assert.ok(nodes.filter(node => node.className === 'notes-reader-section').length >= 3);
-  assert.ok(nodes.some(node => node.tagName === 'DETAILS' && /lesson contents/i.test(node.textContent)));
+  assert.ok(nodes.some(node => node.tagName === 'SUMMARY' && /lesson contents/i.test(node.textContent)));
   assert.ok(nodes.some(node => /Draft preview/i.test(node.textContent)));
   assert.ok(nodes.some(node => /not published/i.test(node.textContent)));
 });
