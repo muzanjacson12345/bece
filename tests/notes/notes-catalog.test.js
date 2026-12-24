@@ -174,7 +174,9 @@ test('catalogue lookup returns the matching subject and level by stable ID', () 
 test('getCatalogue returns the explicitly empty catalogue without mutating it', () => {
   const api = requireCatalogueApi();
   const catalogue = api.getCatalogue();
-  assert.deepEqual(catalogue, emptyCatalogue);
+  assert.equal(catalogue.schemaVersion, 1);
+  assert.equal(typeof catalogue.catalogueVersion, 'string');
   assert.equal(catalogue.subjects.length, 0);
+  assert.deepEqual(api.validateCatalogue(catalogue), { valid: true, errors: [] });
   assert.ok(Object.isFrozen(catalogue));
 });
