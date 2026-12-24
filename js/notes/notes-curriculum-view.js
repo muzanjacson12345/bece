@@ -115,6 +115,19 @@
             'Lessons for this curriculum area are being prepared.'));
         }
 
+        if (subStrand.draftPreview && subStrand.draftPreview.status === 'draft' &&
+            safeTitle(subStrand.draftPreview.lessonId, '') && typeof actions.onOpenDraftPreview === 'function') {
+          item.appendChild(element(documentRef, 'p', 'notes-curriculum-draft-label',
+            'Draft preview only · not published to learners.'));
+          const preview = element(documentRef, 'button', 'notes-curriculum-lesson',
+            'Preview draft lesson');
+          preview.type = 'button';
+          preview.setAttribute('data-action', 'preview-draft');
+          preview.setAttribute('data-lesson-id', subStrand.draftPreview.lessonId);
+          preview.addEventListener('click', () => actions.onOpenDraftPreview(subStrand.draftPreview.lessonId));
+          item.appendChild(preview);
+        }
+
         publishedTopics.forEach(topic => {
           if (typeof actions.openLesson !== 'function') return;
           const open = element(documentRef, 'button', 'notes-curriculum-lesson',
