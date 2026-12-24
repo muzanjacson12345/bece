@@ -49,7 +49,7 @@
 
   function renderUnavailable(root, documentRef) {
     const notice = element(documentRef, 'section', 'notes-reader-unavailable',
-      'This lesson content is unavailable right now. Return to the Mathematics curriculum and try again.');
+      'This lesson content is unavailable right now. Return to Notes and try again.');
     notice.setAttribute('role', 'status');
     root.replaceChildren(notice);
   }
@@ -287,9 +287,8 @@
             status.textContent = 'This note could not be removed.';
             return;
           }
-          if (savedState.annotations && typeof savedState.annotations === 'object') {
-            delete savedState.annotations[section.id];
-          }
+          savedState.annotations = (Array.isArray(savedState.annotations) ? savedState.annotations : [])
+            .filter(item => item && item.sectionId !== section.id);
           annotation = null;
           input.value = '';
           status.textContent = 'Note removed locally from this device.';
@@ -318,9 +317,13 @@
           if (result && result.saved === false) {
             status.textContent = 'This note could not be saved. Check its length and try again.';
           } else {
-            savedState.annotations = savedState.annotations || {};
-            savedState.annotations[section.id] = { text };
-            annotation = { text };
+            const annotations = Array.isArray(savedState.annotations) ? savedState.annotations : [];
+            const existingIndex = annotations.findIndex(item => item && item.sectionId === section.id);
+            const entry = { sectionId: section.id, text };
+            if (existingIndex >= 0) annotations[existingIndex] = entry;
+            else annotations.push(entry);
+            savedState.annotations = annotations;
+            annotation = entry;
             input.value = text;
             status.textContent = 'Note saved locally on this device.';
             showRemoveButton();
