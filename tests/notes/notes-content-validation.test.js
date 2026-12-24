@@ -208,3 +208,50 @@ test('validator returns structured errors and never throws for malformed roots',
     });
   }
 });
+
+
+test('validator supports sourced curriculum metadata and optional ordered lists', () => {
+  const lesson = validLesson({
+    learningOutcomes: [
+      'Explain how a digit position determines its value.',
+      'Represent large numbers in expanded form.',
+      'Round numbers to specified decimal places and significant figures.'
+    ],
+    priorKnowledge: 'Learners can read and compare whole numbers.',
+    estimatedMinutes: 18,
+    curriculumReferences: [{
+      contentStandard: 'B7.1.1.1',
+      indicators: ['B7.1.1.1.1'],
+      sourcePage: 3
+    }],
+    parts: partWithSections([{
+      id: 'ordered-list',
+      title: 'Steps',
+      blocks: [{ id: 'steps', type: 'list', ordered: true, items: ['Read the number.', 'Find the place.'] }]
+    }])
+  });
+  assert.deepEqual(resultFor(lesson), { valid: true, errors: [] });
+
+  const invalid = validLesson({
+    learningOutcomes: ['x'],
+    priorKnowledge: '',
+    estimatedMinutes: 1000,
+    curriculumReferences: [{
+      contentStandard: 'B7.1.1.1',
+      indicators: ['B7.1.1.1.1'],
+      sourcePage: 0
+    }],
+    parts: partWithSections([{
+      id: 'bad-list',
+      title: 'Bad list',
+      blocks: [{ id: 'steps', type: 'list', ordered: 'yes', items: ['One'] }]
+    }])
+  });
+  const result = resultFor(invalid);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(issue => issue.path === 'learningOutcomes'));
+  assert.ok(result.errors.some(issue => issue.path === 'priorKnowledge'));
+  assert.ok(result.errors.some(issue => issue.path === 'estimatedMinutes'));
+  assert.ok(result.errors.some(issue => issue.path === 'curriculumReferences[0].sourcePage'));
+  assert.ok(result.errors.some(issue => issue.path === 'parts[0].sections[0].blocks[0].ordered'));
+});
