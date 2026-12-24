@@ -832,6 +832,23 @@ async function main() {
           }
 
           if (route.name === 'notes') {
+            if (viewport.name === 'phone-320') {
+              const mathTitle = page.locator('.notes-subject-grid [data-notes-sub="maths"] .notes-subject-title');
+              const titleLayout = await mathTitle.evaluate(node => {
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                return {
+                  text: node.textContent.trim(),
+                  lineCount: range.getClientRects().length,
+                  overflowWrap: getComputedStyle(node).overflowWrap,
+                  wordBreak: getComputedStyle(node).wordBreak,
+                };
+              });
+              if (titleLayout.text !== 'Mathematics' || titleLayout.lineCount !== 1
+                || titleLayout.overflowWrap !== 'normal' || titleLayout.wordBreak !== 'normal') {
+                report.failures.push(`phone-320/notes: Mathematics title must stay on one natural line without mid-word wrapping (${JSON.stringify(titleLayout)})`);
+              }
+            }
             const subjectKeys = ['social', 'arts', 'maths', 'computing', 'rme', 'integratedScience', 'french', 'careerTechnology'];
             const subjectButtons = page.locator('.notes-subject-grid [data-notes-sub]');
             if (await subjectButtons.count() !== subjectKeys.length) {
