@@ -30,13 +30,13 @@
     subjectId: 'mathematics',
     levelId: 'jhs-1',
     title: 'Place Value and Large Numbers',
-    summary: 'Understand how place value helps us read, write and represent very large numbers, and how it connects to rounding to decimal places and significant figures.',
+    summary: 'Use place value to read, write and represent very large whole numbers, including quantities greater than one billion. Rounding to decimal places and significant figures is covered in later lessons under the same broad curriculum standard.',
     contentVersion: '0.1.0-draft',
     status: 'draft',
     learningOutcomes: [
       'Explain how a digit position determines its value in a base-ten numeral.',
       'Read and represent quantities above one billion using place-value charts and expanded form.',
-      'Round whole numbers and decimals to specified decimal places and significant figures.'
+      'Represent quantities greater than one billion using place-value charts and expanded form.'
     ],
     priorKnowledge: 'Learners can read, write and compare whole numbers and recognize the ones, tens, hundreds, thousands and millions places.',
     estimatedMinutes: 18,
@@ -129,8 +129,8 @@
         ]
       },
       {
-        id: 'expanded-form-and-rounding',
-        title: 'Expanded form and rounding',
+        id: 'expanded-form-and-number-models',
+        title: 'Expanded form and number models',
         sections: [
           {
             id: 'expanded-form',
@@ -169,12 +169,12 @@
               {
                 id: 'rounding-explanation',
                 type: 'paragraph',
-                text: 'Rounding gives a number at a useful level of accuracy. To round to a chosen place, find the digit in that place and look at the digit immediately to its right. If that next digit is 5 or more, increase the rounding digit by one; if it is 4 or less, keep it unchanged. Decimal places count digits after the decimal point, while significant figures start counting at the first non-zero digit.'
+                text: 'A place-value chart can also help us model a quantity greater than one billion. On graph sheets or isometric paper, we can draw grouped columns; with multi-base blocks, we can build and exchange groups of ten. Each model represents the same base-ten structure shown in the chart.'
               },
               {
                 id: 'rounding-key-idea',
                 type: 'key-idea',
-                text: 'Always identify the required place first. The digit immediately to its right tells you whether to round up or keep the digit.'
+                text: 'A model is useful when it shows how groups of ten make the next larger place. The chart, a drawing and grouped base-ten blocks can represent the same quantity in different ways.'
               }
             ]
           },
@@ -183,14 +183,14 @@
             title: 'Check your understanding',
             blocks: [
               {
-                id: 'rounding-steps',
+                id: 'large-number-reading-steps',
                 type: 'list',
                 ordered: true,
                 items: [
-                  'Underline the place you are rounding to.',
-                  'Look at the digit immediately to its right.',
-                  'Round up for 5–9; keep the digit for 0–4.',
-                  'Replace the digits to the right with zeros when rounding a whole number.'
+                  'Start at the right and separate the digits into groups of three.',
+                  'Name each group using its place label: ones, thousands, millions or billions.',
+                  'Skip a group when all its digits are zero.',
+                  'Read the non-zero groups from largest to smallest.'
                 ]
               },
               {
