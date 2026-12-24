@@ -815,11 +815,21 @@ function navigate(screen, { replace = false } = {}) {
 function renderNotesCurriculum() {
   const curriculumView = window.BECE?.NotesCurriculumView;
   const curriculum = window.BECE?.NotesMathCurriculum?.getJhs1?.();
-  if (!curriculumView || !curriculum) {
+  const catalogue = window.BECE?.NotesCatalog?.getCatalogue?.();
+  const navigation = window.BECE?.NotesNavigation;
+  const mathContent = window.BECE?.NotesMathContent?.Jhs1;
+  if (!curriculumView || !curriculum || !catalogue || !navigation ||
+      typeof navigation.buildTree !== 'function' || !mathContent ||
+      typeof mathContent.getLessons !== 'function') {
     renderNotesDashboard();
     return;
   }
-  curriculumView.renderCurriculumView($('notes-content'), curriculum, {
+  const lessonsById = Object.create(null);
+  mathContent.getLessons().forEach(lesson => {
+    if (lesson && typeof lesson.id === 'string') lessonsById[lesson.id] = lesson;
+  });
+  const tree = navigation.buildTree(catalogue, { lessonsById }, 'mathematics', 'jhs-1', { curriculum });
+  curriculumView.renderCurriculumView($('notes-content'), tree, {
     onBack: renderNotesDashboard,
     onOpenDraftPreview: renderNotesLesson
   });
