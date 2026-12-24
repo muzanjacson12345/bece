@@ -355,7 +355,11 @@
     } else {
       const sectionIds = new Set();
       const blockIds = new Set();
-      const state = {\n        textLength: (typeof lesson.title === 'string' ? lesson.title.length : 0) +\n          (typeof lesson.summary === 'string' ? lesson.summary.length : 0),\n        blocks: 0\n      };
+      const state = {
+        textLength: (typeof lesson.title === 'string' ? lesson.title.length : 0) +
+          (typeof lesson.summary === 'string' ? lesson.summary.length : 0),
+        blocks: 0
+      };
       lesson.sections.forEach((section, index) => {
         const path = 'sections[' + index + ']';
         if (!isRecord(section)) {
