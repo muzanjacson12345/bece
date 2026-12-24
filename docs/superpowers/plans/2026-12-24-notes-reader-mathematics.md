@@ -2,7 +2,7 @@
 
 > For agentic workers: REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox syntax.
 
-**Goal:** Polish the approved Notes dashboard, add a safe interactive lesson reader, and publish the first verified JHS 1 Mathematics lesson in the test preview.
+**Goal:** Polish the approved Notes dashboard, add a safe interactive lesson reader, and prepare the first verified JHS 1 Mathematics lesson for publication only after content review.
 
 **Architecture:** Extend the current vanilla-JavaScript Notes subsystem without changing the app router. Add a versioned Basic 7 Mathematics curriculum map, validated lesson data, typed DOM/MathML rendering, an isolated local reader-state adapter, and an accessible reader/curriculum view. The first lesson sits under Number → Number and Numeration Systems and focuses on Place Value and Large Numbers.
 
@@ -70,13 +70,15 @@
 - The published lesson reference is math-jhs1-place-value-large-numbers. Its visible title is Place Value and Large Numbers.
 
 - [ ] Step 1: Add tests for the four ordered Basic 7 strand titles and all twelve Basic 7 sub-strand titles exactly as recorded in the source map.
-- [ ] Step 2: Add tests that only Number → Number and Numeration Systems → Place Value and Large Numbers is marked published and every other sub-strand remains in preparation.
+- [ ] Step 2: Add tests that all twelve sub-strands are visible, the Number and Numeration Systems source audit is tracked, every sub-strand remains in preparation, and no lesson is published before review.
 - [ ] Step 3: Add tests that the source metadata records the NaCCA Mathematics CCP, September 2020 edition, URL, B7.1.1.1 and B7.1.1.1.1.
 - [ ] Step 4: Run node --test tests/notes/notes-catalog.test.js. Expected: fail because the Mathematics source map and nested catalogue data do not exist yet.
-- [ ] Step 5: Implement the source map and integrate it with the existing catalogue without mutating the frozen base records or changing other subjects.
+- [ ] Step 5: Implement the source map and integrate it with the existing catalogue without mutating the frozen base records or changing other subjects. Keep topics empty until the reviewed lesson package is ready.
 - [ ] Step 6: Add the new script before notes-catalog.js in index.html and add it to the service-worker asset list in the later PWA task only.
 - [ ] Step 7: Run the focused catalogue tests and the full Notes suite. Expected: all curriculum-map assertions pass; the other seven subjects and JHS 2/JHS 3 remain without invented content.
 - [ ] Step 8: Commit.
+
+Publication is a separate final gate in Task 9: update the unit/topic status only after the completed lesson passes schema validation, answer-key verification, interaction tests, curriculum review, accessibility checks, and the full responsive audit.
 
 ## Task 3: Define and validate typed lesson packages
 
@@ -241,7 +243,7 @@
 ## Definition of done
 
 - Mathematics JHS 1 shows all four official strands and all twelve official sub-strands.
-- Place Value and Large Numbers is the only published first lesson; other curriculum areas show truthful preparation states.
+- Place Value and Large Numbers is the only first lesson candidate; it remains in preparation until the completed content package and its interactions pass review, after which it may be the first published lesson. Other curriculum areas show truthful preparation states.
 - Lesson content is validated, source-tagged, original, safe to render and accessible.
 - Place Value Explorer and Quick Check work on touch and keyboard.
 - Reader font size, last-read position, bookmarks and annotations persist locally and degrade safely when storage is unavailable.
