@@ -118,3 +118,148 @@ test('destroy removes Notes-owned listeners but preserves unrelated root listene
   assert.ok(afterDestroy?.has(unrelatedHandler), 'unrelated listener must remain registered');
   assert.equal(afterDestroy?.size, 1, 'all Notes-owned listeners must be removed');
 });
+
+
+let notesStateApi = null;
+try {
+  notesStateApi = require('../../js/notes/notes-state.js');
+} catch (error) {
+  if (error.code !== 'MODULE_NOT_FOUND') throw error;
+}
+
+function requireNotesState() {
+  assert.ok(notesStateApi, 'Notes preference storage module must exist before its contract can be used');
+  return notesStateApi;
+}
+
+function installFakeLocalStorage(options = {}) {
+  const data = new Map(Object.entries(options.initial || {}));
+  const calls = [];
+  const storage = {
+    getItem(key) {
+      calls.push(['getItem', key]);
+      if (options.getError) throw options.getError;
+      return data.has(key) ? data.get(key) : null;
+    },
+    setItem(key, value) {
+      calls.push(['setItem', key]);
+      if (options.setError) throw options.setError;
+      data.set(key, String(value));
+    },
+    removeItem(key) {
+      calls.push(['removeItem', key]);
+      if (options.removeError) throw options.removeError;
+      data.delete(key);
+    },
+    data,
+    calls
+  };
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: storage
+  });
+  return {
+    storage,
+    restore() {
+      if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+      else delete globalThis.localStorage;
+    }
+  };
+}
+
+test('Notes preferences return caller-provided defaults when unset', () => {
+  const api = requireNotesState();
+  const fake = installFakeLocalStorage();
+  try {
+    assert.equal(api.readPreference('font-size', 'comfortable'), 'comfortable');
+  } finally {
+    fake.restore();
+  }
+});
+
+test('Notes preferences use only the bece.notes.v1 namespace', () => {
+  const api = requireNotesState();
+  const fake = installFakeLocalStorage();
+  try {
+    assert.deepEqual(api.writePreference('selected-level', 'jhs-2'), { saved: true });
+    assert.equal(fake.storage.data.get('bece.notes.v1.selected-level'), JSON.stringify('jhs-2'));
+    assert.equal(api.readPreference('selected-level', 'jhs-1'), 'jhs-2');
+  } finally {
+    fake.restore();
+  }
+});
+
+test('Notes preferences reject unsafe or empty keys', () => {
+  const api = requireNotesState();
+  const fake = installFakeLocalStorage();
+  try {
+    assert.deepEqual(api.writePreference('../bece_studied', []), { saved: false });
+    assert.equal(api.readPreference('../bece_studied', 'fallback'), 'fallback');
+    assert.equal(fake.storage.calls.length, 0);
+  } finally {
+    fake.restore();
+  }
+});
+
+test('Notes preferences fall back safely when stored JSON is malformed', () => {
+  const api = requireNotesState();
+  const fake = installFakeLocalStorage({
+    initial: { 'bece.notes.v1.font-size': '{not-json' }
+  });
+  try {
+    assert.equal(api.readPreference('font-size', 'base'), 'base');
+  } finally {
+    fake.restore();
+  }
+});
+
+test('Notes preferences use in-memory fallback when storage writes fail', () => {
+  const api = requireNotesState();
+  const fake = installFakeLocalStorage({ setError: new Error('quota exceeded') });
+  try {
+    assert.deepEqual(api.writePreference('reading-size', 'large'), { saved: false });
+    assert.equal(api.readPreference('reading-size', 'base'), 'large');
+  } finally {
+    fake.restore();
+  }
+});
+
+test('Notes preferences remain usable when localStorage is unavailable', () => {
+  const api = requireNotesState();
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    get() { throw new Error('storage blocked'); }
+  });
+  try {
+    assert.equal(api.readPreference('theme', 'auto'), 'auto');
+    assert.deepEqual(api.writePreference('theme', 'dark'), { saved: false });
+    assert.equal(api.readPreference('theme', 'auto'), 'dark');
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else delete globalThis.localStorage;
+  }
+});
+
+test('clearing Notes preferences never touches legacy learner data keys', () => {
+  const api = requireNotesState();
+  const fake = installFakeLocalStorage({
+    initial: {
+      bece_studied: JSON.stringify(['legacy-topic']),
+      bece_quiz_history: JSON.stringify([{ score: 9 }]),
+      bece_bookmarks: JSON.stringify(['legacy-question']),
+      bece_essay_draft: JSON.stringify('legacy draft')
+    }
+  });
+  try {
+    api.writePreference('font-size', 'large');
+    api.clearPreference('font-size');
+    for (const key of ['bece_studied', 'bece_quiz_history', 'bece_bookmarks', 'bece_essay_draft']) {
+      assert.ok(fake.storage.data.has(key), key + ' must remain untouched');
+      assert.equal(fake.storage.calls.some(call => call[1] === key), false);
+    }
+  } finally {
+    fake.restore();
+  }
+});
