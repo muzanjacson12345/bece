@@ -812,6 +812,44 @@ function navigate(screen, { replace = false } = {}) {
   setHash(hash, replace);
   if (replace) render(screen); else onRouteChange();
 }
+function renderNotesCurriculum() {
+  const curriculumView = window.BECE?.NotesCurriculumView;
+  const curriculum = window.BECE?.NotesMathCurriculum?.getJhs1?.();
+  if (!curriculumView || !curriculum) {
+    renderNotesDashboard();
+    return;
+  }
+  curriculumView.renderCurriculumView($('notes-content'), curriculum, {
+    onBack: renderNotesDashboard,
+    onOpenDraftPreview: renderNotesLesson
+  });
+}
+
+function renderNotesLesson(lessonId) {
+  const lesson = window.BECE?.NotesMathContent?.getLessonById?.(lessonId);
+  const reader = window.BECE?.NotesReader;
+  const stateFactory = window.BECE?.NotesReaderState?.createReaderStateApi;
+  if (!lesson || !reader || typeof stateFactory !== 'function') {
+    renderNotesCurriculum();
+    return;
+  }
+  const state = stateFactory();
+  const sectionIds = lesson.parts.flatMap(part =>
+    (part.sections || []).map(section => section.id)
+  );
+  reader.renderReader($('notes-content'), lesson, state.getLessonState(lesson.id), {
+    onBack: renderNotesCurriculum,
+    onFontSizeChange: size => state.setFontSize(size),
+    onBookmarkToggle: () => state.toggleBookmark(lesson.id),
+    onPositionChange: (currentLessonId, sectionId) =>
+      state.setPosition(currentLessonId, sectionId, sectionIds),
+    onAnnotationSave: (currentLessonId, sectionId, text) =>
+      state.saveAnnotation(currentLessonId, sectionId, text),
+    onAnnotationRemove: (currentLessonId, sectionId) =>
+      state.removeAnnotation(currentLessonId, sectionId)
+  });
+}
+
 function renderNotesDashboard() {
   const dashboard = window.BECE?.NotesDashboard;
   const catalogue = window.BECE?.NotesCatalog?.getCatalogue();
@@ -835,15 +873,7 @@ function renderNotesDashboard() {
     },
     openSubject(subjectId, levelId) {
       if (subjectId !== 'mathematics' || levelId !== 'jhs-1') return;
-      const curriculumView = window.BECE?.NotesCurriculumView;
-      const curriculum = window.BECE?.NotesMathCurriculum?.getJhs1?.();
-      if (!curriculumView || !curriculum) {
-        renderNotesDashboard();
-        return;
-      }
-      curriculumView.renderCurriculumView($('notes-content'), curriculum, {
-        onBack: renderNotesDashboard
-      });
+      renderNotesCurriculum();
     }
   });
 }
