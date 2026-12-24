@@ -831,16 +831,17 @@ function renderNotesCurriculum() {
   const tree = navigation.buildTree(catalogue, { lessonsById }, 'mathematics', 'jhs-1', { curriculum });
   curriculumView.renderCurriculumView($('notes-content'), tree, {
     onBack: renderNotesDashboard,
-    onOpenDraftPreview: renderNotesLesson
+    onOpenDraftPreview: renderNotesLesson,
+    openLesson: renderNotesPublishedLesson
   });
 }
 
-function renderNotesLesson(lessonId) {
+function renderNotesReaderLesson(lessonId, expectedStatus) {
   const mathContent = window.BECE?.NotesMathContent?.Jhs1;
   const lesson = mathContent?.getLessonById?.(lessonId);
   const reader = window.BECE?.NotesReader;
   const stateFactory = window.BECE?.NotesReaderState?.createReaderStateApi;
-  if (!lesson || lesson.status !== 'draft' || !reader || typeof stateFactory !== 'function') {
+  if (!lesson || lesson.status !== expectedStatus || !reader || typeof stateFactory !== 'function') {
     renderNotesCurriculum();
     return;
   }
@@ -859,6 +860,14 @@ function renderNotesLesson(lessonId) {
     onAnnotationRemove: (currentLessonId, sectionId) =>
       state.removeAnnotation(currentLessonId, sectionId)
   });
+}
+
+function renderNotesLesson(lessonId) {
+  renderNotesReaderLesson(lessonId, 'draft');
+}
+
+function renderNotesPublishedLesson(lessonId) {
+  renderNotesReaderLesson(lessonId, 'published');
 }
 
 function renderNotesDashboard() {
