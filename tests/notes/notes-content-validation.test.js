@@ -255,3 +255,26 @@ test('validator supports sourced curriculum metadata and optional ordered lists'
   assert.ok(result.errors.some(issue => issue.path === 'curriculumReferences[0].sourcePage'));
   assert.ok(result.errors.some(issue => issue.path === 'parts[0].sections[0].blocks[0].ordered'));
 });
+
+
+test('published lessons require at least one real content block inside their parts', () => {
+  const references = {
+    curriculumReferences: [{ contentStandard: 'B7.1.1.1', indicators: ['B7.1.1.1.1'], sourcePage: 3 }],
+    sourceReferences: [{
+      issuer: 'NaCCA',
+      document: 'Mathematics CCP Curriculum',
+      edition: 'September 2020',
+      url: 'https://nacca.gov.gh/wp-content/uploads/2023/06/MATHEMATICS.pdf'
+    }]
+  };
+  const emptyParts = resultFor(validLesson({ ...references, status: 'published', parts: [] }));
+  const emptySections = resultFor(validLesson({
+    ...references,
+    status: 'published',
+    parts: partWithSections([{ id: 'empty', title: 'Empty section', blocks: [] }])
+  }));
+  assert.equal(emptyParts.valid, false);
+  assert.equal(emptySections.valid, false);
+  assert.ok(emptyParts.errors.some(issue => issue.path === 'parts'));
+  assert.ok(emptySections.errors.some(issue => issue.path === 'parts'));
+});
