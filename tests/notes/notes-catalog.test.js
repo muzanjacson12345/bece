@@ -264,7 +264,7 @@ test('Maths curriculum and content validator load in order and are included in t
   assert.ok(readerStateScript > notesStateScript, 'reader state must load after Notes storage');
   assert.ok(readerScript > rendererScript && readerScript > readerStateScript, 'reader must load after renderer and state');
   assert.ok(coreScript > readerScript && coreScript > mathContentScript, 'Notes core must load after its content modules');
-  assert.match(serviceWorker, /const CACHE = 'bece-v185';/);
+  assert.match(serviceWorker, /const CACHE = 'bece-v186';/);
   assert.match(serviceWorker, /'\.\/js\/notes\/notes-math-curriculum\.js'/);
   assert.match(serviceWorker, /'\.\/js\/notes\/notes-curriculum-view\.js'/);
   assert.match(serviceWorker, /'\.\/js\/notes\/notes-content-validation\.js'/);
