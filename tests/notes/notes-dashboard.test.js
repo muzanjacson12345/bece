@@ -243,7 +243,7 @@ test('compact subject cards keep ordinary subject names intact instead of splitt
 });
 
 
-test('dashboard counts the published Mathematics topic inside official sub-strands', () => {
+test('Mathematics stays unavailable on the dashboard until a real lesson is published', () => {
   const api = requireDashboardApi();
   const catalogue = require('../../js/notes/notes-catalog.js').getCatalogue();
   const model = api.buildDashboardModel(catalogue, {
@@ -252,7 +252,7 @@ test('dashboard counts the published Mathematics topic inside official sub-stran
   }, {});
   const mathematics = model.subjects.find(subject => subject.id === 'mathematics');
   assert.ok(mathematics);
-  assert.equal(mathematics.publishedLessonCount, 1);
-  assert.equal(mathematics.canStart, true);
-  assert.equal(model.hasPublishedContent, true);
+  assert.equal(mathematics.publishedLessonCount, 0);
+  assert.equal(mathematics.canStart, false);
+  assert.equal(model.hasPublishedContent, false);
 });
