@@ -162,7 +162,7 @@ test('draft previews are omitted when the referenced lesson is missing, mismatch
   assert.equal(missing.draftPreviewCount, 0);
   assert.ok(missing.issues.some(issue => issue.path.includes('draftPreview')));
 
-  const invalidLesson = { ...publishedLesson('draft-maths-lesson'), status: 'draft', parts: [] };
+  const invalidLesson = { ...publishedLesson('draft-maths-lesson'), status: 'draft', title: '' };
   const invalidCurriculum = {
     ...curriculum,
     strands: [{
