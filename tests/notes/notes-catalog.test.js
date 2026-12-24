@@ -241,6 +241,7 @@ test('Maths curriculum and content validator load in order and are included in t
   const index = fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8');
   const serviceWorker = fs.readFileSync(path.join(__dirname, '../../sw.js'), 'utf8');
   const mathScript = index.indexOf('<script src="js/notes/notes-math-curriculum.js"></script>');
+  const curriculumViewScript = index.indexOf('<script src="js/notes/notes-curriculum-view.js"></script>');
   const validationScript = index.indexOf('<script src="js/notes/notes-content-validation.js"></script>');
   const activitiesScript = index.indexOf('<script src="js/notes/notes-math-activities.js"></script>');
   const rendererScript = index.indexOf('<script src="js/notes/notes-content-renderer.js"></script>');
@@ -248,14 +249,16 @@ test('Maths curriculum and content validator load in order and are included in t
   const catalogueScript = index.indexOf('<script src="js/notes/notes-catalog.js"></script>');
   const coreScript = index.indexOf('<script src="js/notes/notes-core.js"></script>');
   assert.ok(mathScript >= 0, 'the Maths curriculum module must be loaded by the app shell');
+  assert.ok(curriculumViewScript > mathScript, 'the Maths curriculum view must load after the curriculum map');
   assert.ok(validationScript > mathScript, 'the content validator must load after its curriculum dependency');
   assert.ok(activitiesScript > validationScript, 'Maths activity adapters must load after the validator');
   assert.ok(rendererScript > activitiesScript, 'the content renderer must load after Maths activity adapters');
   assert.ok(mathContentScript > validationScript, 'the Maths draft content must load after the validator');
   assert.ok(catalogueScript > mathScript, 'the Maths curriculum must load before the catalogue');
   assert.ok(coreScript > rendererScript && coreScript > mathContentScript, 'Notes core must load after its content modules');
-  assert.match(serviceWorker, /const CACHE = 'bece-v181';/);
+  assert.match(serviceWorker, /const CACHE = 'bece-v182';/);
   assert.match(serviceWorker, /'\.\/js\/notes\/notes-math-curriculum\.js'/);
+  assert.match(serviceWorker, /'\.\/js\/notes\/notes-curriculum-view\.js'/);
   assert.match(serviceWorker, /'\.\/js\/notes\/notes-content-validation\.js'/);
   assert.match(serviceWorker, /'\.\/js\/notes\/notes-content-renderer\.js'/);
   assert.match(serviceWorker, /'\.\/js\/notes\/notes-math-activities\.js'/);
