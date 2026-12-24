@@ -112,3 +112,11 @@ test('the curriculum keeps the first lesson as a draft but permits an explicit d
   assert.equal(opened, 'math-jhs1-place-value-large-numbers');
   assert.match(flatten(root.children[0]).map(node => node.textContent).join(' '), /not published/i);
 });
+
+test('invalid navigation models render a safe unavailable state', () => {
+  const { root } = makeDom();
+  requireView().renderCurriculumView(root, { valid: false, strands: [] }, {});
+  const nodes = flatten(root.children[0]);
+  assert.ok(nodes.some(node => node.getAttribute?.('role') === 'status'));
+  assert.ok(nodes.some(node => /unavailable/i.test(node.textContent)));
+});
