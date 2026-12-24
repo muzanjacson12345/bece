@@ -65,38 +65,31 @@ test('Basic 7 Mathematics exposes the four official strands and twelve sub-stran
   assert.equal(curriculum.strands.reduce((total, strand) => total + strand.subStrands.length, 0), 12);
 });
 
-test('the first Mathematics curriculum unit stays in preparation until a real lesson is reviewed', () => {
+test('the first Mathematics sub-strand remains in preparation until real lessons are reviewed', () => {
   const api = requireCurriculumApi();
   const curriculum = api.getJhs1();
   const firstUnit = curriculum.strands[0].subStrands[0];
   assert.equal(firstUnit.title, 'Number and Numeration Systems');
   assert.equal(firstUnit.availability, 'in-preparation');
-  assert.deepEqual(firstUnit.topics.map(topic => ({
-    title: topic.title,
-    publicationState: topic.publicationState
-  })), [{
-    title: 'Place Value and Large Numbers',
-    publicationState: 'in-preparation'
-  }]);
-  assert.equal(firstUnit.topics[0].lessonId, undefined);
+  assert.equal(firstUnit.sourceAuditStatus, 'in-progress');
+  assert.deepEqual(firstUnit.topics, []);
   assert.deepEqual(api.getPublishedTopics(curriculum), []);
   curriculum.strands.forEach(strand => {
     strand.subStrands.forEach(subStrand => {
-      if (strand.title === 'Number' && subStrand.title === 'Number and Numeration Systems') return;
       assert.equal(subStrand.availability, 'in-preparation');
       assert.deepEqual(subStrand.topics, []);
     });
   });
 });
 
-test('the first pilot maps explicitly to NaCCA standard B7.1.1.1 and indicator B7.1.1.1.1', () => {
+test('the first Mathematics source audit cites the verified NaCCA content standard and indicator', () => {
   const curriculum = requireCurriculumApi().getJhs1();
-  const target = curriculum.strands[0].subStrands[0].topics[0];
-  assert.deepEqual(target.curriculumReferences, {
+  const target = curriculum.strands[0].subStrands[0];
+  assert.deepEqual(target.verifiedCurriculumReferences, [{
     contentStandard: 'B7.1.1.1',
-    indicators: ['B7.1.1.1.1']
-  });
-  assert.equal(curriculum.strands[0].subStrands[0].topics[0].title, 'Place Value and Large Numbers');
+    indicators: ['B7.1.1.1.1'],
+    sourcePage: 3
+  }]);
 });
 
 test('Mathematics curriculum provenance identifies the official NaCCA September 2020 source', () => {
