@@ -167,12 +167,12 @@
                 textAlternative: 'Three billion five hundred million seven million two hundred thousand four thousand ten and eight, added together, equal three billion five hundred seven million two hundred four thousand eighteen.'
               },
               {
-                id: 'rounding-explanation',
+                id: 'large-number-modeling-note',
                 type: 'paragraph',
                 text: 'A place-value chart can also help us model a quantity greater than one billion. On graph sheets or isometric paper, we can draw grouped columns; with multi-base blocks, we can build and exchange groups of ten. Each model represents the same base-ten structure shown in the chart.'
               },
               {
-                id: 'rounding-key-idea',
+                id: 'number-modeling-key-idea',
                 type: 'key-idea',
                 text: 'A model is useful when it shows how groups of ten make the next larger place. The chart, a drawing and grouped base-ten blocks can represent the same quantity in different ways.'
               }
@@ -182,6 +182,11 @@
             id: 'check-your-understanding',
             title: 'Check your understanding',
             blocks: [
+              {
+                id: 'future-curriculum-scope',
+                type: 'paragraph',
+                text: 'This first lesson focuses on place value and representing very large whole numbers. Rounding to decimal places and significant figures will be taught in later lessons with their own worked examples and checks.'
+              },
               {
                 id: 'large-number-reading-steps',
                 type: 'list',
