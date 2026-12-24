@@ -639,6 +639,19 @@ async function main() {
                 const rect = node.getBoundingClientRect();
                 return { found: true, width: Math.round(rect.width), right: Math.round(rect.right), open: node.open };
               })(),
+              notesDashboard: (() => {
+                const host = document.querySelector('#notes-content');
+                const essays = document.querySelector('#notes-essay-view');
+                return {
+                  found: !!host,
+                  visible: !!host && !host.hidden,
+                  cardCount: host?.querySelectorAll('.notes-subject-card').length || 0,
+                  startButtons: [...(host?.querySelectorAll('button') || [])]
+                    .filter(button => /^(start lesson|start topic)$/i.test(button.textContent.trim())).length,
+                  emptyNotice: !!host?.querySelector('.notes-dashboard-notice'),
+                  essaysVisible: !!essays && !essays.hidden,
+                };
+              })(),
             };
           });
 
@@ -654,6 +667,18 @@ async function main() {
             report.failures.push(`${key}: reduced-motion audit context did not activate`);
           }
           if (diagnostics.zoomDisabled) report.failures.push(`${key}: mobile zoom is disabled by the viewport meta tag`);
+          if (route.name === 'notes') {
+            if (!diagnostics.notesDashboard?.visible || diagnostics.notesDashboard.cardCount !== 8) {
+              report.failures.push(`${key}: Notes dashboard must show all eight approved subject shells`);
+            }
+            if (diagnostics.notesDashboard.startButtons !== 0 || !diagnostics.notesDashboard.emptyNotice) {
+              report.failures.push(`${key}: unpublished subjects must not expose lesson-start actions and must show the honest empty-content notice`);
+            }
+          }
+          if (route.name === 'essays' &&
+              (diagnostics.notesDashboard?.visible || !diagnostics.notesDashboard?.essaysVisible)) {
+            report.failures.push(`${key}: Essays Workshop must remain separate from the Notes dashboard`);
+          }
           if (route.screen === 'home' && viewport.width <= 760) {
             const actions = diagnostics.heroActions;
             if (!actions || actions.display !== 'grid') {
