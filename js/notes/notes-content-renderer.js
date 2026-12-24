@@ -167,7 +167,9 @@
     const figure = element(documentRef, 'figure', 'notes-content-math');
     figure.setAttribute('role', 'math');
     figure.setAttribute('aria-label', block.textAlternative);
-    const math = renderMathNode(documentRef, block.mathml);
+    const math = documentRef.createElementNS(MATHML_NAMESPACE, 'math');
+    math.setAttribute('xmlns', MATHML_NAMESPACE);
+    math.appendChild(renderMathNode(documentRef, block.mathml));
     if (math.namespaceURI !== MATHML_NAMESPACE) return errorNotice(documentRef);
     figure.appendChild(math);
     figure.appendChild(element(documentRef, 'figcaption', 'notes-content-math-alternative', block.textAlternative));
