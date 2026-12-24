@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const emptyCatalogue = require('./fixtures/catalogue-empty.js');
 
 let catalogueApi = null;
@@ -232,4 +234,17 @@ test('getCatalogue exposes only the verified JHS 1 Mathematics curriculum map', 
     subject.levels.forEach(level => assert.deepEqual(level.strands, []));
   });
   assert.deepEqual(api.validateCatalogue(catalogue), { valid: true, errors: [] });
+});
+
+
+test('Maths curriculum script loads before the catalogue and is included in the versioned offline shell', () => {
+  const index = fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8');
+  const serviceWorker = fs.readFileSync(path.join(__dirname, '../../sw.js'), 'utf8');
+  const mathScript = index.indexOf('<script src="js/notes/notes-math-curriculum.js"></script>');
+  const catalogueScript = index.indexOf('<script src="js/notes/notes-catalog.js"></script>');
+  assert.ok(mathScript >= 0, 'the Maths curriculum module must be loaded by the app shell');
+  assert.ok(catalogueScript > mathScript, 'the Maths curriculum must load before the catalogue');
+  assert.match(serviceWorker, /const CACHE = 'bece-v180';/);
+  assert.match(serviceWorker, /'\.\/js\/notes\/notes-math-curriculum\.js'/);
+  assert.match(serviceWorker, /ks\.filter\(k => k !== CACHE\)/);
 });
