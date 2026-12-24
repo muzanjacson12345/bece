@@ -820,12 +820,17 @@ function renderNotesDashboard() {
     return;
   }
   const preferences = {
-    selectedLevelId: window.BECE?.NotesStorage?.readPreference('selected-level', 'jhs-1') || 'jhs-1'
+    selectedLevelId: window.BECE?.NotesStorage?.readPreference('selected-level', 'jhs-1') || 'jhs-1',
+    selectedSubjectId: window.BECE?.NotesStorage?.readPreference('selected-subject', 'mathematics') || 'mathematics'
   };
   const model = dashboard.buildDashboardModel(catalogue, preferences, {});
   dashboard.renderDashboard($('notes-content'), model, {
     selectLevel(levelId) {
       window.BECE?.NotesStorage?.writePreference('selected-level', levelId);
+      renderNotesDashboard();
+    },
+    selectSubject(subjectId) {
+      window.BECE?.NotesStorage?.writePreference('selected-subject', subjectId);
       renderNotesDashboard();
     }
   });
