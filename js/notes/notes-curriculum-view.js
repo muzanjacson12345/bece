@@ -129,13 +129,49 @@
         }
 
         publishedTopics.forEach(topic => {
-          if (typeof actions.openLesson !== 'function') return;
-          const open = element(documentRef, 'button', 'notes-curriculum-lesson',
-            safeTitle(topic.title, 'Open lesson'));
-          open.type = 'button';
-          open.setAttribute('data-lesson-id', topic.lessonId);
-          open.addEventListener('click', () => actions.openLesson(topic.lessonId));
-          item.appendChild(open);
+          const topicCard = element(documentRef, 'section', 'notes-curriculum-topic');
+          topicCard.setAttribute('data-topic-id', safeTitle(topic.id, 'topic'));
+          topicCard.appendChild(element(documentRef, 'h4', 'notes-curriculum-topic-title',
+            safeTitle(topic.title, 'Curriculum topic')));
+          const subtopics = Array.isArray(topic.subtopics) ? topic.subtopics : [];
+          if (subtopics.length) {
+            const subtopicList = element(documentRef, 'div', 'notes-curriculum-subtopics');
+            subtopics.forEach(subtopic => {
+              const subtopicCard = element(documentRef, 'div', 'notes-curriculum-subtopic');
+              subtopicCard.setAttribute('data-subtopic-id', safeTitle(subtopic.id, 'subtopic'));
+              subtopicCard.appendChild(element(documentRef, 'p', 'notes-curriculum-subtopic-title',
+                safeTitle(subtopic.title, 'Subtopic')));
+              const lessons = Array.isArray(subtopic.lessons) ? subtopic.lessons.filter(lesson => lesson && lesson.openable === true) : [];
+              lessons.forEach(lesson => {
+                if (typeof actions.openLesson !== 'function') return;
+                const open = element(documentRef, 'button', 'notes-curriculum-lesson',
+                  safeTitle(lesson.title, 'Open lesson'));
+                open.type = 'button';
+                open.setAttribute('data-action', 'open-lesson');
+                open.setAttribute('data-lesson-id', lesson.lessonId);
+                open.addEventListener('click', () => actions.openLesson(lesson.lessonId));
+                subtopicCard.appendChild(open);
+              });
+              subtopicList.appendChild(subtopicCard);
+            });
+            topicCard.appendChild(subtopicList);
+          } else {
+            const lessons = Array.isArray(topic.lessons) ? topic.lessons.filter(lesson => lesson && lesson.openable === true) : [];
+            if (!lessons.length && topic.lessonId) {
+              lessons.push({ lessonId: topic.lessonId, title: topic.title, openable: true });
+            }
+            lessons.forEach(lesson => {
+              if (typeof actions.openLesson !== 'function') return;
+              const open = element(documentRef, 'button', 'notes-curriculum-lesson',
+                safeTitle(lesson.title, 'Open lesson'));
+              open.type = 'button';
+              open.setAttribute('data-action', 'open-lesson');
+              open.setAttribute('data-lesson-id', lesson.lessonId);
+              open.addEventListener('click', () => actions.openLesson(lesson.lessonId));
+              topicCard.appendChild(open);
+            });
+          }
+          item.appendChild(topicCard);
         });
         items.appendChild(item);
       });
