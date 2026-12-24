@@ -188,3 +188,47 @@ test('dashboard renderer offers subject navigation only when published lessons e
   openButton.onclick();
   assert.deepEqual(opened, { subjectId: 'mathematics', levelId: 'jhs-1' });
 });
+
+
+test('dashboard maps verified subjects to legacy selection keys without changing stable IDs', () => {
+  const api = requireDashboardApi();
+  const catalogue = require('../../js/notes/notes-catalog.js').getCatalogue();
+  const model = api.buildDashboardModel(catalogue, { selectedSubjectId: 'social-studies' }, {});
+  assert.equal(model.selectedSubjectId, 'social-studies');
+  assert.equal(model.selectedSubject.title, 'Social Studies');
+  assert.equal(model.subjects.find(item => item.id === 'social-studies').legacyKey, 'social');
+});
+
+test('dashboard preserves the Notes subject-selection and empty-reader contract', () => {
+  const api = requireDashboardApi();
+  const catalogue = require('../../js/notes/notes-catalog.js').getCatalogue();
+  const model = api.buildDashboardModel(catalogue, { selectedSubjectId: 'social-studies' }, {});
+  const { root } = makeFakeDom();
+  let selected = null;
+  api.renderDashboard(root, model, {
+    selectSubject(subjectId) { selected = subjectId; }
+  });
+
+  const all = [];
+  const walk = node => {
+    all.push(node);
+    (node.children || []).forEach(walk);
+  };
+  walk(root.children[0]);
+  const socialButton = all.find(node => node.attributes?.['data-notes-sub'] === 'social');
+  assert.ok(socialButton, 'Social Studies must retain its compatible subject selector');
+  assert.equal(socialButton.attributes['aria-pressed'], 'true');
+  const artsButton = all.find(node => node.attributes?.['data-notes-sub'] === 'arts');
+  assert.ok(artsButton);
+  artsButton.onclick();
+  assert.equal(selected, 'creative-arts');
+
+  assert.ok(all.some(node => node.attributes?.id === 'notes-sidebar'));
+  assert.ok(all.some(node => node.attributes?.id === 'notes-current-heading'));
+  assert.ok(all.some(node => node.attributes?.id === 'note-reader' && node.hidden === true));
+  assert.ok(all.some(node => node.attributes?.id === 'note-body'));
+  const emptyHeading = all.find(node => node.tagName === 'H3' && node.textContent === 'A fresh set of notes is on the way');
+  assert.ok(emptyHeading);
+  const emptyCopy = all.find(node => node.tagName === 'P' && /fresh set of revision notes/i.test(node.textContent));
+  assert.ok(emptyCopy);
+});
