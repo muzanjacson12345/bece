@@ -167,3 +167,14 @@
     gap: 16px;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .notes-dashboard *,
+  .notes-dashboard *::before,
+  .notes-dashboard *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
