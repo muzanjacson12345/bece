@@ -1,13 +1,13 @@
 'use strict';
 
 (function attachNotesContentRenderer(root, factory) {
-  const api = factory();
+  const api = factory(root);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) {
     root.BECE = root.BECE || {};
     root.BECE.NotesContentRenderer = api;
   }
-})(typeof window !== 'undefined' ? window : globalThis, function createNotesContentRendererApi() {
+})(typeof window !== 'undefined' ? window : globalThis, function createNotesContentRendererApi(root) {
   const MATHML_NAMESPACE = 'http://www.w3.org/1998/Math/MathML';
   const MATH_TAGS = new Set([
     'math', 'mrow', 'mi', 'mn', 'mo', 'mtext', 'mfrac', 'msup', 'msub',
@@ -177,7 +177,10 @@
   }
 
   function renderActivity(documentRef, block, options, name, adapterKey) {
-    const adapter = options && options[adapterKey];
+    const globalActivities = root && root.BECE && root.BECE.NotesMathActivities;
+    const adapter = options && typeof options[adapterKey] === 'function'
+      ? options[adapterKey]
+      : globalActivities && globalActivities[adapterKey];
     if (typeof adapter !== 'function') return errorNotice(documentRef);
     try {
       const activity = adapter(documentRef, block);
@@ -235,7 +238,6 @@
 
   return Object.freeze({
     renderBlocks,
-    renderMathNode,
     isSafeMathNode: validMathNode
   });
 });
