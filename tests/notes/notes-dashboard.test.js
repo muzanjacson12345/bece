@@ -241,3 +241,18 @@ test('compact subject cards keep ordinary subject names intact instead of splitt
   assert.match(compactRules[1], /\.notes-subject-title\s*\{[^}]*overflow-wrap:\s*normal/s);
   assert.match(compactRules[1], /\.notes-subject-title\s*\{[^}]*word-break:\s*normal/s);
 });
+
+
+test('dashboard counts the published Mathematics topic inside official sub-strands', () => {
+  const api = requireDashboardApi();
+  const catalogue = require('../../js/notes/notes-catalog.js').getCatalogue();
+  const model = api.buildDashboardModel(catalogue, {
+    selectedSubjectId: 'mathematics',
+    selectedLevelId: 'jhs-1'
+  }, {});
+  const mathematics = model.subjects.find(subject => subject.id === 'mathematics');
+  assert.ok(mathematics);
+  assert.equal(mathematics.publishedLessonCount, 1);
+  assert.equal(mathematics.canStart, true);
+  assert.equal(model.hasPublishedContent, true);
+});
