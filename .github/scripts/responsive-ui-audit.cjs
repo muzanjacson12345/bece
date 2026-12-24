@@ -896,8 +896,10 @@ async function main() {
                 if (await curriculumPage.locator('.notes-curriculum-substrand').count() !== 12) {
                   report.failures.push(`${viewport.name}/notes: Maths curriculum does not show all twelve sub-strands`);
                 }
-                if (await curriculumPage.locator('.notes-curriculum-lesson').count() !== 0) {
-                  report.failures.push(`${viewport.name}/notes: an unpublished Maths lesson is exposed as openable`);
+                const draftPreview = curriculumPage.locator('.notes-curriculum-lesson[data-action="preview-draft"]');
+                const publishedLessonButtons = curriculumPage.locator('.notes-curriculum-lesson:not([data-action="preview-draft"])');
+                if (await draftPreview.count() !== 1 || await publishedLessonButtons.count() !== 0) {
+                  report.failures.push(`${viewport.name}/notes: Maths curriculum must expose only its clearly labelled draft preview`);
                 }
                 const curriculumBounds = await curriculumPage.evaluate(node => ({
                   scrollWidth: node.scrollWidth,
@@ -906,7 +908,25 @@ async function main() {
                 if (curriculumBounds.scrollWidth > curriculumBounds.clientWidth + 1) {
                   report.failures.push(`${viewport.name}/notes: Maths curriculum browser overflows horizontally`);
                 }
-                await curriculumPage.locator('.notes-curriculum-back').click();
+                if (await draftPreview.count() === 1) {
+                  await draftPreview.click();
+                  const readerPage = page.locator('#notes-content .notes-reader-page');
+                  if (!(await readerPage.isVisible())) {
+                    report.failures.push(`${viewport.name}/notes: Maths draft preview did not open in the reader`);
+                  } else {
+                    if (!(await readerPage.locator('.notes-reader-draft-notice').textContent()).toLowerCase().includes('not published')) {
+                      report.failures.push(`${viewport.name}/notes: draft preview does not clearly state that it is unpublished`);
+                    }
+                    if (await readerPage.locator('.notes-reader-section').count() < 3) {
+                      report.failures.push(`${viewport.name}/notes: Maths draft preview is missing its lesson sections`);
+                    }
+                    await readerPage.locator('.notes-reader-back').click();
+                    if (!(await page.locator('#notes-content .notes-curriculum-page').isVisible())) {
+                      report.failures.push(`${viewport.name}/notes: Back from the Maths reader did not restore the curriculum view`);
+                    }
+                  }
+                }
+                await page.locator('#notes-content .notes-curriculum-back').click();
                 if (!(await page.locator('#notes-content .notes-dashboard').isVisible())) {
                   report.failures.push(`${viewport.name}/notes: Back from Maths curriculum did not restore the dashboard`);
                 }
