@@ -324,3 +324,115 @@
   .notes-subject-detail { min-height: 54px; font-size: 12px; }
   .notes-subject-status { padding: 4px 7px; font-size: 10px; }
 }
+
+
+/* Maths pilot activities */
+.notes-math-place-value-explorer,
+.notes-math-quick-check {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.notes-math-place-value-label,
+.notes-math-place-value-status,
+.notes-math-quick-check-feedback {
+  margin: 0;
+  line-height: 1.55;
+}
+.notes-math-place-value-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+.notes-math-place-value-digit,
+.notes-math-quick-check-option,
+.notes-math-quick-check-submit,
+.notes-math-quick-check-retry {
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.notes-math-place-value-digit {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-height: 72px;
+}
+.notes-math-place-value-digit-value {
+  font-size: 20px;
+  font-weight: 800;
+}
+.notes-math-place-value-digit-place {
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+.notes-math-place-value-digit[data-selected="true"],
+.notes-math-quick-check-option[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.notes-math-place-value-digit:focus-visible,
+.notes-math-quick-check-option:focus-visible,
+.notes-math-quick-check-submit:focus-visible,
+.notes-math-quick-check-retry:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+.notes-math-place-value-status,
+.notes-math-quick-check-feedback {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+}
+.notes-math-quick-check-prompt {
+  padding: 0 4px;
+  font-weight: 750;
+  line-height: 1.5;
+}
+.notes-math-quick-check-options {
+  display: grid;
+  gap: 8px;
+}
+.notes-math-quick-check-option { text-align: left; }
+.notes-math-quick-check-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.notes-math-quick-check-submit {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 750;
+}
+.notes-math-activity-unavailable {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .notes-math-place-value-digit,
+  .notes-math-quick-check-option,
+  .notes-math-quick-check-submit,
+  .notes-math-quick-check-retry {
+    transition: none;
+    animation: none;
+  }
+}
