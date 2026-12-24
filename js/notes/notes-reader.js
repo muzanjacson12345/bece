@@ -154,6 +154,12 @@
       levelLabel + ' · ' + subjectLabel + ' · ' + (lesson.curriculumReferences[0]?.contentStandard || 'CURRICULUM REVIEW')));
     header.appendChild(element(documentRef, 'h1', 'notes-reader-title', lesson.title));
     header.appendChild(element(documentRef, 'p', 'notes-reader-summary', lesson.summary));
+    if (typeof lesson.priorKnowledge === 'string' && lesson.priorKnowledge.trim()) {
+      const priorKnowledge = element(documentRef, 'aside', 'notes-reader-prior-knowledge');
+      priorKnowledge.appendChild(element(documentRef, 'strong', '', 'Before you start'));
+      priorKnowledge.appendChild(element(documentRef, 'p', 'notes-reader-prior-knowledge-text', lesson.priorKnowledge));
+      header.appendChild(priorKnowledge);
+    }
     if (Number.isInteger(lesson.estimatedMinutes)) {
       header.appendChild(element(documentRef, 'p', 'notes-reader-meta',
         lesson.estimatedMinutes + ' minute read · ' + sections.length + ' sections'));
