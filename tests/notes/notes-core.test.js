@@ -40,7 +40,18 @@ test('Notes destroy is safe when called more than once', () => {
 
 function makeFakeRoot() {
   const listeners = new Map();
+  const document = {
+    createElement(tagName) {
+      return {
+        tagName: String(tagName).toUpperCase(),
+        attributes: {},
+        hidden: false,
+        setAttribute(name, value) { this.attributes[name] = String(value); }
+      };
+    }
+  };
   const root = {
+    ownerDocument: document,
     children: [],
     addCalls: [],
     addEventListener(type, handler) {
@@ -51,11 +62,14 @@ function makeFakeRoot() {
     removeEventListener(type, handler) {
       listeners.get(type)?.delete(handler);
     },
-    replaceChildren(...children) {
-      this.children = [...children];
-    },
     appendChild(child) {
-      this.children.push(child);
+      if (!this.children.includes(child)) this.children.push(child);
+      child.parentNode = this;
+      return child;
+    },
+    removeChild(child) {
+      this.children = this.children.filter(item => item !== child);
+      child.parentNode = null;
       return child;
     },
     listeners
