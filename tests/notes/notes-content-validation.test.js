@@ -15,6 +15,10 @@ function requireSchemaApi() {
   return schemaApi;
 }
 
+function partWithSections(sections) {
+  return [{ id: 'part-one', title: 'Part One', sections }];
+}
+
 function validLesson(overrides = {}) {
   return {
     schemaVersion: 1,
@@ -27,7 +31,7 @@ function validLesson(overrides = {}) {
     status: 'draft',
     curriculumReferences: [],
     sourceReferences: [],
-    sections: [{
+    parts: partWithSections([{
       id: 'getting-started',
       title: 'Getting started',
       blocks: [{
@@ -35,7 +39,7 @@ function validLesson(overrides = {}) {
         type: 'paragraph',
         text: 'A digit has a value determined by its position.'
       }]
-    }],
+    }]),
     ...overrides
   };
 }
@@ -44,10 +48,11 @@ function resultFor(lesson) {
   return requireSchemaApi().validateLesson(lesson);
 }
 
-test('validator accepts a valid draft and a valid empty section outline', () => {
+test('validator accepts a valid draft and a valid empty section outline inside a part', () => {
   assert.deepEqual(resultFor(validLesson()).errors, []);
-  const emptyOutline = validLesson({ sections: [] });
+  const emptyOutline = validLesson({ parts: partWithSections([]) });
   assert.deepEqual(resultFor(emptyOutline), { valid: true, errors: [] });
+  assert.deepEqual(resultFor(validLesson({ parts: [] })), { valid: true, errors: [] });
 });
 
 test('validator rejects missing identity, unsupported schema version and invalid status', () => {
@@ -56,7 +61,8 @@ test('validator rejects missing identity, unsupported schema version and invalid
     validLesson({ id: 'Not a valid ID' }),
     validLesson({ title: '   ' }),
     validLesson({ contentVersion: '' }),
-    validLesson({ status: 'live' })
+    validLesson({ status: 'live' }),
+    validLesson({ parts: undefined })
   ]) {
     const result = resultFor(invalid);
     assert.equal(result.valid, false);
@@ -64,23 +70,30 @@ test('validator rejects missing identity, unsupported schema version and invalid
   }
 });
 
-test('validator rejects duplicate section IDs and duplicate block IDs', () => {
-  const duplicateSections = validLesson({
-    sections: [
-      { id: 'same-section', title: 'One', blocks: [] },
-      { id: 'same-section', title: 'Two', blocks: [] }
+test('validator rejects duplicate part IDs, section IDs and block IDs', () => {
+  const duplicateParts = validLesson({
+    parts: [
+      { id: 'same-part', title: 'One', sections: [] },
+      { id: 'same-part', title: 'Two', sections: [] }
     ]
   });
+  const duplicateSections = validLesson({
+    parts: partWithSections([
+      { id: 'same-section', title: 'One', blocks: [] },
+      { id: 'same-section', title: 'Two', blocks: [] }
+    ])
+  });
   const duplicateBlocks = validLesson({
-    sections: [{
+    parts: partWithSections([{
       id: 'one',
       title: 'One',
       blocks: [
         { id: 'same-block', type: 'paragraph', text: 'First' },
         { id: 'same-block', type: 'paragraph', text: 'Second' }
       ]
-    }]
+    }])
   });
+  assert.equal(resultFor(duplicateParts).valid, false);
   assert.equal(resultFor(duplicateSections).valid, false);
   assert.equal(resultFor(duplicateBlocks).valid, false);
 });
@@ -108,7 +121,7 @@ test('published lessons require curriculum references and source provenance', ()
 
 test('validator accepts only the supported typed content blocks', () => {
   const lesson = validLesson({
-    sections: [{
+    parts: partWithSections([{
       id: 'all-blocks',
       title: 'Supported blocks',
       blocks: [
@@ -124,7 +137,7 @@ test('validator accepts only the supported typed content blocks', () => {
           { id: 'a', text: '3' }, { id: 'b', text: '0' }
         ], correctOptionId: 'a', explanation: 'The 3 represents three hundreds.' }
       ]
-    }]
+    }])
   });
   assert.equal(resultFor(lesson).valid, true);
 });
@@ -136,7 +149,7 @@ test('validator rejects unknown blocks and unsafe markup or event fields', () =>
     { id: 'markup', type: 'paragraph', text: 'Hello', innerHTML: '<b>unsafe</b>' }
   ]) {
     const result = resultFor(validLesson({
-      sections: [{ id: 'one', title: 'One', blocks: [block] }]
+      parts: partWithSections([{ id: 'one', title: 'One', blocks: [block] }])
     }));
     assert.equal(result.valid, false);
   }
@@ -150,7 +163,7 @@ test('validator checks malformed MathML trees and requires a text alternative', 
     { id: 'bad-child', type: 'math', mathml: { tag: 'mfrac', children: [{ tag: 'mn', text: '2' }] }, textAlternative: 'two over something' }
   ]) {
     const result = resultFor(validLesson({
-      sections: [{ id: 'one', title: 'One', blocks: [block] }]
+      parts: partWithSections([{ id: 'one', title: 'One', blocks: [block] }])
     }));
     assert.equal(result.valid, false);
   }
@@ -162,9 +175,9 @@ test('validator bounds MathML nesting, nodes and content length', () => {
     deep = { tag: 'mrow', children: [deep] };
   }
   const tooDeep = resultFor(validLesson({
-    sections: [{ id: 'one', title: 'One', blocks: [{
+    parts: partWithSections([{ id: 'one', title: 'One', blocks: [{
       id: 'deep-math', type: 'math', mathml: deep, textAlternative: 'one'
-    }] }]
+    }] }])
   }));
   const tooLong = resultFor(validLesson({ title: 'x'.repeat(300) }));
   assert.equal(tooDeep.valid, false);
@@ -173,18 +186,21 @@ test('validator bounds MathML nesting, nodes and content length', () => {
 
 test('quick checks require unique option IDs and an existing correct answer', () => {
   const invalid = validLesson({
-    sections: [{ id: 'one', title: 'One', blocks: [{
+    parts: partWithSections([{ id: 'one', title: 'One', blocks: [{
       id: 'q', type: 'quick-check', prompt: 'Pick one.',
       options: [{ id: 'a', text: 'A' }, { id: 'a', text: 'Duplicate' }],
       correctOptionId: 'missing',
       explanation: 'Review the place-value chart.'
-    }] }]
+    }] }])
   });
   assert.equal(resultFor(invalid).valid, false);
 });
 
 test('validator returns structured errors and never throws for malformed roots', () => {
-  for (const invalid of [null, undefined, [], 4, 'lesson', { schemaVersion: 1, sections: [null] }]) {
+  for (const invalid of [
+    null, undefined, [], 4, 'lesson',
+    { schemaVersion: 1, parts: [{ id: 'part-one', title: 'Part One', sections: [null] }] }
+  ]) {
     assert.doesNotThrow(() => {
       const result = resultFor(invalid);
       assert.equal(result.valid, false);
