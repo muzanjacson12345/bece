@@ -9,6 +9,7 @@
   }
 })(typeof window !== 'undefined' ? window : globalThis, function createNotesContentValidationApi() {
   const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+  const RESERVED_IDS = new Set(['constructor', 'prototype']);
   const STATUSES = new Set(['draft', 'review', 'published']);
   const MATH_TAGS = new Set([
     'math', 'mrow', 'mi', 'mn', 'mo', 'mtext', 'mfrac', 'msup', 'msub',
@@ -57,12 +58,17 @@
   }
 
   function checkId(value, path, errors) {
-    return checkString(value, path, errors, {
+    const valid = checkString(value, path, errors, {
       min: 1,
       max: 100,
       pattern: ID_PATTERN,
       patternMessage: 'ID must be lowercase and hyphen-separated.'
     });
+    if (valid && RESERVED_IDS.has(value)) {
+      addError(errors, path, 'ID is reserved and cannot be used.');
+      return false;
+    }
+    return valid;
   }
 
   function checkStringArray(value, path, errors, options = {}) {
