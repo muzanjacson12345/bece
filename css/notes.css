@@ -983,3 +983,40 @@
   overflow-wrap: anywhere;
   word-break: break-word;
 }
+
+
+.notes-curriculum-topics,
+.notes-curriculum-subtopics {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.notes-curriculum-topic {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.notes-curriculum-topic-title {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.notes-curriculum-subtopic {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.notes-curriculum-subtopic-title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
