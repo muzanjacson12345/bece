@@ -292,7 +292,7 @@
           }
           annotation = null;
           input.value = '';
-          status.textContent = 'Local note removed.';
+          status.textContent = 'Note removed locally from this device.';
           actionsNode.replaceChildren(save);
           removeButton = null;
         };
