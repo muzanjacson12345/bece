@@ -10,10 +10,34 @@
 })(typeof window !== 'undefined' ? window : globalThis, function createNotesCatalogueApi() {
   const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+  const VERIFIED_LEVELS = Object.freeze([
+    Object.freeze({ id: 'jhs-1', title: 'JHS 1', strands: Object.freeze([]) }),
+    Object.freeze({ id: 'jhs-2', title: 'JHS 2', strands: Object.freeze([]) }),
+    Object.freeze({ id: 'jhs-3', title: 'JHS 3', strands: Object.freeze([]) })
+  ]);
+
+  const VERIFIED_SUBJECTS = Object.freeze([
+    { id: 'mathematics', title: 'Mathematics', shortTitle: 'Maths', icon: 'calculator' },
+    { id: 'integrated-science', title: 'Integrated Science', shortTitle: 'Science', icon: 'microscope' },
+    { id: 'ict', title: 'ICT', shortTitle: 'ICT', icon: 'laptop' },
+    { id: 'french', title: 'French', shortTitle: 'French', icon: 'flag-france' },
+    { id: 'creative-arts', title: 'Creative Arts', shortTitle: 'Arts', icon: 'palette' },
+    { id: 'rme', title: 'RME', shortTitle: 'RME', icon: 'book-open' },
+    { id: 'social-studies', title: 'Social Studies', shortTitle: 'Social Studies', icon: 'globe' },
+    { id: 'career-technology', title: 'Career Technology', shortTitle: 'Career Tech', icon: 'toolbox' }
+  ].map(subject => Object.freeze({
+    ...subject,
+    levels: Object.freeze(VERIFIED_LEVELS.map(level => Object.freeze({
+      id: level.id,
+      title: level.title,
+      strands: Object.freeze([])
+    })))
+  })));
+
   const EMPTY_CATALOGUE = Object.freeze({
     schemaVersion: 1,
-    catalogueVersion: 'notes-empty-v1',
-    subjects: Object.freeze([])
+    catalogueVersion: 'notes-shell-v1',
+    subjects: VERIFIED_SUBJECTS
   });
 
   function issue(errors, path, message) {
