@@ -58,7 +58,7 @@ function publishedLesson(id = 'published-maths-lesson') {
   };
 }
 
-function singleTopicCatalogue(lessonId = 'published-maths-lesson', status = 'published') {
+function singleTopicCatalogue(lessonId = 'published-maths-lesson', status = 'published', contentVersion = '1.0.0') {
   return {
     schemaVersion: 1,
     catalogueVersion: 'test-catalogue-v1',
@@ -84,7 +84,7 @@ function singleTopicCatalogue(lessonId = 'published-maths-lesson', status = 'pub
                   id: lessonId,
                   title: 'Published Maths Lesson',
                   status,
-                  contentVersion: '1.0.0'
+                  contentVersion
                 }]
               }]
             }]
@@ -196,13 +196,14 @@ test('only published lessons with matching versions and successful validation be
 });
 
 test('lesson references with stale versions or draft status are never exposed as published', () => {
-  const stale = build(singleTopicCatalogue('published-maths-lesson', 'published'), makeIndex([
+  const stale = build(singleTopicCatalogue('published-maths-lesson', 'published', '9.9.9'), makeIndex([
     publishedLesson()
-  ]), 'mathematics', 'jhs-1', {
-    curriculum: null,
-    contentVersionOverride: '9.9.9'
-  });
+  ]));
   assert.equal(stale.publishedLessonCount, 0);
+  const draft = build(singleTopicCatalogue('published-maths-lesson', 'published'), makeIndex([
+    { ...publishedLesson(), status: 'draft' }
+  ]));
+  assert.equal(draft.publishedLessonCount, 0);
 });
 
 test('duplicate and reserved hierarchy IDs are rejected without prototype-key lookups', () => {
