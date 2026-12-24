@@ -853,13 +853,19 @@ function render(screen) {
   });
   currentScreen = screen;
   if (screen === 'home') Home.render();
+  if (currentScreen !== 'notes' && screen !== 'notes') {
+    window.BECE?.Notes?.onRouteChange({ route: screen });
+  }
   if (screen === 'notes') {
     const essayView = /(?:[?&])view=essays(?:&|$)/.test(currentHash()) || /^#\/essays(?:[?#]|$)/.test(currentHash());
     $('notes-content').hidden = essayView;
     $('notes-essay-view').hidden = !essayView;
     document.querySelectorAll('[data-notes-view]').forEach(tab => tab.setAttribute('aria-selected', String(tab.dataset.notesView === (essayView ? 'essays' : 'notes'))));
+    // Keep the Notes lifecycle attached to the existing Notes panel; Essays remains a separate view.
+    window.BECE?.Notes?.onRouteChange({ route: 'notes', view: essayView ? 'essays' : 'notes' });
+    if (!essayView) window.BECE?.Notes?.mount($('notes-content'), { route: 'notes', view: 'notes' });
     // Switch the visible panel before running either renderer, so a renderer error
-    // can never leave the selected tab showing the previous panel.
+    // can never leave the selected panel showing the previous panel.
     if (essayView) Essays.enter();
     else Notes.enter();
   }
@@ -892,6 +898,8 @@ document.addEventListener('click', event => {
   document.querySelectorAll('[data-notes-view]').forEach(item =>
     item.setAttribute('aria-selected', String(item.dataset.notesView === (essayView ? 'essays' : 'notes')))
   );
+  window.BECE?.Notes?.onRouteChange({ route: 'notes', view: essayView ? 'essays' : 'notes' });
+  if (!essayView) window.BECE?.Notes?.mount($('notes-content'), { route: 'notes', view: 'notes' });
   if (essayView) Essays.enter();
   else Notes.enter();
 });
