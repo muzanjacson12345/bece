@@ -348,9 +348,13 @@
       if (!Array.isArray(lesson.learningOutcomes) || lesson.learningOutcomes.length < 1 || lesson.learningOutcomes.length > 12) {
         addError(errors, 'learningOutcomes', 'Learning outcomes must contain between 1 and 12 items.');
       } else {
+        let hasInvalidOutcome = false;
         lesson.learningOutcomes.forEach((outcome, index) => {
-          checkString(outcome, 'learningOutcomes[' + index + ']', errors, { min: 10, max: 300 });
+          if (!checkString(outcome, 'learningOutcomes[' + index + ']', errors, { min: 10, max: 300 })) {
+            hasInvalidOutcome = true;
+          }
         });
+        if (hasInvalidOutcome) addError(errors, 'learningOutcomes', 'Each learning outcome must be a clear sentence of 10 to 300 characters.');
       }
     }
     if (lesson.priorKnowledge !== undefined) {
