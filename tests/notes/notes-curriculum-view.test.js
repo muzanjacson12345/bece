@@ -94,3 +94,21 @@ test('curriculum view provides an accessible Back action and safe fallback for i
   requireView().renderCurriculumView(root, null);
   assert.match(flatten(root.children[0]).map(node => node.textContent).join(' '), /curriculum is unavailable/i);
 });
+
+
+test('the curriculum keeps the first lesson as a draft but permits an explicit draft preview', () => {
+  const { root } = makeDom();
+  const curriculum = require('../../js/notes/notes-math-curriculum.js').getJhs1();
+  let opened = null;
+  requireView().renderCurriculumView(root, curriculum, {
+    onOpenDraftPreview(lessonId) { opened = lessonId; }
+  });
+  const preview = flatten(root.children[0]).find(node =>
+    node.tagName === 'BUTTON' && node.getAttribute('data-action') === 'preview-draft'
+  );
+  assert.ok(preview);
+  assert.equal(preview.textContent, 'Preview draft lesson');
+  preview.click();
+  assert.equal(opened, 'math-jhs1-place-value-large-numbers');
+  assert.match(flatten(root.children[0]).map(node => node.textContent).join(' '), /not published/i);
+});
