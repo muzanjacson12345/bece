@@ -248,7 +248,7 @@ test('Maths curriculum and content validator load in order and are included in t
   assert.ok(validationScript > mathScript, 'the content validator must load after its curriculum dependency');
   assert.ok(catalogueScript > mathScript, 'the Maths curriculum must load before the catalogue');
   assert.ok(coreScript > validationScript, 'the content validator must load before Notes core');
-  assert.match(serviceWorker, /const CACHE = 'bece-v180';/);
+  assert.match(serviceWorker, /const CACHE = 'bece-v179';/);
   assert.match(serviceWorker, /'\.\/js\/notes\/notes-math-curriculum\.js'/);
   assert.match(serviceWorker, /'\.\/js\/notes\/notes-content-validation\.js'/);
   assert.match(serviceWorker, /'\.\/js\/notes\/notes-content-renderer\.js'/);
