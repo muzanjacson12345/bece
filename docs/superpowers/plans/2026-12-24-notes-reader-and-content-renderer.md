@@ -20,7 +20,7 @@
 - Ga remains excluded; English remains reserved for a later phase.
 - Never invent NaCCA strands, topics, outcomes, facts, examples represented as official curriculum, or answer keys.
 - No Notes progress, annotations, attempts, or content writes to the shared Firebase project while test and production share it.
-- No Firestore rules, Firebase configuration, production data, or service-worker cache strategy changes in this plan.
+- No Firestore rules, Firebase configuration, or production data changes. Service-worker asset precaching may be extended for new Notes shell modules; keep the existing activation cleanup strategy unchanged and bump the cache version when required to refresh the shell.
 - Keep published content immutable by version; a changed lesson receives a new version.
 - Render only whitelisted typed blocks; never inject lesson content as arbitrary HTML.
 - All controls must work, be keyboard/touch accessible, and respect reduced motion and light/dark/auto themes.
@@ -39,24 +39,27 @@
 
 ## Scope and phase boundary
 
-This plan builds the reader foundation and content renderer only. It does not implement the full activity engine, quiz/assessment engine, mastery model, spaced-repetition queue, cloud sync, offline package manager, CMS, or bulk curriculum authoring. Those remain separate plans and approval gates.
+This plan builds the reader foundation and content renderer, plus one narrowly scoped **draft-only JHS 1 Mathematics pilot** used to exercise the content schema and Maths activity adapters. That pilot must remain unpublished and outside the learner-facing catalogue until the Reader preview is approved. It does not implement the full activity engine, quiz/assessment engine, mastery model, spaced-repetition queue, cloud sync, offline package manager, CMS, or bulk curriculum authoring. Those remain separate plans and approval gates.
 
-Use clearly labelled test fixtures for reader development. Do not seed the learner-facing catalogue with fake Mathematics lessons. Once the Reader preview is approved, the first subject content-authoring plan will be **Mathematics**, beginning with a NaCCA/BECE source audit and JHS 1–3 curriculum mapping before any lesson is published.
+Do not seed the learner-facing catalogue with fake Mathematics lessons. The draft pilot is grounded in the NaCCA Basic 7 curriculum and is not a published lesson. The first subject content-authoring and publishing phase remains **Mathematics**, beginning with a full NaCCA/WAEC source audit and JHS 1–3 curriculum mapping before any lesson is published.
 
 ## Repository integration map
 
 - `js/notes/notes-core.js`: existing lifecycle and route boundary; extend only the narrow mount/render dispatch.
 - `js/notes/notes-catalog.js`: existing subject/level catalogue; add validated hierarchy accessors only where needed.
 - `js/notes/notes-navigation.js`: new subject/level/strand/topic/subtopic navigation model.
-- `js/notes/notes-content-schema.js`: new lesson and typed content-block validation.
-- `js/notes/notes-content-renderer.js`: new safe DOM renderer for approved block types.
+- `js/notes/notes-content-validation.js`: lesson, hierarchy, metadata, and typed-block validation.
+- `js/notes/notes-content-renderer.js`: safe DOM renderer for approved block types.
+- `js/notes/notes-math-curriculum.js`: source-backed JHS 1 Mathematics strand/sub-strand outline; no published topics.
+- `js/notes/notes-math-activities.js`: accessible, reusable Place Value Explorer and Quick Check adapters.
+- `js/notes/content/mathematics/jhs-1.js`: draft-only first Mathematics lesson package; not added to learner-facing catalogue.
 - `js/notes/notes-reader.js`: new reader shell, TOC, text-size controls, reading progress, and previous/next navigation.
 - `css/notes.css`: Notes-scoped reader and navigation styles; preserve dashboard styles.
 - `index.html`: add new scripts in dependency order only.
 - `js/07-app-core.js`: change only the existing Notes route integration point if needed; do not add a competing router.
 - `tests/notes/`: contract, validator, navigation, renderer, reader, and accessibility tests.
 - `.github/scripts/responsive-ui-audit.cjs`: extend existing browser checks without removing existing assertions.
-- `sw.js`: do not change in this plan unless the test proves a newly required shell asset is missing; any proposed cache change must be separately justified and preserve the current cleanup policy.
+- `sw.js`: precache each new Notes shell module and the draft Maths package; retain the existing cache cleanup policy. Current test cache version: `bece-v181`.
 
 ## Interfaces
 
@@ -66,34 +69,26 @@ A lesson record must include:
 - `schemaVersion: 1`
 - stable `id`, `contentVersion`, `subjectId`, `levelId`
 - `title`, `summary`, ordered `parts`
-- `curriculumReferences` and `provenance`
+- each part contains ordered `sections`; each section contains typed `blocks`
+- `curriculumReferences` and `sourceReferences`
+- optional `learningOutcomes`, `priorKnowledge`, and `estimatedMinutes`
 - `status: 'draft' | 'review' | 'published'`
 
-Published lessons require at least one valid curriculum reference and provenance entry. Test fixtures may use an explicitly test-only provenance marker and must never enter production catalogue data.
+Published lessons require at least one valid curriculum reference, source reference, and real content block. Draft and review lessons may have incomplete outlines. Test fixtures may use explicitly test-only references; they must never enter production catalogue data.
 
 ### Content block
 
-Each block has `id`, `type`, and a validated type-specific `payload`. Initial renderer types:
-- `paragraph`, `heading`, `key-point`, `vocabulary`
-- `worked-example`, `steps`, `formula`, `table`
-- `image` / `diagram` with required text alternative
-- `callout`, `source-note`
+Blocks use direct, type-specific fields (not arbitrary HTML and not an unvalidated HTML string). The validated initial types are:
+- `paragraph`, `heading`, `key-idea`, `list` (optional ordered mode)
+- `worked-example`, `table`, `math` (bounded MathML plus a text alternative)
+- `place-value-explorer`, `quick-check` (host-rendered activity adapters)
 
-Unknown block types return a structured validation issue and render a safe “content unavailable” fallback at that location. No arbitrary HTML block is supported.
-
-### Curriculum content index
-
-The dashboard catalogue currently contains only subject and level shells with empty strand arrays. Navigation must not pretend those shells contain a curriculum. `contentIndex` is a separate, validated, read-only index with:
-- `topicsById: Record<id, { id, title, subtopicIds: string[] }>`
-- `subtopicsById: Record<id, { id, title, lessonIds: string[] }>`
-- `lessonsById: Record<id, { id, title, status, contentVersion }>`
-
-Each strand in the catalogue references ordered `topicIds`; topic and subtopic references must resolve within the supplied index. Only lessons with `status: 'published'` are learner-openable. The index is an input contract for this phase, not permission to seed real curriculum records.
+MathML is restricted to a safe element/attribute allowlist, a maximum nesting depth of 12, at most 100 nodes, and bounded text. IDs are stable and unique at lesson, part, section, block, step, and option levels where applicable. Unknown fields and block types are rejected. The renderer must still show a local fallback if it encounters unknown or malformed content from a stale cache.
 
 ### Reader API
 
 - `BECE.NotesNavigation.buildTree(catalogue, contentIndex, subjectId, levelId)`
-- `BECE.NotesContentSchema.validateLesson(lesson)`
+- `BECE.NotesContentValidation.validateLesson(lesson)`
 - `BECE.NotesContentRenderer.renderBlocks(document, blocks, options)`
 - `BECE.NotesReader.mount(root, lesson, context, actions)`
 - `BECE.NotesReader.unmount(root)`
@@ -105,18 +100,18 @@ Reader actions are host callbacks: `openLesson(lessonId)`, `openPrevious()`, `op
 ## Task 1: Add lesson and typed-block contracts
 
 **Files:**
-- Create: `js/notes/notes-content-schema.js`
-- Create: `tests/notes/notes-content-schema.test.js`
-- Test fixtures: `tests/notes/fixtures/lesson-valid.js`, `lesson-invalid.js`
+- Create: `js/notes/notes-content-validation.js`
+- Create: `tests/notes/notes-content-validation.test.js`
+- Test fixtures are defined inline in the test module to keep them clearly test-only.
 
-- [ ] Write failing tests for required lesson fields, stable IDs, schema version, content version, ordered parts/sections, curriculum references, provenance, and allowed publication states.
-- [ ] Write failing tests for each supported block type, missing required payload fields, duplicate block IDs, malformed nested payloads, and unknown block types.
-- [ ] Run the focused tests and observe failures caused by the absent schema module.
-- [ ] Implement pure `validateLesson(lesson)` and `validateBlock(block)` functions returning structured issues with exact paths; validators must not mutate input or throw on null/malformed values.
-- [ ] Add tests proving published lessons without curriculum references/provenance are rejected while clearly test-only fixtures can be validated in tests.
-- [ ] Run focused Notes tests and existing syntax/quality checks; commit.
+- [x] Write failing tests for required lesson fields, stable IDs, schema version, content version, ordered parts/sections, curriculum references, source references, metadata, and allowed publication states.
+- [x] Write failing tests for supported block types, missing required fields, duplicate part/section/block IDs, malformed MathML, unsafe fields, and unknown block types.
+- [x] Run the focused tests and observe RED before implementing the validator.
+- [x] Implement pure `validateLesson(lesson)` validation returning structured issues with exact paths; it does not mutate input and does not throw on null/malformed values.
+- [x] Add tests proving published lessons without curriculum/source references or real content blocks are rejected.
+- [x] Run focused Notes tests and existing syntax/quality checks; commit.
 
-**Acceptance:** malformed content is rejected deterministically; unknown block types are identified without crashing; no learner-facing curriculum content is introduced.
+**Acceptance:** malformed content is rejected deterministically; unknown block types and unsafe fields are identified without crashing; published empty shells are rejected. Verified in the current suite (84 tests at the last green code-check run).
 
 ## Task 2: Build hierarchical Notes navigation
 
