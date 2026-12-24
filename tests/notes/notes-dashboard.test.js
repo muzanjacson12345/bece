@@ -256,3 +256,46 @@ test('Mathematics stays unavailable on the dashboard until a real lesson is publ
   assert.equal(mathematics.canStart, false);
   assert.equal(model.hasPublishedContent, false);
 });
+
+
+test('dashboard offers curriculum browsing for mapped Maths without advertising a draft lesson', () => {
+  const api = requireDashboardApi();
+  const catalogue = require('../../js/notes/notes-catalog.js').getCatalogue();
+  const model = api.buildDashboardModel(catalogue, {
+    selectedSubjectId: 'mathematics',
+    selectedLevelId: 'jhs-1'
+  }, {});
+  const mathematics = model.subjects.find(subject => subject.id === 'mathematics');
+  assert.equal(mathematics.publishedLessonCount, 0);
+  assert.equal(mathematics.canStart, false);
+  assert.equal(mathematics.canBrowse, true);
+  assert.equal(mathematics.strandCount, 4);
+  assert.equal(mathematics.subStrandCount, 12);
+  const science = model.subjects.find(subject => subject.id === 'integrated-science');
+  assert.equal(science.canBrowse, false);
+});
+
+test('dashboard curriculum action opens a map even when no lesson is published', () => {
+  const api = requireDashboardApi();
+  const catalogue = require('../../js/notes/notes-catalog.js').getCatalogue();
+  const model = api.buildDashboardModel(catalogue, {
+    selectedSubjectId: 'mathematics',
+    selectedLevelId: 'jhs-1'
+  }, {});
+  const { root } = makeFakeDom();
+  let opened = null;
+  api.renderDashboard(root, model, {
+    openSubject(subjectId, levelId) { opened = { subjectId, levelId }; }
+  });
+  const all = [];
+  const walk = node => {
+    all.push(node);
+    (node.children || []).forEach(walk);
+  };
+  walk(root.children[0]);
+  const button = all.find(node => node.tagName === 'BUTTON' && node.textContent === 'Explore curriculum');
+  assert.ok(button, 'Maths should offer a curriculum-map action');
+  button.onclick();
+  assert.deepEqual(opened, { subjectId: 'mathematics', levelId: 'jhs-1' });
+  assert.equal(all.some(node => node.tagName === 'BUTTON' && node.textContent === 'Start lesson'), false);
+});
