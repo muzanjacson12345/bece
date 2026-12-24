@@ -826,10 +826,11 @@ function renderNotesCurriculum() {
 }
 
 function renderNotesLesson(lessonId) {
-  const lesson = window.BECE?.NotesMathContent?.getLessonById?.(lessonId);
+  const mathContent = window.BECE?.NotesMathContent?.Jhs1;
+  const lesson = mathContent?.getLessonById?.(lessonId);
   const reader = window.BECE?.NotesReader;
   const stateFactory = window.BECE?.NotesReaderState?.createReaderStateApi;
-  if (!lesson || !reader || typeof stateFactory !== 'function') {
+  if (!lesson || lesson.status !== 'draft' || !reader || typeof stateFactory !== 'function') {
     renderNotesCurriculum();
     return;
   }
