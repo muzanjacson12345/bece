@@ -147,7 +147,28 @@ Reader actions are host callbacks: `openLesson(lessonId)`, `openPrevious()`, `op
 
 **Acceptance:** all supported blocks render safely; unknown blocks fail locally; no block can inject script or arbitrary HTML into the app.
 
-## Task 4: Build the reader shell and navigation controls
+## Task 4: Prepare the draft-only JHS 1 Mathematics pilot
+
+**Files:**
+- Create: `js/notes/notes-math-activities.js`
+- Create: `js/notes/content/mathematics/jhs-1.js`
+- Modify: `js/notes/notes-content-validation.js` for learning outcomes, prior knowledge, estimated time, source page references, and ordered lists.
+- Modify: `js/notes/notes-content-renderer.js` to use the registered Maths activity adapters.
+- Tests: `tests/notes/notes-math-curriculum.test.js`, `notes-math-content.test.js`, and `notes-math-activities.test.js`.
+
+- [x] Verify the JHS 1 (Basic 7) Mathematics strand/sub-strand outline against the official NaCCA curriculum; keep JHS 2–3 and all other subjects unfilled until mapped.
+- [x] Begin with the Number and Numeration Systems sub-strand and attach the verified B7.1.1.1 / B7.1.1.1.1 reference and source page.
+- [x] Create one original lesson package, `Place Value and Large Numbers`, with `status: 'draft'`, explicit learning outcomes, prior knowledge, reading time, source references, and ordered parts/sections.
+- [x] Add the accessible Place Value Explorer and Quick Check adapters; verify answer changes, submit feedback, retry behavior, and safe invalid-data states.
+- [x] Ensure the draft lesson is not linked as a published topic, cannot be started from the dashboard, and grants no XP, Gems, Coins, or other rewards.
+- [x] Load and precache the Maths pilot modules; advance the app-shell cache to `bece-v181` while preserving the existing activation cleanup policy.
+- [x] Run the curriculum, content, activity, renderer, privacy, syntax, and responsive regression tests.
+
+**Acceptance:** the Maths pilot is a source-linked, immutable draft only. No learner-facing lesson is published before the Reader preview approval and a separate content review.
+
+---
+
+## Task 5: Build the reader shell and navigation controls
 
 **Files:**
 - Create: `js/notes/notes-reader.js`
@@ -166,7 +187,7 @@ Reader actions are host callbacks: `openLesson(lessonId)`, `openPrevious()`, `op
 
 **Acceptance:** a validated lesson can be read and navigated on mobile and desktop; reader teardown is safe; no inert controls or learner-data cloud writes exist.
 
-## Task 5: Integrate the reader with the existing Notes route
+## Task 6: Integrate the reader with the existing Notes route
 
 **Files:**
 - Modify: `js/notes/notes-core.js`
@@ -183,7 +204,7 @@ Reader actions are host callbacks: `openLesson(lessonId)`, `openPrevious()`, `op
 
 **Acceptance:** the existing app remains stable; Notes lessons are reachable through the current route system; Essays Workshop and unrelated screens are unchanged.
 
-## Task 6: Accessibility, responsive verification, and preview
+## Task 7: Accessibility, responsive verification, and preview
 
 **Files:**
 - Modify: `css/notes.css`
