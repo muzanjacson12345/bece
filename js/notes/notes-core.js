@@ -54,10 +54,6 @@
     const existing = mountedRoots.get(root);
     if (existing) {
       existing.route = currentRoute;
-      if (existing.marker && existing.marker.parentNode !== root &&
-          typeof root.appendChild === 'function') {
-        root.appendChild(existing.marker);
-      }
       return;
     }
 
