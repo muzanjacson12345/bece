@@ -57,6 +57,10 @@ jobs:
             echo "Checking $file"
             node --check "$file"
           done
+          for file in js/notes/*.js; do
+            echo "Checking $file"
+            node --check "$file"
+          done
 
       - name: Check Cloudflare Worker module syntax
         run: node --input-type=module --check < workers/gems-api/src/index.js
