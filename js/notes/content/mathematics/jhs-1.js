@@ -57,7 +57,7 @@
         title: 'Understanding place value in very large numbers',
         sections: [
           {
-            id: 'base-ten-pattern',
+            id: 'start-with-place-value',
             title: 'The base-ten pattern',
             blocks: [
               {
@@ -90,7 +90,7 @@
             ]
           },
           {
-            id: 'find-a-digit-value',
+            id: 'powers-of-ten',
             title: 'Finding the value of a digit',
             blocks: [
               {
