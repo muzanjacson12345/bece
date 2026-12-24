@@ -436,6 +436,9 @@
       if (state.textLength > MAX_LESSON_TEXT) {
         addError(errors, 'parts', 'Lesson text exceeds the maximum supported content length.');
       }
+      if (lesson.status === 'published' && state.blocks === 0) {
+        addError(errors, 'parts', 'Published lessons require at least one real content block.');
+      }
     }
 
     return { valid: errors.length === 0, errors };
