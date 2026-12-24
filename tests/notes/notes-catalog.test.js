@@ -180,9 +180,15 @@ test('getCatalogue returns only the eight approved subject shells and three JHS 
     'mathematics', 'integrated-science', 'ict', 'french',
     'creative-arts', 'rme', 'social-studies', 'career-technology'
   ]);
-  catalogue.subjects.forEach(item => {
-    assert.deepEqual(item.levels.map(level => level.id), ['jhs-1', 'jhs-2', 'jhs-3']);
-    item.levels.forEach(level => assert.deepEqual(level.strands, []));
+  const mathematics = api.getSubjectById(catalogue, 'mathematics');
+  const mathsMap = require('../../js/notes/notes-math-curriculum.js').getJhs1();
+  assert.deepEqual(mathematics.levels.map(level => level.id), ['jhs-1', 'jhs-2', 'jhs-3']);
+  assert.deepEqual(api.getLevelById(mathematics, 'jhs-1').strands, mathsMap.strands);
+  assert.deepEqual(api.getLevelById(mathematics, 'jhs-2').strands, []);
+  assert.deepEqual(api.getLevelById(mathematics, 'jhs-3').strands, []);
+  catalogue.subjects.filter(subject => subject.id !== 'mathematics').forEach(subject => {
+    assert.deepEqual(subject.levels.map(level => level.id), ['jhs-1', 'jhs-2', 'jhs-3']);
+    subject.levels.forEach(level => assert.deepEqual(level.strands, []));
   });
   assert.deepEqual(api.validateCatalogue(catalogue), { valid: true, errors: [] });
   assert.ok(Object.isFrozen(catalogue));
