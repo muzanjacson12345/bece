@@ -12,6 +12,7 @@ on:
       - 'firestore.indexes.json'
       - 'firebase.json'
       - 'firestore-tests/**'
+      - 'tests/notes/**'
       - 'workers/gems-api/src/index.js'
       - 'cloudflare/usage-monitor/**'
       - '.github/scripts/usage-monitor-guardrails.cjs'
@@ -55,6 +56,9 @@ jobs:
             echo "Checking $file"
             node --check "$file"
           done
+
+      - name: Run Notes foundation contract tests
+        run: node --test tests/notes/*.test.js
 
       - name: Check Cloudflare Worker module syntax
         run: node --input-type=module --check < workers/gems-api/src/index.js
