@@ -102,13 +102,14 @@ test('Mathematics curriculum provenance identifies the official NaCCA September 
   });
 });
 
-test('the published topic, source references and nested curriculum records are immutable', () => {
+test('the curriculum map, source references and nested empty topic lists are immutable', () => {
   const curriculum = requireCurriculumApi().getJhs1();
   assert.ok(Object.isFrozen(curriculum));
   assert.ok(Object.isFrozen(curriculum.strands));
   assert.ok(Object.isFrozen(curriculum.strands[0]));
   assert.ok(Object.isFrozen(curriculum.strands[0].subStrands));
+  assert.ok(Object.isFrozen(curriculum.strands[0].subStrands[0]));
+  assert.ok(Object.isFrozen(curriculum.strands[0].subStrands[0].topics));
   assert.ok(Object.isFrozen(curriculum.sourceReferences));
   assert.ok(Object.isFrozen(curriculum.sourceReferences[0]));
-  assert.ok(Object.isFrozen(curriculum.strands[0].subStrands[0].topics[0]));
 });
