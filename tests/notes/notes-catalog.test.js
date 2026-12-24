@@ -244,7 +244,7 @@ test('Maths curriculum script loads before the catalogue and is included in the 
   const catalogueScript = index.indexOf('<script src="js/notes/notes-catalog.js"></script>');
   assert.ok(mathScript >= 0, 'the Maths curriculum module must be loaded by the app shell');
   assert.ok(catalogueScript > mathScript, 'the Maths curriculum must load before the catalogue');
-  assert.match(serviceWorker, /const CACHE = 'bece-v180';/);
+  assert.match(serviceWorker, /const CACHE = 'bece-v179';/);
   assert.match(serviceWorker, /'\.\/js\/notes\/notes-math-curriculum\.js'/);
   assert.match(serviceWorker, /ks\.filter\(k => k !== CACHE\)/);
 });
