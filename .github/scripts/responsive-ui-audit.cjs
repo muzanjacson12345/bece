@@ -263,7 +263,8 @@ async function main() {
     ['Compatible HEIC and HEIF camera images are accepted when the browser can decode them', captureScriptSource.includes('heic|heif')],
     ['Original and annotated image versions are kept separately', source.includes('originalData: original.data') && source.includes('annotatedData: annotated.data')],
 
-    ['PWA cache includes the updated screenshot capture and editor UI', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes("'./css/app.css'") && serviceWorkerSource.includes('bece-v178')],
+    ['PWA cache includes the updated screenshot capture, Notes modules and dashboard styles', serviceWorkerSource.includes("'./js/11-bug-capture.js'") && serviceWorkerSource.includes("'./css/app.css'") && serviceWorkerSource.includes("'./css/notes.css'") && serviceWorkerSource.includes("'./js/notes/notes-catalog.js'") && serviceWorkerSource.includes("'./js/notes/notes-state.js'") && serviceWorkerSource.includes("'./js/notes/notes-core.js'") && serviceWorkerSource.includes("'./js/notes/notes-dashboard.js'") && serviceWorkerSource.includes('bece-v179')],
+    ['PWA activation cleanup preserves non-shell caches for future offline Notes packages', serviceWorkerSource.includes("key.startsWith('bece-v')") && serviceWorkerSource.includes("key !== CACHE")],
     ['Public discussion requires the author profile name and has no anonymous toggle', source.includes("commentData.name = profileName") && !source.includes('showPublicIdentity')],
     ['Public discussion exposes author/Admin comment deletion controls', source.includes("commentsRef.doc(comment.id).delete()") && source.includes('S.isAdmin || S.isOwner') && source.includes('.bug-chat-delete-action')],
     ['Test preview notice stays out of bug-report and staff screens', source.includes('body:has(.bug-ov) #bece-test-preview-banner') && source.includes('body:has(#screen-admin:not([hidden])) #bece-test-preview-banner')],
