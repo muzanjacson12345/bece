@@ -38,7 +38,7 @@
     if (!documentRef || typeof documentRef.createElement !== 'function') return null;
     const raw = config && config.number;
     if (typeof raw !== 'string' || !/^\d{1,18}$/.test(raw)) {
-      return unavailable(documentRef, 'Enter a whole number containing between 1 and 18 digits to explore place value.');
+      return unavailable(documentRef, 'This activity is unavailable. Enter a valid whole number containing between 1 and 18 digits to explore place value.');
     }
 
     const formatted = formatInteger(raw);
