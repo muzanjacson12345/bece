@@ -54,6 +54,14 @@
     return true;
   }
 
+  function cloneData(value) {
+    if (Array.isArray(value)) return value.map(cloneData);
+    if (!isRecord(value)) return value;
+    const copy = {};
+    Object.keys(value).forEach(key => { copy[key] = cloneData(value[key]); });
+    return copy;
+  }
+
   function deepFreeze(value) {
     if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
     Object.keys(value).forEach(key => deepFreeze(value[key]));
@@ -91,7 +99,6 @@
       : { valid: true, errors: [] };
     if (!catalogueValidation.valid) {
       catalogueValidation.errors.forEach(item => issue(issues, item.path, item.message));
-      return deepFreeze(empty);
     }
 
     const subject = catalogue.subjects.find(item => isRecord(item) && item.id === subjectId);
@@ -113,8 +120,8 @@
       ? options.curriculum
       : null;
     const sourceReferences = curriculum && Array.isArray(curriculum.sourceReferences)
-      ? curriculum.sourceReferences.slice()
-      : Array.isArray(level.sourceReferences) ? level.sourceReferences.slice() : [];
+      ? cloneData(curriculum.sourceReferences)
+      : Array.isArray(level.sourceReferences) ? cloneData(level.sourceReferences) : [];
     const rawStrands = curriculum && Array.isArray(curriculum.strands)
       ? curriculum.strands
       : Array.isArray(level.strands) ? level.strands : [];
@@ -269,7 +276,7 @@
           availability: subStrand.availability || 'in-preparation',
           sourceAuditStatus: subStrand.sourceAuditStatus || 'not-started',
           verifiedCurriculumReferences: Array.isArray(subStrand.verifiedCurriculumReferences)
-            ? subStrand.verifiedCurriculumReferences.slice()
+            ? cloneData(subStrand.verifiedCurriculumReferences)
             : [],
           draftPreview,
           topics
