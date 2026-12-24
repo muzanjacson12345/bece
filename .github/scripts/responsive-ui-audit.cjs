@@ -778,6 +778,29 @@ async function main() {
           }
 
           if (route.screen === 'home') {
+            // Exercise the real navigation controls rather than relying only on direct URL loads.
+            // Phones use the fixed bottom bar; tablets and desktop use the header links.
+            const notesNav = viewport.width <= 760
+              ? page.locator('.tab-bar a[data-nav="notes"]')
+              : page.locator('.nav-links a[data-nav="notes"]');
+            await notesNav.click({ timeout: 5000 });
+            await page.waitForFunction(() => {
+              const screen = document.querySelector('#screen-notes');
+              return document.body?.dataset?.screen === 'notes' &&
+                !!screen && !screen.hidden &&
+                document.querySelectorAll('#notes-sidebar .topic-item').length > 0;
+            }, null, { timeout: 15000 });
+            const notesNavState = await notesNav.getAttribute('aria-current');
+            if (notesNavState !== 'page') {
+              report.failures.push(`${viewport.name}/navigation: Notes opened but its navigation item was not marked current`);
+            }
+            const homeNav = viewport.width <= 760
+              ? page.locator('.tab-bar a[data-nav="home"]')
+              : page.locator('.nav-links a[data-nav="home"]');
+            await homeNav.click({ timeout: 5000 });
+            await page.waitForFunction(() => document.body?.dataset?.screen === 'home', null, { timeout: 10000 });
+            report.checks.push({ viewport: viewport.name, route: 'home→notes→home', passed: true });
+
             for (const key of ['social', 'arts', 'maths', 'computing', 'rme', 'integratedScience', 'french', 'careerTechnology']) {
               const countText = await page.locator(`[data-count="${key}"]`).textContent();
               if (!/200 questions/.test(countText || '')) {
