@@ -31,6 +31,28 @@
     return count;
   }
 
+  const LEGACY_SUBJECT_KEYS = Object.freeze({
+    mathematics: 'maths',
+    integrated-science: 'integratedScience',
+    ict: 'computing',
+    french: 'french',
+    creative-arts: 'arts',
+    rme: 'rme',
+    social-studies: 'social',
+    career-technology: 'careerTechnology'
+  });
+
+  const SUBJECT_GLYPHS = Object.freeze({
+    mathematics: '∑',
+    integrated-science: '⚗',
+    ict: '⌨',
+    french: '🇫🇷',
+    creative-arts: '🎨',
+    rme: '📖',
+    social-studies: '🌍',
+    career-technology: '🛠'
+  });
+
   function validProgress(value) {
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100
       ? value
@@ -62,17 +84,26 @@
       const publishedLessonCount = level ? countPublishedLessons(level) : 0;
       return {
         id: subject.id,
+        legacyKey: LEGACY_SUBJECT_KEYS[subject.id] || subject.id,
         title: subject.title,
         shortTitle: typeof subject.shortTitle === 'string' ? subject.shortTitle : null,
         icon: typeof subject.icon === 'string' ? subject.icon : null,
+        glyph: SUBJECT_GLYPHS[subject.id] || '📘',
         levelId: level ? level.id : null,
         levelTitle: level ? level.title : null,
         publishedLessonCount,
         canStart: publishedLessonCount > 0,
+        selected: false,
         progress: validProgress(subjectProgress[subject.id])
       };
     });
 
+    const requestedSubjectId = preferences && preferences.selectedSubjectId;
+    const selectedSubjectId = subjects.some(subject => subject.id === requestedSubjectId)
+      ? requestedSubjectId
+      : (subjects[0] ? subjects[0].id : null);
+    subjects.forEach(subject => { subject.selected = subject.id === selectedSubjectId; });
+    const selectedSubject = subjects.find(subject => subject.id === selectedSubjectId) || null;
     const totalPublishedLessons = subjects.reduce((total, subject) => total + subject.publishedLessonCount, 0);
     const resumeCandidate = learnerSummary && learnerSummary.resume;
     const revisionCandidate = learnerSummary && learnerSummary.revision;
@@ -91,6 +122,8 @@
       subjects,
       levels: allLevels,
       selectedLevelId,
+      selectedSubjectId,
+      selectedSubject,
       hasPublishedContent: totalPublishedLessons > 0,
       emptyState: totalPublishedLessons === 0,
       emptyStateMessage: 'Your Notes library is being prepared. No published lessons are available yet.',
@@ -158,15 +191,32 @@
         section.appendChild(notice);
       }
 
+      const layout = element(documentRef, 'div', 'notes-dashboard-layout');
+      const main = element(documentRef, 'div', 'notes-dashboard-main');
       const grid = element(documentRef, 'div', 'notes-subject-grid');
       model.subjects.forEach(subject => {
         const card = element(documentRef, 'article', 'notes-subject-card');
-        const heading = element(documentRef, 'h3', 'notes-subject-title', subject.title);
-        card.appendChild(heading);
+        card.setAttribute('data-selected', String(subject.selected));
+        const select = element(documentRef, 'button', 'notes-subject-select');
+        select.type = 'button';
+        select.setAttribute('data-notes-sub', subject.legacyKey);
+        select.setAttribute('aria-pressed', String(subject.selected));
+        select.setAttribute('aria-label', 'Select ' + subject.title);
+        const mark = element(documentRef, 'span', 'notes-subject-mark', subject.glyph);
+        mark.setAttribute('aria-hidden', 'true');
+        const title = element(documentRef, 'span', 'notes-subject-title', subject.title);
+        select.append(mark, title);
+        select.addEventListener('click', () => {
+          if (typeof actions.selectSubject === 'function') actions.selectSubject(subject.id);
+        });
+        card.appendChild(select);
+
         const detail = subject.publishedLessonCount > 0
           ? subject.publishedLessonCount + (subject.publishedLessonCount === 1 ? ' published lesson' : ' published lessons')
           : 'Lessons are being prepared for this subject.';
         card.appendChild(element(documentRef, 'p', 'notes-subject-detail', detail));
+        card.appendChild(element(documentRef, 'span', 'notes-subject-status',
+          subject.publishedLessonCount > 0 ? 'Content available' : 'In preparation'));
 
         if (subject.canStart && typeof actions.openSubject === 'function') {
           const button = element(documentRef, 'button', 'notes-subject-open', 'Open subject');
@@ -176,7 +226,39 @@
         }
         grid.appendChild(card);
       });
-      section.appendChild(grid);
+      main.appendChild(grid);
+      layout.appendChild(main);
+
+      const selected = model.selectedSubject;
+      const overview = element(documentRef, 'aside', 'notes-subject-overview');
+      overview.setAttribute('id', 'notes-sidebar');
+      overview.setAttribute('aria-label', 'Selected subject overview');
+      const currentHeading = element(documentRef, 'h2', 'notes-current-heading',
+        selected ? selected.title : 'Choose a subject');
+      currentHeading.setAttribute('id', 'notes-current-heading');
+      overview.appendChild(currentHeading);
+
+      const emptyState = element(documentRef, 'div', 'notes-empty-state');
+      emptyState.setAttribute('role', 'status');
+      emptyState.append(
+        element(documentRef, 'span', 'notes-dashboard-empty-mark', '📚'),
+        element(documentRef, 'h3', '', 'A fresh set of notes is on the way'),
+        element(documentRef, 'p', '',
+          'A fresh set of revision notes for ' + (selected ? selected.title : 'this subject') +
+          ' is being prepared. No published lessons are available yet.')
+      );
+      overview.appendChild(emptyState);
+      layout.appendChild(overview);
+      section.appendChild(layout);
+
+      const reader = element(documentRef, 'div', 'notes-reader');
+      reader.setAttribute('id', 'note-reader');
+      reader.hidden = true;
+      reader.setAttribute('aria-hidden', 'true');
+      const noteBody = element(documentRef, 'div', '');
+      noteBody.setAttribute('id', 'note-body');
+      reader.appendChild(noteBody);
+      section.appendChild(reader);
     }
 
     if (model.resume) {
