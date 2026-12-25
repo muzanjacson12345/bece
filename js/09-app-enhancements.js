@@ -96,6 +96,7 @@
   // Keep this metadata attached to stable lesson IDs rather than deriving it from titles.
   const legacyMathsLearningSupport = {
     'mat-jhs1-number': {
+      becePriority: 'high',
       learningObjectives: [
         'Use place value and the four operations to work with whole numbers.',
         'Identify factors, multiples and prime numbers.',
@@ -113,6 +114,7 @@
       ],
     },
     'mat-jhs2-algebra': {
+      becePriority: 'high',
       learningObjectives: [
         'Identify variables, terms and coefficients in expressions.',
         'Simplify expressions by collecting like terms.',
@@ -130,6 +132,7 @@
       ],
     },
     'mat-jhs3-geometry': {
+      becePriority: 'high',
       learningObjectives: [
         'Use angle facts to calculate unknown angles.',
         'Choose and apply the correct area or volume formula.',
