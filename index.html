@@ -461,15 +461,15 @@
 
     <div class="toolbar">
       <div class="segmented" role="group" aria-label="Subject">
-        <button type="button" data-notes-sub="social" aria-pressed="true">Social Studies</button>
+        <button type="button" data-notes-sub="maths" aria-pressed="true">Mathematics</button>
+        <button type="button" data-notes-sub="social" aria-pressed="false">Social Studies</button>
         <button type="button" data-notes-sub="arts" aria-pressed="false">Creative Arts</button>
-        <button type="button" data-notes-sub="maths" aria-pressed="false">Maths</button>
         <button type="button" data-notes-sub="computing" aria-pressed="false">Computing</button>
         <button type="button" data-notes-sub="rme" aria-pressed="false">RME</button>
         <button type="button" data-notes-sub="integratedScience" aria-pressed="false">Integrated Science</button>
         <button type="button" data-notes-sub="french" aria-pressed="false">French</button><button type="button" data-notes-sub="careerTechnology" aria-pressed="false">Career Technology</button>
       </div>
-      <div class="chip-row" role="group" aria-label="JHS level">
+      <div id="notes-level-filter" class="chip-row" role="group" aria-label="JHS level">
         <button type="button" class="chip" data-level="all" aria-pressed="true">All levels</button>
         <button type="button" class="chip" data-level="jhs1" aria-pressed="false">JHS 1</button>
         <button type="button" class="chip" data-level="jhs2" aria-pressed="false">JHS 2</button>
@@ -483,9 +483,24 @@
       </div>
     </div>
 
+    <div id="maths-curriculum-nav" class="maths-curriculum-nav" hidden aria-label="Mathematics curriculum">
+      <div class="curriculum-row curriculum-grade-row" role="group" aria-label="Mathematics grade">
+        <button type="button" data-curriculum-level="jhs1" aria-pressed="true"><strong>JHS 1</strong><span>Basic 7</span></button>
+        <button type="button" data-curriculum-level="jhs2" aria-pressed="false"><strong>JHS 2</strong><span>Basic 8</span></button>
+        <button type="button" data-curriculum-level="jhs3" aria-pressed="false"><strong>JHS 3</strong><span>Basic 9</span></button>
+      </div>
+      <div class="curriculum-row curriculum-strand-row" role="group" aria-label="Mathematics strand">
+        <button type="button" data-curriculum-strand="number" aria-pressed="true">Number</button>
+        <button type="button" data-curriculum-strand="algebra" aria-pressed="false">Algebra</button>
+        <button type="button" data-curriculum-strand="geometry-measurement" aria-pressed="false">Geometry and Measurement</button>
+        <button type="button" data-curriculum-strand="handling-data" aria-pressed="false">Handling Data</button>
+      </div>
+      <div id="maths-curriculum-substrands" class="curriculum-row curriculum-substrand-row" role="group" aria-label="Mathematics sub-strand"></div>
+    </div>
+
     <div class="notes-layout">
       <aside class="notes-topics" aria-label="Topics">
-        <div class="topics-head"><span>GES syllabus topics</span><span id="notes-count-badge"></span></div>
+        <div class="topics-head"><span id="notes-list-heading">Lessons</span><span id="notes-count-badge"></span></div>
         <div id="notes-sidebar" class="topic-list"></div>
       </aside>
 
@@ -766,6 +781,7 @@
 <script src="js/03-revision-notes.js"></script>
 <script src="js/04-learning-insights.js"></script>
 <script src="js/05-maths-content.js"></script>
+<script src="js/05a-maths-notes.js"></script>
 <script src="js/06-rme-content.js"></script>
 <script src="js/07-app-core.js"></script>
 <script src="js/11-bug-capture.js"></script>
