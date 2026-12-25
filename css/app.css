@@ -482,6 +482,12 @@ body[data-font='lg'] .note-body { font-size: 20px; }
 .note-table th { background: var(--surface-2); font-weight: 700; color: var(--ink); }
 .note-table td + td, .note-table th + th { border-left: 1px solid var(--line); }
 .note-check { padding: 20px 22px; border-radius: var(--radius-sm); border: 1px dashed var(--line-strong); background: var(--surface-warm); margin: 28px 0; }
+.note-example { margin: 20px 0; padding: 16px 18px; border-left: 3px solid var(--primary); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: var(--surface-2); }
+.note-example h4, .note-steps h4 { margin: 0 0 10px; color: var(--accent); font-size: 13px; letter-spacing: .04em; text-transform: uppercase; }
+.note-example p { margin: 0; line-height: 1.7; }
+.note-steps { margin: 20px 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+.note-steps ol { margin: 0; padding-left: 22px; }
+.note-steps li { padding: 4px 0 4px 4px; line-height: 1.65; }
 .note-check h4 { margin-top: 0 !important; }
 .note-check-q { font-weight: 600; color: var(--ink); }
 .note-answer summary, .note-extra summary { cursor: pointer; color: var(--accent); font-size: 15px; font-weight: 700; padding: 12px 0; }
