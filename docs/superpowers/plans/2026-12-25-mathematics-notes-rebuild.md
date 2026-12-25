@@ -15,6 +15,21 @@
 - Mathematics is the default Notes subject.
 - Keep JHS 1, JHS 2, and JHS 3 distinct.
 - Use the four official NaCCA strands and grade-specific sub-strands.
+
+### NaCCA B7–B9 Mathematics taxonomy
+
+Use these exact strand and sub-strand labels in each of B7, B8 and B9; do not substitute the old generic labels such as “Number & Commerce” or “Data, Chance & Sets”.
+
+| Strand | Official sub-strands |
+|---|---|
+| Number | Number and Numeration Systems; Number Operations; Fractions, Decimals and Percentages; Ratios and Proportion |
+| Algebra | Patterns and Relations; Algebraic Expressions; Variables and Equations |
+| Geometry and Measurement | Shapes and Space; Measurement; Position and Transformation |
+| Handling Data | Data; Chance or Probability |
+
+All four strands and all 12 sub-strands must be visible when a grade is selected, including groups whose lessons have not yet been written. Empty groups must say that their lessons are being prepared rather than disappearing or being assigned to the wrong strand. The current 28 Mathematics note records are existing lesson material, not proof that the full 2020 curriculum is covered.
+
+Source of truth: NaCCA, Mathematics Curriculum JHS 1 (B7)–JHS 3 (B9), 2020, linked from the official [NaCCA Common Core Programme page](https://nacca.gov.gh/common-core-programme-ccp/). 
 - Show all strands immediately; use a small BECE-priority label where appropriate.
 - Preserve Notes and Essays route behavior, browser back/forward navigation, and existing saved learner data.
 - Mobile-first layout: no blocky cards, no horizontal page overflow, and no desktop layout squeezed onto phones.
