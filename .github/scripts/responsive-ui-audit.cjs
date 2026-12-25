@@ -2294,7 +2294,6 @@ async function main() {
         await projectPage.getByRole('button', { name: 'Save project', exact: true }).click({ timeout: 5000 });
         const conflictPrompt = await conflictPromptPromise;
         await conflictPrompt.accept();
-        }
         await projectPage.waitForFunction(() =>
           Array.from(document.querySelectorAll('.bug-project-library-details span'))
             .some(node => node.textContent.includes('Saved · v2')),
