@@ -1846,6 +1846,7 @@ const FIREBASE_CONFIG = {
 // ================================================================================
 function loadScript(src) { return new Promise((res, rej) => { const t = document.createElement('script'); t.src = src; t.onload = res; t.onerror = rej; document.head.appendChild(t); }); }
 async function connectFirebase() {
+  if (window.BECE_PREVIEW_MODE) throw new Error('BECE test preview: production Firebase is disabled.');
   if (!FIREBASE_CONFIG.apiKey || FIREBASE_CONFIG.apiKey.startsWith('PASTE')) throw new Error('Firebase not configured');
   const base = 'https://www.gstatic.com/firebasejs/10.12.2/';
   await loadScript(base + 'firebase-app-compat.js');
@@ -2901,7 +2902,7 @@ function openPin(mode, renew) {
 })();
 
 /* ===== Bug reports: players send them, staff triage them ===== */
-const BUGS_API_URL = 'https://bece-hub-gems-api.abeikcrentsil.workers.dev/bugs';
+const BUGS_API_URL = window.BECE_PREVIEW_MODE ? '' : 'https://bece-hub-gems-api.abeikcrentsil.workers.dev/bugs';
 const BUG_CATS = [['bug', '\u{1F41E} Something is broken'], ['display', '\u{1F4F1} Looks wrong on my phone'], ['content', '\u{1F4DA} Wrong answer or note'], ['idea', '\u{1F4A1} Idea or suggestion'], ['other', 'Something else']];
 const BUG_STATUS = {
   received: ['Received', '📥'],
@@ -6517,6 +6518,7 @@ const fmtLeft = ms => { const m = Math.max(1, Math.ceil(ms / 60000)); return m >
 
 /* ---------- Gems: trusted server-side balance changes ---------- */
 const GEMS_API_URL = (() => {
+  if (window.BECE_PREVIEW_MODE) return '';
   const meta = document.querySelector('meta[name="bece-gems-api"]');
   return meta && meta.content ? meta.content.trim() : '';
 })();
