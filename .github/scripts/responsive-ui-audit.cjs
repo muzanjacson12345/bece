@@ -818,8 +818,36 @@ async function main() {
             for (const key of ['social', 'arts', 'maths', 'computing', 'rme', 'integratedScience', 'french', 'careerTechnology']) {
               await page.locator(`[data-notes-sub="${key}"]`).click();
               const noteCount = await page.locator('#notes-sidebar .topic-item').count();
-              if (noteCount < 1) {
-                report.failures.push(`${viewport.name}/notes: ${key} has no visible revision notes`);
+              if (noteCount < 1) report.failures.push(`${viewport.name}/notes: ${key} has no visible revision notes`);
+            }
+            // Mathematics-first curriculum-tree contract. These selectors define
+            // the stable public UI contract for the rebuilt Notes navigator.
+            const mathsSubject = page.locator('[data-notes-sub="maths"]');
+            if (await mathsSubject.getAttribute('aria-pressed') !== 'true') {
+              report.failures.push(`${viewport.name}/notes: Mathematics is not the default Notes subject`);
+            }
+            const gradeButtons = page.locator('[data-curriculum-level]');
+            const expectedGrades = ['jhs1', 'jhs2', 'jhs3'];
+            const gradeValues = await gradeButtons.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-curriculum-level')));
+            if (gradeValues.join('|') !== expectedGrades.join('|')) {
+              report.failures.push(`${viewport.name}/notes: expected separate JHS 1, JHS 2 and JHS 3 curriculum levels, found ${gradeValues.join(', ')}`);
+            }
+            const expectedStrands = ['number', 'algebra', 'geometry-measurement', 'handling-data'];
+            const strandButtons = page.locator('[data-curriculum-strand]');
+            const strandValues = await strandButtons.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-curriculum-strand')));
+            if (strandValues.join('|') !== expectedStrands.join('|')) {
+              report.failures.push(`${viewport.name}/notes: expected all four NaCCA Mathematics strands immediately, found ${strandValues.join(', ')}`);
+            }
+            if (await gradeButtons.count() && await strandButtons.count()) {
+              await gradeButtons.filter({ has: page.locator('text=JHS 2') }).click().catch(() => {});
+              if (await page.locator('[data-curriculum-level="jhs2"][aria-pressed="true"]').count() !== 1) {
+                report.failures.push(`${viewport.name}/notes: JHS 2 curriculum selection did not update`);
+              }
+              await gradeButtons.filter({ has: page.locator('text=JHS 1') }).click().catch(() => {});
+              const numberStrand = page.locator('[data-curriculum-strand="number"]');
+              await numberStrand.click();
+              if (await page.locator('[data-curriculum-substrand]').count() < 1) {
+                report.failures.push(`${viewport.name}/notes: selecting a strand did not reveal its sub-strands`);
               }
             }
           }
