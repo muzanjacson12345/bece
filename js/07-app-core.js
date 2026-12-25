@@ -2120,7 +2120,7 @@ const Notes = {
       button.setAttribute('aria-current', active ? 'true' : 'false');
       if (this.sub === 'maths') button.setAttribute('data-curriculum-lesson', note.id);
       const top = el('span', 'topic-item-top');
-      top.append(el('span', 'topic-level', (note.levelLabel || note.level).replace(/\\s*\\(.*\\)/, '')));
+      top.append(el('span', 'topic-level', (note.levelLabel || note.level).replace(/\s*\(.*\)/, '')));
       if (studied.has(note.id)) {
         const done = el('span', 'topic-done');
         done.append(icon('check'));
