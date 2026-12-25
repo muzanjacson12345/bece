@@ -931,6 +931,13 @@ async function main() {
                       report.failures.push(`${viewport.name}/notes: first Mathematics lesson is missing structured learning support ${selector}`);
                     }
                   }
+                  await page.locator('#note-search').fill('meaningful digits');
+                  await page.waitForTimeout(250);
+                  if (await page.locator('[data-curriculum-lesson="maths-b7-number-place-value-large-numbers"]').count() !== 1) {
+                    report.failures.push(`${viewport.name}/notes: curriculum search does not index glossary definitions`);
+                  }
+                  await page.locator('#note-search').fill('');
+                  await page.waitForTimeout(250);
                   const becePriority = page.locator('#note-bece-priority');
                   if (await becePriority.count() !== 1 || !(await becePriority.isVisible()) ||
                       !/BECE focus/i.test(await becePriority.textContent() || '')) {
