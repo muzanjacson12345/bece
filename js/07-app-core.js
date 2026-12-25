@@ -1948,6 +1948,19 @@ function renderNoteSection(section, index) {
     for (let i = 0; i < sentences.length; i += 2) explanation.append(noteRichText('p', sentences.slice(i, i + 2).join(' ').trim()));
     container.append(explanation);
   }
+  if (section.example) {
+    const example = el('div', 'note-example');
+    example.append(el('h4', '', 'Worked example'), noteRichText('p', section.example));
+    container.append(example);
+  }
+  if (section.steps?.length) {
+    const steps = el('div', 'note-steps');
+    steps.append(el('h4', '', 'Step by step'));
+    const list = el('ol');
+    section.steps.forEach(step => list.append(noteRichText('li', step)));
+    steps.append(list);
+    container.append(steps);
+  }
   if (section.diagram) { const fig = el('figure', 'note-fig'); const fg = el('div', 'fg'); fg.innerHTML = section.diagram; fig.append(fg, el('figcaption', '', section.cap || '')); container.append(fig); }
   if (section.widget && WIDGETS[section.widget]) container.append(WIDGETS[section.widget]());
   if (!section.flow && section.points?.length) {
