@@ -87,10 +87,74 @@
   ];
 
   notesDB.maths.push(
-    {id:"mat-jhs1-number",level:"jhs1",levelLabel:"JHS 1 (Basic 7)",strand:"Number",topic:"Whole Numbers, Factors, Multiples and Integers",icon:"🔢",readTime:"7 min read",summary:"Revise place value, operations, factors, multiples and integers.",sections:[{title:"Number operations",theory:"Place value tells the value of a digit because of its position. Use the correct order of operations: brackets, powers, division and multiplication, then addition and subtraction.",points:["A factor divides a number exactly.","A multiple is found by multiplying a number by a whole number.","A prime number has exactly two factors: 1 and itself.","When adding integers with different signs, subtract their absolute values and keep the sign of the larger absolute value.","Estimate an answer to check whether it is reasonable."]},{title:"Fractions and percentages",points:["To add fractions, first use a common denominator.","To multiply fractions, multiply the numerators and denominators.","To divide by a fraction, multiply by its reciprocal.","Percentage means 'out of 100'.","Convert a percentage to a decimal by dividing by 100."]}]},
-    {id:"mat-jhs2-algebra",level:"jhs2",levelLabel:"JHS 2 (Basic 8)",strand:"Algebra",topic:"Expressions, Equations and Substitution",icon:"✏️",readTime:"7 min read",summary:"Understand variables, simplify expressions and solve simple equations.",sections:[{title:"Algebraic expressions",theory:"A variable is a letter that represents a number. A term is a number, a variable or a product of numbers and variables. Like terms have the same variable part.",points:["3x + 2x = 5x because the terms are alike.","3x + 2y cannot be combined into one term.","Substitution means replacing a variable with a given value.","Use inverse operations to solve equations.","Whatever operation is done to one side of an equation must also be done to the other side."]},{title:"Worked example",example:"If 3x + 4 = 19, subtract 4 from both sides: 3x = 15. Divide by 3: x = 5.",examTip:"Show each step clearly and check your answer by substituting it into the original equation."}]},
-    {id:"mat-jhs3-geometry",level:"jhs3",levelLabel:"JHS 3 (Basic 9)",strand:"Shape and space",topic:"Angles, Triangles, Area and Volume",icon:"📐",readTime:"8 min read",summary:"Revise angle rules and common measurement formulae.",sections:[{title:"Angle facts",points:["Angles on a straight line add up to 180°.","Angles around a point add up to 360°.","Vertically opposite angles are equal.","Angles in a triangle add up to 180°.","The interior angles of a quadrilateral add up to 360°."]},{title:"Measurement formulae",points:["Rectangle area = length × width.","Triangle area = ½ × base × perpendicular height.","Parallelogram area = base × perpendicular height.","Cuboid volume = length × width × height.","Always write the correct unit, such as cm² for area and cm³ for volume."]},{title:"Solving geometry questions",steps:["Mark the angles or lengths given in the diagram.","Identify the angle or area rule that applies.","Write the equation before calculating.","Substitute the known values carefully.","Check that the answer is sensible and include the unit."]}]}
+    {id:"mat-jhs1-number",level:"jhs1",levelLabel:"JHS 1 (Basic 7)",strand:"Number",curriculum:{grade:"jhs1",strandId:"number",subStrandIds:["number-numeration-systems","number-operations","fractions-decimals-percentages"],topicId:"whole-numbers-factors-multiples-integers",topicTitle:"Whole-number properties and integers",lessonId:"whole-numbers-factors-multiples-integers"},topic:"Whole Numbers, Factors, Multiples and Integers",icon:"🔢",readTime:"7 min read",summary:"Revise place value, operations, factors, multiples and integers.",sections:[{title:"Number operations",theory:"Place value tells the value of a digit because of its position. Use the correct order of operations: brackets, powers, division and multiplication, then addition and subtraction.",points:["A factor divides a number exactly.","A multiple is found by multiplying a number by a whole number.","A prime number has exactly two factors: 1 and itself.","When adding integers with different signs, subtract their absolute values and keep the sign of the larger absolute value.","Estimate an answer to check whether it is reasonable."]},{title:"Fractions and percentages",points:["To add fractions, first use a common denominator.","To multiply fractions, multiply the numerators and denominators.","To divide by a fraction, multiply by its reciprocal.","Percentage means 'out of 100'.","Convert a percentage to a decimal by dividing by 100."]}]},
+    {id:"mat-jhs2-algebra",level:"jhs2",levelLabel:"JHS 2 (Basic 8)",strand:"Algebra",curriculum:{grade:"jhs2",strandId:"algebra",subStrandIds:["algebraic-expressions","variables-equations"],topicId:"expressions-equations-substitution",topicTitle:"Working with variables",lessonId:"expressions-equations-substitution"},topic:"Expressions, Equations and Substitution",icon:"✏️",readTime:"7 min read",summary:"Understand variables, simplify expressions and solve simple equations.",sections:[{title:"Algebraic expressions",theory:"A variable is a letter that represents a number. A term is a number, a variable or a product of numbers and variables. Like terms have the same variable part.",points:["3x + 2x = 5x because the terms are alike.","3x + 2y cannot be combined into one term.","Substitution means replacing a variable with a given value.","Use inverse operations to solve equations.","Whatever operation is done to one side of an equation must also be done to the other side."]},{title:"Worked example",example:"If 3x + 4 = 19, subtract 4 from both sides: 3x = 15. Divide by 3: x = 5.",examTip:"Show each step clearly and check your answer by substituting it into the original equation."}]},
+    {id:"mat-jhs3-geometry",level:"jhs3",levelLabel:"JHS 3 (Basic 9)",strand:"Geometry and Measurement",curriculum:{grade:"jhs3",strandId:"geometry-measurement",subStrandIds:["shapes-space","measurement"],topicId:"angles-triangles-area-volume",topicTitle:"Geometric reasoning and measurement",lessonId:"angles-triangles-area-volume"},topic:"Angles, Triangles, Area and Volume",icon:"📐",readTime:"8 min read",summary:"Revise angle rules and common measurement formulae.",sections:[{title:"Angle facts",points:["Angles on a straight line add up to 180°.","Angles around a point add up to 360°.","Vertically opposite angles are equal.","Angles in a triangle add up to 180°.","The interior angles of a quadrilateral add up to 360°."]},{title:"Measurement formulae",points:["Rectangle area = length × width.","Triangle area = ½ × base × perpendicular height.","Parallelogram area = base × perpendicular height.","Cuboid volume = length × width × height.","Always write the correct unit, such as cm² for area and cm³ for volume."]},{title:"Solving geometry questions",steps:["Mark the angles or lengths given in the diagram.","Identify the angle or area rule that applies.","Write the equation before calculating.","Substitute the known values carefully.","Check that the answer is sensible and include the unit."]}]}
   );
+
+  // Explicit learning support for the three legacy Mathematics lessons.
+  // Keep this metadata attached to stable lesson IDs rather than deriving it from titles.
+  const legacyMathsLearningSupport = {
+    'mat-jhs1-number': {
+      becePriority: 'high',
+      learningObjectives: [
+        'Use place value and the four operations to work with whole numbers.',
+        'Identify factors, multiples and prime numbers.',
+        'Apply integer and fraction rules accurately.',
+      ],
+      glossary: [
+        { term: 'Factor', definition: 'A whole number that divides another number exactly.' },
+        { term: 'Multiple', definition: 'A result in the times table of a given number.' },
+        { term: 'Prime number', definition: 'A whole number greater than 1 with exactly two factors.' },
+        { term: 'Integer', definition: 'A whole number, its negative, or zero.' },
+      ],
+      commonMistakes: [
+        { mistake: 'Calling 1 a prime number.', correction: 'A prime number has exactly two different factors; 1 has only one.' },
+        { mistake: 'Mixing up factors and multiples.', correction: 'Factors divide into a number exactly; multiples are made by multiplying.' },
+      ],
+    },
+    'mat-jhs2-algebra': {
+      becePriority: 'high',
+      learningObjectives: [
+        'Identify variables, terms and coefficients in expressions.',
+        'Simplify expressions by collecting like terms.',
+        'Substitute values and solve simple equations using inverse operations.',
+      ],
+      glossary: [
+        { term: 'Variable', definition: 'A letter or symbol that represents a number.' },
+        { term: 'Term', definition: 'A number, a variable, or a product of numbers and variables.' },
+        { term: 'Coefficient', definition: 'The number multiplying a variable, such as 5 in 5x.' },
+        { term: 'Equation', definition: 'A mathematical statement showing that two expressions are equal.' },
+      ],
+      commonMistakes: [
+        { mistake: 'Combining unlike terms such as 3x and 2y.', correction: 'Collect only terms with the same variable part.' },
+        { mistake: 'Changing one side of an equation only.', correction: 'Keep the equation balanced by applying the same operation to both sides.' },
+      ],
+    },
+    'mat-jhs3-geometry': {
+      becePriority: 'high',
+      learningObjectives: [
+        'Use angle facts to calculate unknown angles.',
+        'Choose and apply the correct area or volume formula.',
+        'Show clear working and include the correct measurement units.',
+      ],
+      glossary: [
+        { term: 'Perpendicular', definition: 'Meeting at a right angle of 90 degrees.' },
+        { term: 'Area', definition: 'The amount of flat surface inside a two-dimensional shape.' },
+        { term: 'Volume', definition: 'The space occupied by a three-dimensional object.' },
+        { term: 'Perpendicular height', definition: 'The shortest height measured at 90 degrees to the chosen base.' },
+      ],
+      commonMistakes: [
+        { mistake: 'Using a sloping side as the triangle height.', correction: 'Use the perpendicular height, which meets the base at 90 degrees.' },
+        { mistake: 'Writing area in ordinary units or volume in square units.', correction: 'Use square units for area (cm²) and cubic units for volume (cm³).' },
+      ],
+    },
+  };
+  notesDB.maths.forEach(note => {
+    const support = legacyMathsLearningSupport[note.id];
+    if (support) Object.assign(note, support);
+  });
+
   notesDB.computing.push(
     {id:"com-jhs1-files",level:"jhs1",levelLabel:"JHS 1 (Basic 7)",strand:"Digital literacy",topic:"Files, Folders, Operating Systems and Devices",icon:"🖥️",readTime:"7 min read",summary:"Learn how a computer manages information and how common devices work.",sections:[{title:"Hardware and software",theory:"Hardware is the physical part of a computer. Software is the set of programs and instructions that tell the computer what to do.",points:["Input devices send data into a computer, such as a keyboard and mouse.","Output devices present results, such as a monitor, printer and speaker.","The CPU processes instructions.","RAM stores data temporarily while programs are running.","An operating system manages hardware, files and applications."]},{title:"Files and folders",points:["A file stores information such as a document, picture or sound.","A folder helps organise files.","Use meaningful file names so you can find work later.","Save work regularly and keep a backup of important files.","Do not delete a file unless you are sure it is no longer needed."]}]},
     {id:"com-jhs2-internet",level:"jhs2",levelLabel:"JHS 2 (Basic 8)",strand:"Networks and communication",topic:"Internet, Networks and Responsible Online Behaviour",icon:"🌐",readTime:"8 min read",summary:"Understand networks, browsers, online communication and digital safety.",sections:[{title:"Networks and the internet",theory:"A computer network connects devices so they can share information and resources. The internet is a worldwide network of connected networks.",points:["A web browser is used to open websites.","A search engine helps find information online.","Email is used to send electronic messages.","A strong password should be difficult to guess and kept private.","Not everything published online is accurate; check the source and date."]},{title:"Staying safe online",points:["Do not share passwords or private information with strangers.","Ask a trusted adult or teacher for help with suspicious messages.","Avoid unknown downloads and links.","Use respectful language and do not bully others online.","Tell a trusted adult if something online makes you feel unsafe."]}]},

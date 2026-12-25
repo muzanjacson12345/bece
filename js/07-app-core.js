@@ -1948,6 +1948,19 @@ function renderNoteSection(section, index) {
     for (let i = 0; i < sentences.length; i += 2) explanation.append(noteRichText('p', sentences.slice(i, i + 2).join(' ').trim()));
     container.append(explanation);
   }
+  if (section.example) {
+    const example = el('div', 'note-example');
+    example.append(el('h4', '', 'Worked example'), noteRichText('p', section.example));
+    container.append(example);
+  }
+  if (section.steps?.length) {
+    const steps = el('div', 'note-steps');
+    steps.append(el('h4', '', 'Step by step'));
+    const list = el('ol');
+    section.steps.forEach(step => list.append(noteRichText('li', step)));
+    steps.append(list);
+    container.append(steps);
+  }
   if (section.diagram) { const fig = el('figure', 'note-fig'); const fg = el('div', 'fg'); fg.innerHTML = section.diagram; fig.append(fg, el('figcaption', '', section.cap || '')); container.append(fig); }
   if (section.widget && WIDGETS[section.widget]) container.append(WIDGETS[section.widget]());
   if (!section.flow && section.points?.length) {
@@ -1992,28 +2005,51 @@ function renderNoteSection(section, index) {
 }
 
 const Notes = {
-  sub: 'social',
-  level: 'all',
+  sub: 'maths',
+  level: 'jhs1',
   query: '',
   activeId: null,
+  curriculumStrand: 'number',
+  curriculumSubstrand: 'number-numeration-systems',
   font: store.get('bece_font', 'base'),
   entered: false,
 
   enter() {
     const firstEntry = !this.entered;
-    if (!this.entered) { this.entered = true; this.sub = Setup.subject || 'social'; }
+    if (!this.entered) {
+      this.entered = true;
+      this.sub = 'maths';
+      this.level = 'jhs1';
+    }
     this.applyFont();
     this.refresh({ animateTopicEntrance: firstEntry });
   },
   list() {
     let list = notesDB[this.sub] || [];
     if (this.level !== 'all') list = list.filter(n => n.level === this.level);
+    if (this.sub === 'maths') {
+      list = list.filter(n => {
+        const subStrandIds = n.curriculum?.subStrandIds || [n.curriculum?.subStrandId];
+        return n.curriculum?.grade === this.level &&
+          n.curriculum?.strandId === this.curriculumStrand &&
+          subStrandIds.includes(this.curriculumSubstrand);
+      });
+    }
     const q = this.query;
     if (q) {
       const has = text => typeof text === 'string' && text.toLowerCase().includes(q);
-      list = list.filter(n => has(n.topic) || has(n.summary) || has(n.strand) || n.sections.some(s =>
-        has(s.title) || has(s.theory) || (s.points || []).some(has) || has(s.didYouKnow) || has(s.examTip) || has(s.mnemonic) ||
-        (s.table && s.table.rows.some(r => r.some(has)))));
+      list = list.filter(n => {
+        const learningSupport = [
+          ...(n.learningObjectives || []),
+          ...(n.glossary || []).flatMap(item => [item.term, item.definition]),
+          ...(n.commonMistakes || []).flatMap(item => [item.mistake, item.correction]),
+          n.curriculum?.topicTitle,
+        ];
+        return has(n.topic) || has(n.summary) || has(n.strand) || learningSupport.some(has) ||
+          n.sections.some(s => has(s.title) || has(s.theory) || (s.points || []).some(has) ||
+            has(s.didYouKnow) || has(s.examTip) || has(s.mnemonic) ||
+            (s.table && s.table.rows.some(row => row.some(has))));
+      });
     }
     return list;
   },
@@ -2022,32 +2058,120 @@ const Notes = {
     if (!list.some(n => n.id === this.activeId)) this.activeId = list[0]?.id ?? null;
     document.querySelectorAll('[data-notes-sub]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.notesSub === this.sub)));
     document.querySelectorAll('[data-level]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.level === this.level)));
+    this.renderCurriculumNav();
     this.renderSidebar(list);
     this.renderNote(list, animateTopicEntrance);
     if (!keepScroll) this.scrollToReader();
   },
+  renderCurriculumNav() {
+    const nav = $('maths-curriculum-nav');
+    const levelFilter = $('notes-level-filter');
+    const heading = $('notes-list-heading');
+    const isMaths = this.sub === 'maths';
+    nav.hidden = !isMaths;
+    levelFilter.hidden = isMaths;
+    heading.textContent = isMaths ? 'Lessons' : 'Topics';
+    if (!isMaths) return;
+
+    document.querySelectorAll('[data-curriculum-level]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.curriculumLevel === this.level));
+    });
+    document.querySelectorAll('[data-curriculum-strand]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.curriculumStrand === this.curriculumStrand));
+    });
+
+    const strand = MathsCurriculum.strand(this.curriculumStrand);
+    const host = $('maths-curriculum-substrands');
+    host.replaceChildren();
+    if (!strand) return;
+    const gradeIndex = MathsCurriculum.gradeIndex(this.level);
+    const selectedSubStrand = strand.subStrands.find(item => item.id === this.curriculumSubstrand);
+    const grade = MathsCurriculum.grades[gradeIndex];
+    $('maths-curriculum-context').textContent = selectedSubStrand
+      ? `${grade.basic} · ${strand.label} · ${selectedSubStrand.label}`
+      : `${grade.basic} · ${strand.label}`;
+    strand.subStrands.forEach(subStrand => {
+      const count = subStrand.standards[gradeIndex] || 0;
+      const button = el('button', 'curriculum-substrand-button');
+      button.type = 'button';
+      button.dataset.curriculumSubstrand = subStrand.id;
+      button.setAttribute('aria-pressed', String(subStrand.id === this.curriculumSubstrand));
+      button.setAttribute('aria-label', `${subStrand.label}, ${count} content standards in ${MathsCurriculum.grades[gradeIndex].basic}`);
+      button.append(el('span', 'curriculum-substrand-name', subStrand.label));
+      button.append(el('span', 'curriculum-standard-count', `${count} standards`));
+      button.addEventListener('click', () => {
+        if (this.curriculumSubstrand === subStrand.id) return;
+        this.curriculumSubstrand = subStrand.id;
+        this.activeId = null;
+        this.refresh({ animateTopicEntrance: true });
+      });
+      host.append(button);
+    });
+  },
   renderSidebar(list) {
     const sidebar = $('notes-sidebar');
     sidebar.replaceChildren();
-    $('notes-count-badge').textContent = plural(list.length, 'topic');
-    if (!list.length) { sidebar.append(el('p', 'empty-state', 'No topics match. Try another keyword or level.')); return; }
-    list.forEach(note => {
+    $('notes-count-badge').textContent = plural(list.length, 'lesson');
+    if (!list.length) {
+      const empty = el('p', 'empty-state', this.sub === 'maths'
+        ? (this.query ? 'No lessons match that search in this curriculum section.' : 'Lessons for this curriculum section are being prepared.')
+        : ((notesDB[this.sub] || []).length ? 'No topics match. Try another keyword or level.' : 'Lessons for this subject are being prepared.'));
+      if (this.sub !== 'maths' && !(notesDB[this.sub] || []).length) empty.setAttribute('data-notes-coming-soon', 'true');
+      if (this.sub === 'maths') empty.setAttribute('data-curriculum-empty', 'true');
+      sidebar.append(empty);
+      return;
+    }
+
+    const renderItem = note => {
       const active = note.id === this.activeId;
       const button = el('button', `topic-item${active ? ' is-active' : ''}`);
       button.type = 'button';
       button.setAttribute('aria-current', active ? 'true' : 'false');
+      if (this.sub === 'maths') button.setAttribute('data-curriculum-lesson', note.id);
       const top = el('span', 'topic-item-top');
       top.append(el('span', 'topic-level', (note.levelLabel || note.level).replace(/\s*\(.*\)/, '')));
-      if (studied.has(note.id)) { const done = el('span', 'topic-done'); done.append(icon('check')); done.setAttribute('aria-label', 'studied'); top.append(done); }
+      if (studied.has(note.id)) {
+        const done = el('span', 'topic-done');
+        done.append(icon('check'));
+        done.setAttribute('aria-label', 'studied');
+        top.append(done);
+      }
       button.append(top, el('span', 'topic-name', note.topic));
       button.addEventListener('click', () => this.selectTopic(note.id));
-      sidebar.append(button);
-      if (active) requestAnimationFrame(() => {
-        // Keep the active topic visible in the horizontal (mobile) or vertical (desktop) list.
-        const box = sidebar.getBoundingClientRect(), item = button.getBoundingClientRect();
-        if (item.left < box.left || item.right > box.right) sidebar.scrollBy({ left: item.left - box.left - 16, behavior: 'smooth' });
-        if (item.top < box.top || item.bottom > box.bottom) sidebar.scrollBy({ top: item.top - box.top - 16, behavior: 'smooth' });
+      return button;
+    };
+
+    if (this.sub === 'maths') {
+      const groups = new Map();
+      list.forEach(note => {
+        const curriculum = note.curriculum || {};
+        const topicId = curriculum.topicId || `topic-${note.id}`;
+        if (!groups.has(topicId)) {
+          groups.set(topicId, {
+            id: topicId,
+            title: curriculum.topicTitle || note.topic,
+            lessons: [],
+          });
+        }
+        groups.get(topicId).lessons.push(note);
       });
+      groups.forEach(group => {
+        const section = el('section', 'topic-group');
+        section.dataset.curriculumTopic = group.id;
+        section.append(el('h3', 'topic-group-heading', group.title));
+        group.lessons.forEach(note => section.append(renderItem(note)));
+        sidebar.append(section);
+      });
+    } else {
+      list.forEach(note => sidebar.append(renderItem(note)));
+    }
+
+    const active = sidebar.querySelector('.topic-item[aria-current="true"]');
+    if (active) requestAnimationFrame(() => {
+      // Keep the active topic visible in the horizontal (mobile) or vertical (desktop) list.
+      const box = sidebar.getBoundingClientRect(), item = active.getBoundingClientRect();
+      if (item.left < box.left || item.right > box.right) sidebar.scrollBy({ left: item.left - box.left - 16, behavior: 'smooth' });
+      if (item.top < box.top || item.bottom > box.bottom) sidebar.scrollBy({ top: item.top - box.top - 16, behavior: 'smooth' });
     });
   },
   renderNote(list, animateTopicEntrance = false) {
@@ -2059,26 +2183,45 @@ const Notes = {
     outline.replaceChildren();
     const prev = $('note-prev-btn'), next = $('note-next-btn');
     if (!note) {
-      $('note-header-title').textContent = 'No matching topics';
-      $('note-header-summary').textContent = 'Try a shorter keyword or choose a different JHS level.';
-      ['note-level-badge', 'note-strand-badge', 'note-read-time'].forEach(id => { $(id).textContent = ''; $(id).hidden = true; });
+      $('note-header-title').textContent = this.sub === 'maths' ? 'Lessons being prepared' : 'No matching topics';
+      $('note-header-summary').textContent = this.sub === 'maths'
+        ? 'This part of the NaCCA Mathematics curriculum is mapped and ready for lessons to be added.'
+        : 'Try a shorter keyword or choose a different JHS level.';
+      ['note-level-badge', 'note-strand-badge', 'note-bece-priority', 'note-read-time'].forEach(id => { $(id).textContent = ''; $(id).hidden = true; });
       $('note-outline').hidden = true;
       document.querySelector('.note-actions').hidden = true;
       prev.hidden = next.hidden = true;
       const empty = el('div', 'empty-state');
-      const reset = el('button', 'btn btn-ghost', 'Clear search & show all levels');
-      reset.type = 'button';
-      reset.addEventListener('click', () => { $('note-search').value = ''; this.query = ''; this.level = 'all'; this.refresh(); });
-      empty.append(el('p', '', 'There’s more to explore.'), reset);
+      if (this.sub === 'maths') {
+        empty.append(el('p', '', this.query ? 'Try a different search term.' : 'Choose another sub-strand to explore available lessons.'));
+      } else {
+        const reset = el('button', 'btn btn-ghost', 'Clear search & show all levels');
+        reset.type = 'button';
+        reset.addEventListener('click', () => { $('note-search').value = ''; this.query = ''; this.level = 'all'; this.refresh(); });
+        empty.append(el('p', '', 'There’s more to explore.'), reset);
+      }
       body.append(empty);
       return;
     }
     ['note-level-badge', 'note-strand-badge', 'note-read-time'].forEach(id => { $(id).hidden = false; });
+    const beceBadge = $('note-bece-priority');
+    const hasBecePriority = this.sub === 'maths' && note.becePriority === 'high';
+    beceBadge.hidden = !hasBecePriority;
+    beceBadge.textContent = hasBecePriority ? 'BECE focus' : '';
+    beceBadge.setAttribute('aria-label', hasBecePriority ? 'High BECE revision priority' : '');
     $('note-outline').hidden = false;
     document.querySelector('.note-actions').hidden = false;
     prev.hidden = next.hidden = false;
     $('note-level-badge').textContent = note.levelLabel || note.level.toUpperCase();
-    $('note-strand-badge').textContent = note.strand || 'GES Curriculum';
+    if (this.sub === 'maths') {
+      const selectedStrand = MathsCurriculum.strand(this.curriculumStrand);
+      const selectedSubStrand = selectedStrand?.subStrands.find(item => item.id === this.curriculumSubstrand);
+      $('note-strand-badge').textContent = selectedSubStrand
+        ? `${selectedStrand.label} · ${selectedSubStrand.label}`
+        : (note.strand || 'NaCCA Mathematics');
+    } else {
+      $('note-strand-badge').textContent = note.strand || 'GES Curriculum';
+    }
     const words = JSON.stringify(note.sections).split(/\s+/).length;
     $('note-read-time').replaceChildren(icon('clock'), document.createTextNode(` ${Math.max(1, Math.ceil(words / 180))} min read`));
     $('note-header-title').textContent = note.topic;
@@ -2088,6 +2231,55 @@ const Notes = {
     const takeaway = el('div', 'note-takeaway');
     takeaway.append(el('p', 'label', 'The big idea'), el('p', '', noteTakeaways[note.id] || note.summary));
     body.append(takeaway);
+
+    const learningSupport = el('div', 'note-learning-support');
+    if (Array.isArray(note.learningObjectives) && note.learningObjectives.length) {
+      const objectives = el('section', 'note-objectives');
+      objectives.setAttribute('data-note-objectives', '');
+      objectives.append(el('p', 'note-support-kicker', 'Your learning goals'));
+      objectives.append(el('h3', '', 'By the end of this lesson, you can…'));
+      const list = el('ul', 'note-objective-list');
+      note.learningObjectives.forEach((objective, index) => {
+        const item = el('li', '');
+        item.append(el('span', 'note-objective-number', String(index + 1).padStart(2, '0')));
+        item.append(el('span', 'note-objective-text', objective));
+        list.append(item);
+      });
+      objectives.append(list);
+      learningSupport.append(objectives);
+    }
+    if (Array.isArray(note.glossary) && note.glossary.length) {
+      const glossary = el('section', 'note-glossary');
+      glossary.setAttribute('data-note-glossary', '');
+      glossary.append(el('p', 'note-support-kicker', 'Key vocabulary'));
+      glossary.append(el('h3', '', 'Words worth knowing'));
+      const terms = el('div', 'note-glossary-list');
+      note.glossary.forEach(entry => {
+        const detail = el('details', 'note-glossary-term');
+        detail.append(el('summary', '', entry.term));
+        detail.append(el('p', '', entry.definition));
+        terms.append(detail);
+      });
+      glossary.append(terms);
+      learningSupport.append(glossary);
+    }
+    if (Array.isArray(note.commonMistakes) && note.commonMistakes.length) {
+      const mistakes = el('section', 'note-mistakes');
+      mistakes.setAttribute('data-note-mistakes', '');
+      mistakes.append(el('p', 'note-support-kicker', 'Check your thinking'));
+      mistakes.append(el('h3', '', 'Common mistakes to avoid'));
+      const list = el('ul', 'note-mistake-list');
+      note.commonMistakes.forEach(entry => {
+        const item = el('li', 'note-mistake-item');
+        item.append(el('strong', 'note-mistake-name', entry.mistake));
+        item.append(el('p', 'note-mistake-fix', entry.correction));
+        list.append(item);
+      });
+      mistakes.append(list);
+      learningSupport.append(mistakes);
+    }
+    if (learningSupport.childElementCount) body.append(learningSupport);
+
     note.sections.forEach((section, index) => {
       const sectionNode = renderNoteSection(section, index);
       body.append(sectionNode);
@@ -2158,9 +2350,28 @@ document.querySelectorAll('[data-notes-sub]').forEach(b => b.addEventListener('c
   const changed = Notes.sub !== b.dataset.notesSub;
   if (!changed) return;
   Notes.sub = b.dataset.notesSub;
+  Notes.level = Notes.sub === 'maths' ? 'jhs1' : 'all';
+  Notes.curriculumStrand = 'number';
+  Notes.curriculumSubstrand = 'number-numeration-systems';
   Notes.activeId = null;
   Notes.refresh({ animateTopicEntrance: true });
   replayMotion(b, 'motion-note-subject-selected');
+}));
+document.querySelectorAll('[data-curriculum-level]').forEach(button => button.addEventListener('click', () => {
+  if (Notes.level === button.dataset.curriculumLevel) return;
+  Notes.level = button.dataset.curriculumLevel;
+  Notes.activeId = null;
+  Notes.refresh({ animateTopicEntrance: true });
+  replayMotion(button, 'motion-note-level-selected');
+}));
+document.querySelectorAll('[data-curriculum-strand]').forEach(button => button.addEventListener('click', () => {
+  if (Notes.curriculumStrand === button.dataset.curriculumStrand) return;
+  Notes.curriculumStrand = button.dataset.curriculumStrand;
+  const strand = MathsCurriculum.strand(Notes.curriculumStrand);
+  Notes.curriculumSubstrand = strand?.subStrands[0]?.id || null;
+  Notes.activeId = null;
+  Notes.refresh({ animateTopicEntrance: true });
+  replayMotion(button, 'motion-note-topic-selected');
 }));
 document.querySelectorAll('[data-level]').forEach(b => b.addEventListener('click', () => {
   const changed = Notes.level !== b.dataset.level;

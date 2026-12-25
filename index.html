@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="bece-build" content="bece-audit-fixture-isolation-2026-11-24-r80">
+<meta name="bece-build" content="bece-notes-preview-reader-polish-2026-12-25-r1">
 <title>BECE Mock Master &amp; GES Revision Hub</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -20,6 +20,27 @@
 <meta property="og:title" content="BECE Mock Master &amp; GES Revision Hub">
 <meta property="og:description" content="Build confidence for BECE with interactive practice, flashcards and GES revision notes for Social Studies, Creative Arts, Mathematics, Computing, RME, Integrated Science and beginner-friendly French.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23315d47'/%3E%3Ctext x='16' y='22' font-family='Georgia' font-size='18' fill='%23f7f8f3' text-anchor='middle'%3Em%3C/text%3E%3C/svg%3E">
+<script>
+(() => {
+  try {
+    const url = new URL(window.location.href);
+    window.BECE_PREVIEW_MODE = url.searchParams.get('bece-preview') === '1';
+    document.documentElement.classList.toggle('bece-preview-mode', window.BECE_PREVIEW_MODE);
+    // New links use a fragment so the bearer secret is never sent in the
+    // initial HTTP request or ordinary referrer headers. Query parsing below
+    // remains only for older links already shared before this change.
+    const shareMatch = url.hash.match(/^#bece-share\/([A-Za-z0-9_-]{8,80})\/([A-Za-z0-9_-]{43})$/);
+    const token = shareMatch ? shareMatch[2] : url.searchParams.get('beceProjectShare') || '';
+    const projectId = shareMatch ? shareMatch[1] : url.searchParams.get('beceProjectId') || '';
+    if (!token && !projectId) return;
+    window.__BECE_STUDIO_SHARE_LINK__ = { token, projectId };
+    url.searchParams.delete('beceProjectShare');
+    url.searchParams.delete('beceProjectId');
+    if (shareMatch) url.hash = '';
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+  } catch {}
+})();
+</script>
 <script src="js/01-theme-engine.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -60,6 +81,10 @@
 
 </head>
 <body>
+<div id="preview-mode-banner" role="status" aria-live="polite">
+  <strong>TEST PREVIEW</strong>
+  <span>Notes and interface testing only · server features are disabled · changes stay on this device.</span>
+</div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
   <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5zM4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3"/></symbol>
@@ -442,21 +467,21 @@
 
     <div class="toolbar">
       <div class="segmented" role="group" aria-label="Subject">
-        <button type="button" data-notes-sub="social" aria-pressed="true">Social Studies</button>
+        <button type="button" data-notes-sub="maths" aria-pressed="true">Mathematics</button>
+        <button type="button" data-notes-sub="social" aria-pressed="false">Social Studies</button>
         <button type="button" data-notes-sub="arts" aria-pressed="false">Creative Arts</button>
-        <button type="button" data-notes-sub="maths" aria-pressed="false">Maths</button>
         <button type="button" data-notes-sub="computing" aria-pressed="false">Computing</button>
         <button type="button" data-notes-sub="rme" aria-pressed="false">RME</button>
         <button type="button" data-notes-sub="integratedScience" aria-pressed="false">Integrated Science</button>
         <button type="button" data-notes-sub="french" aria-pressed="false">French</button><button type="button" data-notes-sub="careerTechnology" aria-pressed="false">Career Technology</button>
       </div>
-      <div class="chip-row" role="group" aria-label="JHS level">
+      <div id="notes-level-filter" class="chip-row" role="group" aria-label="JHS level">
         <button type="button" class="chip" data-level="all" aria-pressed="true">All levels</button>
         <button type="button" class="chip" data-level="jhs1" aria-pressed="false">JHS 1</button>
         <button type="button" class="chip" data-level="jhs2" aria-pressed="false">JHS 2</button>
         <button type="button" class="chip" data-level="jhs3" aria-pressed="false">JHS 3</button>
       </div>
-      <label class="search"><svg class="icon"><use href="#i-search"/></svg><input type="search" id="note-search" placeholder="Search a topic or concept…" aria-label="Search revision notes" autocomplete="off"></label>
+      <label class="search"><svg class="icon"><use href="#i-search"/></svg><input type="search" id="note-search" placeholder="Search lessons, concepts or key terms…" aria-label="Search revision notes" autocomplete="off"></label>
       <div class="segmented segmented-sm" role="group" aria-label="Text size">
         <button type="button" data-font="sm" aria-pressed="false" aria-label="Smaller text">A−</button>
         <button type="button" data-font="base" aria-pressed="true" aria-label="Normal text">A</button>
@@ -464,9 +489,25 @@
       </div>
     </div>
 
+    <div id="maths-curriculum-nav" class="maths-curriculum-nav" hidden aria-label="Mathematics curriculum">
+      <p id="maths-curriculum-context" class="curriculum-context" aria-live="polite">NaCCA Mathematics · JHS 1</p>
+      <div class="curriculum-row curriculum-grade-row" role="group" aria-label="Mathematics grade">
+        <button type="button" data-curriculum-level="jhs1" aria-pressed="true"><strong>JHS 1</strong><span>Basic 7</span></button>
+        <button type="button" data-curriculum-level="jhs2" aria-pressed="false"><strong>JHS 2</strong><span>Basic 8</span></button>
+        <button type="button" data-curriculum-level="jhs3" aria-pressed="false"><strong>JHS 3</strong><span>Basic 9</span></button>
+      </div>
+      <div class="curriculum-row curriculum-strand-row" role="group" aria-label="Mathematics strand">
+        <button type="button" data-curriculum-strand="number" aria-pressed="true">Number</button>
+        <button type="button" data-curriculum-strand="algebra" aria-pressed="false">Algebra</button>
+        <button type="button" data-curriculum-strand="geometry-measurement" aria-pressed="false">Geometry and Measurement</button>
+        <button type="button" data-curriculum-strand="handling-data" aria-pressed="false">Handling Data</button>
+      </div>
+      <div id="maths-curriculum-substrands" class="curriculum-row curriculum-substrand-row" role="group" aria-label="Mathematics sub-strand"></div>
+    </div>
+
     <div class="notes-layout">
       <aside class="notes-topics" aria-label="Topics">
-        <div class="topics-head"><span>GES syllabus topics</span><span id="notes-count-badge"></span></div>
+        <div class="topics-head"><span id="notes-list-heading">Lessons</span><span id="notes-count-badge"></span></div>
         <div id="notes-sidebar" class="topic-list"></div>
       </aside>
 
@@ -474,6 +515,7 @@
         <div class="note-meta">
           <span id="note-level-badge" class="badge badge-accent"></span>
           <span id="note-strand-badge" class="badge"></span>
+          <span id="note-bece-priority" class="badge badge-bece" hidden></span>
           <span id="note-read-time" class="note-time"></span>
         </div>
         <h2 id="note-header-title" class="note-title" tabindex="-1"></h2>
@@ -747,6 +789,7 @@
 <script src="js/03-revision-notes.js"></script>
 <script src="js/04-learning-insights.js"></script>
 <script src="js/05-maths-content.js"></script>
+<script src="js/05a-maths-notes.js"></script>
 <script src="js/06-rme-content.js"></script>
 <script src="js/07-app-core.js"></script>
 <script src="js/11-bug-capture.js"></script>
