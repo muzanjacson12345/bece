@@ -873,6 +873,17 @@ async function main() {
                       !(await page.locator('#note-header-title').textContent())?.trim()) {
                     report.failures.push(`${viewport.name}/notes: selecting a curriculum lesson did not open it in the reader`);
                   }
+                  // Lesson pedagogy contract: objectives, vocabulary and misconceptions
+                  // must be visible in the reader, not hidden in metadata.
+                  if (await page.locator('#note-body .note-objectives').count() !== 1) {
+                    report.failures.push(`${viewport.name}/notes: Mathematics lesson objectives are missing`);
+                  }
+                  if (await page.locator('#note-body .note-glossary').count() !== 1) {
+                    report.failures.push(`${viewport.name}/notes: Mathematics lesson glossary is missing`);
+                  }
+                  if (await page.locator('#note-body .note-mistakes').count() !== 1) {
+                    report.failures.push(`${viewport.name}/notes: Mathematics common-mistake guidance is missing`);
+                  }
                   for (const selector of ['[data-note-objectives]', '[data-note-glossary]', '[data-note-mistakes]']) {
                     if (await page.locator(`#note-body ${selector}`).count() !== 1) {
                       report.failures.push(`${viewport.name}/notes: first Mathematics lesson is missing structured learning support ${selector}`);
