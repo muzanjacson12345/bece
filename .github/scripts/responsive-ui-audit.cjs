@@ -928,11 +928,27 @@ async function main() {
                       report.failures.push(`${viewport.name}/notes: first Mathematics lesson is missing structured learning support ${selector}`);
                     }
                   }
+                  const becePriority = page.locator('#note-bece-priority');
+                  if (await becePriority.count() !== 1 || !(await becePriority.isVisible()) ||
+                      !/BECE focus/i.test(await becePriority.textContent() || '')) {
+                    report.failures.push(`${viewport.name}/notes: the lesson's small BECE-priority label is missing`);
+                  }
                 }
               }
               const legacyNumber = page.locator('[data-curriculum-lesson="mat-jhs1-number"]');
               if (await legacyNumber.count() !== 1) {
                 report.failures.push(`${viewport.name}/notes: the existing JHS 1 Mathematics lesson was not preserved in the curriculum tree`);
+              }
+              await page.locator('[data-curriculum-substrand="number-operations"]').click();
+              const b7Operations = page.locator('[data-curriculum-lesson="maths-b7-number-operations-powers-of-ten-mental-strategies"]');
+              if (await b7Operations.count() !== 1) {
+                report.failures.push(`${viewport.name}/notes: the new B7 Number Operations lesson is missing from its curriculum path`);
+              } else {
+                await b7Operations.click();
+                if (!/powers of ten/i.test(await page.locator('#note-header-title').textContent() || '') ||
+                    await page.locator('#note-body .note-objectives').count() !== 1) {
+                  report.failures.push(`${viewport.name}/notes: the B7 Number Operations lesson did not open with its learning support`);
+                }
               }
               await page.locator('[data-curriculum-level="jhs2"]').click();
               await page.locator('[data-curriculum-strand="algebra"]').click();
