@@ -917,6 +917,9 @@ async function main() {
                   if (await page.locator('#note-body .note-objectives').count() !== 1) {
                     report.failures.push(`${viewport.name}/notes: Mathematics lesson objectives are missing`);
                   }
+                  if (await page.locator('[data-curriculum-topic="place-value-and-rounding"] [data-curriculum-lesson="maths-b7-number-place-value-large-numbers"]').count() !== 1) {
+                    report.failures.push(`${viewport.name}/notes: the Mathematics lesson is not nested under its explicit topic group`);
+                  }
                   if (await page.locator('#note-body .note-glossary').count() !== 1) {
                     report.failures.push(`${viewport.name}/notes: Mathematics lesson glossary is missing`);
                   }
@@ -943,6 +946,8 @@ async function main() {
               const b7Operations = page.locator('[data-curriculum-lesson="maths-b7-number-operations-powers-of-ten-mental-strategies"]');
               if (await b7Operations.count() !== 1) {
                 report.failures.push(`${viewport.name}/notes: the new B7 Number Operations lesson is missing from its curriculum path`);
+              } else if (await page.locator('[data-curriculum-topic="mental-mathematics-powers-of-ten"] [data-curriculum-lesson="maths-b7-number-operations-powers-of-ten-mental-strategies"]').count() !== 1) {
+                report.failures.push(`${viewport.name}/notes: the Number Operations lesson is not nested under its explicit topic group`);
               } else {
                 await b7Operations.click();
                 if (!/powers of ten/i.test(await page.locator('#note-header-title').textContent() || '') ||
