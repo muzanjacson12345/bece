@@ -2145,7 +2145,7 @@ const Notes = {
       $('note-header-summary').textContent = this.sub === 'maths'
         ? 'This part of the NaCCA Mathematics curriculum is mapped and ready for lessons to be added.'
         : 'Try a shorter keyword or choose a different JHS level.';
-      ['note-level-badge', 'note-strand-badge', 'note-read-time'].forEach(id => { $(id).textContent = ''; $(id).hidden = true; });
+      ['note-level-badge', 'note-strand-badge', 'note-bece-priority', 'note-read-time'].forEach(id => { $(id).textContent = ''; $(id).hidden = true; });
       $('note-outline').hidden = true;
       document.querySelector('.note-actions').hidden = true;
       prev.hidden = next.hidden = true;
