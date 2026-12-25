@@ -5984,3 +5984,35 @@ pre, code { overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {
   .curriculum-row button { transition: none; }
 }
+
+/* A preview-only safety banner: hidden on the live app, obvious on test builds. */
+#preview-mode-banner {
+  display: none;
+}
+html.bece-preview-mode #preview-mode-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  position: sticky;
+  top: 0;
+  z-index: 80;
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 12px;
+  background: #173b32;
+  color: #f4f7ed;
+  border-bottom: 1px solid rgba(255,255,255,.16);
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: center;
+}
+#preview-mode-banner strong {
+  letter-spacing: .1em;
+  font-size: 10px;
+}
+#preview-mode-banner span { opacity: .9; }
+@media (max-width: 420px) {
+  html.bece-preview-mode #preview-mode-banner { justify-content: flex-start; text-align: left; font-size: 10px; }
+}
