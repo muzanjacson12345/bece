@@ -6030,3 +6030,17 @@ html.bece-preview-mode #preview-mode-banner {
 @media (max-width: 420px) {
   html.bece-preview-mode #preview-mode-banner { justify-content: flex-start; text-align: left; font-size: 10px; }
 }
+
+.badge-bece {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
+  border-radius: 999px;
+  background: var(--surface-warm);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .035em;
+  line-height: 1.2;
+}
+.badge-bece[hidden] { display: none !important; }
