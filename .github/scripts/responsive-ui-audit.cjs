@@ -822,12 +822,11 @@ async function main() {
             for (const key of ['social', 'arts', 'maths', 'computing', 'rme', 'integratedScience', 'french', 'careerTechnology']) {
               await page.locator(`[data-notes-sub="${key}"]`).click();
               const noteCount = await page.locator('#notes-sidebar .topic-item').count();
-              if (['social', 'arts', 'maths'].includes(key) && noteCount < 1) {
+              if (noteCount < 1) {
                 report.failures.push(`${viewport.name}/notes: supported subject ${key} has no visible revision lessons`);
               }
-              if (!['social', 'arts', 'maths'].includes(key) &&
-                  (noteCount !== 0 || await page.locator('#notes-sidebar [data-notes-coming-soon]').count() !== 1)) {
-                report.failures.push(`${viewport.name}/notes: ${key} should show a clear coming-soon state, not an empty or misleading lesson list`);
+              if (await page.locator('#notes-sidebar [data-notes-coming-soon]').count() !== 0) {
+                report.failures.push(`${viewport.name}/notes: supported subject ${key} is incorrectly shown as coming soon`);
               }
             }
             await mathsSubject.click();
@@ -851,24 +850,28 @@ async function main() {
                 report.failures.push(`${viewport.name}/notes: JHS 2 curriculum selection did not update`);
               }
               await page.locator('[data-curriculum-level="jhs1"]').click();
+              const expectedSubstrandCounts = { number: 4, algebra: 3, 'geometry-measurement': 3, 'handling-data': 2 };
+              for (const [strandId, expectedCount] of Object.entries(expectedSubstrandCounts)) {
+                await page.locator(`[data-curriculum-strand="${strandId}"]`).click();
+                const count = await page.locator('[data-curriculum-substrand]').count();
+                if (count !== expectedCount) {
+                  report.failures.push(`${viewport.name}/notes: ${strandId} should expose ${expectedCount} NaCCA sub-strands, found ${count}`);
+                }
+              }
               await page.locator('[data-curriculum-strand="number"]').click();
-              if (await page.locator('[data-curriculum-substrand]').count() < 1) {
-                report.failures.push(`${viewport.name}/notes: selecting a strand did not reveal its sub-strands`);
+              const numberSystems = page.locator('[data-curriculum-substrand="number-numeration-systems"]');
+              if (await numberSystems.count() !== 1) {
+                report.failures.push(`${viewport.name}/notes: Number must expose the Number and Numeration Systems sub-strand`);
               } else {
-                const numberSystems = page.locator('[data-curriculum-substrand="number-numeration-systems"]');
-                if (await numberSystems.count() !== 1) {
-                  report.failures.push(`${viewport.name}/notes: Number must expose the Number and Numeration Systems sub-strand`);
+                await numberSystems.click();
+                const lesson = page.locator('[data-curriculum-lesson]').first();
+                if (await lesson.count() !== 1) {
+                  report.failures.push(`${viewport.name}/notes: the selected curriculum sub-strand has no lesson entry`);
                 } else {
-                  await numberSystems.click();
-                  const lesson = page.locator('[data-curriculum-lesson]').first();
-                  if (await lesson.count() !== 1) {
-                    report.failures.push(`${viewport.name}/notes: the selected curriculum sub-strand has no lesson entry`);
-                  } else {
-                    await lesson.click();
-                    if (await page.locator('[data-curriculum-lesson][aria-current="true"]').count() !== 1 ||
-                        !(await page.locator('#note-header-title').textContent())?.trim()) {
-                      report.failures.push(`${viewport.name}/notes: selecting a curriculum lesson did not open it in the reader`);
-                    }
+                  await lesson.click();
+                  if (await page.locator('[data-curriculum-lesson][aria-current="true"]').count() !== 1 ||
+                      !(await page.locator('#note-header-title').textContent())?.trim()) {
+                    report.failures.push(`${viewport.name}/notes: selecting a curriculum lesson did not open it in the reader`);
                   }
                 }
               }
