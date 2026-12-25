@@ -65,6 +65,7 @@ notesDB.maths = [
     topic: 'Place value, large numbers and rounding',
     icon: '🔢',
     readTime: '8 min read',
+    becePriority: 'high',
     summary: 'Understand the value of each digit in very large numbers, compare quantities, and round whole numbers and decimals accurately.',
     curriculum: {
       grade: 'jhs1',
@@ -202,6 +203,7 @@ notesDB.maths = [
     topic: 'Powers of ten and mental mathematics',
     icon: '🧠',
     readTime: '9 min read',
+    becePriority: 'high',
     summary: 'Multiply and divide whole numbers and decimals by powers of ten, use number properties to calculate mentally, and solve everyday number problems.',
     curriculum: {
       grade: 'jhs1',
