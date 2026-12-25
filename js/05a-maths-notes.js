@@ -75,6 +75,25 @@ notesDB.maths = [
       standardCodes: ['B7.1.1.1'],
       indicatorCodes: ['B7.1.1.1.1', 'B7.1.1.1.2', 'B7.1.1.1.3', 'B7.1.1.1.4', 'B7.1.1.1.5'],
     },
+    learningObjectives: [
+      'Explain the difference between a digit’s face value and its place value.',
+      'Read, write, partition and compare whole numbers beyond one billion.',
+      'Round whole numbers and decimals to a stated place or number of significant figures.',
+      'Explain why an estimate is reasonable and check an answer for accuracy.',
+    ],
+    glossary: [
+      { term: 'Digit', definition: 'One of the symbols 0 to 9 used to write numbers.' },
+      { term: 'Face value', definition: 'The digit itself, whatever position it occupies.' },
+      { term: 'Place value', definition: 'The value a digit represents because of its position in a number.' },
+      { term: 'Expanded form', definition: 'A way of writing a number as the sum of the values of its digits.' },
+      { term: 'Significant figures', definition: 'The meaningful digits in a number, counted from its first non-zero digit.' },
+    ],
+    commonMistakes: [
+      { mistake: 'Giving the digit instead of its place value.', correction: 'Name the position first. In 6,305, the digit 3 has face value 3 but place value 300.' },
+      { mistake: 'Comparing large numbers from the right-hand side.', correction: 'Compare the number of digits, then compare from the left and stop at the first different digit.' },
+      { mistake: 'Rounding by looking at the wrong digit.', correction: 'Circle the required place, then inspect only the digit immediately to its right.' },
+      { mistake: 'Confusing decimal places with significant figures.', correction: 'Decimal places start after the decimal point; significant figures start at the first non-zero digit.' },
+    ],
     sections: [
       {
         title: '1. What place value means',
