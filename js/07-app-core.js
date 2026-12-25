@@ -2112,24 +2112,57 @@ const Notes = {
       sidebar.append(empty);
       return;
     }
-    list.forEach(note => {
+
+    const renderItem = note => {
       const active = note.id === this.activeId;
       const button = el('button', `topic-item${active ? ' is-active' : ''}`);
       button.type = 'button';
       button.setAttribute('aria-current', active ? 'true' : 'false');
       if (this.sub === 'maths') button.setAttribute('data-curriculum-lesson', note.id);
       const top = el('span', 'topic-item-top');
-      top.append(el('span', 'topic-level', (note.levelLabel || note.level).replace(/\s*\(.*\)/, '')));
-      if (studied.has(note.id)) { const done = el('span', 'topic-done'); done.append(icon('check')); done.setAttribute('aria-label', 'studied'); top.append(done); }
+      top.append(el('span', 'topic-level', (note.levelLabel || note.level).replace(/\\s*\\(.*\\)/, '')));
+      if (studied.has(note.id)) {
+        const done = el('span', 'topic-done');
+        done.append(icon('check'));
+        done.setAttribute('aria-label', 'studied');
+        top.append(done);
+      }
       button.append(top, el('span', 'topic-name', note.topic));
       button.addEventListener('click', () => this.selectTopic(note.id));
-      sidebar.append(button);
-      if (active) requestAnimationFrame(() => {
-        // Keep the active topic visible in the horizontal (mobile) or vertical (desktop) list.
-        const box = sidebar.getBoundingClientRect(), item = button.getBoundingClientRect();
-        if (item.left < box.left || item.right > box.right) sidebar.scrollBy({ left: item.left - box.left - 16, behavior: 'smooth' });
-        if (item.top < box.top || item.bottom > box.bottom) sidebar.scrollBy({ top: item.top - box.top - 16, behavior: 'smooth' });
+      return button;
+    };
+
+    if (this.sub === 'maths') {
+      const groups = new Map();
+      list.forEach(note => {
+        const curriculum = note.curriculum || {};
+        const topicId = curriculum.topicId || `topic-${note.id}`;
+        if (!groups.has(topicId)) {
+          groups.set(topicId, {
+            id: topicId,
+            title: curriculum.topicTitle || note.topic,
+            lessons: [],
+          });
+        }
+        groups.get(topicId).lessons.push(note);
       });
+      groups.forEach(group => {
+        const section = el('section', 'topic-group');
+        section.dataset.curriculumTopic = group.id;
+        section.append(el('h3', 'topic-group-heading', group.title));
+        group.lessons.forEach(note => section.append(renderItem(note)));
+        sidebar.append(section);
+      });
+    } else {
+      list.forEach(note => sidebar.append(renderItem(note)));
+    }
+
+    const active = sidebar.querySelector('.topic-item[aria-current="true"]');
+    if (active) requestAnimationFrame(() => {
+      // Keep the active topic visible in the horizontal (mobile) or vertical (desktop) list.
+      const box = sidebar.getBoundingClientRect(), item = active.getBoundingClientRect();
+      if (item.left < box.left || item.right > box.right) sidebar.scrollBy({ left: item.left - box.left - 16, behavior: 'smooth' });
+      if (item.top < box.top || item.bottom > box.bottom) sidebar.scrollBy({ top: item.top - box.top - 16, behavior: 'smooth' });
     });
   },
   renderNote(list, animateTopicEntrance = false) {
