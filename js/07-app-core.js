@@ -2015,11 +2015,12 @@ const Notes = {
     let list = notesDB[this.sub] || [];
     if (this.level !== 'all') list = list.filter(n => n.level === this.level);
     if (this.sub === 'maths') {
-      list = list.filter(n =>
-        n.curriculum?.grade === this.level &&
-        n.curriculum?.strandId === this.curriculumStrand &&
-        n.curriculum?.subStrandId === this.curriculumSubstrand
-      );
+      list = list.filter(n => {
+        const subStrandIds = n.curriculum?.subStrandIds || [n.curriculum?.subStrandId];
+        return n.curriculum?.grade === this.level &&
+          n.curriculum?.strandId === this.curriculumStrand &&
+          subStrandIds.includes(this.curriculumSubstrand);
+      });
     }
     const q = this.query;
     if (q) {
@@ -2147,7 +2148,15 @@ const Notes = {
     document.querySelector('.note-actions').hidden = false;
     prev.hidden = next.hidden = false;
     $('note-level-badge').textContent = note.levelLabel || note.level.toUpperCase();
-    $('note-strand-badge').textContent = note.strand || 'GES Curriculum';
+    if (this.sub === 'maths') {
+      const selectedStrand = MathsCurriculum.strand(this.curriculumStrand);
+      const selectedSubStrand = selectedStrand?.subStrands.find(item => item.id === this.curriculumSubstrand);
+      $('note-strand-badge').textContent = selectedSubStrand
+        ? `${selectedStrand.label} · ${selectedSubStrand.label}`
+        : (note.strand || 'NaCCA Mathematics');
+    } else {
+      $('note-strand-badge').textContent = note.strand || 'GES Curriculum';
+    }
     const words = JSON.stringify(note.sections).split(/\s+/).length;
     $('note-read-time').replaceChildren(icon('clock'), document.createTextNode(` ${Math.max(1, Math.ceil(words / 180))} min read`));
     $('note-header-title').textContent = note.topic;
