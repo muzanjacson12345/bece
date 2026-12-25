@@ -873,6 +873,11 @@ async function main() {
                       !(await page.locator('#note-header-title').textContent())?.trim()) {
                     report.failures.push(`${viewport.name}/notes: selecting a curriculum lesson did not open it in the reader`);
                   }
+                  for (const selector of ['[data-note-objectives]', '[data-note-glossary]', '[data-note-mistakes]']) {
+                    if (await page.locator(`#note-body ${selector}`).count() !== 1) {
+                      report.failures.push(`${viewport.name}/notes: first Mathematics lesson is missing structured learning support ${selector}`);
+                    }
+                  }
                 }
               }
               const legacyNumber = page.locator('[data-curriculum-lesson="mat-jhs1-number"]');
