@@ -458,9 +458,48 @@ async function main() {
     screenshotLayerPropertyChecks: [],
     screenshotLayerMovementChecks: [],
     screenshotLayerTransformChecks: [],
+    previewModeChecks: [],
   };
 
   try {
+    // Preview deployments must be safe to open without touching production Firebase or Workers.
+    const previewContext = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true,
+      reducedMotion: 'reduce',
+      serviceWorkers: 'block',
+    });
+    const previewPage = await previewContext.newPage();
+    const previewBackendRequests = [];
+    previewPage.on('request', request => {
+      if (/firebaseio\.com|firestore\.googleapis\.com|identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com|\.workers\.dev/i.test(request.url())) {
+        previewBackendRequests.push(request.url());
+      }
+    });
+    await previewPage.goto(`${BASE}/?bece-preview=1#/notes`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await previewPage.waitForFunction(() => document.body?.dataset?.screen === 'notes', null, { timeout: 30000 });
+    const previewState = await previewPage.evaluate(() => ({
+      enabled: window.BECE_PREVIEW_MODE === true,
+      bannerVisible: !!document.querySelector('#preview-mode-banner') &&
+        getComputedStyle(document.querySelector('#preview-mode-banner')).display !== 'none',
+      mathsTitle: document.querySelector('#note-header-title')?.textContent || '',
+    }));
+    const previewCheck = {
+      enabled: previewState.enabled,
+      bannerVisible: previewState.bannerVisible,
+      notesRendered: /place value|lessons being prepared/i.test(previewState.mathsTitle),
+      noProductionRequests: previewBackendRequests.length === 0,
+      backendRequests: previewBackendRequests,
+    };
+    report.previewModeChecks.push(previewCheck);
+    for (const [key, passed] of Object.entries(previewCheck)) {
+      if (key !== 'backendRequests' && !passed) report.failures.push(`preview-mode: ${key} check failed`);
+    }
+    await previewPage.screenshot({ path: 'artifacts/ui-audit/screenshots/preview-mode-notes-phone-390.png', fullPage: true });
+    await previewContext.close();
+
     for (const viewport of VIEWPORTS) {
       const context = await browser.newContext({
         viewport: { width: viewport.width, height: viewport.height },
