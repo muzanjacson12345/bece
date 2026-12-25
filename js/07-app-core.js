@@ -1992,22 +1992,35 @@ function renderNoteSection(section, index) {
 }
 
 const Notes = {
-  sub: 'social',
-  level: 'all',
+  sub: 'maths',
+  level: 'jhs1',
   query: '',
   activeId: null,
+  curriculumStrand: 'number',
+  curriculumSubstrand: 'number-numeration-systems',
   font: store.get('bece_font', 'base'),
   entered: false,
 
   enter() {
     const firstEntry = !this.entered;
-    if (!this.entered) { this.entered = true; this.sub = Setup.subject || 'social'; }
+    if (!this.entered) {
+      this.entered = true;
+      this.sub = 'maths';
+      this.level = 'jhs1';
+    }
     this.applyFont();
     this.refresh({ animateTopicEntrance: firstEntry });
   },
   list() {
     let list = notesDB[this.sub] || [];
     if (this.level !== 'all') list = list.filter(n => n.level === this.level);
+    if (this.sub === 'maths') {
+      list = list.filter(n =>
+        n.curriculum?.grade === this.level &&
+        n.curriculum?.strandId === this.curriculumStrand &&
+        n.curriculum?.subStrandId === this.curriculumSubstrand
+      );
+    }
     const q = this.query;
     if (q) {
       const has = text => typeof text === 'string' && text.toLowerCase().includes(q);
@@ -2022,20 +2035,70 @@ const Notes = {
     if (!list.some(n => n.id === this.activeId)) this.activeId = list[0]?.id ?? null;
     document.querySelectorAll('[data-notes-sub]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.notesSub === this.sub)));
     document.querySelectorAll('[data-level]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.level === this.level)));
+    this.renderCurriculumNav();
     this.renderSidebar(list);
     this.renderNote(list, animateTopicEntrance);
     if (!keepScroll) this.scrollToReader();
   },
+  renderCurriculumNav() {
+    const nav = $('maths-curriculum-nav');
+    const levelFilter = $('notes-level-filter');
+    const heading = $('notes-list-heading');
+    const isMaths = this.sub === 'maths';
+    nav.hidden = !isMaths;
+    levelFilter.hidden = isMaths;
+    heading.textContent = isMaths ? 'Lessons' : 'Topics';
+    if (!isMaths) return;
+
+    document.querySelectorAll('[data-curriculum-level]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.curriculumLevel === this.level));
+    });
+    document.querySelectorAll('[data-curriculum-strand]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.curriculumStrand === this.curriculumStrand));
+    });
+
+    const strand = MathsCurriculum.strand(this.curriculumStrand);
+    const host = $('maths-curriculum-substrands');
+    host.replaceChildren();
+    if (!strand) return;
+    const gradeIndex = MathsCurriculum.gradeIndex(this.level);
+    strand.subStrands.forEach(subStrand => {
+      const count = subStrand.standards[gradeIndex] || 0;
+      const button = el('button', 'curriculum-substrand-button');
+      button.type = 'button';
+      button.dataset.curriculumSubstrand = subStrand.id;
+      button.setAttribute('aria-pressed', String(subStrand.id === this.curriculumSubstrand));
+      button.setAttribute('aria-label', `${subStrand.label}, ${count} content standards in ${MathsCurriculum.grades[gradeIndex].basic}`);
+      button.append(el('span', 'curriculum-substrand-name', subStrand.label));
+      button.append(el('span', 'curriculum-standard-count', `${count} standards`));
+      button.addEventListener('click', () => {
+        if (this.curriculumSubstrand === subStrand.id) return;
+        this.curriculumSubstrand = subStrand.id;
+        this.activeId = null;
+        this.refresh({ animateTopicEntrance: true });
+      });
+      host.append(button);
+    });
+  },
   renderSidebar(list) {
     const sidebar = $('notes-sidebar');
     sidebar.replaceChildren();
-    $('notes-count-badge').textContent = plural(list.length, 'topic');
-    if (!list.length) { sidebar.append(el('p', 'empty-state', 'No topics match. Try another keyword or level.')); return; }
+    $('notes-count-badge').textContent = plural(list.length, 'lesson');
+    if (!list.length) {
+      const empty = el('p', 'empty-state', this.sub === 'maths'
+        ? (this.query ? 'No lessons match that search in this curriculum section.' : 'Lessons for this curriculum section are being prepared.')
+        : ((notesDB[this.sub] || []).length ? 'No topics match. Try another keyword or level.' : 'Lessons for this subject are being prepared.'));
+      if (this.sub !== 'maths' && !(notesDB[this.sub] || []).length) empty.setAttribute('data-notes-coming-soon', 'true');
+      if (this.sub === 'maths') empty.setAttribute('data-curriculum-empty', 'true');
+      sidebar.append(empty);
+      return;
+    }
     list.forEach(note => {
       const active = note.id === this.activeId;
       const button = el('button', `topic-item${active ? ' is-active' : ''}`);
       button.type = 'button';
       button.setAttribute('aria-current', active ? 'true' : 'false');
+      if (this.sub === 'maths') button.setAttribute('data-curriculum-lesson', note.id);
       const top = el('span', 'topic-item-top');
       top.append(el('span', 'topic-level', (note.levelLabel || note.level).replace(/\s*\(.*\)/, '')));
       if (studied.has(note.id)) { const done = el('span', 'topic-done'); done.append(icon('check')); done.setAttribute('aria-label', 'studied'); top.append(done); }
@@ -2059,17 +2122,23 @@ const Notes = {
     outline.replaceChildren();
     const prev = $('note-prev-btn'), next = $('note-next-btn');
     if (!note) {
-      $('note-header-title').textContent = 'No matching topics';
-      $('note-header-summary').textContent = 'Try a shorter keyword or choose a different JHS level.';
+      $('note-header-title').textContent = this.sub === 'maths' ? 'Lessons being prepared' : 'No matching topics';
+      $('note-header-summary').textContent = this.sub === 'maths'
+        ? 'This part of the NaCCA Mathematics curriculum is mapped and ready for lessons to be added.'
+        : 'Try a shorter keyword or choose a different JHS level.';
       ['note-level-badge', 'note-strand-badge', 'note-read-time'].forEach(id => { $(id).textContent = ''; $(id).hidden = true; });
       $('note-outline').hidden = true;
       document.querySelector('.note-actions').hidden = true;
       prev.hidden = next.hidden = true;
       const empty = el('div', 'empty-state');
-      const reset = el('button', 'btn btn-ghost', 'Clear search & show all levels');
-      reset.type = 'button';
-      reset.addEventListener('click', () => { $('note-search').value = ''; this.query = ''; this.level = 'all'; this.refresh(); });
-      empty.append(el('p', '', 'There’s more to explore.'), reset);
+      if (this.sub === 'maths') {
+        empty.append(el('p', '', this.query ? 'Try a different search term.' : 'Choose another sub-strand to explore available lessons.'));
+      } else {
+        const reset = el('button', 'btn btn-ghost', 'Clear search & show all levels');
+        reset.type = 'button';
+        reset.addEventListener('click', () => { $('note-search').value = ''; this.query = ''; this.level = 'all'; this.refresh(); });
+        empty.append(el('p', '', 'There’s more to explore.'), reset);
+      }
       body.append(empty);
       return;
     }
@@ -2158,9 +2227,28 @@ document.querySelectorAll('[data-notes-sub]').forEach(b => b.addEventListener('c
   const changed = Notes.sub !== b.dataset.notesSub;
   if (!changed) return;
   Notes.sub = b.dataset.notesSub;
+  Notes.level = Notes.sub === 'maths' ? 'jhs1' : 'all';
+  Notes.curriculumStrand = 'number';
+  Notes.curriculumSubstrand = 'number-numeration-systems';
   Notes.activeId = null;
   Notes.refresh({ animateTopicEntrance: true });
   replayMotion(b, 'motion-note-subject-selected');
+}));
+document.querySelectorAll('[data-curriculum-level]').forEach(button => button.addEventListener('click', () => {
+  if (Notes.level === button.dataset.curriculumLevel) return;
+  Notes.level = button.dataset.curriculumLevel;
+  Notes.activeId = null;
+  Notes.refresh({ animateTopicEntrance: true });
+  replayMotion(button, 'motion-note-level-selected');
+}));
+document.querySelectorAll('[data-curriculum-strand]').forEach(button => button.addEventListener('click', () => {
+  if (Notes.curriculumStrand === button.dataset.curriculumStrand) return;
+  Notes.curriculumStrand = button.dataset.curriculumStrand;
+  const strand = MathsCurriculum.strand(Notes.curriculumStrand);
+  Notes.curriculumSubstrand = strand?.subStrands[0]?.id || null;
+  Notes.activeId = null;
+  Notes.refresh({ animateTopicEntrance: true });
+  replayMotion(button, 'motion-note-topic-selected');
 }));
 document.querySelectorAll('[data-level]').forEach(b => b.addEventListener('click', () => {
   const changed = Notes.level !== b.dataset.level;
