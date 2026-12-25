@@ -18,7 +18,7 @@
 
 ### NaCCA B7–B9 Mathematics taxonomy
 
-Use these official programme strand and sub-strand labels as the taxonomy. The curriculum's grade-by-grade standards and indicators determine which content belongs in B7, B8, or B9; do not assume every sub-strand has identical coverage in every grade. Do not substitute the old generic labels such as “Number & Commerce” or “Data, Chance & Sets”.
+Use these official programme strand and sub-strand labels as the taxonomy. The curriculum's grade-by-grade standards and indicators determine which content belongs in B7, B8, or B9. NaCCA Table 3 lists content-standard coverage by grade (B7: 19, B8: 18, B9: 17); do not assume identical content or lesson coverage across grades. Do not substitute the old generic labels such as “Number & Commerce” or “Data, Chance & Sets”.
 
 | Strand | Official sub-strands |
 |---|---|
