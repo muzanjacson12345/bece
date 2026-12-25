@@ -6044,3 +6044,23 @@ html.bece-preview-mode #preview-mode-banner {
   line-height: 1.2;
 }
 .badge-bece[hidden] { display: none !important; }
+
+/* Curriculum topic groups keep the topic → lesson relationship visible. */
+.topic-group { display: grid; gap: 7px; min-width: 0; }
+.topic-group-heading {
+  margin: 2px 4px 1px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .105em;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+@media (max-width: 760px) {
+  .topic-group {
+    width: min(78%, 250px);
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+  }
+  .topic-group .topic-item { width: 100%; max-width: none; }
+}
