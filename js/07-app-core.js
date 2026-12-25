@@ -2038,9 +2038,18 @@ const Notes = {
     const q = this.query;
     if (q) {
       const has = text => typeof text === 'string' && text.toLowerCase().includes(q);
-      list = list.filter(n => has(n.topic) || has(n.summary) || has(n.strand) || n.sections.some(s =>
-        has(s.title) || has(s.theory) || (s.points || []).some(has) || has(s.didYouKnow) || has(s.examTip) || has(s.mnemonic) ||
-        (s.table && s.table.rows.some(r => r.some(has)))));
+      list = list.filter(n => {
+        const learningSupport = [
+          ...(n.learningObjectives || []),
+          ...(n.glossary || []).flatMap(item => [item.term, item.definition]),
+          ...(n.commonMistakes || []).flatMap(item => [item.mistake, item.correction]),
+          n.curriculum?.topicTitle,
+        ];
+        return has(n.topic) || has(n.summary) || has(n.strand) || learningSupport.some(has) ||
+          n.sections.some(s => has(s.title) || has(s.theory) || (s.points || []).some(has) ||
+            has(s.didYouKnow) || has(s.examTip) || has(s.mnemonic) ||
+            (s.table && s.table.rows.some(row => row.some(has))));
+      });
     }
     return list;
   },
