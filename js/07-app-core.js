@@ -2179,6 +2179,55 @@ const Notes = {
     const takeaway = el('div', 'note-takeaway');
     takeaway.append(el('p', 'label', 'The big idea'), el('p', '', noteTakeaways[note.id] || note.summary));
     body.append(takeaway);
+
+    const learningSupport = el('div', 'note-learning-support');
+    if (Array.isArray(note.learningObjectives) && note.learningObjectives.length) {
+      const objectives = el('section', 'note-objectives');
+      objectives.setAttribute('data-note-objectives', '');
+      objectives.append(el('p', 'note-support-kicker', 'Your learning goals'));
+      objectives.append(el('h3', '', 'By the end of this lesson, you can…'));
+      const list = el('ul', 'note-objective-list');
+      note.learningObjectives.forEach((objective, index) => {
+        const item = el('li', '');
+        item.append(el('span', 'note-objective-number', String(index + 1).padStart(2, '0')));
+        item.append(el('span', 'note-objective-text', objective));
+        list.append(item);
+      });
+      objectives.append(list);
+      learningSupport.append(objectives);
+    }
+    if (Array.isArray(note.glossary) && note.glossary.length) {
+      const glossary = el('section', 'note-glossary');
+      glossary.setAttribute('data-note-glossary', '');
+      glossary.append(el('p', 'note-support-kicker', 'Key vocabulary'));
+      glossary.append(el('h3', '', 'Words worth knowing'));
+      const terms = el('div', 'note-glossary-list');
+      note.glossary.forEach(entry => {
+        const detail = el('details', 'note-glossary-term');
+        detail.append(el('summary', '', entry.term));
+        detail.append(el('p', '', entry.definition));
+        terms.append(detail);
+      });
+      glossary.append(terms);
+      learningSupport.append(glossary);
+    }
+    if (Array.isArray(note.commonMistakes) && note.commonMistakes.length) {
+      const mistakes = el('section', 'note-mistakes');
+      mistakes.setAttribute('data-note-mistakes', '');
+      mistakes.append(el('p', 'note-support-kicker', 'Check your thinking'));
+      mistakes.append(el('h3', '', 'Common mistakes to avoid'));
+      const list = el('ul', 'note-mistake-list');
+      note.commonMistakes.forEach(entry => {
+        const item = el('li', 'note-mistake-item');
+        item.append(el('strong', 'note-mistake-name', entry.mistake));
+        item.append(el('p', 'note-mistake-fix', entry.correction));
+        list.append(item);
+      });
+      mistakes.append(list);
+      learningSupport.append(mistakes);
+    }
+    if (learningSupport.childElementCount) body.append(learningSupport);
+
     note.sections.forEach((section, index) => {
       const sectionNode = renderNoteSection(section, index);
       body.append(sectionNode);
