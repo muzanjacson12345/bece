@@ -822,7 +822,13 @@ async function main() {
             for (const key of ['social', 'arts', 'maths', 'computing', 'rme', 'integratedScience', 'french', 'careerTechnology']) {
               await page.locator(`[data-notes-sub="${key}"]`).click();
               const noteCount = await page.locator('#notes-sidebar .topic-item').count();
-              if (noteCount < 1) report.failures.push(`${viewport.name}/notes: ${key} has no visible revision notes`);
+              if (['social', 'arts', 'maths'].includes(key) && noteCount < 1) {
+                report.failures.push(`${viewport.name}/notes: supported subject ${key} has no visible revision lessons`);
+              }
+              if (!['social', 'arts', 'maths'].includes(key) &&
+                  (noteCount !== 0 || await page.locator('#notes-sidebar [data-notes-coming-soon]').count() !== 1)) {
+                report.failures.push(`${viewport.name}/notes: ${key} should show a clear coming-soon state, not an empty or misleading lesson list`);
+              }
             }
             await mathsSubject.click();
             // Mathematics-first curriculum-tree contract. These selectors define
@@ -848,6 +854,23 @@ async function main() {
               await page.locator('[data-curriculum-strand="number"]').click();
               if (await page.locator('[data-curriculum-substrand]').count() < 1) {
                 report.failures.push(`${viewport.name}/notes: selecting a strand did not reveal its sub-strands`);
+              } else {
+                const numberSystems = page.locator('[data-curriculum-substrand="number-numeration-systems"]');
+                if (await numberSystems.count() !== 1) {
+                  report.failures.push(`${viewport.name}/notes: Number must expose the Number and Numeration Systems sub-strand`);
+                } else {
+                  await numberSystems.click();
+                  const lesson = page.locator('[data-curriculum-lesson]').first();
+                  if (await lesson.count() !== 1) {
+                    report.failures.push(`${viewport.name}/notes: the selected curriculum sub-strand has no lesson entry`);
+                  } else {
+                    await lesson.click();
+                    if (await page.locator('[data-curriculum-lesson][aria-current="true"]').count() !== 1 ||
+                        !(await page.locator('#note-header-title').textContent())?.trim()) {
+                      report.failures.push(`${viewport.name}/notes: selecting a curriculum lesson did not open it in the reader`);
+                    }
+                  }
+                }
               }
             }
           }
