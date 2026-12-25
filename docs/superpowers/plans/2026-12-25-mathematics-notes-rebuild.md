@@ -18,7 +18,7 @@
 
 ### NaCCA B7–B9 Mathematics taxonomy
 
-Use these exact strand and sub-strand labels in each of B7, B8 and B9; do not substitute the old generic labels such as “Number & Commerce” or “Data, Chance & Sets”.
+Use these official programme strand and sub-strand labels as the taxonomy. The curriculum's grade-by-grade standards and indicators determine which content belongs in B7, B8, or B9; do not assume every sub-strand has identical coverage in every grade. Do not substitute the old generic labels such as “Number & Commerce” or “Data, Chance & Sets”.
 
 | Strand | Official sub-strands |
 |---|---|
@@ -27,7 +27,7 @@ Use these exact strand and sub-strand labels in each of B7, B8 and B9; do not su
 | Geometry and Measurement | Shapes and Space; Measurement; Position and Transformation |
 | Handling Data | Data; Chance or Probability |
 
-All four strands and all 12 sub-strands must be visible when a grade is selected, including groups whose lessons have not yet been written. Empty groups must say that their lessons are being prepared rather than disappearing or being assigned to the wrong strand. The current 28 Mathematics note records are existing lesson material, not proof that the full 2020 curriculum is covered.
+All four strands must be visible when a grade is selected. Show the sub-strands applicable to that grade according to the official curriculum mapping; if the UI intentionally previews the whole programme taxonomy, distinguish grade applicability clearly. Empty applicable groups must say that their lessons are being prepared rather than disappearing or being assigned to the wrong strand. Important data audit correction: `js/03-revision-notes.js` currently defines only `social` and `arts` in `notesDB`; it contains zero Mathematics revision-note records. `js/05-maths-content.js` contains Mathematics quiz questions, not lesson records. Do not treat questions as lessons or claim existing Maths lesson coverage. Mathematics lesson content must be authored as a new data set and mapped explicitly to NaCCA grade/strand/sub-strand/indicator metadata.
 
 Source of truth: NaCCA, Mathematics Curriculum JHS 1 (B7)–JHS 3 (B9), 2020, linked from the official [NaCCA Common Core Programme page](https://nacca.gov.gh/common-core-programme-ccp/). 
 - Show all strands immediately; use a small BECE-priority label where appropriate.
@@ -73,7 +73,7 @@ Source of truth: NaCCA, Mathematics Curriculum JHS 1 (B7)–JHS 3 (B9), 2020, li
 
 - [ ] Add checks that Maths is the default Notes subject, all four official strands appear, each grade is separately selectable, and a lesson opens from its hierarchy path.
 - [ ] Run the check and verify it fails against the current flat topic list for the expected missing hierarchy.
-- [ ] Add explicit strand, sub-strand, topic-group, and lesson metadata to Mathematics content; do not infer hierarchy from display text at runtime.
+- [ ] Author the initial Mathematics lesson content as new records with explicit grade, strand, sub-strand, topic-group, indicator, and lesson metadata; reuse quiz questions only as practice items after checking alignment. Do not infer hierarchy from display text at runtime.
 - [ ] Run the audit and verify the hierarchy contract passes.
 
 ### Task 3: Build the Mathematics curriculum navigator
