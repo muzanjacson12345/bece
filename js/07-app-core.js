@@ -2162,6 +2162,11 @@ const Notes = {
       return;
     }
     ['note-level-badge', 'note-strand-badge', 'note-read-time'].forEach(id => { $(id).hidden = false; });
+    const beceBadge = $('note-bece-priority');
+    const hasBecePriority = this.sub === 'maths' && note.becePriority === 'high';
+    beceBadge.hidden = !hasBecePriority;
+    beceBadge.textContent = hasBecePriority ? 'BECE focus' : '';
+    beceBadge.setAttribute('aria-label', hasBecePriority ? 'High BECE revision priority' : '');
     $('note-outline').hidden = false;
     document.querySelector('.note-actions').hidden = false;
     prev.hidden = next.hidden = false;
