@@ -1709,7 +1709,10 @@ async function main() {
             const bottom = Math.min(c.bottom, v.bottom);
             return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
           });
-          if (historyGeometry.width < 120 || historyGeometry.height < 180) {
+          // Portrait screenshots can legitimately fit below 120 CSS pixels wide
+          // in the mobile editor. The history test needs a usable pointer target,
+          // not a desktop-sized artboard.
+          if (historyGeometry.width < 40 || historyGeometry.height < 80) {
             throw new Error('The visible drawing surface is too small for long-session history testing: '
               + JSON.stringify(historyGeometry));
           }
@@ -2260,7 +2263,18 @@ async function main() {
           null, { timeout: 8000 });
         await projectsButton.click({ timeout: 5000 });
         await projectPage.getByLabel('Project name').fill('QA conflict recovery');
+        let conflictRecoveryPromptSeen = false;
+        projectPage.on('dialog', async dialog => {
+          const expectedPrompt = dialog.type() === 'confirm'
+            && dialog.message().includes('This project changed in another tab');
+          if (expectedPrompt) conflictRecoveryPromptSeen = true;
+          if (expectedPrompt) await dialog.accept();
+          else await dialog.dismiss();
+        });
         await projectPage.getByRole('button', { name: 'Save project', exact: true }).click({ timeout: 5000 });
+        if (!conflictRecoveryPromptSeen) {
+          throw new Error('Saving a stale project did not ask permission to preserve the edits as a separate version.');
+        }
         await projectPage.waitForFunction(() =>
           Array.from(document.querySelectorAll('.bug-project-library-details span'))
             .some(node => node.textContent.includes('Saved · v2')),
