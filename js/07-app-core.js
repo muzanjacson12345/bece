@@ -2076,6 +2076,11 @@ const Notes = {
     host.replaceChildren();
     if (!strand) return;
     const gradeIndex = MathsCurriculum.gradeIndex(this.level);
+    const selectedSubStrand = strand.subStrands.find(item => item.id === this.curriculumSubstrand);
+    const grade = MathsCurriculum.grades[gradeIndex];
+    $('maths-curriculum-context').textContent = selectedSubStrand
+      ? `${grade.basic} · ${strand.label} · ${selectedSubStrand.label}`
+      : `${grade.basic} · ${strand.label}`;
     strand.subStrands.forEach(subStrand => {
       const count = subStrand.standards[gradeIndex] || 0;
       const button = el('button', 'curriculum-substrand-button');
