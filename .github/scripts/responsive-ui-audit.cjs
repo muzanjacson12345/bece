@@ -875,6 +875,34 @@ async function main() {
                   }
                 }
               }
+              const legacyNumber = page.locator('[data-curriculum-lesson="mat-jhs1-number"]');
+              if (await legacyNumber.count() !== 1) {
+                report.failures.push(`${viewport.name}/notes: the existing JHS 1 Mathematics lesson was not preserved in the curriculum tree`);
+              }
+              await page.locator('[data-curriculum-level="jhs2"]').click();
+              await page.locator('[data-curriculum-strand="algebra"]').click();
+              await page.locator('[data-curriculum-substrand="algebraic-expressions"]').click();
+              const legacyAlgebra = page.locator('[data-curriculum-lesson="mat-jhs2-algebra"]');
+              if (await legacyAlgebra.count() !== 1) {
+                report.failures.push(`${viewport.name}/notes: the existing JHS 2 Algebra lesson was not mapped to its curriculum sub-strand`);
+              } else {
+                await legacyAlgebra.click();
+                if (await page.locator('#note-body .note-example').count() < 1) {
+                  report.failures.push(`${viewport.name}/notes: existing worked examples are not rendered in the lesson reader`);
+                }
+              }
+              await page.locator('[data-curriculum-level="jhs3"]').click();
+              await page.locator('[data-curriculum-strand="geometry-measurement"]').click();
+              await page.locator('[data-curriculum-substrand="shapes-space"]').click();
+              const legacyGeometry = page.locator('[data-curriculum-lesson="mat-jhs3-geometry"]');
+              if (await legacyGeometry.count() !== 1) {
+                report.failures.push(`${viewport.name}/notes: the existing JHS 3 Geometry lesson was not mapped to its curriculum sub-strand`);
+              } else {
+                await legacyGeometry.click();
+                if (await page.locator('#note-body .note-steps').count() < 1) {
+                  report.failures.push(`${viewport.name}/notes: existing step-by-step worked solutions are not rendered`);
+                }
+              }
             }
           }
 
