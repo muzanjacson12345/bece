@@ -7,6 +7,9 @@ usage_model = "standard"
 [vars]
 FIREBASE_PROJECT_ID = "bece-hub-d9ad5"
 
+[previews.vars]
+FIREBASE_PROJECT_ID = "bece-hub-d9ad5"
+
 [observability]
 enabled = true
 head_sampling_rate = 1.0

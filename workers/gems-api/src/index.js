@@ -1,3 +1,11 @@
+import { classifyMigrationCandidate } from './migration-preview.mjs';
+import {
+  LEGACY_SCREENSHOT_COPY_ID,
+  buildLegacyScreenshotCopyFields,
+  countModernAttachmentDocuments,
+  legacyScreenshotCopyMatches,
+  buildLegacyScreenshotRollbackPlan
+} from './legacy-screenshot-migration.mjs';
 const PROJECT_ID = 'bece-hub-d9ad5';
 const APP_ORIGIN = 'https://muzanjacson12345.github.io';
 const ISSUER = 'https://securetoken.google.com/' + PROJECT_ID;
@@ -409,6 +417,81 @@ async function saveGithubBugLink(reportId, issue, accessToken) {
     }
   });
 }
+
+function isPublicBugReport(report) {
+  return bugStringField(report, 'visibility', 'private') === 'public'
+    && bugBooleanField(report, 'visibilityLocked');
+}
+
+async function saveBugPublicationState(reportId, accessToken, state, setPublishedAt = false) {
+  const keys = ['visibility', 'visibilityLocked', 'publicationState'];
+  const fields = {
+    visibility: { stringValue: 'public' },
+    visibilityLocked: { booleanValue: true },
+    publicationState: { stringValue: state }
+  };
+  if (setPublishedAt) {
+    keys.push('publishedAt');
+    fields.publishedAt = { timestampValue: new Date().toISOString() };
+  }
+  const mask = new URLSearchParams();
+  keys.forEach(key => mask.append('updateMask.fieldPaths', key));
+  const path = 'projects/' + PROJECT_ID + '/databases/(default)/documents/bugReports/'
+    + encodeURIComponent(reportId) + '?' + mask.toString();
+  await firestoreRequest(path, accessToken, { method: 'PATCH', body: { fields } });
+}
+
+// Public community data is stored in a separate, deliberately minimal
+// projection. The private bugReports document never needs public read access.
+async function savePublicBugProjection(reportId, report, accessToken) {
+  const sourceFields = report && report.fields ? report.fields : {};
+  const at = sourceFields.at && sourceFields.at.timestampValue
+    ? sourceFields.at.timestampValue : new Date().toISOString();
+  const publishedAt = sourceFields.publishedAt && sourceFields.publishedAt.timestampValue
+    ? sourceFields.publishedAt.timestampValue : new Date().toISOString();
+  const updatedAt = sourceFields.updatedAt && sourceFields.updatedAt.timestampValue
+    ? sourceFields.updatedAt.timestampValue : publishedAt;
+  const priority = ['low', 'medium', 'high', 'critical'].includes(bugStringField(report, 'priority', 'medium'))
+    ? bugStringField(report, 'priority', 'medium') : 'medium';
+  const values = {
+    title: { stringValue: bugStringField(report, 'title', 'Bug report').slice(0, 120) },
+    text: { stringValue: bugStringField(report, 'text', '').slice(0, 600) },
+    cat: { stringValue: bugStringField(report, 'cat', 'other').slice(0, 24) },
+    priority: { stringValue: priority },
+    screen: { stringValue: bugStringField(report, 'screen', '').slice(0, 30) },
+    status: { stringValue: bugStatusValue(report) },
+    visibility: { stringValue: 'public' },
+    visibilityLocked: { booleanValue: true },
+    at: { timestampValue: at },
+    publishedAt: { timestampValue: publishedAt },
+    updatedAt: { timestampValue: updatedAt }
+  };
+  const mask = new URLSearchParams();
+  Object.keys(values).forEach(key => mask.append('updateMask.fieldPaths', key));
+  const path = 'projects/' + PROJECT_ID + '/databases/(default)/documents/publicBugReports/'
+    + encodeURIComponent(reportId) + '?' + mask.toString();
+  await firestoreRequest(path, accessToken, { method: 'PATCH', body: { fields: values } });
+}
+
+// Existing links were already public in the old reporting model. Preserve those
+// reports as published, but never publish an unlinked historical report by migration.
+async function ensurePublicBugReport(reportId, report, accessToken) {
+  let publishedReport = report;
+  if (!isPublicBugReport(publishedReport)) {
+    const requestedVisibility = bugStringField(publishedReport, 'requestedVisibility', '');
+    // A report created by the new flow with an explicit private choice must
+    // remain private, even if an old/stale GitHub link is present on the record.
+    const hasLegacyPublicIssue = requestedVisibility !== 'private'
+      && bugIssueNumber(publishedReport) > 0
+      && !!bugStringField(publishedReport, 'githubIssueUrl');
+    if (!hasLegacyPublicIssue) return null;
+    await saveBugPublicationState(reportId, accessToken, 'published', true);
+    publishedReport = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
+  }
+  if (!publishedReport || !isPublicBugReport(publishedReport)) return null;
+  await savePublicBugProjection(reportId, publishedReport, accessToken);
+  return publishedReport;
+}
 function safeIssueLine(value, maxLength, fallback = '') {
   return String(value || fallback)
     .replace(/[\u0000-\u001F\u007F]/g, ' ')
@@ -417,12 +500,178 @@ function safeIssueLine(value, maxLength, fallback = '') {
     .trim()
     .slice(0, maxLength);
 }
+function bugBooleanField(document, key) {
+  const field = document && document.fields && document.fields[key];
+  return !!(field && field.booleanValue === true);
+}
+function bugDateFieldMs(document, key) {
+  const raw = document && document.fields && document.fields[key] && document.fields[key].timestampValue;
+  const value = raw ? Date.parse(raw) : NaN;
+  return Number.isFinite(value) ? value : 0;
+}
+async function signBugImagePreview(reportId, expires, nonce, secret) {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode('BECE_HUB_BUG_IMAGE_V1:' + String(secret || '')),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const message = encoder.encode([reportId, String(expires), nonce].join('\n'));
+  const signature = await crypto.subtle.sign('HMAC', key, message);
+  return encodeBase64Url(new Uint8Array(signature));
+}
+async function saveBugImageShareState(reportId, accessToken, state, attachmentId = 'screenshot') {
+  const mask = new URLSearchParams();
+  ['aiShareNonce', 'aiShareExpiresAt', 'aiShareUrl'].forEach(key => mask.append('updateMask.fieldPaths', key));
+  const fields = state && state.nonce ? {
+    aiShareNonce: { stringValue: state.nonce },
+    aiShareExpiresAt: { timestampValue: new Date(state.expiresAt).toISOString() },
+    aiShareUrl: { stringValue: state.url }
+  } : {};
+  const path = 'projects/' + PROJECT_ID + '/databases/(default)/documents/bugReports/'
+    + encodeURIComponent(reportId) + '/attachments/' + encodeURIComponent(attachmentId) + '?' + mask.toString();
+  await firestoreRequest(path, accessToken, { method: 'PATCH', body: { fields } });
+
+  const parentMask = new URLSearchParams();
+  ['aiShareExpiresAt', 'aiShareUrl'].forEach(key => parentMask.append('updateMask.fieldPaths', key));
+  const parentPath = 'projects/' + PROJECT_ID + '/databases/(default)/documents/bugReports/'
+    + encodeURIComponent(reportId) + '?' + parentMask.toString();
+  await firestoreRequest(parentPath, accessToken, {
+    method: 'PATCH',
+    body: {
+      fields: state && state.nonce ? {
+        aiShareExpiresAt: { timestampValue: new Date(state.expiresAt).toISOString() },
+        aiShareUrl: { stringValue: state.url }
+      } : {}
+    }
+  });
+}
+function bugImagePreviewSection(url, expiresAt) {
+  const expiry = new Date(expiresAt).toISOString();
+  return [
+    '<!-- BECE_AI_PREVIEW_START -->',
+    '## Temporary screenshot preview for AI review',
+    '',
+    '**Public preview:** anyone who can view this public GitHub issue can open this image until ' + expiry + '.',
+    'The private original and full report remain in BECE Hub. This temporary preview can be revoked by the Owner.',
+    '',
+    '![Temporary BECE Hub screenshot preview](' + url + ')',
+    '',
+    '[Open screenshot image directly](' + url + ')',
+    '<!-- BECE_AI_PREVIEW_END -->'
+  ].join('\n');
+}
+function replaceBugImagePreview(body, section) {
+  const start = '<!-- BECE_AI_PREVIEW_START -->';
+  const end = '<!-- BECE_AI_PREVIEW_END -->';
+  const input = String(body || '');
+  const from = input.indexOf(start);
+  const to = input.indexOf(end);
+  const without = from >= 0 && to >= from
+    ? (input.slice(0, from) + input.slice(to + end.length)).trimEnd()
+    : input.trimEnd();
+  return (without ? without + '\n\n' : '') + (section ? section + '\n' : '');
+}
+async function getBugScreenshotDocument(reportId, accessToken, requiredNonce = '') {
+  const report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
+  if (!report || !bugBooleanField(report, 'hasScreenshot')) return null;
+  const base = 'projects/' + PROJECT_ID + '/databases/(default)/documents/bugReports/'
+    + encodeURIComponent(reportId) + '/attachments';
+  const legacy = await getDocument('bugReports/' + encodeURIComponent(reportId) + '/attachments/screenshot', accessToken);
+  if (legacy && (!requiredNonce || firestoreString(legacy, 'aiShareNonce') === requiredNonce)) return legacy;
+  const page = await firestoreRequest(base + '?pageSize=15', accessToken);
+  const documents = Array.isArray(page.documents) ? page.documents : [];
+  return documents.find(document => !requiredNonce || firestoreString(document, 'aiShareNonce') === requiredNonce) || null;
+}
+function decodeBugJpegDataUrl(value) {
+  const match = String(value || '').match(/^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/);
+  if (!match || match[1].length > 320000) return null;
+  try {
+    const binary = atob(match[1]);
+    if (!binary.length || binary.length > 240000) return null;
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  } catch {
+    return null;
+  }
+}
+async function handleBugImagePreview(url, env) {
+  try {
+    if (!env.GITHUB_TOKEN || !env.GOOGLE_SERVICE_ACCOUNT_JSON) return new Response('Not found', { status: 404 });
+    const reportId = url.searchParams.get('report') || '';
+    const expiresText = url.searchParams.get('expires') || '';
+    const nonce = url.searchParams.get('nonce') || '';
+    const signature = url.searchParams.get('sig') || '';
+    const expires = Number(expiresText);
+    const now = Date.now();
+    if (!/^[A-Za-z0-9_-]{1,150}$/.test(reportId)
+      || !/^\d{13}$/.test(expiresText)
+      || !Number.isSafeInteger(expires)
+      || expires <= now
+      || expires > now + 24 * 60 * 60 * 1000 + 60000
+      || !/^[A-Za-z0-9_-]{24,80}$/.test(nonce)
+      || !/^[A-Za-z0-9_-]{40,64}$/.test(signature)) {
+      return new Response('Preview unavailable or expired', { status: 404 });
+    }
+    const expected = await signBugImagePreview(reportId, expires, nonce, env.GITHUB_TOKEN);
+    if (!(await constantTimeStringEqual(expected, signature))) {
+      return new Response('Preview unavailable or expired', { status: 404 });
+    }
+    const accessToken = await getFirestoreAccessToken(env);
+    const report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
+    if (!isPublicBugReport(report)) return new Response('Preview unavailable or expired', { status: 404 });
+    const attachment = await getBugScreenshotDocument(reportId, accessToken, nonce);
+    if (!attachment
+      || firestoreString(attachment, 'aiShareNonce') !== nonce
+      || bugDateFieldMs(attachment, 'aiShareExpiresAt') !== expires) {
+      return new Response('Preview unavailable or expired', { status: 404 });
+    }
+    const dataUrl = bugStringField(attachment, 'annotatedData');
+    const bytes = decodeBugJpegDataUrl(dataUrl);
+    if (!bytes || firestoreString(attachment, 'mimeType') !== 'image/jpeg') {
+      return new Response('Preview unavailable or expired', { status: 404 });
+    }
+    return new Response(bytes, {
+      status: 200,
+      headers: {
+        'content-type': 'image/jpeg',
+        'content-length': String(bytes.byteLength),
+        'content-disposition': 'inline; filename="bece-screenshot-preview.jpg"',
+        'cache-control': 'private, no-store, max-age=0',
+        'pragma': 'no-cache',
+        'expires': '0',
+        'x-content-type-options': 'nosniff',
+        'cross-origin-resource-policy': 'cross-origin',
+        'referrer-policy': 'no-referrer'
+      }
+    });
+  } catch {
+    return new Response('Preview unavailable or expired', { status: 404, headers: { 'cache-control': 'no-store' } });
+  }
+}
+
 function bugStatusValue(report) {
-  const status = bugStringField(report, 'status', 'open');
-  return ['open', 'fixing', 'done', 'wontfix'].includes(status) ? status : 'open';
+  const raw = bugStringField(report, 'status', 'received');
+  const legacy = {
+    open: 'received',
+    accepted: 'confirmed',
+    fixing: 'in_progress',
+    testing: 'ready_for_testing',
+    done: 'resolved',
+    wontfix: 'wont_fix'
+  };
+  const status = legacy[raw] || raw;
+  return [
+    'received', 'reviewing', 'confirmed', 'planned', 'in_progress',
+    'blocked', 'waiting_for_reporter', 'ready_for_testing',
+    'resolved', 'closed', 'duplicate', 'wont_fix', 'reopened'
+  ].includes(status) ? status : 'received';
 }
 function githubStateForBugStatus(status) {
-  return ['done', 'wontfix'].includes(status) ? 'closed' : 'open';
+  return ['resolved', 'closed', 'duplicate', 'wont_fix'].includes(status) ? 'closed' : 'open';
 }
 async function syncGithubBugStatus(issueNumber, report, githubToken) {
   const status = bugStatusValue(report);
@@ -471,21 +720,25 @@ async function createOrFindGithubBugIssue(reportId, report, githubToken, accessT
       idea: 'Suggestion',
       other: 'Other report'
     })[category] || 'Other report';
-    const title = '[BECE report] ' + titleCategory + ' — ' + screen;
+    const reportTitle = safeIssueLine(bugStringField(report, 'title', ''), 110);
+    const priority = ['low', 'medium', 'high', 'critical'].includes(bugStringField(report, 'priority', 'medium'))
+      ? bugStringField(report, 'priority', 'medium') : 'medium';
+    const title = '[BECE] ' + (reportTitle || titleCategory) + ' — ' + screen;
     const body = [
       '## BECE Hub report',
       '',
       '- Report reference: ' + marker,
       '- Category: ' + category,
+      '- Priority: ' + priority,
       '- App section: ' + screen,
       '- Device/browser: ' + device.replace(/[<>]/g, ''),
       '- Originally submitted: ' + createdAt,
       '- Original BECE status: ' + bugStatusValue(report),
       '- Current BECE status: ' + bugStatusValue(report),
       '',
-      '## Private report details',
+      '## BECE Hub publication',
       '',
-      'The full description and any screenshots are stored in private BECE Hub Firestore. Authorized staff can inspect them in the Admin bug-report queue. They are intentionally not copied into this public issue.',
+      'The author deliberately published this report in BECE Hub. Its public description is shown in the BECE Hub community report feed. This GitHub issue is an anonymous tracking reference; private staff notes and screenshots that have not been separately approved for sharing are not included here.',
       '',
       '<!-- ' + marker + ' -->'
     ].join('\n');
@@ -505,12 +758,346 @@ async function createOrFindGithubBugIssue(reportId, report, githubToken, accessT
   return { issueNumber: Number(issue.number), issueUrl: issue.html_url, alreadyLinked: false };
 }
 
-async function handleBugSync(payload, identity, env, origin) {
+async function listBugReportAttachments(reportId, accessToken) {
+  const path = 'projects/' + PROJECT_ID + '/databases/(default)/documents/bugReports/'
+    + encodeURIComponent(reportId) + '/attachments?pageSize=100';
+  const result = await firestoreRequest(path, accessToken);
+  return Array.isArray(result.documents) ? result.documents : [];
+}
+
+function legacyAttachmentDocumentId(document) {
+  return String(document && document.name || '').split('/').pop();
+}
+
+async function migrateLegacyScreenshotRecord(reportId, accessToken) {
+  if (!/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) return { status: 'malformed' };
+  const reportPath = 'bugReports/' + encodeURIComponent(reportId);
+  const report = await getDocument(reportPath, accessToken);
+  if (!report) return { status: 'missingReport' };
+
+  const legacy = await getDocument(reportPath + '/attachments/screenshot', accessToken);
+  if (!legacy) {
+    return bugBooleanField(report, 'hasScreenshot')
+      ? { status: 'missingLegacy' }
+      : { status: 'noLegacy' };
+  }
+
+  const fields = buildLegacyScreenshotCopyFields(legacy);
+  if (!fields) return { status: 'malformed' };
+
+  const attachmentPath = reportPath + '/attachments';
+  const targetPath = attachmentPath + '/' + LEGACY_SCREENSHOT_COPY_ID;
+  let target = await getDocument(targetPath, accessToken);
+  if (target && !legacyScreenshotCopyMatches(legacy, target)) {
+    return { status: 'conflict' };
+  }
+  const alreadyCopied = !!target;
+
+  let attachments = await listBugReportAttachments(reportId, accessToken);
+  let modernCount = countModernAttachmentDocuments(attachments);
+  if (!target && modernCount >= 15) return { status: 'overLimit' };
+  const previousLastAttachmentId = bugStringField(report, 'lastAttachmentId');
+  const previousLastStillExists = !!previousLastAttachmentId
+    && previousLastAttachmentId !== 'screenshot'
+    && attachments.some(item => legacyAttachmentDocumentId(item) === previousLastAttachmentId);
+  const nextLastAttachmentId = previousLastStillExists
+    ? previousLastAttachmentId : LEGACY_SCREENSHOT_COPY_ID;
+  const currentParentCount = parseIntegerField(report.fields && report.fields.attachmentCount, -1);
+  const parentAlreadyCorrect = currentParentCount === modernCount
+    && bugBooleanField(report, 'hasScreenshot');
+  if (alreadyCopied && parentAlreadyCorrect) {
+    return { status: 'alreadyMigrated', attachmentCount: currentParentCount };
+  }
+
+  if (!target) {
+    const createPath = 'projects/' + PROJECT_ID + '/databases/(default)/documents/'
+      + attachmentPath + '?documentId=' + encodeURIComponent(LEGACY_SCREENSHOT_COPY_ID);
+    try {
+      await firestoreRequest(createPath, accessToken, {
+        method: 'POST',
+        body: { fields }
+      });
+    } catch (error) {
+      // A previous interrupted attempt may already have created the stable copy.
+      if (error.status !== 409) throw error;
+    }
+    target = await getDocument(targetPath, accessToken);
+    if (!legacyScreenshotCopyMatches(legacy, target)) return { status: 'conflict' };
+  }
+
+  attachments = await listBugReportAttachments(reportId, accessToken);
+  modernCount = countModernAttachmentDocuments(attachments);
+  if (modernCount < 1 || modernCount > 15
+    || !attachments.some(item => legacyAttachmentDocumentId(item) === LEGACY_SCREENSHOT_COPY_ID)) {
+    return { status: modernCount > 15 ? 'overLimit' : 'verificationFailed' };
+  }
+
+  const updateMask = new URLSearchParams();
+  ['attachmentCount', 'hasScreenshot', 'lastAttachmentId'].forEach(key => updateMask.append('updateMask.fieldPaths', key));
+  if (report.updateTime) updateMask.set('currentDocument.updateTime', report.updateTime);
+  const updatePath = 'projects/' + PROJECT_ID + '/databases/(default)/documents/'
+    + reportPath + '?' + updateMask.toString();
+  await firestoreRequest(updatePath, accessToken, {
+    method: 'PATCH',
+    body: {
+      fields: {
+        attachmentCount: { integerValue: String(modernCount) },
+        hasScreenshot: { booleanValue: true },
+        lastAttachmentId: { stringValue: nextLastAttachmentId }
+      }
+    }
+  });
+
+  const verifiedReport = await getDocument(reportPath, accessToken);
+  const verifiedCount = parseIntegerField(
+    verifiedReport && verifiedReport.fields && verifiedReport.fields.attachmentCount,
+    0
+  );
+  const verifiedCopy = await getDocument(targetPath, accessToken);
+  if (verifiedCount !== modernCount
+    || !bugBooleanField(verifiedReport, 'hasScreenshot')
+    || !legacyScreenshotCopyMatches(legacy, verifiedCopy)) {
+    return { status: 'verificationFailed' };
+  }
+
+  return { status: alreadyCopied ? 'repaired' : 'migrated', attachmentCount: verifiedCount };
+}
+
+async function handleLegacyScreenshotMigration(payload, accessToken) {
+  if (payload.dryRun !== true
+    && !(payload.confirmMigration === true && payload.backupConfirmed === true)) {
+    return { ok: false, code: 'MIGRATION_BACKUP_CONFIRMATION_REQUIRED' };
+  }
+
+  const pageSize = Math.max(1, Math.min(10, Math.floor(Number(payload.pageSize) || 10)));
+  const query = new URLSearchParams({ pageSize: String(pageSize), orderBy: '__name__' });
+  if (typeof payload.pageToken === 'string' && payload.pageToken.length <= 4096) {
+    query.set('pageToken', payload.pageToken);
+  }
+  const page = await firestoreRequest(
+    'projects/' + PROJECT_ID + '/databases/(default)/documents/bugReports?' + query.toString(),
+    accessToken
+  );
+  const reports = Array.isArray(page.documents) ? page.documents : [];
+  const totals = {
+    scanned: reports.length,
+    wouldMigrate: 0,
+    wouldRepair: 0,
+    migrated: 0,
+    repaired: 0,
+    alreadyMigrated: 0,
+    noLegacy: 0,
+    missingLegacy: 0,
+    malformed: 0,
+    overLimit: 0,
+    conflict: 0,
+    failed: 0
+  };
+
+  for (const report of reports) {
+    const reportId = String(report.name || '').split('/').pop();
+    if (!/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) {
+      totals.malformed++;
+      continue;
+    }
+
+    if (payload.dryRun === true) {
+      try {
+        const legacy = await getDocument('bugReports/' + encodeURIComponent(reportId) + '/attachments/screenshot', accessToken);
+        if (!legacy) {
+          if (bugBooleanField(report, 'hasScreenshot')) totals.missingLegacy++;
+          else totals.noLegacy++;
+          continue;
+        }
+        if (!buildLegacyScreenshotCopyFields(legacy)) {
+          totals.malformed++;
+          continue;
+        }
+        const target = await getDocument(
+          'bugReports/' + encodeURIComponent(reportId) + '/attachments/' + LEGACY_SCREENSHOT_COPY_ID,
+          accessToken
+        );
+        const attachments = await listBugReportAttachments(reportId, accessToken);
+        const modernCount = countModernAttachmentDocuments(attachments);
+        if (target) {
+          if (!legacyScreenshotCopyMatches(legacy, target)) {
+            totals.conflict++;
+          } else {
+            const storedCount = parseIntegerField(report.fields && report.fields.attachmentCount, -1);
+            const correctParent = storedCount === modernCount
+              && bugBooleanField(report, 'hasScreenshot');
+            if (correctParent) totals.alreadyMigrated++;
+            else totals.wouldRepair++;
+          }
+          continue;
+        }
+        if (modernCount >= 15) totals.overLimit++;
+        else totals.wouldMigrate++;
+      } catch {
+        totals.failed++;
+      }
+      continue;
+    }
+
+    try {
+      const result = await migrateLegacyScreenshotRecord(reportId, accessToken);
+      if (result.status === 'migrated') totals.migrated++;
+      else if (result.status === 'repaired') totals.repaired++;
+      else if (result.status === 'alreadyMigrated') totals.alreadyMigrated++;
+      else if (result.status === 'noLegacy') totals.noLegacy++;
+      else if (result.status === 'missingLegacy') totals.missingLegacy++;
+      else if (result.status === 'malformed') totals.malformed++;
+      else if (result.status === 'overLimit') totals.overLimit++;
+      else if (result.status === 'conflict') totals.conflict++;
+      else if (result.status === 'verificationFailed') totals.failed++;
+      else if (result.status === 'missingReport') totals.failed++;
+      else totals.failed++;
+    } catch {
+      totals.failed++;
+    }
+  }
+
+  return {
+    ok: true,
+    dryRun: payload.dryRun === true,
+    ...totals,
+    nextPageToken: page.nextPageToken || ''
+  };
+}
+
+async function rollbackLegacyScreenshotRecord(reportId, accessToken) {
+  if (!/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) return { status: 'malformed' };
+  const reportPath = 'bugReports/' + encodeURIComponent(reportId);
+  const report = await getDocument(reportPath, accessToken);
+  if (!report) return { status: 'missingReport' };
+  if (!report.updateTime) return { status: 'conflict' };
+
+  const attachments = await listBugReportAttachments(reportId, accessToken);
+  const plan = buildLegacyScreenshotRollbackPlan(report, attachments);
+  if (plan.status !== 'ready') return plan;
+
+  const target = attachments.find(item => legacyAttachmentDocumentId(item) === plan.attachmentId);
+  if (!target || !target.updateTime) return { status: 'conflict' };
+
+  const fullReportName = 'projects/' + PROJECT_ID + '/databases/(default)/documents/' + reportPath;
+  const fullAttachmentName = fullReportName + '/attachments/' + plan.attachmentId;
+  const commitPath = 'projects/' + PROJECT_ID + '/databases/(default)/documents:commit';
+  await firestoreRequest(commitPath, accessToken, {
+    method: 'POST',
+    body: {
+      writes: [
+        {
+          delete: fullAttachmentName,
+          currentDocument: { updateTime: target.updateTime }
+        },
+        {
+          update: {
+            name: fullReportName,
+            fields: {
+              attachmentCount: { integerValue: String(plan.nextAttachmentCount) },
+              hasScreenshot: { booleanValue: true },
+              lastAttachmentId: { stringValue: plan.nextLastAttachmentId }
+            }
+          },
+          updateMask: {
+            fieldPaths: ['attachmentCount', 'hasScreenshot', 'lastAttachmentId']
+          },
+          currentDocument: { updateTime: report.updateTime }
+        }
+      ]
+    }
+  });
+
+  const [remainingCopy, verifiedReport] = await Promise.all([
+    getDocument(reportPath + '/attachments/' + plan.attachmentId, accessToken),
+    getDocument(reportPath, accessToken)
+  ]);
+  const verifiedCount = parseIntegerField(
+    verifiedReport && verifiedReport.fields && verifiedReport.fields.attachmentCount,
+    -1
+  );
+  if (remainingCopy
+    || verifiedCount !== plan.nextAttachmentCount
+    || !bugBooleanField(verifiedReport, 'hasScreenshot')
+    || bugStringField(verifiedReport, 'lastAttachmentId') !== plan.nextLastAttachmentId) {
+    return { status: 'verificationFailed' };
+  }
+
+  return {
+    status: 'rolledBack',
+    attachmentCount: verifiedCount,
+    lastAttachmentId: plan.nextLastAttachmentId
+  };
+}
+
+async function handleLegacyScreenshotRollback(payload, accessToken) {
+  if (payload.dryRun !== true
+    && !(payload.confirmRollback === true && payload.backupConfirmed === true)) {
+    return { ok: false, code: 'ROLLBACK_BACKUP_CONFIRMATION_REQUIRED' };
+  }
+
+  const pageSize = Math.max(1, Math.min(10, Math.floor(Number(payload.pageSize) || 10)));
+  const query = new URLSearchParams({ pageSize: String(pageSize), orderBy: '__name__' });
+  if (typeof payload.pageToken === 'string' && payload.pageToken.length <= 4096) {
+    query.set('pageToken', payload.pageToken);
+  }
+  const page = await firestoreRequest(
+    'projects/' + PROJECT_ID + '/databases/(default)/documents/bugReports?' + query.toString(),
+    accessToken
+  );
+  const reports = Array.isArray(page.documents) ? page.documents : [];
+  const totals = {
+    scanned: reports.length,
+    wouldRollback: 0,
+    rolledBack: 0,
+    noMigration: 0,
+    malformed: 0,
+    conflict: 0,
+    failed: 0
+  };
+
+  for (const report of reports) {
+    const reportId = String(report.name || '').split('/').pop();
+    if (!/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) {
+      totals.malformed++;
+      continue;
+    }
+    try {
+      const attachments = await listBugReportAttachments(reportId, accessToken);
+      const plan = buildLegacyScreenshotRollbackPlan(report, attachments);
+      if (payload.dryRun === true) {
+        if (plan.status === 'ready') totals.wouldRollback++;
+        else if (plan.status === 'notMigrated') totals.noMigration++;
+        else if (plan.status === 'conflict') totals.conflict++;
+        else totals.failed++;
+        continue;
+      }
+
+      const result = await rollbackLegacyScreenshotRecord(reportId, accessToken);
+      if (result.status === 'rolledBack') totals.rolledBack++;
+      else if (result.status === 'notMigrated') totals.noMigration++;
+      else if (result.status === 'conflict') totals.conflict++;
+      else if (result.status === 'malformed') totals.malformed++;
+      else totals.failed++;
+    } catch {
+      totals.failed++;
+    }
+  }
+
+  return {
+    ok: true,
+    dryRun: payload.dryRun === true,
+    ...totals,
+    nextPageToken: page.nextPageToken || ''
+  };
+}
+
+async function handleBugSync(payload, identity, env, origin, workerOrigin) {
   const action = payload && payload.action;
-  if (!['syncOne', 'syncStatus', 'migrate'].includes(action)) {
+  if (!['syncOne', 'syncStatus', 'migrate', 'publishReport', 'shareImage', 'revokeImage', 'migrateLegacyScreenshots', 'rollbackLegacyScreenshots'].includes(action)) {
     return json({ ok: false, code: 'INVALID_BUG_ACTION', error: 'Unsupported bug-report action.' }, 400, origin);
   }
-  if (!env.GITHUB_TOKEN) {
+  if (!env.GITHUB_TOKEN && action !== 'publishReport' && action !== 'migrateLegacyScreenshots' && action !== 'rollbackLegacyScreenshots' && !(action === 'migrate' && payload.dryRun === true)) {
     return json({
       ok: false,
       code: 'GITHUB_SYNC_NOT_CONFIGURED',
@@ -522,17 +1109,152 @@ async function handleBugSync(payload, identity, env, origin) {
     return json({ ok: false, code: 'USER_BANNED', error: 'This account cannot sync reports while banned.' }, 403, origin);
   }
   const role = await verifyBugStaffRole(identity.uid, accessToken);
+
+  if (action === 'rollbackLegacyScreenshots') {
+    if (role !== 'owner') return json({ ok: false, code: 'OWNER_REQUIRED', error: 'Only the Owner can roll back legacy screenshot migration.' }, 403, origin);
+    const result = await handleLegacyScreenshotRollback(payload, accessToken);
+    return json(result, result.ok ? 200 : 400, origin);
+  }
+
+  if (action === 'migrateLegacyScreenshots') {
+    if (role !== 'owner') return json({ ok: false, code: 'OWNER_REQUIRED', error: 'Only the Owner can migrate legacy screenshots.' }, 403, origin);
+    const result = await handleLegacyScreenshotMigration(payload, accessToken);
+    return json(result, result.ok ? 200 : 400, origin);
+  }
+
+  if (action === 'publishReport') {
+    const reportId = typeof payload.reportId === 'string' ? payload.reportId.trim() : '';
+    if (!/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) {
+      return json({ ok: false, code: 'INVALID_REPORT_ID', error: 'The report reference is invalid.' }, 400, origin);
+    }
+    let report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
+    if (!report) return json({ ok: false, code: 'REPORT_NOT_FOUND', error: 'This bug report could not be found.' }, 404, origin);
+    if (bugStringField(report, 'uid') !== identity.uid) {
+      return json({ ok: false, code: 'REPORT_ACCESS_DENIED', error: 'Only the person who submitted this report can publish it.' }, 403, origin);
+    }
+    if (!isPublicBugReport(report)) {
+      if (bugStringField(report, 'requestedVisibility', 'private') !== 'public') {
+        return json({ ok: false, code: 'PUBLICATION_NOT_REQUESTED', error: 'This report was saved as private.' }, 403, origin);
+      }
+      if (payload.privacyConfirmed !== true) {
+        return json({ ok: false, code: 'PUBLICATION_CONFIRMATION_REQUIRED', error: 'Confirm that this report may be visible to everyone before publishing it.' }, 400, origin);
+      }
+      await saveBugPublicationState(reportId, accessToken, 'publishing', true);
+      report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
+    }
+    report = await ensurePublicBugReport(reportId, report, accessToken);
+    if (!report) {
+      return json({ ok: false, code: 'PUBLIC_REPORT_REQUIRED', error: 'This report could not be published.' }, 403, origin);
+    }
+    if (!env.GITHUB_TOKEN) {
+      await saveBugPublicationState(reportId, accessToken, 'sync_pending').catch(() => {});
+      return json({
+        ok: true,
+        published: true,
+        syncPending: true,
+        code: 'GITHUB_SYNC_NOT_CONFIGURED',
+        message: 'Your report is public in BECE Hub. GitHub synchronisation is pending because its integration is not configured.'
+      }, 200, origin);
+    }
+    try {
+      const issue = await createOrFindGithubBugIssue(reportId, report, env.GITHUB_TOKEN, accessToken);
+      await saveBugPublicationState(reportId, accessToken, 'published');
+      return json({ ok: true, published: true, syncPending: false, ...issue }, 200, origin);
+    } catch (error) {
+      await saveBugPublicationState(reportId, accessToken, 'sync_pending').catch(() => {});
+      return json({
+        ok: true,
+        published: true,
+        syncPending: true,
+        code: 'GITHUB_SYNC_PENDING',
+        message: 'Your report is public in BECE Hub, but its GitHub issue is still pending. Staff can retry the sync.'
+      }, 200, origin);
+    }
+  }
+
+  if (action === 'shareImage' || action === 'revokeImage') {
+    if (role !== 'owner') {
+      return json({ ok: false, code: 'OWNER_REQUIRED', error: 'Only the Owner can publish or revoke a temporary public screenshot preview.' }, 403, origin);
+    }
+    const reportId = typeof payload.reportId === 'string' ? payload.reportId.trim() : '';
+    if (!/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) {
+      return json({ ok: false, code: 'INVALID_REPORT_ID', error: 'The report reference is invalid.' }, 400, origin);
+    }
+    let report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
+    if (!report) return json({ ok: false, code: 'REPORT_NOT_FOUND', error: 'This bug report could not be found.' }, 404, origin);
+    report = await ensurePublicBugReport(reportId, report, accessToken);
+    if (!report) return json({ ok: false, code: 'PUBLIC_REPORT_REQUIRED', error: 'Only a published public report can share a screenshot preview.' }, 403, origin);
+    const attachment = await getBugScreenshotDocument(reportId, accessToken);
+    if (!attachment) return json({ ok: false, code: 'SCREENSHOT_NOT_FOUND', error: 'This report has no saved screenshot.' }, 404, origin);
+    const attachmentId = String(attachment.name || '').split('/').pop() || 'screenshot';
+    const issue = await createOrFindGithubBugIssue(reportId, report, env.GITHUB_TOKEN, accessToken);
+    const issuePath = 'repos/muzanjacson12345/bece/issues/' + issue.issueNumber;
+    const currentIssue = await githubJson(issuePath, env.GITHUB_TOKEN);
+
+    if (action === 'revokeImage') {
+      await saveBugImageShareState(reportId, accessToken, null, attachmentId);
+      const body = replaceBugImagePreview(currentIssue.body || '', '');
+      if (body !== String(currentIssue.body || '')) {
+        await githubJson(issuePath, env.GITHUB_TOKEN, { method: 'PATCH', body: { body } });
+      }
+      return json({
+        ok: true,
+        issueNumber: issue.issueNumber,
+        issueUrl: issue.issueUrl,
+        revoked: true
+      }, 200, origin);
+    }
+
+    if (payload.privacyConfirmed !== true) {
+      return json({ ok: false, code: 'PUBLIC_SHARE_CONFIRMATION_REQUIRED', error: 'Review the screenshot and explicitly confirm that it contains no private information before sharing.' }, 400, origin);
+    }
+    const annotatedData = bugStringField(attachment, 'annotatedData');
+    if (!decodeBugJpegDataUrl(annotatedData)) {
+      return json({ ok: false, code: 'SCREENSHOT_FORMAT_INVALID', error: 'The saved screenshot is not a valid JPEG preview.' }, 422, origin);
+    }
+    const expiresAt = Date.now() + 24 * 60 * 60 * 1000;
+    const nonceBytes = new Uint8Array(24);
+    crypto.getRandomValues(nonceBytes);
+    const nonce = encodeBase64Url(nonceBytes);
+    const signature = await signBugImagePreview(reportId, expiresAt, nonce, env.GITHUB_TOKEN);
+    const imageUrl = new URL('/bugs/image', workerOrigin);
+    imageUrl.searchParams.set('report', reportId);
+    imageUrl.searchParams.set('expires', String(expiresAt));
+    imageUrl.searchParams.set('nonce', nonce);
+    imageUrl.searchParams.set('sig', signature);
+    const urlString = imageUrl.toString();
+    await saveBugImageShareState(reportId, accessToken, { nonce, expiresAt, url: urlString }, attachmentId);
+    try {
+      const section = bugImagePreviewSection(urlString, expiresAt);
+      const body = replaceBugImagePreview(currentIssue.body || '', section);
+      await githubJson(issuePath, env.GITHUB_TOKEN, { method: 'PATCH', body: { body } });
+    } catch (error) {
+      await saveBugImageShareState(reportId, accessToken, null, attachmentId).catch(() => {});
+      throw error;
+    }
+    return json({
+      ok: true,
+      issueNumber: issue.issueNumber,
+      issueUrl: issue.issueUrl,
+      imageUrl: urlString,
+      expiresAt,
+      publicForHours: 24
+    }, 200, origin);
+  }
+
   if (action === 'syncOne') {
     const reportId = typeof payload.reportId === 'string' ? payload.reportId.trim() : '';
     if (!/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) {
       return json({ ok: false, code: 'INVALID_REPORT_ID', error: 'The report reference is invalid.' }, 400, origin);
     }
-    const report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
+    let report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
     if (!report) return json({ ok: false, code: 'REPORT_NOT_FOUND', error: 'This bug report could not be found.' }, 404, origin);
     const reporterUid = bugStringField(report, 'uid');
     if (reporterUid !== identity.uid && !['admin', 'owner'].includes(role)) {
       return json({ ok: false, code: 'REPORT_ACCESS_DENIED', error: 'You cannot sync another player report.' }, 403, origin);
     }
+    report = await ensurePublicBugReport(reportId, report, accessToken);
+    if (!report) return json({ ok: false, code: 'REPORT_NOT_PUBLIC', error: 'Private reports are kept in BECE Hub and are not sent to GitHub.' }, 403, origin);
     const issue = await createOrFindGithubBugIssue(reportId, report, env.GITHUB_TOKEN, accessToken);
     return json({ ok: true, ...issue }, 200, origin);
   }
@@ -544,8 +1266,10 @@ async function handleBugSync(payload, identity, env, origin) {
     if (!/^[A-Za-z0-9_-]{1,150}$/.test(reportId)) {
       return json({ ok: false, code: 'INVALID_REPORT_ID', error: 'The report reference is invalid.' }, 400, origin);
     }
-    const report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
+    let report = await getDocument('bugReports/' + encodeURIComponent(reportId), accessToken);
     if (!report) return json({ ok: false, code: 'REPORT_NOT_FOUND', error: 'This bug report could not be found.' }, 404, origin);
+    report = await ensurePublicBugReport(reportId, report, accessToken);
+    if (!report) return json({ ok: false, code: 'REPORT_NOT_PUBLIC', error: 'Private reports do not have public GitHub issue status.' }, 403, origin);
     const issue = await createOrFindGithubBugIssue(reportId, report, env.GITHUB_TOKEN, accessToken);
     const updated = await syncGithubBugStatus(issue.issueNumber, report, env.GITHUB_TOKEN);
     return json({
@@ -567,6 +1291,35 @@ async function handleBugSync(payload, identity, env, origin) {
     accessToken
   );
   const documents = Array.isArray(page.documents) ? page.documents : [];
+  // A dry run is deliberately read-only: it reports aggregate counts only and
+  // never creates GitHub issues, changes report visibility, or writes projections.
+  if (payload.dryRun === true) {
+    const preview = {
+      scanned: documents.length,
+      wouldSync: 0,
+      legacyLinkedToPreserve: 0,
+      privateSkipped: 0,
+      malformed: 0
+    };
+    for (const report of documents) {
+      const reportId = String(report.name || '').split('/').pop();
+      const classification = classifyMigrationCandidate({
+        reportId,
+        issueNumber: bugIssueNumber(report),
+        issueUrl: bugStringField(report, 'githubIssueUrl'),
+        requestedVisibility: bugStringField(report, 'requestedVisibility', ''),
+        publicReport: isPublicBugReport(report)
+      });
+      preview[classification]++;
+    }
+    return json({
+      ok: true,
+      dryRun: true,
+      ...preview,
+      nextPageToken: page.nextPageToken || ''
+    }, 200, origin);
+  }
+
   const totals = { scanned: 0, synced: 0, skipped: 0, failed: 0 };
   for (const report of documents) {
     totals.scanned++;
@@ -577,6 +1330,11 @@ async function handleBugSync(payload, identity, env, origin) {
       continue;
     }
     if (bugIssueNumber(report) && bugStringField(report, 'githubIssueUrl')) {
+      await ensurePublicBugReport(reportId, report, accessToken).catch(() => null);
+      totals.skipped++;
+      continue;
+    }
+    if (!isPublicBugReport(report)) {
       totals.skipped++;
       continue;
     }
@@ -908,6 +1666,9 @@ export default {
       if (origin && origin !== APP_ORIGIN) return json({ ok: false, error: 'ORIGIN_NOT_ALLOWED' }, 403, '');
       return json({ ok: true }, 200, origin);
     }
+    if (request.method === 'GET' && url.pathname === '/bugs/image') {
+      return await handleBugImagePreview(url, env);
+    }
     if (request.method === 'GET' && url.pathname === '/health') {
       return json({ ok: true, configured: !!env.GOOGLE_SERVICE_ACCOUNT_JSON, project: PROJECT_ID }, 200, origin);
     }
@@ -928,7 +1689,7 @@ export default {
     if (!tokenMatch) return json({ ok: false, error: 'UNAUTHORIZED' }, 401, origin);
     try {
       const identity = await verifyFirebaseIdToken(tokenMatch[1]);
-      if (url.pathname === '/bugs') return await handleBugSync(payload, identity, env, origin);
+      if (url.pathname === '/bugs') return await handleBugSync(payload, identity, env, origin, url.origin);
       const action = payload && payload.action;
       const amount = payload && payload.amount;
       const operationId = payload && typeof payload.operationId === 'string' ? payload.operationId.trim() : '';

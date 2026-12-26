@@ -9,6 +9,9 @@ on:
       - 'js/**'
       - 'sw.js'
       - 'firestore.rules'
+      - 'firestore.indexes.json'
+      - 'firebase.json'
+      - 'firestore-tests/**'
       - 'workers/gems-api/src/index.js'
       - 'cloudflare/usage-monitor/**'
       - '.github/scripts/usage-monitor-guardrails.cjs'
@@ -64,3 +67,28 @@ jobs:
 
       - name: Check bug-report privacy and idempotency guardrails
         run: node .github/scripts/bug-report-guardrails.cjs
+
+  firestore-rules:
+    name: Bug report Firestore authorization tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java for the Firestore Emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install isolated test dependencies
+        run: npm install --prefix firestore-tests --no-package-lock
+
+      - name: Run Bug Reporting Firestore Emulator tests
+        run: npm run --prefix firestore-tests test:rules
