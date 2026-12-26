@@ -1,37 +1,31 @@
-# BECE Hub test preview
+# BECE Hub branch preview
 
 ## Purpose
 
-Use a branch preview to review the Notes interface before anything is merged into `main`.
+Review the restored Notes interface and other feature-branch work before anything is merged into `main`.
 
-## Safe preview URL
+## Backend connection
 
-After the repository is connected to a preview host, open its non-production branch URL with:
+This preview uses the existing BECE Hub backend configuration:
 
-```text
-/?bece-preview=1#/notes
-```
+- Firebase project: `bece-hub-d9ad5`
+- Existing Gems and Bug Reporting Worker endpoints from the app configuration
 
-The `bece-preview=1` flag enables the visible **TEST PREVIEW** banner and disables production Firebase initialization and the production Gems/Bug Workers.
+**This is not a backend-isolated test environment.** Firebase-backed actions in this preview use the same project and records as the live app. Account/profile changes, Gems, bug reports, and other server-backed operations may affect real app data.
 
-## What can be tested
+Use the preview mainly to inspect the interface and navigation. Do not use reset, delete, or test-write actions against real player records. Isolated backend testing requires a separate Firebase project and matching test services.
 
-- Notes navigation, curriculum levels, strands, sub-strands, topic groups and lessons.
-- Lesson reading layout, glossary disclosures, objectives and common-mistake guidance.
-- Search, responsive layout and local interface interactions.
+## Preview URL
 
-## What is intentionally unavailable
+Open the feature-branch preview without the old `?bece-preview=1` parameter:
 
-- Firebase sign-in and Firestore reads/writes.
-- Player profiles, friends, duels, Gems, bug-report submission and other server-backed features.
-- Any test that requires a real account or production data.
+`https://feature-bug-reporting-centre.bece-hub-test-preview.pages.dev/#/notes`
 
-Changes made in this preview stay in that browser's local storage. They do not update player records or the live app.
+Firebase and the existing Worker endpoints are enabled by default.
 
 ## Deployment safety
 
 - Keep `main` as the hosting project's production branch.
-- Use the feature branch / pull request deployment as the preview.
-- Do not use the GitHub Pages production deployment workflow to publish a feature branch.
-- Do not add production Firebase or Worker credentials to preview environment variables.
-- A fully interactive backend test requires a separate Firebase test project and matching test services; do not point a preview at the production project.
+- Keep this work on the feature branch / preview deployment until reviewed.
+- Do not merge the feature branch or publish it to the production site as part of preview testing.
+- No Firebase data migration or reset is part of this rollback.
