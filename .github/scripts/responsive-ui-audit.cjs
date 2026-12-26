@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 
 const BASE = (process.env.SITE_URL || 'https://muzanjacson12345.github.io/bece').replace(/\/+$/, '');
 const EXPECTED_VIEWPORT = 'content="width=device-width, initial-scale=1, viewport-fit=cover"';
-const EXPECTED_BUILD = 'bece-notes-preview-reader-polish-2026-12-25-r1';
+const EXPECTED_BUILD = 'bece-notes-rollback-firebase-2026-12-26-r1';
 const ROUTES = [
   { name: 'home', hash: '#/', screen: 'home' },
   { name: 'practice', hash: '#/practice', screen: 'setup' },
@@ -462,42 +462,21 @@ async function main() {
   };
 
   try {
-    // Preview deployments must be safe to open without touching production Firebase or Workers.
-    const previewContext = await browser.newContext({
-      viewport: { width: 390, height: 844 },
-      deviceScaleFactor: 2,
-      isMobile: true,
-      hasTouch: true,
-      reducedMotion: 'reduce',
-      serviceWorkers: 'block',
-    });
+    // The branch preview uses the existing Firebase and Worker configuration.
+    const previewContext = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
     const previewPage = await previewContext.newPage();
-    const previewBackendRequests = [];
-    previewPage.on('request', request => {
-      if (/firebaseio\.com|firestore\.googleapis\.com|identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com|\.workers\.dev/i.test(request.url())) {
-        previewBackendRequests.push(request.url());
-      }
-    });
-    await previewPage.goto(`${BASE}/?bece-preview=1#/notes`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await previewPage.goto(`${BASE}/#/notes`, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await previewPage.waitForFunction(() => document.body?.dataset?.screen === 'notes', null, { timeout: 30000 });
-    const previewState = await previewPage.evaluate(() => ({
-      enabled: window.BECE_PREVIEW_MODE === true,
-      bannerVisible: !!document.querySelector('#preview-mode-banner') &&
-        getComputedStyle(document.querySelector('#preview-mode-banner')).display !== 'none',
-      mathsTitle: document.querySelector('#note-header-title')?.textContent || '',
-    }));
+    const previewState = await previewPage.evaluate(() => ({ bannerPresent: !!document.querySelector('#preview-mode-banner'), mathsTitle: document.querySelector('#note-header-title')?.textContent || '' }));
     const previewCheck = {
-      enabled: previewState.enabled,
-      bannerVisible: previewState.bannerVisible,
-      notesRendered: /place value|lessons being prepared/i.test(previewState.mathsTitle),
-      noProductionRequests: previewBackendRequests.length === 0,
-      backendRequests: previewBackendRequests,
+      currentFirebaseProjectConfigured: source.includes('projectId: "bece-hub-d9ad5"'),
+      previewFirebaseGateRemoved: !source.includes('BECE_PREVIEW_MODE') && !source.includes('production Firebase is disabled'),
+      previewBannerRemoved: !previewState.bannerPresent,
+      mathsNotesRendered: /place value/i.test(previewState.mathsTitle),
     };
     report.previewModeChecks.push(previewCheck);
-    for (const [key, passed] of Object.entries(previewCheck)) {
-      if (key !== 'backendRequests' && !passed) report.failures.push(`preview-mode: ${key} check failed`);
-    }
-    await previewPage.screenshot({ path: 'artifacts/ui-audit/screenshots/preview-mode-notes-phone-390.png', fullPage: true });
+    for (const [key, passed] of Object.entries(previewCheck)) if (!passed) report.failures.push(`preview-firebase: ${key} check failed`);
+    await previewPage.screenshot({ path: 'artifacts/ui-audit/screenshots/notes-maths-default-phone-390.png', fullPage: true });
     await previewContext.close();
 
     for (const viewport of VIEWPORTS) {
@@ -855,138 +834,30 @@ async function main() {
 
           if (route.name === 'notes') {
             const mathsSubject = page.locator('[data-notes-sub="maths"]');
-            if (await mathsSubject.getAttribute('aria-pressed') !== 'true') {
-              report.failures.push(`${viewport.name}/notes: Mathematics is not the default Notes subject`);
-            }
+            if (await mathsSubject.getAttribute('aria-pressed') !== 'true') report.failures.push(`${viewport.name}/notes: Mathematics is not the default Notes subject`);
             for (const key of ['social', 'arts', 'maths', 'computing', 'rme', 'integratedScience', 'french', 'careerTechnology']) {
               await page.locator(`[data-notes-sub="${key}"]`).click();
-              const noteCount = await page.locator('#notes-sidebar .topic-item').count();
-              if (noteCount < 1) {
-                report.failures.push(`${viewport.name}/notes: supported subject ${key} has no visible revision lessons`);
-              }
-              if (await page.locator('#notes-sidebar [data-notes-coming-soon]').count() !== 0) {
-                report.failures.push(`${viewport.name}/notes: supported subject ${key} is incorrectly shown as coming soon`);
-              }
+              if (await page.locator('#notes-sidebar .topic-item').count() < 1) report.failures.push(`${viewport.name}/notes: ${key} has no visible revision lessons`);
+              if (await page.locator('#notes-sidebar [data-notes-coming-soon]').count() !== 0) report.failures.push(`${viewport.name}/notes: ${key} is incorrectly shown as coming soon`);
             }
             await mathsSubject.click();
-            // Mathematics-first curriculum-tree contract. These selectors define
-            // the stable public UI contract for the rebuilt Notes navigator.
-            const gradeButtons = page.locator('[data-curriculum-level]');
-            const expectedGrades = ['jhs1', 'jhs2', 'jhs3'];
-            const gradeValues = await gradeButtons.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-curriculum-level')));
-            if (gradeValues.join('|') !== expectedGrades.join('|')) {
-              report.failures.push(`${viewport.name}/notes: expected separate JHS 1, JHS 2 and JHS 3 curriculum levels, found ${gradeValues.join(', ')}`);
+            if (await page.locator('#notes-sidebar .topic-item').count() < 1) report.failures.push(`${viewport.name}/notes: Mathematics lessons were not restored`);
+            if (await page.locator('[data-curriculum-level], [data-curriculum-strand], #maths-curriculum-nav').count() !== 0) report.failures.push(`${viewport.name}/notes: removed curriculum navigation is still present`);
+            await page.locator('#notes-sidebar .topic-item').first().click();
+            const lessonTitle = (await page.locator('#note-header-title').textContent() || '').trim();
+            if (!/place value/i.test(lessonTitle)) report.failures.push(`${viewport.name}/notes: first Mathematics revision lesson did not open correctly`);
+            if (!(await page.locator('#note-body').innerText()).trim()) report.failures.push(`${viewport.name}/notes: lesson reader is empty`);
+            for (const level of ['jhs1', 'jhs2', 'jhs3']) {
+              await page.locator(`[data-level="${level}"]`).click();
+              if (await page.locator('#notes-sidebar .topic-item').count() < 1) report.failures.push(`${viewport.name}/notes: Mathematics has no visible lessons for ${level}`);
             }
-            const expectedStrands = ['number', 'algebra', 'geometry-measurement', 'handling-data'];
-            const strandButtons = page.locator('[data-curriculum-strand]');
-            const strandValues = await strandButtons.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-curriculum-strand')));
-            if (strandValues.join('|') !== expectedStrands.join('|')) {
-              report.failures.push(`${viewport.name}/notes: expected all four NaCCA Mathematics strands immediately, found ${strandValues.join(', ')}`);
-            }
-            if (await gradeButtons.count() && await strandButtons.count()) {
-              await page.locator('[data-curriculum-level="jhs2"]').click();
-              if (await page.locator('[data-curriculum-level="jhs2"][aria-pressed="true"]').count() !== 1) {
-                report.failures.push(`${viewport.name}/notes: JHS 2 curriculum selection did not update`);
-              }
-              await page.locator('[data-curriculum-level="jhs1"]').click();
-              const expectedSubstrandCounts = { number: 4, algebra: 3, 'geometry-measurement': 3, 'handling-data': 2 };
-              for (const [strandId, expectedCount] of Object.entries(expectedSubstrandCounts)) {
-                await page.locator(`[data-curriculum-strand="${strandId}"]`).click();
-                const count = await page.locator('[data-curriculum-substrand]').count();
-                if (count !== expectedCount) {
-                  report.failures.push(`${viewport.name}/notes: ${strandId} should expose ${expectedCount} NaCCA sub-strands, found ${count}`);
-                }
-              }
-              await page.locator('[data-curriculum-strand="number"]').click();
-              const numberSystems = page.locator('[data-curriculum-substrand="number-numeration-systems"]');
-              if (await numberSystems.count() !== 1) {
-                report.failures.push(`${viewport.name}/notes: Number must expose the Number and Numeration Systems sub-strand`);
-              } else {
-                await numberSystems.click();
-                const lesson = page.locator('[data-curriculum-lesson]').first();
-                if (await lesson.count() !== 1) {
-                  report.failures.push(`${viewport.name}/notes: the selected curriculum sub-strand has no lesson entry`);
-                } else {
-                  await lesson.click();
-                  if (await page.locator('[data-curriculum-lesson][aria-current="true"]').count() !== 1 ||
-                      !(await page.locator('#note-header-title').textContent())?.trim()) {
-                    report.failures.push(`${viewport.name}/notes: selecting a curriculum lesson did not open it in the reader`);
-                  }
-                  // Lesson pedagogy contract: objectives, vocabulary and misconceptions
-                  // must be visible in the reader, not hidden in metadata.
-                  if (await page.locator('#note-body .note-objectives').count() !== 1) {
-                    report.failures.push(`${viewport.name}/notes: Mathematics lesson objectives are missing`);
-                  }
-                  if (await page.locator('[data-curriculum-topic="place-value-and-rounding"] [data-curriculum-lesson="maths-b7-number-place-value-large-numbers"]').count() !== 1) {
-                    report.failures.push(`${viewport.name}/notes: the Mathematics lesson is not nested under its explicit topic group`);
-                  }
-                  if (await page.locator('#note-body .note-glossary').count() !== 1) {
-                    report.failures.push(`${viewport.name}/notes: Mathematics lesson glossary is missing`);
-                  }
-                  if (await page.locator('#note-body .note-mistakes').count() !== 1) {
-                    report.failures.push(`${viewport.name}/notes: Mathematics common-mistake guidance is missing`);
-                  }
-                  for (const selector of ['[data-note-objectives]', '[data-note-glossary]', '[data-note-mistakes]']) {
-                    if (await page.locator(`#note-body ${selector}`).count() !== 1) {
-                      report.failures.push(`${viewport.name}/notes: first Mathematics lesson is missing structured learning support ${selector}`);
-                    }
-                  }
-                  await page.locator('#note-search').fill('meaningful digits');
-                  await page.waitForTimeout(250);
-                  if (await page.locator('[data-curriculum-lesson="maths-b7-number-place-value-large-numbers"]').count() !== 1) {
-                    report.failures.push(`${viewport.name}/notes: curriculum search does not index glossary definitions`);
-                  }
-                  await page.locator('#note-search').fill('');
-                  await page.waitForTimeout(250);
-                  const becePriority = page.locator('#note-bece-priority');
-                  if (await becePriority.count() !== 1 || !(await becePriority.isVisible()) ||
-                      !/BECE focus/i.test(await becePriority.textContent() || '')) {
-                    report.failures.push(`${viewport.name}/notes: the lesson's small BECE-priority label is missing`);
-                  }
-                }
-              }
-              const legacyNumber = page.locator('[data-curriculum-lesson="mat-jhs1-number"]');
-              if (await legacyNumber.count() !== 1) {
-                report.failures.push(`${viewport.name}/notes: the existing JHS 1 Mathematics lesson was not preserved in the curriculum tree`);
-              }
-              await page.locator('[data-curriculum-substrand="number-operations"]').click();
-              const b7Operations = page.locator('[data-curriculum-lesson="maths-b7-number-operations-powers-of-ten-mental-strategies"]');
-              if (await b7Operations.count() !== 1) {
-                report.failures.push(`${viewport.name}/notes: the new B7 Number Operations lesson is missing from its curriculum path`);
-              } else if (await page.locator('[data-curriculum-topic="mental-mathematics-powers-of-ten"] [data-curriculum-lesson="maths-b7-number-operations-powers-of-ten-mental-strategies"]').count() !== 1) {
-                report.failures.push(`${viewport.name}/notes: the Number Operations lesson is not nested under its explicit topic group`);
-              } else {
-                await b7Operations.click();
-                if (!/powers of ten/i.test(await page.locator('#note-header-title').textContent() || '') ||
-                    await page.locator('#note-body .note-objectives').count() !== 1) {
-                  report.failures.push(`${viewport.name}/notes: the B7 Number Operations lesson did not open with its learning support`);
-                }
-              }
-              await page.locator('[data-curriculum-level="jhs2"]').click();
-              await page.locator('[data-curriculum-strand="algebra"]').click();
-              await page.locator('[data-curriculum-substrand="algebraic-expressions"]').click();
-              const legacyAlgebra = page.locator('[data-curriculum-lesson="mat-jhs2-algebra"]');
-              if (await legacyAlgebra.count() !== 1) {
-                report.failures.push(`${viewport.name}/notes: the existing JHS 2 Algebra lesson was not mapped to its curriculum sub-strand`);
-              } else {
-                await legacyAlgebra.click();
-                if (await page.locator('#note-body .note-example').count() < 1) {
-                  report.failures.push(`${viewport.name}/notes: existing worked examples are not rendered in the lesson reader`);
-                }
-              }
-              await page.locator('[data-curriculum-level="jhs3"]').click();
-              await page.locator('[data-curriculum-strand="geometry-measurement"]').click();
-              await page.locator('[data-curriculum-substrand="shapes-space"]').click();
-              const legacyGeometry = page.locator('[data-curriculum-lesson="mat-jhs3-geometry"]');
-              if (await legacyGeometry.count() !== 1) {
-                report.failures.push(`${viewport.name}/notes: the existing JHS 3 Geometry lesson was not mapped to its curriculum sub-strand`);
-              } else {
-                await legacyGeometry.click();
-                if (await page.locator('#note-body .note-steps').count() < 1) {
-                  report.failures.push(`${viewport.name}/notes: existing step-by-step worked solutions are not rendered`);
-                }
-              }
-            }
+            await page.locator('[data-level="jhs1"]').click();
+            await page.locator('#note-search').fill('place value');
+            await page.waitForTimeout(250);
+            if (await page.locator('#notes-sidebar .topic-item').count() < 1) report.failures.push(`${viewport.name}/notes: topic search failed to find the place-value lesson`);
+            await page.locator('#note-search').fill('');
+            await page.waitForTimeout(250);
+            if (await page.locator('#note-bece-priority, #maths-curriculum-nav').count() !== 0) report.failures.push(`${viewport.name}/notes: old Notes layout was not restored`);
           }
 
           if (route.name === 'essays') {
