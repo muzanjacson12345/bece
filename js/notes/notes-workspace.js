@@ -569,8 +569,19 @@
         { 'aria-label': 'Back to ' + parent.label }
       ));
     }
-    topbarLeft.appendChild(element(documentRef,
-      'span', 'notes-workspace-current-label', activePage.label));
+    const location = element(documentRef, 'div', 'notes-atlas-location');
+    if (parent) {
+      location.appendChild(element(documentRef, 'span',
+        'notes-atlas-location-parent', parent.label));
+    } else {
+      location.appendChild(element(documentRef, 'span',
+        'notes-atlas-location-parent', 'Your curriculum'));
+    }
+    location.appendChild(element(documentRef, 'span',
+      'notes-atlas-location-level', activePage.level));
+    location.appendChild(element(documentRef,
+      'span', 'notes-workspace-current-label notes-atlas-location-current', activePage.label));
+    topbarLeft.appendChild(location);
     topbarLeft.appendChild(renderBreadcrumbs(documentRef, path, actions.onSelect));
 
     const topbarActions = element(documentRef, 'div', 'notes-workspace-topbar-actions');
