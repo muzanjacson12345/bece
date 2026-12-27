@@ -2141,14 +2141,14 @@
   text-wrap: balance;
 }
 .notes-atlas-location {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 6px 9px;
+  gap: 2px 8px;
   min-width: 0;
   color: var(--muted);
   font-size: 12px;
-  line-height: 1.45;
+  line-height: 1.35;
 }
 .notes-atlas-location > * { min-width: 0; }
 .notes-atlas-location-current {
