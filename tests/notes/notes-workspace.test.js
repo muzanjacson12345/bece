@@ -456,3 +456,32 @@ test('Open pages limits recent destinations to five and excludes the active curr
   assert.equal(recentButtons.some(button => button.getAttribute('data-page-id') === 'recent-topic-1'), false,
     'the active page must not be repeated in recent destinations');
 });
+
+test('Open pages orders recent destinations by last visit rather than original insertion order', () => {
+  let state = openClassAndSubject();
+  for (let index = 1; index <= 4; index += 1) {
+    state = workspace.openPage(state, {
+      id: 'recent-visit-topic-' + index,
+      level: 'Topic',
+      label: 'Recent visit topic ' + index,
+      kind: 'topic',
+      parentId: 'subject-mathematics-jhs-1'
+    });
+  }
+  state = workspace.selectPage(state, 'recent-visit-topic-1');
+  state = workspace.selectPage(state, 'recent-visit-topic-3');
+
+  const { root } = makeDom();
+  workspace.renderWorkspace(root, state, (panel, page) => {
+    panel.textContent = page.label;
+  });
+  byClass(root, 'notes-workspace-pages-trigger')[0].click();
+
+  const recentSection = byClass(root, 'notes-workspace-recent-pages-section')[0];
+  const recentButtons = byClass(recentSection, 'notes-workspace-open-page');
+  assert.deepEqual(recentButtons.map(button => button.getAttribute('data-page-id')), [
+    'recent-visit-topic-1',
+    'recent-visit-topic-4',
+    'recent-visit-topic-2'
+  ]);
+});
