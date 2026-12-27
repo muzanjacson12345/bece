@@ -165,7 +165,7 @@
     switch (block.variant) {
       case 'tenfold-groups': {
         const labels = ['10 cubes', '1 rod', '1 flat', '1 large block'];
-        const values = ['100,000', '1,000,000', '10,000,000', '100,000,000'];
+        const values = ['1,000,000', '1,000,000', '10,000,000', '100,000,000'];
         labels.forEach((label, index) => {
           const x = 16 + index * 158;
           addRect(x, 46, 126, 76, 'notes-diagram-panel', 10);
@@ -180,7 +180,7 @@
           }
           addText(x + 63, 143, label, 'notes-diagram-kicker');
           addText(x + 63, 166, values[index], 'notes-diagram-value');
-          if (index < 3) addText(x + 143, 88, '×10', 'notes-diagram-operation');
+          if (index < 3) addText(x + 143, 88, index === 0 ? '=' : '×10', 'notes-diagram-operation');
         });
         break;
       }
