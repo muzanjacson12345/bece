@@ -2131,7 +2131,7 @@
   min-width: 0;
   margin: 0;
 }
-.notes-atlas-page-heading > :first-child {
+.notes-atlas-page-heading .notes-atlas-page-title {
   margin: 0;
   color: var(--ink);
   font-size: clamp(25px, 4vw, 38px);
