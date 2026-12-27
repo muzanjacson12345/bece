@@ -30,7 +30,7 @@
     subjectId: 'mathematics',
     levelId: 'jhs-1',
     title: 'Place Value and Large Numbers',
-    summary: 'Build and explain quantities up to and greater than one billion using the exact NaCCA multi-base block values, graph sheets and isometric paper. Then connect the model to base-ten place value and expanded form.',
+    summary: 'Build and explain quantities up to and greater than one billion using the exact NaCCA multi-base block values, graph sheets and isometric paper. Then connect the model to base-ten place value and expanded form. Rounding and significant figures are introduced in later lessons.',
     contentVersion: '0.1.0-draft',
     status: 'draft',
     learningOutcomes: [
@@ -316,6 +316,12 @@
                 id: 'expanded-form-explanation',
                 type: 'paragraph',
                 text: 'Expanded form writes a number as the sum of the values of its digits. For 3,507,204,018, the non-zero digits contribute three billion, five hundred million, seven million, two hundred thousand, four thousand, ten and eight.'
+              },
+              {
+                id: 'large-number-place-value-explorer',
+                type: 'place-value-explorer',
+                number: '3507204018',
+                label: 'Explore the value of each digit in 3,507,204,018.'
               },
               {
                 id: 'expanded-form-equation',
