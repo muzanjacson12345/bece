@@ -237,3 +237,19 @@ test('multi-base block builder refuses invalid or excessive block values safely'
   assert.match(builder.textContent, /unavailable/i);
   assert.equal(findAll(builder, node => node.tagName === 'BUTTON').length, 0);
 });
+
+test('multi-base builder lets the learner inspect each ten-for-one exchange', () => {
+  const document = new FakeDocument();
+  const builder = requireActivities().renderMultiBaseBlockBuilder(document, {
+    unitValue: 100000000,
+    maxBlocks: 15
+  });
+  const rod = byAttribute(builder, 'data-builder-unit', 'rod')[0];
+  assert.ok(rod, 'the rod unit should be selectable');
+  rod.click();
+  const detail = byAttribute(builder, 'data-builder-unit-detail', 'true')[0];
+  const equation = byAttribute(builder, 'data-builder-unit-equation', 'true')[0];
+  assert.match(detail.textContent, /10 rods make one flat/i);
+  assert.match(equation.textContent, /10 × 1,000,000 = 10,000,000/);
+  assert.equal(rod.getAttribute('aria-pressed'), 'true');
+});
