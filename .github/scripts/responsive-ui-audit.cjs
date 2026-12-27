@@ -970,10 +970,11 @@ async function main() {
               const openPagesTrigger = page.locator('.notes-workspace-pages-trigger');
               await openPagesTrigger.click();
               const dialog = page.getByRole('dialog', { name: 'Open Notes pages' });
-              const openPageButtons = page.locator('.notes-workspace-open-page');
-              const openPageCount = await openPageButtons.count();
-              if (openPageCount < 9 || !(await dialog.isVisible())) {
-                report.failures.push(viewport.name + '/notes: Open pages must retain the full route through Section (found ' + openPageCount + ')');
+              const ancestorPageCount = await page.locator('.notes-workspace-path-page').count();
+              const currentPageCount = await page.locator('.notes-workspace-current-page[aria-current="page"]').count();
+              const retainedPageCount = ancestorPageCount + currentPageCount;
+              if (retainedPageCount < 9 || !(await dialog.isVisible())) {
+                report.failures.push(viewport.name + '/notes: Open pages must retain the full route through Section (found ' + retainedPageCount + ')');
               }
               if (viewport.width < 980) {
                 const sheetBounds = await page.locator('.notes-workspace-open-pages-sheet').evaluate(node => {
