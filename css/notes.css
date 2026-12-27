@@ -2371,3 +2371,9 @@
     transition: none !important;
   }
 }
+
+.notes-diagram-compact-value {
+  fill: var(--ink);
+  font-size: 20px;
+  font-weight: 800;
+}
