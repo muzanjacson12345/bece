@@ -193,8 +193,8 @@
                 id: 'model-greater-than-one-billion-diagram',
                 type: 'diagram',
                 variant: 'beyond-one-billion',
-                title: 'One billion plus three hundred million',
-                description: 'Ten large blocks make one billion; three additional blocks make 300,000,000.'
+                title: 'One billion plus two hundred million',
+                description: 'Ten large blocks make one billion; two additional blocks make 200,000,000.'
               },
               
               {
