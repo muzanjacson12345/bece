@@ -1223,12 +1223,13 @@ function renderNotesWorkspacePage(panel, tab, nav) {
     const strand = curriculum?.strands?.find(item => item.id === payload.strandId);
     const subStrand = strand?.subStrands?.find(item => item.id === payload.subStrandId);
     if (!subStrand) { unavailable('This topic could not be found in the Mathematics curriculum.'); return; }
-    addHeading('NUMBER · TOPIC', subStrand.title,
+    addHeading(strand.title.toUpperCase() + ' · TOPIC', subStrand.title,
       'Explore the first learning indicator and its lesson.');
     const draft = subStrand.draftPreview;
     if (draft && draft.lessonId) {
       createNotesWorkspaceCard(panel, {
         eyebrow: 'SUBTOPIC · B7.1.1.1.1',
+        visualId: strand.id,
         title: 'Model quantities greater than one billion',
         description: 'Use graph sheets, isometric paper and multi-base blocks to model very large quantities.',
         status: 'Lesson draft',
@@ -1248,11 +1249,13 @@ function renderNotesWorkspacePage(panel, tab, nav) {
   }
 
   if (tab.kind === 'subtopic') {
-    addHeading('NUMBER AND NUMERATION SYSTEMS · SUBTOPIC',
+    const strand = curriculum?.strands?.find(item => item.id === payload.strandId);
+    addHeading((strand?.title || 'Mathematics').toUpperCase() + ' · SUBTOPIC',
       'Model quantities greater than one billion',
       'NaCCA indicator B7.1.1.1.1 asks learners to model quantities above one billion using graph sheets, isometric paper and multi-base blocks.');
     createNotesWorkspaceCard(panel, {
       eyebrow: 'FIRST MATHEMATICS LESSON',
+      visualId: strand?.id || 'number',
       title: lesson ? lesson.title : 'Place Value and Large Numbers',
       description: lesson ? lesson.summary : 'This lesson is being prepared.',
       status: 'Draft preview · not published',
