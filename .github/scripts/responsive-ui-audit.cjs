@@ -1724,8 +1724,6 @@ sample.remove();
         report.checks.push({ viewport: viewport.name, notesTheme: themeCheck, workspaceTabsPersist: true });
       } catch (error) {
         report.failures.push(`${viewport.name}/notes-history: ${String(error)}`);
-      } catch (error) {
-        report.failures.push(`${viewport.name}/notes-history: ${String(error)}`);
       }
 
       // Live on-screen capture is paused. Continue testing manual image upload,
