@@ -96,7 +96,25 @@
     const activePageId = pages.some(page => page.id === requestedActive)
       ? requestedActive
       : ROOT_PAGE.id;
-    return { pages: pages.slice(0, MAX_OPEN_PAGES), activePageId };
+    const pageIds = new Set(pages.map(page => page.id));
+    const requestedRecent = isRecord(initialState) && Array.isArray(initialState.recentPageIds)
+      ? initialState.recentPageIds
+      : [activePageId, ...pages.slice(1).reverse().map(page => page.id)];
+    const recentPageIds = [];
+    requestedRecent.forEach(pageId => {
+      if (validId(pageId) && pageIds.has(pageId) && !recentPageIds.includes(pageId)) {
+        recentPageIds.push(pageId);
+      }
+    });
+    if (!recentPageIds.includes(activePageId)) recentPageIds.unshift(activePageId);
+    pages.forEach(page => {
+      if (!recentPageIds.includes(page.id)) recentPageIds.push(page.id);
+    });
+    return {
+      pages: pages.slice(0, MAX_OPEN_PAGES),
+      activePageId,
+      recentPageIds: recentPageIds.slice(0, MAX_OPEN_PAGES)
+    };
   }
 
   function getPath(state, pageId) {
@@ -117,7 +135,12 @@
   function selectPage(state, pageId) {
     const current = createState(state);
     if (!current.pages.some(page => page.id === pageId)) return current;
-    return { pages: current.pages, activePageId: pageId };
+    return {
+      pages: current.pages,
+      activePageId: pageId,
+      recentPageIds: [pageId, ...current.recentPageIds.filter(id => id !== pageId)]
+        .slice(0, MAX_OPEN_PAGES)
+    };
   }
 
   function openPage(state, candidate) {
@@ -138,7 +161,12 @@
       const pages = current.pages.map((item, index) =>
         index === existingIndex ? page : item
       );
-      return { pages, activePageId: page.id };
+      return {
+        pages,
+        activePageId: page.id,
+        recentPageIds: [page.id, ...current.recentPageIds.filter(id => id !== page.id)]
+          .slice(0, MAX_OPEN_PAGES)
+      };
     }
 
     let parentId = page.parentId && current.pages.some(item => item.id === page.parentId)
@@ -158,7 +186,14 @@
       if (page.parentId === evicted.id) page.parentId = fallbackParent;
       pages = pages.map(item => item.id === page.id ? page : item);
     }
-    return { pages, activePageId: page.id };
+    const availableIds = new Set(pages.map(item => item.id));
+    return {
+      pages,
+      activePageId: page.id,
+      recentPageIds: [page.id, ...current.recentPageIds.filter(id =>
+        id !== page.id && availableIds.has(id)
+      )].slice(0, MAX_OPEN_PAGES)
+    };
   }
 
   function goBack(state) {
@@ -182,11 +217,18 @@
     const activePageId = current.activePageId === pageId
       ? fallbackParent
       : current.activePageId;
+    const safeActivePageId = pages.some(page => page.id === activePageId)
+      ? activePageId
+      : ROOT_PAGE.id;
     return {
       pages,
-      activePageId: pages.some(page => page.id === activePageId)
-        ? activePageId
-        : ROOT_PAGE.id
+      activePageId: safeActivePageId,
+      recentPageIds: [
+        safeActivePageId,
+        ...current.recentPageIds.filter(id =>
+          id !== pageId && id !== safeActivePageId && pages.some(page => page.id === id)
+        )
+      ].slice(0, MAX_OPEN_PAGES)
     };
   }
 
@@ -384,8 +426,12 @@
     const activePage = path[path.length - 1] || state.pages[0];
     const pathIds = new Set(path.map(page => page.id));
     const earlierPages = path.slice(0, -1).reverse();
-    const otherPages = [...state.pages].reverse()
-      .filter(page => !pathIds.has(page.id))
+    const recentIds = Array.isArray(state.recentPageIds)
+      ? state.recentPageIds
+      : [...state.pages].reverse().map(page => page.id);
+    const otherPages = recentIds
+      .map(pageId => state.pages.find(page => page.id === pageId))
+      .filter(page => page && !pathIds.has(page.id))
       .slice(0, 5);
 
     const currentSection = element(documentRef, 'section', 'notes-workspace-open-pages-section');
