@@ -265,3 +265,20 @@ test('the beyond-one-billion diagram matches the lesson example of 1.2 billion',
   assert.match(svg.textContent, /Total: 12 blocks = 1,200,000,000/);
   assert.equal(collect(svg, node => node.tagName === 'rect').length, 13, 'one group frame plus twelve blocks');
 });
+
+
+test('tenfold diagram shows ten cubes and one rod as equal-value groupings', () => {
+  const document = new FakeDocument();
+  const nodes = requireRenderer().renderBlocks(document, [{
+    id: 'tenfold-equivalence',
+    type: 'diagram',
+    variant: 'tenfold-groups',
+    title: 'Ten cubes make one rod',
+    description: 'Ten cubes, each worth 100,000, have the same total value as one rod worth 1,000,000.'
+  }]);
+  const svg = collect(nodes[0], node => node.tagName === 'svg')[0];
+  const labels = collect(svg, node => node.tagName === 'text').map(node => node.textContent);
+  assert.deepEqual(labels.slice(0, 6), [
+    '10 cubes', '1,000,000', '=', '1 rod', '1,000,000', '×10'
+  ]);
+});
