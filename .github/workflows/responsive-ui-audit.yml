@@ -14,7 +14,7 @@ on:
       - '.github/scripts/responsive-ui-audit.cjs'
       - '.github/workflows/responsive-ui-audit.yml'
   pull_request:
-    branches: [main]
+    branches: [main, test/bug-reporting-centre-preview]
     paths:
       - 'index.html'
       - 'css/**'
