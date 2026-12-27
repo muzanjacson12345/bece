@@ -192,6 +192,14 @@
     page.appendChild(tabScroller);
 
     const activeTab = safeState.tabs.find(tab => tab.id === safeState.activeTabId) || safeState.tabs[0];
+    safeState.tabs.filter(tab => tab.id !== activeTab.id).forEach(tab => {
+      const placeholder = element(documentRef, 'div', 'notes-workspace-panel-placeholder');
+      placeholder.id = 'notes-panel-' + tab.id;
+      placeholder.setAttribute('role', 'tabpanel');
+      placeholder.setAttribute('aria-labelledby', 'notes-tab-' + tab.id);
+      placeholder.hidden = true;
+      page.appendChild(placeholder);
+    });
     const panel = element(documentRef, 'div', 'notes-workspace-panel');
     panel.id = 'notes-panel-' + activeTab.id;
     panel.setAttribute('role', 'tabpanel');
