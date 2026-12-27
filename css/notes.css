@@ -2279,8 +2279,9 @@
   }
 }
 .notes-workspace-tree-link.is-ancestor {
-  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
-  background: color-mix(in srgb, var(--accent-soft) 58%, transparent);
+  border-color: var(--line);
+  border-inline-start: 2px solid var(--accent);
+  background: var(--surface-2);
   color: var(--ink);
 }
 .notes-workspace-tree-link.is-ancestor .notes-workspace-tree-level {
