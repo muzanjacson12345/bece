@@ -936,7 +936,10 @@ function renderNotesWorkspaceReader(panel, lesson, nav, payload) {
     sections: (part.sections || []).filter(section => !sectionId || section.id === sectionId)
       .map(section => ({
         ...section,
-        blocks: (section.blocks || []).filter(block => !blockId || block.id === blockId)
+        blocks: (section.blocks || [])
+          .filter(block => !blockId || block.id === blockId)
+          .filter(block => !payload.excludeActivities ||
+            !['place-value-explorer', 'quick-check', 'multi-base-block-builder'].includes(block.type))
       }))
   })).filter(part => part.sections.length);
   if (!parts.length) {
@@ -1278,10 +1281,75 @@ function renderNotesWorkspacePage(panel, tab, nav) {
     return;
   }
 
-  if (tab.kind === 'part' || tab.kind === 'section' || tab.kind === 'activity') {
+  if (tab.kind === 'part') {
+    const currentLesson = findNotesMathLesson(payload.lessonId);
+    const part = currentLesson?.parts?.find(item => item.id === payload.partId);
+    if (!currentLesson || currentLesson.status !== 'draft' || !part) {
+      unavailable('This lesson part is unavailable.');
+      return;
+    }
+    addHeading('LESSON · PART', part.title,
+      'Choose one section at a time. Each section opens in its own tab.');
+    part.sections.forEach((section, index) => createNotesWorkspaceCard(panel, {
+      eyebrow: 'SECTION 0' + (index + 1),
+      title: section.title,
+      description: section.blocks.length + ' learning elements',
+      status: 'Open section',
+      statusKind: 'available',
+      buttonLabel: 'Open section',
+      onOpen: () => open('section-' + currentLesson.id + '-' + section.id,
+        'Section', section.title, 'section', {
+          lessonId: currentLesson.id,
+          partId: part.id,
+          sectionId: section.id
+        })
+    }));
+    return;
+  }
+
+  if (tab.kind === 'section') {
+    const currentLesson = findNotesMathLesson(payload.lessonId);
+    const part = currentLesson?.parts?.find(item => item.id === payload.partId);
+    const section = part?.sections?.find(item => item.id === payload.sectionId);
+    if (!currentLesson || currentLesson.status !== 'draft' || !section) {
+      unavailable('This lesson section is unavailable.');
+      return;
+    }
+    renderNotesWorkspaceReader(panel, currentLesson, nav, {
+      ...payload,
+      excludeActivities: true
+    });
+    const activityBlocks = section.blocks.filter(block =>
+      ['place-value-explorer', 'quick-check', 'multi-base-block-builder'].includes(block.type)
+    );
+    if (activityBlocks.length) {
+      createNotesWorkspaceHeading(panel, 'INTERACTIVE LEARNING',
+        'Try an activity', 'Activities open separately so the explanation stays easy to follow.');
+      activityBlocks.forEach((block, index) => createNotesWorkspaceCard(panel, {
+        eyebrow: 'ACTIVITY 0' + (index + 1),
+        title: block.type === 'quick-check' ? 'Quick check' :
+          block.type === 'multi-base-block-builder' ? 'Build with multi-base blocks' : 'Explore place value',
+        description: block.prompt || block.label || 'Explore the mathematical model.',
+        status: 'Interactive',
+        statusKind: 'available',
+        buttonLabel: 'Open activity',
+        onOpen: () => open('activity-' + currentLesson.id + '-' + block.id,
+          'Activity', block.type === 'quick-check' ? 'Quick check' : 'Activity',
+          'activity', {
+            lessonId: currentLesson.id,
+            partId: part.id,
+            sectionId: section.id,
+            blockId: block.id
+          })
+      }));
+    }
+    return;
+  }
+
+  if (tab.kind === 'activity') {
     const currentLesson = findNotesMathLesson(payload.lessonId);
     if (!currentLesson || currentLesson.status !== 'draft') {
-      unavailable('This lesson part is unavailable.');
+      unavailable('This activity is unavailable.');
       return;
     }
     renderNotesWorkspaceReader(panel, currentLesson, nav, payload);
