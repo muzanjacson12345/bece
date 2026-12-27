@@ -997,6 +997,8 @@ async function main() {
                   report.failures.push(viewport.name + '/notes: Escape did not close the mobile Open pages sheet');
                 }
                 await openPagesTrigger.click();
+                const pathToggle = page.locator('.notes-workspace-path-toggle');
+                if (await pathToggle.count()) await pathToggle.click();
                 await page.locator('.notes-workspace-open-page').filter({ hasText: 'JHS 1' }).first().click();
               } else {
                 await page.locator('.notes-workspace-breadcrumb-link').filter({ hasText: 'JHS 1' }).first().click();
