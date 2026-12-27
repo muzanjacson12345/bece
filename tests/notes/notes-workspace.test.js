@@ -14,6 +14,7 @@ function makeDom() {
         attributes: {},
         listeners: {},
         className: '',
+        style: {},
         textContent: '',
         hidden: false,
         id: '',
@@ -205,7 +206,7 @@ test('mobile Open pages control reveals an accessible dialog and Escape closes i
   assert.equal(dialog.hidden, false);
   assert.equal(trigger.getAttribute('aria-expanded'), 'true');
   assert.equal(dialog.getAttribute('role'), 'dialog');
-  assert.ok(byClass(dialog, 'notes-workspace-open-page').length >= 3);
+  assert.equal(byClass(dialog, 'notes-workspace-path-page').length, 2);
   dialog.listeners.keydown({ key: 'Escape', preventDefault() {} });
   assert.equal(dialog.hidden, true);
   assert.equal(trigger.getAttribute('aria-expanded'), 'false');
@@ -282,11 +283,13 @@ test('mobile Open pages is portalled above the screen stacking context and fixed
   assert.equal(dialog.hidden, false);
   assert.equal(dialog.parentNode, document.body,
     'the mobile overlay must escape the transformed app screen stacking context');
+  assert.equal(document.body.style.overflow, 'hidden', 'background scrolling is locked while the sheet is open');
 
   byClass(dialog, 'notes-workspace-open-pages-close')[0].click();
   assert.equal(dialog.hidden, true);
   assert.notEqual(dialog.parentNode, document.body,
     'closing the sheet should return its portal node to its local workspace');
+  assert.equal(document.body.style.overflow, '', 'background scrolling is restored when the sheet closes');
 });
 
 test('Open pages groups the active destination, its ancestors and other opened pages', () => {
@@ -321,18 +324,21 @@ test('Open pages groups the active destination, its ancestors and other opened p
   const currentPage = byClass(dialog, 'notes-workspace-current-page')[0];
   const pathToggle = byClass(dialog, 'notes-workspace-path-toggle')[0];
   const pathList = byClass(dialog, 'notes-workspace-path-list')[0];
-  const otherPageButtons = byClass(dialog, 'notes-workspace-open-page');
+  const currentPageTitle = byClass(currentPage || dialog, 'notes-workspace-current-page-title')[0];
+  const otherList = byClass(dialog, 'notes-workspace-other-pages-list')[0];
+  const otherPageButtons = byClass(otherList || dialog, 'notes-workspace-open-page');
 
   assert.ok(currentPage);
-  assert.match(currentPage.textContent, /Place Value/);
+  assert.ok(currentPageTitle);
+  assert.match(currentPageTitle.textContent, /Place Value/);
   assert.ok(pathToggle);
   assert.equal(pathToggle.getAttribute('aria-expanded'), 'false');
   assert.equal(pathList.hidden, true,
     'ancestor pages should be grouped in a collapsed section by default');
   assert.equal(otherPageButtons.length, 1);
   assert.match(otherPageButtons[0].textContent, /Number Operations/);
-  assert.doesNotMatch(dialog.textContent, /Classes.*JHS 1.*Mathematics.*Number.*Place Value/,
-    'the active learning path must not render as one undifferentiated flat list');
+  assert.equal(byClass(dialog, 'notes-workspace-path-page').length, 4,
+    'the full path remains available inside its dedicated collapsed group');
 
   pathToggle.click();
 
@@ -340,5 +346,5 @@ test('Open pages groups the active destination, its ancestors and other opened p
   assert.equal(pathList.hidden, false);
   assert.equal(byClass(pathList, 'notes-workspace-open-page').length, 4,
     'all earlier destinations remain available when the path is expanded');
-  assert.match(pathList.textContent, /Classes/);
+  assert.ok(byClass(pathList, 'notes-workspace-path-page').some(button => button.textContent === 'Classes'));
 });

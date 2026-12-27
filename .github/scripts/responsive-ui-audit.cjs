@@ -4382,7 +4382,7 @@ sample.remove();
         };
       });
       const motionPage = await motionContext.newPage();
-      const check = { viewport: viewport.name, reducedMotion: false, screen: false, homeHero: false, toastEnter: false, toastExit: false, overlayExit: false, overlayPanelExit: false, overlayReducedMotion: false, announcementEnter: false, announcementExit: false, rewardClaimFeedback: false, rewardClaimReducedMotion: false, challengeCompletionFeedback: false, challengeCompletionReducedMotion: false, newAchievementFeedback: false, newAchievementReducedMotion: false, bookmarkSaveFeedback: false, bookmarkRemoveFeedback: false, bookmarkReducedMotion: false, boardFilterFeedback: false, boardFilterReducedMotion: false, duelModeFeedback: false, duelOptionFeedback: false, duelReducedMotion: false, duelResultHeading: false, duelResultReducedMotion: false, adminSectionMotion: false, adminSectionReducedMotion: false, noteStudyFeedback: false, noteStudyReducedMotion: false, profileStatusMotion: false, profileStatusReducedMotion: false, appearanceModeFeedback: false, appearanceModeReducedMotion: false, repeatEntrySuppressed: false, targetedRewardMotionPreserved: false, duelAnswerFeedback: false, duelAnswerReducedMotion: false, notesTopicFeedback: false, notesTopicReducedMotion: false, noteContentEntrance: false, noteContentReducedMotion: false, noteFontFeedback: false, noteFontReducedMotion: false, noteSubjectFeedback: false, noteSubjectReducedMotion: false, noteLevelFeedback: false, noteLevelReducedMotion: false, setupCountFeedback: false, setupSubjectFeedback: false, setupLengthFeedback: false, setupModeFeedback: false, lessonAnswerFeedback: false, lessonNumericFeedback: false, workedStepFeedback: false, labSolvedFeedback: false, shopConfirmationFeedback: false, profilePhotoSaveFeedback: false, essayDraftFeedback: false, adminActionConfirmationFeedback: false, duelLifecycleFeedback: false, flashConfidenceFeedback: false, achievementProgressFeedback: false, dailyStreakMilestoneFeedback: false, quizSessionEntryFeedback: false, topicCompletionFeedback: false, resultsTopicBreakdownFeedback: false, dailyChallengeProgressFeedback: false, reviewExplanationFeedback: false, reviewFilterFeedback: false, notesOutlineFocusFeedback: false, learningAidRevealFeedback: false, questionMapSelectionFeedback: false, duelInviteShareFeedback: false, duelSetupPaneFeedback: false, recallPromptFeedback: false, unansweredWarningFeedback: false, questionMapExpansionFeedback: false, dailyChallengeSummaryFeedback: false, flashcardFilterFeedback: false, quizQuestionNumberFeedback: false, navigationIcon: false, mobileHeaderPinned: false, coinFlightVisible: false, coinFlightParticles: false, queuedCoinFlightVisible: false, quizStart: false, quizWalletMarkup: false, question: false, answerFeedback: false, results: false, notesEmptyState: false, notesPanel: false, essaysPanel: false, coinsPanel: false, gemsPanel: false, flashcard: false };
+      const check = { viewport: viewport.name, reducedMotion: false, screen: false, homeHero: false, toastEnter: false, toastExit: false, overlayExit: false, overlayPanelExit: false, overlayReducedMotion: false, announcementEnter: false, announcementExit: false, rewardClaimFeedback: false, rewardClaimReducedMotion: false, challengeCompletionFeedback: false, challengeCompletionReducedMotion: false, newAchievementFeedback: false, newAchievementReducedMotion: false, bookmarkSaveFeedback: false, bookmarkRemoveFeedback: false, bookmarkReducedMotion: false, boardFilterFeedback: false, boardFilterReducedMotion: false, duelModeFeedback: false, duelOptionFeedback: false, duelReducedMotion: false, duelResultHeading: false, duelResultReducedMotion: false, adminSectionMotion: false, adminSectionReducedMotion: false, noteStudyFeedback: false, noteStudyReducedMotion: false, profileStatusMotion: false, profileStatusReducedMotion: false, appearanceModeFeedback: false, appearanceModeReducedMotion: false, repeatEntrySuppressed: false, targetedRewardMotionPreserved: false, duelAnswerFeedback: false, duelAnswerReducedMotion: false, notesTopicFeedback: false, notesTopicReducedMotion: false, noteContentEntrance: false, noteContentReducedMotion: false, noteFontFeedback: false, noteFontReducedMotion: false, noteSubjectFeedback: false, noteSubjectReducedMotion: false, noteLevelFeedback: false, noteLevelReducedMotion: false, setupCountFeedback: false, setupSubjectFeedback: false, setupLengthFeedback: false, setupModeFeedback: false, lessonAnswerFeedback: false, lessonNumericFeedback: false, workedStepFeedback: false, labSolvedFeedback: false, shopConfirmationFeedback: false, profilePhotoSaveFeedback: false, essayDraftFeedback: false, adminActionConfirmationFeedback: false, duelLifecycleFeedback: false, flashConfidenceFeedback: false, achievementProgressFeedback: false, dailyStreakMilestoneFeedback: false, quizSessionEntryFeedback: false, topicCompletionFeedback: false, resultsTopicBreakdownFeedback: false, dailyChallengeProgressFeedback: false, reviewExplanationFeedback: false, reviewFilterFeedback: false, notesOutlineFocusFeedback: false, learningAidRevealFeedback: false, questionMapSelectionFeedback: false, duelInviteShareFeedback: false, duelSetupPaneFeedback: false, recallPromptFeedback: false, unansweredWarningFeedback: false, questionMapExpansionFeedback: false, dailyChallengeSummaryFeedback: false, flashcardFilterFeedback: false, quizQuestionNumberFeedback: false, navigationIcon: false, mobileHeaderPinned: false, coinFlightVisible: false, coinFlightParticles: false, queuedCoinFlightVisible: false, quizStart: false, quizWalletMarkup: false, question: false, answerFeedback: false, results: false, notesWorkspaceNavigation: false, notesPanel: false, essaysPanel: false, coinsPanel: false, gemsPanel: false, flashcard: false };
       let stage = 'quiz setup';
       try {
         await motionPage.goto(`${BASE}/#/practice`, { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -5827,28 +5827,32 @@ sample.remove();
         check.notesPanel = await notesPage.evaluate(() =>
           getComputedStyle(document.querySelector('#notes-content')).animationName === 'motion-tab-panel-enter'
         );
-        const alternateNotesSubject = notesPage.locator('[data-notes-sub]:not([data-notes-sub="social"])').first();
-        if (await alternateNotesSubject.count()) await alternateNotesSubject.click();
-        await notesPage.locator('[data-notes-sub="social"]').click();
+        const openPagesTrigger = notesPage.locator('.notes-workspace-pages-trigger');
+        await openPagesTrigger.click();
         await notesPage.waitForFunction(() => {
-          const empty = document.querySelector('#notes-sidebar .notes-empty-state');
-          const title = empty?.querySelector('h3')?.textContent?.trim() || '';
-          return title === 'A fresh set of notes is on the way'
-            && document.querySelector('#note-reader')?.hidden === true
-            && !document.querySelector('#note-body > .note-section');
+          const overlay = document.querySelector('.notes-workspace-open-pages');
+          return !!overlay && !overlay.hidden;
         }, null, { timeout: 10000 });
         await notesPage.waitForTimeout(50);
-        check.notesEmptyState = await notesPage.evaluate(() => {
-          const empty = document.querySelector('#notes-sidebar .notes-empty-state');
-          const title = empty?.querySelector('h3')?.textContent?.trim() || '';
-          const description = empty?.querySelector('p')?.textContent || '';
-          const selectedSubject = document.querySelector('[data-notes-sub="social"]')?.getAttribute('aria-pressed');
-          return title === 'A fresh set of notes is on the way'
-            && description.includes('fresh set of revision notes')
-            && selectedSubject === 'true'
-            && document.querySelector('#note-reader')?.hidden === true
-            && !document.querySelector('#note-body > .note-section');
+        check.notesWorkspaceNavigation = await notesPage.evaluate(() => {
+          const overlay = document.querySelector('.notes-workspace-open-pages:not([hidden])');
+          const sheet = overlay?.querySelector('.notes-workspace-open-pages-sheet');
+          const nav = overlay?.querySelector('.notes-workspace-open-pages-nav');
+          const mobile = matchMedia('(max-width: 979px)').matches;
+          const rect = sheet?.getBoundingClientRect();
+          const viewportHeight = window.visualViewport?.height || window.innerHeight;
+          return !!overlay && !!sheet && !!nav
+            && overlay.getAttribute('role') === 'dialog'
+            && overlay.getAttribute('aria-modal') === 'true'
+            && (mobile
+              ? overlay.parentElement === document.body
+                && rect.top >= 0 && rect.bottom <= viewportHeight + 1
+                && document.elementFromPoint(8, Math.max(8, viewportHeight - 8)) === overlay
+              : !!overlay.parentElement?.closest('.notes-workspace-topbar-actions'))
+            && getComputedStyle(nav).minHeight === '0px'
+            && getComputedStyle(nav).overflowY === 'auto';
         });
+        await notesPage.locator('.notes-workspace-open-pages-close').click();
         await notesPage.close();
 
         stage = 'Coins and Gems shop tab transitions';

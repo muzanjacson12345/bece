@@ -260,7 +260,7 @@
     return nav;
   }
 
-  function renderOpenPagesDialog(documentRef, state, trigger, onSelect) {
+  function renderOpenPagesDialog(documentRef, state, trigger, onSelect, localParent) {
     const dialogId = 'notes-open-pages-' + state.activePageId;
     const overlay = element(documentRef, 'div', 'notes-workspace-open-pages');
     overlay.id = dialogId;
@@ -275,46 +275,154 @@
     const sheet = element(documentRef, 'section', 'notes-workspace-open-pages-sheet');
     const header = element(documentRef, 'header', 'notes-workspace-open-pages-header');
     const heading = element(documentRef, 'h2', 'notes-workspace-open-pages-title', 'Open pages');
+    heading.id = dialogId + '-title';
     const close = makeButton(documentRef, 'notes-workspace-open-pages-close',
       'Close', () => closeDialog(), { 'aria-label': 'Close open pages' });
     header.append(heading, close);
     sheet.appendChild(header);
-    sheet.appendChild(element(documentRef, 'p', 'notes-workspace-open-pages-intro',
-      'Return to a page you have already opened.'));
+
+    const intro = element(documentRef, 'p', 'notes-workspace-open-pages-intro',
+      'Jump to another place in your Notes workspace.');
+    intro.id = dialogId + '-description';
+    sheet.appendChild(intro);
+    overlay.setAttribute('aria-labelledby', heading.id);
+    overlay.setAttribute('aria-describedby', intro.id);
 
     const listNav = element(documentRef, 'nav', 'notes-workspace-open-pages-nav');
     listNav.setAttribute('aria-label', 'Open Notes pages');
-    const list = element(documentRef, 'ol', 'notes-workspace-open-pages-list');
-    [...state.pages].reverse().forEach(page => {
-      const item = element(documentRef, 'li', 'notes-workspace-open-pages-item');
-      const button = makeButton(documentRef,
-        'notes-workspace-open-page' + (page.id === state.activePageId ? ' is-current' : ''),
-        page.label,
-        () => {
+
+    const path = getPath(state, state.activePageId);
+    const activePage = path[path.length - 1] || state.pages[0];
+    const pathIds = new Set(path.map(page => page.id));
+    const earlierPages = path.slice(0, -1).reverse();
+    const otherPages = [...state.pages].reverse().filter(page => !pathIds.has(page.id));
+
+    const currentSection = element(documentRef, 'section', 'notes-workspace-open-pages-section');
+    currentSection.setAttribute('aria-label', 'Current page');
+    currentSection.appendChild(element(documentRef, 'p',
+      'notes-workspace-open-pages-section-title', 'CURRENT PAGE'));
+    const currentCard = element(documentRef, 'div', 'notes-workspace-current-page');
+    currentCard.setAttribute('aria-current', 'page');
+    const currentCopy = element(documentRef, 'div', 'notes-workspace-current-page-copy');
+    currentCopy.appendChild(element(documentRef, 'p',
+      'notes-workspace-current-page-title', activePage.label));
+    currentCopy.appendChild(element(documentRef, 'span',
+      'notes-workspace-current-page-level', activePage.level));
+    currentCard.appendChild(currentCopy);
+    currentSection.appendChild(currentCard);
+    listNav.appendChild(currentSection);
+
+    if (earlierPages.length) {
+      const pathSection = element(documentRef, 'section', 'notes-workspace-open-pages-section');
+      pathSection.setAttribute('aria-label', 'Earlier pages in this path');
+      const pathListId = dialogId + '-path';
+      const pathToggle = makeButton(documentRef, 'notes-workspace-path-toggle', null, null, {
+        'aria-expanded': 'false',
+        'aria-controls': pathListId
+      });
+      pathToggle.append(
+        element(documentRef, 'span', 'notes-workspace-path-toggle-label', 'Earlier in this path'),
+        element(documentRef, 'span', 'notes-workspace-path-count', earlierPages.length)
+      );
+      const pathList = element(documentRef, 'ol', 'notes-workspace-open-pages-list notes-workspace-path-list');
+      pathList.id = pathListId;
+      pathList.hidden = true;
+
+      earlierPages.forEach(page => {
+        const item = element(documentRef, 'li', 'notes-workspace-open-pages-item');
+        const button = makeButton(documentRef,
+          'notes-workspace-open-page notes-workspace-path-page',
+          page.label,
+          () => {
+            closeDialog();
+            if (typeof onSelect === 'function') onSelect(page.id);
+          },
+          {
+            'data-page-id': page.id,
+            'aria-label': page.label + ', ' + page.level
+          }
+        );
+        button.appendChild(element(documentRef, 'span',
+          'notes-workspace-open-page-level', page.level));
+        item.appendChild(button);
+        pathList.appendChild(item);
+      });
+
+      pathToggle.addEventListener('click', () => {
+        const expanded = pathList.hidden;
+        pathList.hidden = !expanded;
+        pathToggle.setAttribute('aria-expanded', String(expanded));
+      });
+      pathSection.append(pathToggle, pathList);
+      listNav.appendChild(pathSection);
+    }
+
+    const otherSection = element(documentRef, 'section', 'notes-workspace-open-pages-section');
+    otherSection.setAttribute('aria-label', 'Other open pages');
+    otherSection.appendChild(element(documentRef, 'p',
+      'notes-workspace-open-pages-section-title', 'OTHER OPEN PAGES'));
+    if (otherPages.length) {
+      const otherList = element(documentRef, 'ol',
+        'notes-workspace-open-pages-list notes-workspace-other-pages-list');
+      otherPages.forEach(page => {
+        const item = element(documentRef, 'li', 'notes-workspace-open-pages-item');
+        const button = makeButton(documentRef, 'notes-workspace-open-page', page.label, () => {
           closeDialog();
           if (typeof onSelect === 'function') onSelect(page.id);
-        },
-        { 'data-page-id': page.id }
-      );
-      button.appendChild(element(documentRef, 'span', 'notes-workspace-open-page-level', page.level));
-      if (page.id === state.activePageId) button.setAttribute('aria-current', 'page');
-      item.appendChild(button);
-      list.appendChild(item);
-    });
-    listNav.appendChild(list);
+        }, {
+          'data-page-id': page.id,
+          'aria-label': page.label + ', ' + page.level
+        });
+        button.appendChild(element(documentRef, 'span',
+          'notes-workspace-open-page-level', page.level));
+        item.appendChild(button);
+        otherList.appendChild(item);
+      });
+      otherSection.appendChild(otherList);
+    } else {
+      otherSection.appendChild(element(documentRef, 'p',
+        'notes-workspace-open-pages-empty', 'No other pages are open yet.'));
+    }
+    listNav.appendChild(otherSection);
     sheet.appendChild(listNav);
     overlay.appendChild(sheet);
+
+    const body = documentRef.body;
+    const matchMedia = documentRef.defaultView &&
+      typeof documentRef.defaultView.matchMedia === 'function'
+      ? documentRef.defaultView.matchMedia('(max-width: 979px)')
+      : null;
+    const useMobilePortal = !!body && (!matchMedia || matchMedia.matches);
+    let previousBodyOverflow = null;
 
     function closeDialog() {
       overlay.hidden = true;
       trigger.setAttribute('aria-expanded', 'false');
+      if (useMobilePortal && overlay.parentNode === body && localParent &&
+          typeof localParent.appendChild === 'function') {
+        localParent.appendChild(overlay);
+      }
+      if (useMobilePortal && body.style) {
+        body.style.overflow = previousBodyOverflow || '';
+        previousBodyOverflow = null;
+      }
       if (typeof trigger.focus === 'function') trigger.focus();
     }
 
+    function openDialog() {
+      if (useMobilePortal && overlay.parentNode !== body) body.appendChild(overlay);
+      if (useMobilePortal && body.style) {
+        previousBodyOverflow = body.style.overflow || '';
+        body.style.overflow = 'hidden';
+      }
+      overlay.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+      if (typeof close.focus === 'function') close.focus();
+    }
+
     trigger.addEventListener('click', () => {
-      overlay.hidden = !overlay.hidden;
-      trigger.setAttribute('aria-expanded', String(!overlay.hidden));
-      if (!overlay.hidden && typeof close.focus === 'function') close.focus();
+      if (overlay.hidden) openDialog();
+      else closeDialog();
     });
     overlay.addEventListener('click', event => {
       if (event.target === overlay) closeDialog();
@@ -328,7 +436,7 @@
     return overlay;
   }
 
-  function renderWorkspace(root, state, renderPage, actions = {}) {
+    function renderWorkspace(root, state, renderPage, actions = {}) {
     if (!root || typeof root.replaceChildren !== 'function') return;
     const documentRef = root.ownerDocument ||
       (typeof document !== 'undefined' ? document : null);
@@ -390,7 +498,7 @@
     trigger.appendChild(element(documentRef, 'span', 'notes-workspace-pages-count',
       safeState.pages.length));
     topbarActions.appendChild(trigger);
-    const dialog = renderOpenPagesDialog(documentRef, safeState, trigger, actions.onSelect);
+    const dialog = renderOpenPagesDialog(documentRef, safeState, trigger, actions.onSelect, topbarActions);
     topbarActions.appendChild(dialog);
     topbar.append(topbarLeft, topbarActions);
 
