@@ -218,7 +218,7 @@
       table: ['id', 'type', 'headers', 'rows'],
       math: ['id', 'type', 'mathml', 'textAlternative'],
       'place-value-explorer': ['id', 'type', 'number', 'label'],
-      'quick-check': ['id', 'type', 'prompt', 'options', 'correctOptionId', 'explanation'],
+      'quick-check': ['id', 'type', 'prompt', 'options', 'correctOptionId', 'explanation', 'solutionVisual'],
       'multi-base-block-builder': ['id', 'type', 'unitValue', 'maxBlocks', 'label', 'initialBlocks']
     };
     const allowed = shapes[block.type];
@@ -343,6 +343,18 @@
         });
         if (!optionIds.has(block.correctOptionId)) {
           addError(errors, path + '.correctOptionId', 'Correct option must match one of the option IDs.');
+        }
+        if (block.solutionVisual !== undefined) {
+          const visual = block.solutionVisual;
+          if (!isRecord(visual) || visual.type !== 'multi-base-blocks' ||
+              !Number.isSafeInteger(visual.unitValue) || visual.unitValue < 1 ||
+              !Number.isInteger(visual.blockCount) || visual.blockCount < 1 ||
+              visual.blockCount > 20 ||
+              (visual.firstGroupCount !== undefined &&
+                (!Number.isInteger(visual.firstGroupCount) || visual.firstGroupCount < 1 ||
+                 visual.firstGroupCount > visual.blockCount))) {
+            addError(errors, path + '.solutionVisual', 'Solution visual must describe a safe multi-base block model.');
+          }
         }
         break;
       }
