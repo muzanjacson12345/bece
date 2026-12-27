@@ -17,7 +17,7 @@
 - Preserve existing learner data, legacy progress keys, annotations, bookmarks and offline support.
 - Class selection precedes subject selection.
 - Mathematics is the only visible subject; all four JHS 1 strands remain visible.
-- Retain each deeper level in its own workspace tab; mobile tab strips scroll horizontally.
+- Retain each deeper level as a parent-aware workspace page. Use a persistent opened-path sidebar on desktop, breadcrumbs for ancestor jumps and a compact Back/Open pages sheet on mobile; never rely on horizontal tab strips.
 - The first Mathematics lesson remains draft and uses the verified NaCCA indicator B7.1.1.1.1.
 - Multi-base values: cube 100,000; rod 1,000,000; flat 10,000,000; block 100,000,000; ten blocks make 1,000,000,000.
 - No page-level horizontal overflow at narrow phone widths; respect reduced-motion preferences.
@@ -47,7 +47,7 @@
 - [ ] Extend the existing responsive audit pull-request trigger to include `test/bug-reporting-centre-preview`; retain its five repeated browser audits and uploaded screenshots.
 - [ ] Commit the documents and CI changes.
 
-### Task 2: Retained workspace navigation
+### Task 2: Responsive workspace page navigation
 
 **Files:**
 - Create: `js/notes/notes-workspace.js`
@@ -57,15 +57,15 @@
 - Modify: `css/notes.css`
 
 **Interfaces:**
-- Expose `BECE.NotesWorkspace.createState(initialState?)`, `openTab(state, tab)`, `selectTab(state, tabId)`, `closeTab(state, tabId)`, `renderWorkspace(root, state, data, actions)`.
-- Tab records contain stable `id`, `level`, `label`, `kind`, and validated navigation payload.
+- Expose `BECE.NotesWorkspace.createState(initialState?)`, `openPage(state, page)`, `selectPage(state, pageId)`, `closePage(state, pageId)`, `goBack(state)`, `getPath(state, pageId?)` and `renderWorkspace(root, state, renderPage, actions)`; retain compatibility aliases for existing lesson actions.
+- Page records contain stable `id`, `level`, `label`, `kind`, `parentId` and validated navigation payload.
 - The workspace consumes the existing validated JHS 1 Maths curriculum and lesson package; it does not duplicate curriculum truth.
 
 - [ ] Add failing tests for class-first selection, Mathematics-only visibility, all four strands, retained tab order, tab selection/closure, safe empty states and persistence isolation.
 - [ ] Run the new tests and verify the expected failures.
-- [ ] Implement the workspace state model and accessible tab renderer.
+- [ ] Implement the workspace page-history model, parent-aware Back action, breadcrumbs, desktop opened-path sidebar and accessible Open pages dialog/sheet.
 - [ ] Add the workspace script before app-core and route the Notes entry point through it.
-- [ ] Add mobile-first, theme-aware styling, scrollable tab strips, focus states and reduced-motion handling.
+- [ ] Add mobile-first, theme-aware styling for the compact navigation header, Open pages sheet, desktop sidebar, focus states and reduced-motion handling.
 - [ ] Run Notes tests and the full responsive audit.
 
 ### Task 3: Curriculum hierarchy and lesson/part navigation
@@ -78,7 +78,7 @@
 - Modify: `css/notes.css`
 
 - [ ] Add failing tests for Number → Number and Numeration Systems → draft lesson → Part 1 → section/activity navigation.
-- [ ] Verify the draft remains unpublished and the user can revisit earlier tabs.
+- [ ] Verify the draft remains unpublished and the learner can revisit earlier pages through parent navigation, breadcrumbs and Open pages.
 - [ ] Render one selected hierarchy level at a time, with the four strands visible at the Mathematics level and the 12 official sub-strands grouped under their proper strand.
 - [ ] Add lesson overview and dedicated Part/Section views while preserving reader bookmarks, annotations, font preferences and resume state.
 - [ ] Run all Notes tests and inspect the browser audit screenshots.

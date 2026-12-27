@@ -154,8 +154,20 @@ The user approved the guided-discovery direction and interactive feel, and expli
 
 - Build the actual Notes hierarchy as retained workspace tabs: Class → Subject → Strand → Topic/Sub-strand → Subtopic → Lesson → Part → Section → Activity.
 - Keep Mathematics as the only visible subject for now. Class selection precedes subjects. Show all four JHS 1 Mathematics strands immediately; only curriculum/lesson content that is genuinely ready should be actionable.
-- Open each deeper selection as a new retained tab. On phones, tabs scroll horizontally; never squeeze the labels or cause page-level horizontal overflow.
+- Open each deeper selection as a retained workspace page linked to its curriculum parent. On desktop, show the visited hierarchy in the persistent sidebar and provide breadcrumbs. On phones, use a compact Back/current-location header and an Open pages bottom sheet. Never squeeze navigation labels or cause page-level horizontal overflow.
 - The first Mathematics lesson remains a draft/review preview and must not be marked published as a shortcut.
 - Implement and review the first lesson's first part using the exact NaCCA B7.1.1.1.1 multi-base-block exemplar: cube = 100,000; rod = 1,000,000; flat = 10,000,000; block = 100,000,000; ten blocks = one billion. Model values above one billion accurately.
 - The real lesson should be deep and carefully paced, not artificially shortened. Expand the first part with guided discovery, explanation, worked models, purposeful interactions, supported practice and transfer questions.
 - Repeatedly run the responsive browser audit and inspect its screenshots at phone, tablet and desktop sizes. Do not claim visual perfection without evidence.
+
+
+## Responsive navigation refinement — 2026-12-27
+
+The user approved the responsive version of the existing card-based Notes experience. Preserve the current visual identity and curriculum hierarchy; improve how learners move between levels rather than replacing the interface with a generic list.
+
+- Desktop (wide screens): use a persistent, nested curriculum-navigation sidebar for the opened path, with the current page clearly identified. Keep the main learning content spacious and separate from navigation. Use breadcrumbs to jump to ancestors.
+- Mobile and compact/tablet screens: do not display a shrinking desktop sidebar or a horizontal strip of page tabs. Use a compact Back/current-page header and a touch-friendly Open pages bottom sheet. The sheet lists retained pages and returns focus to its trigger when closed. Keep cards full-width and readable at phone widths.
+- Retain page history separately from the active curriculum path. Back follows the page's parent; breadcrumbs select ancestors; Open pages switches to a previously opened page. Use ordinary links/buttons and labelled navigation landmarks, not ARIA tab semantics for page destinations.
+- Keep class selection first, then subjects. Only completed subjects appear; at this stage, JHS 1 Mathematics is the only visible subject. Keep all four JHS 1 Mathematics strands visible.
+- Preserve the existing curriculum data, draft publication state, reader bookmarks, annotations, font preferences, resume position, offline behavior and learner data.
+- Respect reduced-motion preferences, ensure touch targets are comfortably usable, and prevent page-level horizontal overflow.
