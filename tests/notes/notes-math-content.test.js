@@ -116,7 +116,7 @@ test('Part 1 teaches the exact NaCCA multi-base values and models quantities abo
     unitValue: builder.unitValue,
     maxBlocks: builder.maxBlocks,
     initialBlocks: builder.initialBlocks
-  }, { unitValue: 100000000, maxBlocks: 12, initialBlocks: 0 });
+  }, { unitValue: 100000000, maxBlocks: 15, initialBlocks: 0 });
   const valueText = blocks.filter(block => block.type === 'list')
     .flatMap(block => block.items).join(' ');
   assert.match(valueText, /cube represents 100,000/i);
