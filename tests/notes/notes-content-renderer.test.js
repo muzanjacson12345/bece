@@ -263,4 +263,5 @@ test('the beyond-one-billion diagram matches the lesson example of 1.2 billion',
   const svg = collect(nodes[0], node => node.tagName === 'svg')[0];
   assert.match(svg.textContent, /2 more = 200,000,000/);
   assert.match(svg.textContent, /Total: 12 blocks = 1,200,000,000/);
+  assert.equal(collect(svg, node => node.tagName === 'rect').length, 13, 'one group frame plus twelve blocks');
 });
