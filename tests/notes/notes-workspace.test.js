@@ -195,6 +195,8 @@ test('workspace renders responsive page navigation rather than a tab interface',
   assert.equal(nodes.filter(node => node.getAttribute('role') === 'tablist').length, 0);
   assert.ok(nodes.some(node => node.getAttribute('aria-current') === 'page' &&
     node.textContent.includes('Mathematics')));
+  assert.ok(byClass(root, 'is-ancestor').some(node => node.textContent.includes('JHS 1')),
+    'the active page ancestors should remain visually traceable in the desktop tree');
 });
 
 test('mobile Open pages control reveals an accessible dialog and Escape closes it', () => {
