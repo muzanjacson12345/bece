@@ -424,3 +424,35 @@ test('Open pages dialog traps keyboard focus at its first and last controls', ()
   assert.equal(prevented, true);
   assert.equal(close.focused, true);
 });
+
+test('Open pages limits recent destinations to five and excludes the active curriculum path', () => {
+  let state = openClassAndSubject();
+  for (let index = 1; index <= 8; index += 1) {
+    state = workspace.openPage(state, {
+      id: 'recent-topic-' + index,
+      level: 'Topic',
+      label: 'Recent topic ' + index,
+      kind: 'topic',
+      parentId: 'subject-mathematics-jhs-1'
+    });
+  }
+  state = workspace.selectPage(state, 'recent-topic-1');
+
+  const { root } = makeDom();
+  workspace.renderWorkspace(root, state, (panel, page) => {
+    panel.textContent = page.label;
+  });
+
+  const dialog = byClass(root, 'notes-workspace-open-pages')[0];
+  const recentSection = byClass(dialog, 'notes-workspace-recent-pages-section')[0];
+  const recentButtons = byClass(recentSection || dialog, 'notes-workspace-open-page');
+
+  assert.ok(recentSection, 'recent destinations should have their own labelled group');
+  assert.equal(recentSection.getAttribute('aria-label'), 'Recently opened pages');
+  assert.equal(recentButtons.length, 5, 'the quick switcher should keep the recent list short');
+  assert.deepEqual(recentButtons.map(button => button.textContent.trim().replace(/Topic$/, '').trim()), [
+    'Recent topic 8', 'Recent topic 7', 'Recent topic 6', 'Recent topic 5', 'Recent topic 4'
+  ]);
+  assert.equal(recentButtons.some(button => button.getAttribute('data-page-id') === 'recent-topic-1'), false,
+    'the active page must not be repeated in recent destinations');
+});
