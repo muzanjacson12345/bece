@@ -363,3 +363,14 @@ test('Atlas visual foundation styles define semantic destination and selection s
   ].forEach(selector => assert.ok(css.includes(selector), selector + ' must have a visual rule'));
   assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
 });
+
+test('Mathematics Atlas resolves distinct strand identities from canonical curriculum IDs', () => {
+  const ids = ['number', 'algebra', 'geometry-and-measurement', 'handling-data'];
+  const visuals = ids.map(id => workspace.getStrandVisual(id));
+  assert.ok(visuals.every(Boolean));
+  assert.deepEqual(visuals.map(item => item.illustration), [
+    'place-value', 'equation-balance', 'geometry-grid', 'data-distribution'
+  ]);
+  assert.equal(new Set(visuals.map(item => item.label)).size, 4);
+  assert.equal(workspace.getStrandVisual('unknown-strand').illustration, 'neutral');
+});
