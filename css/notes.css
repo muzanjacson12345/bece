@@ -1554,3 +1554,41 @@
     transition-duration: .01ms !important;
   }
 }
+
+.notes-math-builder-ladder-row {
+  width: 100%;
+  appearance: none;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.notes-math-builder-ladder-row[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.notes-math-builder-ladder-row:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+.notes-math-builder-unit-detail {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.notes-math-builder-unit-equation {
+  margin: -8px 0 0;
+  color: var(--ink);
+  font-size: clamp(13px, 3vw, 16px);
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.notes-workspace-pacing {
+  grid-column: 1 / -1;
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
