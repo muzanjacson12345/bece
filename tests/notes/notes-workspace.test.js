@@ -51,6 +51,11 @@ function makeDom() {
       };
     }
   };
+  document.createElementNS = (namespaceURI, tagName) => {
+    const node = document.createElement(tagName);
+    node.namespaceURI = namespaceURI;
+    return node;
+  };
   document.body = document.createElement('body');
   document.defaultView = { matchMedia: () => ({ matches: true }) };
   const root = document.createElement('main');
@@ -385,4 +390,35 @@ test('mobile workspace location identifies both the parent and current curriculu
   assert.ok(byClass(location, 'notes-atlas-location-parent').some(node => node.textContent === 'JHS 1'));
   assert.ok(byClass(location, 'notes-atlas-location-current').some(node => node.textContent === 'Mathematics'));
   assert.ok(byClass(location, 'notes-atlas-location-level').some(node => node.textContent === 'Subject'));
+});
+
+test('strand visual renderer returns labelled SVG artwork for every Mathematics strand', () => {
+  const { document } = makeDom();
+  ['number', 'algebra', 'geometry-and-measurement', 'handling-data'].forEach(id => {
+    const svg = workspace.renderStrandVisual(document, id);
+    assert.equal(svg.tagName, 'SVG');
+    assert.equal(svg.getAttribute('role'), 'img');
+    assert.ok(svg.getAttribute('aria-label'));
+    assert.ok(svg.children.length > 1);
+  });
+});
+
+test('Open pages dialog traps keyboard focus at its first and last controls', () => {
+  const { root } = makeDom();
+  workspace.renderWorkspace(root, workspace.createState(), panel => {
+    panel.textContent = 'Classes';
+  });
+  const trigger = byClass(root, 'notes-workspace-pages-trigger')[0];
+  const dialog = byClass(root, 'notes-workspace-open-pages')[0];
+  const close = byClass(dialog, 'notes-workspace-open-pages-close')[0];
+  trigger.click();
+  let prevented = false;
+  dialog.listeners.keydown({
+    key: 'Tab',
+    shiftKey: false,
+    target: close,
+    preventDefault() { prevented = true; }
+  });
+  assert.equal(prevented, true);
+  assert.equal(close.focused, true);
 });
