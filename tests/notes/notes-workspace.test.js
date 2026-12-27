@@ -20,8 +20,23 @@ function makeDom() {
         setAttribute(name, value) { this.attributes[name] = String(value); },
         getAttribute(name) { return this.attributes[name] ?? null; },
         append(...nodes) { nodes.forEach(node => this.appendChild(node)); },
-        appendChild(node) { this.children.push(node); node.parentNode = this; return node; },
+        appendChild(node) {
+          if (node.parentNode && Array.isArray(node.parentNode.children)) {
+            const previousIndex = node.parentNode.children.indexOf(node);
+            if (previousIndex >= 0) node.parentNode.children.splice(previousIndex, 1);
+          }
+          this.children.push(node);
+          node.parentNode = this;
+          return node;
+        },
+        removeChild(node) {
+          const index = this.children.indexOf(node);
+          if (index >= 0) this.children.splice(index, 1);
+          node.parentNode = null;
+          return node;
+        },
         replaceChildren(...nodes) {
+          this.children.forEach(node => { node.parentNode = null; });
           this.children = [];
           nodes.forEach(node => this.appendChild(node));
         },
@@ -35,6 +50,8 @@ function makeDom() {
       };
     }
   };
+  document.body = document.createElement('body');
+  document.defaultView = { matchMedia: () => ({ matches: true }) };
   const root = document.createElement('main');
   root.ownerDocument = document;
   return { document, root };
@@ -249,4 +266,79 @@ test('workspace preferences preserve recently opened pages without touching read
   assert.deepEqual(workspace.getPath(restored.getState()).map(page => page.label), [
     'Classes', 'JHS 1', 'Mathematics'
   ]);
+});
+
+
+test('mobile Open pages is portalled above the screen stacking context and fixed app navigation', () => {
+  const { document, root } = makeDom();
+  workspace.renderWorkspace(root, openClassAndSubject(), (panel, page) => {
+    panel.textContent = page.label;
+  });
+  const trigger = byClass(root, 'notes-workspace-pages-trigger')[0];
+  const dialog = byClass(root, 'notes-workspace-open-pages')[0];
+
+  trigger.click();
+
+  assert.equal(dialog.hidden, false);
+  assert.equal(dialog.parentNode, document.body,
+    'the mobile overlay must escape the transformed app screen stacking context');
+
+  byClass(dialog, 'notes-workspace-open-pages-close')[0].click();
+  assert.equal(dialog.hidden, true);
+  assert.notEqual(dialog.parentNode, document.body,
+    'closing the sheet should return its portal node to its local workspace');
+});
+
+test('Open pages groups the active destination, its ancestors and other opened pages', () => {
+  let state = openClassAndSubject();
+  state = workspace.openPage(state, {
+    id: 'strand-number',
+    level: 'Strand',
+    label: 'Number',
+    kind: 'sub-strands'
+  });
+  state = workspace.openPage(state, {
+    id: 'topic-place-value',
+    level: 'Topic',
+    label: 'Place Value',
+    kind: 'topic'
+  });
+  state = workspace.openPage(state, {
+    id: 'topic-number-operations',
+    level: 'Topic',
+    label: 'Number Operations',
+    kind: 'topic',
+    parentId: 'subject-mathematics-jhs-1'
+  });
+  state = workspace.selectPage(state, 'topic-place-value');
+
+  const { root } = makeDom();
+  workspace.renderWorkspace(root, state, (panel, page) => {
+    panel.textContent = page.label;
+  });
+
+  const dialog = byClass(root, 'notes-workspace-open-pages')[0];
+  const currentPage = byClass(dialog, 'notes-workspace-current-page')[0];
+  const pathToggle = byClass(dialog, 'notes-workspace-path-toggle')[0];
+  const pathList = byClass(dialog, 'notes-workspace-path-list')[0];
+  const otherPageButtons = byClass(dialog, 'notes-workspace-open-page');
+
+  assert.ok(currentPage);
+  assert.match(currentPage.textContent, /Place Value/);
+  assert.ok(pathToggle);
+  assert.equal(pathToggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(pathList.hidden, true,
+    'ancestor pages should be grouped in a collapsed section by default');
+  assert.equal(otherPageButtons.length, 1);
+  assert.match(otherPageButtons[0].textContent, /Number Operations/);
+  assert.doesNotMatch(dialog.textContent, /Classes.*JHS 1.*Mathematics.*Number.*Place Value/,
+    'the active learning path must not render as one undifferentiated flat list');
+
+  pathToggle.click();
+
+  assert.equal(pathToggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(pathList.hidden, false);
+  assert.equal(byClass(pathList, 'notes-workspace-open-page').length, 4,
+    'all earlier destinations remain available when the path is expanded');
+  assert.match(pathList.textContent, /Classes/);
 });
