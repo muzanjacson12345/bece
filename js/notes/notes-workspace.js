@@ -79,7 +79,10 @@
     const tab = normaliseTab(candidate);
     if (!tab) return current;
     const existingIndex = current.tabs.findIndex(item => item.id === tab.id);
-    if (existingIndex >= 0) return { tabs: current.tabs, activeTabId: tab.id };
+    if (existingIndex >= 0) {
+      const tabs = current.tabs.map((item, index) => index === existingIndex ? tab : item);
+      return { tabs, activeTabId: tab.id };
+    }
     const tabs = current.tabs.length >= 24
       ? [...current.tabs.slice(0, 1), ...current.tabs.slice(2), tab]
       : [...current.tabs, tab];
