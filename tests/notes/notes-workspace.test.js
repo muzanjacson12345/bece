@@ -475,9 +475,10 @@ test('Open pages orders recent destinations by last visit rather than original i
   workspace.renderWorkspace(root, state, (panel, page) => {
     panel.textContent = page.label;
   });
+  const dialog = byClass(root, 'notes-workspace-open-pages')[0];
   byClass(root, 'notes-workspace-pages-trigger')[0].click();
 
-  const recentSection = byClass(root, 'notes-workspace-recent-pages-section')[0];
+  const recentSection = byClass(dialog, 'notes-workspace-recent-pages-section')[0];
   const recentButtons = byClass(recentSection, 'notes-workspace-open-page');
   assert.deepEqual(recentButtons.map(button => button.getAttribute('data-page-id')), [
     'recent-visit-topic-1',
