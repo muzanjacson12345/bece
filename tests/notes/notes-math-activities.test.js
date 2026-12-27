@@ -131,9 +131,11 @@ test('Place Value Explorer rejects malformed numbers with a safe status message'
   assert.equal(findAll(explorer, node => node.tagName === 'BUTTON').length, 0);
 });
 
-test('Quick Check permits answer changes before submission and reveals feedback only after checking', () => {
+test('Quick Check preserves the selected attempt and opens a dedicated solution instead of revealing inline', () => {
   const document = new FakeDocument();
+  let openedSolution = null;
   const quiz = requireActivities().renderQuickCheck(document, {
+    id: 'quick-check-place-value',
     prompt: 'What is the value of 7 in 3,507,204,018?',
     options: [
       { id: 'seven', text: '7' },
@@ -142,6 +144,8 @@ test('Quick Check permits answer changes before submission and reveals feedback 
     ],
     correctOptionId: 'seven-million',
     explanation: 'The 7 is in the millions place, so its value is 7,000,000.'
+  }, {
+    onRevealSolution(result) { openedSolution = result; }
   });
   const options = findAll(quiz, node => node.getAttribute('data-option-id'));
   options[0].click();
@@ -150,34 +154,32 @@ test('Quick Check permits answer changes before submission and reveals feedback 
   assert.equal(options[0].getAttribute('aria-pressed'), 'false');
   assert.equal(options[2].getAttribute('aria-pressed'), 'false');
   assert.equal(options[1].getAttribute('aria-pressed'), 'true');
+  byAttribute(quiz, 'data-quiz-action', 'submit')[0].click();
+  assert.equal(openedSolution.prompt, 'What is the value of 7 in 3,507,204,018?');
+  assert.equal(openedSolution.selectedOptionId, 'seven-million');
+  assert.equal(openedSolution.selectedOptionText, '7,000,000');
+  assert.equal(openedSolution.correct, true);
   const feedback = findAll(quiz, node => node.getAttribute('aria-live') === 'polite')[0];
-  assert.doesNotMatch(feedback.textContent, /correct|not quite/i);
-  const submit = byAttribute(quiz, 'data-quiz-action', 'submit')[0];
-  submit.click();
-  assert.match(feedback.textContent, /correct/i);
-  assert.match(feedback.textContent, /7,000,000/);
+  assert.doesNotMatch(feedback.textContent, /7,000,000|correct|not quite/i);
+  assert.match(feedback.textContent, /solution/i);
 });
 
-test('Quick Check explains incorrect answers and offers a retry that resets the activity', () => {
+test('Quick Check does not reveal an answer inline when the learner selected an incorrect option', () => {
   const document = new FakeDocument();
+  let result = null;
   const quiz = requireActivities().renderQuickCheck(document, {
     prompt: 'Which place is the digit 7 in?',
     options: [{ id: 'ones', text: 'Ones' }, { id: 'millions', text: 'Millions' }],
     correctOptionId: 'millions',
     explanation: 'The digit is in the millions place.'
-  });
-  const options = findAll(quiz, node => node.getAttribute('data-option-id'));
-  options[0].click();
+  }, { onRevealSolution(value) { result = value; } });
+  findAll(quiz, node => node.getAttribute('data-option-id'))[0].click();
   byAttribute(quiz, 'data-quiz-action', 'submit')[0].click();
+  assert.equal(result.correct, false);
+  assert.equal(result.selectedOptionText, 'Ones');
+  assert.equal(result.correctOptionText, 'Millions');
   const feedback = findAll(quiz, node => node.getAttribute('aria-live') === 'polite')[0];
-  assert.match(feedback.textContent, /not quite|incorrect/i);
-  assert.match(feedback.textContent, /millions place/i);
-  const retry = byAttribute(quiz, 'data-quiz-action', 'retry')[0];
-  assert.ok(retry, 'a retry control should appear after submission');
-  retry.click();
-  assert.equal(options[0].getAttribute('aria-pressed'), 'false');
-  assert.match(feedback.textContent, /choose an answer/i);
-  assert.equal(byAttribute(quiz, 'data-quiz-action', 'retry').length, 0);
+  assert.doesNotMatch(feedback.textContent, /millions place|incorrect|correct/i);
 });
 
 test('Quick Check asks learners to choose an answer before it can be submitted', () => {
@@ -205,4 +207,30 @@ test('activity feedback has no reward callbacks or EXP, Gem or Coin actions', ()
     String(node.getAttribute('data-action') || '') + ' ' + String(node.getAttribute('data-quiz-action') || '')
   ));
   assert.deepEqual(actions, []);
+});
+
+test('multi-base block builder uses the NaCCA block values and can build beyond one billion', () => {
+  const document = new FakeDocument();
+  const builder = requireActivities().renderMultiBaseBlockBuilder(document, {
+    unitValue: 100000000,
+    maxBlocks: 13,
+    label: 'Build a number above one billion'
+  });
+  assert.match(builder.textContent, /100,000,000/);
+  const add = byAttribute(builder, 'data-builder-action', 'add')[0];
+  for (let i = 0; i < 12; i += 1) add.click();
+  const total = byAttribute(builder, 'data-builder-total', 'true')[0];
+  assert.equal(total.textContent, '1,200,000,000');
+  const status = findAll(builder, node => node.getAttribute('aria-live') === 'polite')[0];
+  assert.match(status.textContent, /greater than one billion/i);
+});
+
+test('multi-base block builder refuses invalid or excessive block values safely', () => {
+  const document = new FakeDocument();
+  const builder = requireActivities().renderMultiBaseBlockBuilder(document, {
+    unitValue: -1,
+    maxBlocks: 1000
+  });
+  assert.match(builder.textContent, /unavailable/i);
+  assert.equal(findAll(builder, node => node.tagName === 'BUTTON').length, 0);
 });
