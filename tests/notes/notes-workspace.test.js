@@ -83,6 +83,7 @@ test('opening an existing tab selects it instead of duplicating it', () => {
   state = workspaceApi.openTab(state, tab);
   assert.equal(state.tabs.filter(item => item.id === tab.id).length, 1);
   assert.equal(state.activeTabId, tab.id);
+  assert.equal(state.tabs.find(item => item.id === tab.id).payload.levelId, 'jhs-1');
 });
 
 test('closing the active tab returns to the nearest earlier retained tab', () => {
@@ -114,7 +115,7 @@ test('workspace renders a semantic tablist and one selected tab panel', () => {
   const { root } = makeDom();
   const state = workspaceApi.createState();
   workspaceApi.renderWorkspace(root, state, (panel, tab) => {
-    const heading = panel.ownerDocument.createElement('h1');
+    const heading = root.ownerDocument.createElement('h1');
     heading.textContent = tab.label;
     panel.appendChild(heading);
   });
@@ -136,4 +137,30 @@ test('workspace state sanitisation drops malformed or unsafe tab records', () =>
   });
   assert.deepEqual(state.tabs.map(tab => tab.id), ['notes-class-picker']);
   assert.equal(state.activeTabId, 'notes-class-picker');
+});
+
+test('reopening an existing solution tab refreshes its saved attempt without duplicating it', () => {
+  const workspaceApi = api();
+  let state = workspaceApi.createState();
+  state = workspaceApi.openTab(state, {
+    id: 'solution-quick-check', level: 'Solution', label: 'Solution',
+    kind: 'solution', payload: { selectedOptionId: 'a' }
+  });
+  state = workspaceApi.openTab(state, {
+    id: 'solution-quick-check', level: 'Solution', label: 'Solution',
+    kind: 'solution', payload: { selectedOptionId: 'b' }
+  });
+  assert.equal(state.tabs.length, 2);
+  assert.equal(state.tabs[1].payload.selectedOptionId, 'b');
+  assert.equal(state.activeTabId, 'solution-quick-check');
+});
+
+test('only JHS 1 Mathematics is returned as a completed visible subject', () => {
+  const subjects = [
+    { id: 'mathematics' },
+    { id: 'integrated-science' },
+    { id: 'ict' }
+  ];
+  assert.deepEqual(api().visibleSubjects(subjects, 'jhs-1'), [{ id: 'mathematics' }]);
+  assert.deepEqual(api().visibleSubjects(subjects, 'jhs-2'), []);
 });
