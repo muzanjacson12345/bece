@@ -217,6 +217,9 @@ test('multi-base block builder uses the NaCCA block values and can build beyond 
     label: 'Build a number above one billion'
   });
   assert.match(builder.textContent, /100,000,000/);
+  assert.match(builder.textContent, /100,000/);
+  assert.match(builder.textContent, /1,000,000/);
+  assert.match(builder.textContent, /10,000,000/);
   const add = byAttribute(builder, 'data-builder-action', 'add')[0];
   for (let i = 0; i < 12; i += 1) add.click();
   const total = byAttribute(builder, 'data-builder-total', 'true')[0];
