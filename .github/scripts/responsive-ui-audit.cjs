@@ -1689,23 +1689,43 @@ sample.remove();
           } catch {}
         }
       }
-      // Verify the workspace opens on the Classes tab and that its tab state
-      // survives refresh without touching learner progress or lesson records.
+      // Verify the retained workspace (including its active learning tab)
+      // survives a refresh without touching learner progress or lesson records.
       try {
         await page.goto(`${BASE}/#/notes`, { waitUntil: 'domcontentloaded', timeout: 60000 });
         await page.waitForFunction(() => document.body?.dataset?.screen === 'notes' &&
           !!document.querySelector('#notes-content .notes-workspace'), null, { timeout: 20000 });
-        const workspaceTabs = page.locator('#notes-content [role="tab"]');
-        if (await workspaceTabs.count() !== 1 ||
-            (await workspaceTabs.first().textContent()).trim() !== 'Classes') {
-          report.failures.push(`${viewport.name}/notes-history: fresh Notes entry did not begin at Classes`);
+        const beforeReload = await page.locator('#notes-content [role="tab"]').evaluateAll(tabs =>
+          tabs.map(tab => ({
+            label: tab.textContent.trim(),
+            selected: tab.getAttribute('aria-selected') === 'true',
+            id: tab.id,
+            controls: tab.getAttribute('aria-controls')
+          }))
+        );
+        if (!beforeReload.length || beforeReload[0].label !== 'Classes' ||
+            beforeReload.filter(tab => tab.selected).length !== 1) {
+          report.failures.push(`${viewport.name}/notes-history: retained workspace is missing its Classes root or one selected tab`);
         }
         await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
         await page.waitForFunction(() => document.body?.dataset?.screen === 'notes' &&
           !!document.querySelector('#notes-content .notes-workspace'), null, { timeout: 20000 });
-        if (await page.locator('#notes-content [role="tab"]').count() !== 1) {
-          report.failures.push(`${viewport.name}/notes-history: the Classes workspace did not survive a refresh`);
+        const afterReload = await page.locator('#notes-content [role="tab"]').evaluateAll(tabs =>
+          tabs.map(tab => ({
+            label: tab.textContent.trim(),
+            selected: tab.getAttribute('aria-selected') === 'true',
+            id: tab.id,
+            controls: tab.getAttribute('aria-controls')
+          }))
+        );
+        if (JSON.stringify(beforeReload) !== JSON.stringify(afterReload)) {
+          report.failures.push(`${viewport.name}/notes-history: open tabs or the active page changed after refresh`);
         }
+        const linkedPanels = await page.locator('#notes-content .notes-workspace').evaluate(node => {
+          const panels = new Set([...node.querySelectorAll('[role="tabpanel"]')].map(panel => panel.id));
+          return [...node.querySelectorAll('[role="tab"]')].every(tab => panels.has(tab.getAttribute('aria-controls')));
+        });
+        if (!linkedPanels) report.failures.push(`${viewport.name}/notes-history: a restored tab has no matching panel`);
         const themeCheck = await page.evaluate(() => {
           const original = window.BeceTheme?.pref || 'auto';
           window.BeceTheme?.set('light');
