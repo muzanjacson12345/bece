@@ -295,14 +295,16 @@
     return button;
   }
 
-  function renderPageTree(documentRef, pages, parentId, activePageId, onSelect) {
+  function renderPageTree(documentRef, pages, parentId, activePageId, onSelect, activePathIds) {
+    const pathIds = activePathIds || new Set(getPath({ pages, activePageId }, activePageId).map(page => page.id));
     const list = element(documentRef, 'ol', 'notes-workspace-tree-list');
     pages.filter(page => page.parentId === parentId).forEach(page => {
       const item = element(documentRef, 'li', 'notes-workspace-tree-item');
       const active = page.id === activePageId;
+      const ancestor = !active && pathIds.has(page.id);
       const button = makeButton(
         documentRef,
-        'notes-workspace-tree-link' + (active ? ' is-current' : ''),
+        'notes-workspace-tree-link' + (active ? ' is-current' : ancestor ? ' is-ancestor' : ''),
         page.label,
         () => { if (typeof onSelect === 'function') onSelect(page.id); },
         { 'data-page-id': page.id }
@@ -313,7 +315,7 @@
       item.appendChild(button);
       const children = pages.filter(child => child.parentId === page.id);
       if (children.length) {
-        item.appendChild(renderPageTree(documentRef, pages, page.id, activePageId, onSelect));
+        item.appendChild(renderPageTree(documentRef, pages, page.id, activePageId, onSelect, pathIds));
       }
       list.appendChild(item);
     });
