@@ -1,0 +1,121 @@
+# BECE Hub Notes — Learning Experience Direction
+
+> **AI handoff: read this before proposing, designing, or changing the Notes learning experience.**  
+> Status: approved direction; lesson-level visual design is still being previewed and refined. This document is a durable product reference, not permission to implement or deploy.
+
+## Purpose
+
+BECE Hub Notes should help JHS learners genuinely understand Mathematics and feel motivated to continue learning. It must be more than a digital textbook with decorative cards, and more than a game with lessons attached.
+
+The goal is **valuable, confident learning**: curiosity, active thinking, clear explanations, meaningful practice, useful feedback, and durable understanding. Do not optimise for screen time or superficial interaction.
+
+## Approved learning approach
+
+Use **guided discovery** as the foundation, borrowing purposeful interaction and real-world contexts where they genuinely help:
+
+1. **Hook — create curiosity.** Open with a useful question, puzzle, surprising observation, or real-life situation that makes the topic matter.
+2. **Discover — let the learner investigate.** Invite a prediction, comparison, manipulation, or small experiment before giving away the whole explanation.
+3. **Explain — make the idea click.** Explain in clear, learner-friendly language. Connect the context, visual model, and mathematical notation.
+4. **Demonstrate — show the reasoning.** Give a worked example with visible, numbered steps and explain why each step is valid.
+5. **Learner's turn — practise with support.** Offer meaningful questions, optional graduated hints, retry opportunities, and feedback that explains the reasoning.
+6. **Challenge — transfer understanding.** Present a fresh or slightly less familiar problem that requires applying the concept, not merely copying the worked example.
+7. **Takeaway — consolidate and remember.** Recap the important ideas, address common mistakes, and use a brief retrieval activity. Revisit key ideas through spaced revision later.
+
+This is a **teaching rhythm, not a rigid seven-screen template**. Choose the sequence, length, and interaction type that best teach the particular topic. Avoid making every lesson feel structurally identical.
+
+## Learning principles
+
+- Learners should actively think, predict, explain, compare, solve, and reflect—not only scroll and read.
+- Use visual representations purposefully. Connect concrete or everyday contexts, visual models, verbal explanations, and symbols when that connection clarifies the mathematics.
+- A diagram must explain a mathematical relationship. It must be accurate, labelled, readable on a phone, and accompanied by the explanation needed to interpret it. Do not use decorative or misleading visuals.
+- Worked examples should expose reasoning, not just show steps or final answers.
+- Give hints in stages so students can still think for themselves. Offer support without abandoning them or revealing everything immediately.
+- Feedback should explain why an answer works or does not work, and help the learner decide what to do next.
+- Make challenge achievable but meaningful. Support productive struggle rather than making everything trivial.
+- Support learner autonomy: let students choose when to reveal a hint, revisit an explanation, or try another question. Recommended learning order must not become a blocking prerequisite.
+- Build competence with honest progress signals, understandable milestones, and opportunities to notice improvement.
+- Use retrieval practice and spaced revision to help learners remember beyond the current session.
+- Gems, points, badges, and animations may complement learning, but must never replace meaningful learning or become the main motivation.
+
+## Visual and interaction direction
+
+The visual identity should feel polished, lively, expressive, and intentionally designed for learning—not like a generic AI-generated dashboard.
+
+- **Mobile-first:** design for a narrow phone viewport first; do not shrink a desktop layout to fit.
+- Use expressive but disciplined typography, strong hierarchy, comfortable reading widths, generous spacing, and clear section transitions.
+- Vary the composition according to the teaching moment. Use cards only when they provide real grouping; do not put every paragraph, example, or activity in a card.
+- Use colour to communicate meaning and guide attention, not as decoration on every surface.
+- Give mathematical models and important demonstrations room to breathe.
+- Use purposeful illustrations, diagrams, manipulatives, and interactive models where they improve understanding.
+- Use subtle motion for meaningful state changes and feedback. Avoid gratuitous animation, visual noise, and distracting effects.
+- Make every control touch-friendly, clearly labelled, keyboard-accessible where applicable, and understandable without colour alone.
+- Reflow content on small screens. Avoid page-level horizontal scrolling except where a genuinely two-dimensional object requires it and has an accessible alternative.
+- Keep dark/light theme support consistent with the wider app.
+
+## A useful lesson quality test
+
+A lesson preview should be reviewed against all of these questions:
+
+1. **Interest:** Does the opening make the learner curious?
+2. **Clarity:** Can a learner understand the idea without guessing?
+3. **Participation:** Does the learner actively think or do something meaningful?
+4. **Mathematical integrity:** Are the examples, visuals, labels, calculations, and explanations correct?
+5. **Representation:** Does the lesson connect a context, visual model, and mathematical symbols when useful?
+6. **Variety:** Does the experience change naturally between explanation, exploration, demonstration, and practice?
+7. **Feedback:** Does the learner understand why an answer is right or wrong?
+8. **Confidence:** Does the learner have appropriate help and a visible sense of progress?
+9. **Transfer:** Can the learner apply the idea to a new problem?
+10. **Retention:** Does the lesson support remembering and revisiting the important ideas?
+11. **Mobile usability:** Is the whole experience comfortable to read and operate on a phone?
+12. **Visual quality:** Does it feel coherent, polished, and engaging without clutter?
+
+A lesson that looks attractive but fails to teach clearly does not pass. A lesson that is educationally correct but visually monotonous and tiring does not pass either.
+
+## Existing Notes product constraints to preserve
+
+- Navigation hierarchy: **Class/Level → Subject → Strand → Topic → Subtopic → Lesson → Part → Section → Activity**.
+- Class/level selection comes before subject selection.
+- Only completed subjects should appear. At the current stage, Mathematics is the only completed/visible subject.
+- Preserve the approved card-based Notes dashboard and its navigation rather than replacing it with a generic list.
+- Mathematics content must align with the Ghana NaCCA curriculum and BECE needs.
+- Keep lesson content accurate, age-appropriate, readable, and useful for JHS learners.
+- Preserve offline-friendly behaviour and existing learner progress when implementation is eventually approved.
+- Do not introduce Ga into Notes; it was explicitly excluded from this Notes scope.
+
+## Explicit non-goals and anti-patterns
+
+Do not:
+- turn every lesson into a sequence of identical cards;
+- make the experience a passive wall of text or a conventional digital textbook;
+- add interactions merely to make the page look busy;
+- use illustrations that are mathematically inaccurate or do not teach anything;
+- turn every concept into a story when a story adds no value;
+- make every section a quiz or game;
+- rely on points, gems, streaks, or badges as the primary reason to continue;
+- overload a phone screen with tables, tiny labels, side-by-side columns, or oversized controls;
+- use motion or visual effects that distract from the lesson;
+- optimise for time spent on screen instead of learning value.
+
+## Scope and approval boundary
+
+The current work is **preview and design refinement only**. Do not edit application code, change Firebase data, deploy, publish to production, or alter other BECE Hub areas unless the user explicitly asks. A preview is not automatically approval to implement it. Get approval of the final design/specification before product implementation.
+
+## Research and design tooling
+
+Use Superpowers brainstorming to clarify and review substantial design decisions before implementation. Use Context7 for current technical documentation when working with web-platform or library APIs. Research about learning should be grounded in educational sources (for example, EEF, IES/What Works Clearinghouse, NCTM, and peer-reviewed learning-science reviews), not inferred from frontend documentation.
+
+The name **“PapaOS”** did not match a connected tool or installed skill in the checked environment. Do not claim to have used it or silently substitute another product; ask the user to clarify the name if it becomes necessary.
+
+## Research starting points
+
+These are useful starting points for future assistants; check that links and guidance remain current when doing further research.
+
+- Education Endowment Foundation, *Improving Mathematics in Key Stages 2 and 3*: https://educationendowmentfoundation.org.uk/education-evidence/guidance-reports/maths-ks-2-3
+- What Works Clearinghouse, practice guides and evidence resources: https://ies.ed.gov/ncee/wwc/
+- National Council of Teachers of Mathematics, effective teaching practices: https://www.nctm.org/
+- Mayer, multimedia learning research (revisit current editions and peer-reviewed summaries rather than relying on simplified claims): https://www.cambridge.org/core/books/multimedia-learning/
+- MDN Web Docs, responsive design: https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout/Responsive_Design
+
+---
+
+**Handoff instruction:** Start by reading this document, then inspect the current Notes implementation and the user's latest approved feedback. Continue with previews until the user explicitly approves implementation.
