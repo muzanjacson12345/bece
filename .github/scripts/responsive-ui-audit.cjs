@@ -644,14 +644,20 @@ async function main() {
                 const host = document.querySelector('#notes-content');
                 const workspace = host?.querySelector('.notes-workspace');
                 const panel = workspace?.querySelector('.notes-workspace-panel');
-                const tabs = [...(workspace?.querySelectorAll('[role="tab"]') || [])];
+                const sidebar = workspace?.querySelector('.notes-workspace-sidebar');
+                const pagesTrigger = workspace?.querySelector('.notes-workspace-pages-trigger');
+                const breadcrumb = workspace?.querySelector('.notes-workspace-breadcrumbs');
                 return {
                   found: !!host,
                   visible: !!host && !host.hidden && !!workspace,
                   cardCount: panel?.querySelectorAll('.notes-workspace-card').length || 0,
-                  tabCount: tabs.length,
-                  selectedTabs: tabs.filter(tab => tab.getAttribute('aria-selected') === 'true').length,
                   pageTitle: panel?.querySelector('.notes-workspace-page-title')?.textContent?.trim() || '',
+                  currentPage: panel?.getAttribute('data-page-id') || '',
+                  sidebarFound: !!sidebar,
+                  sidebarVisible: !!sidebar && getComputedStyle(sidebar).display !== 'none',
+                  pagesTriggerFound: !!pagesTrigger,
+                  breadcrumbFound: !!breadcrumb,
+                  hasTabSemantics: !!workspace?.querySelector('[role="tab"], [role="tablist"], [role="tabpanel"]'),
                   essaysVisible: !!document.querySelector('#notes-essay-view') &&
                     !document.querySelector('#notes-essay-view').hidden,
                 };
@@ -673,9 +679,17 @@ async function main() {
           if (diagnostics.zoomDisabled) report.failures.push(`${key}: mobile zoom is disabled by the viewport meta tag`);
           if (route.name === 'notes') {
             if (!diagnostics.notesDashboard?.visible || diagnostics.notesDashboard.cardCount !== 3 ||
-                diagnostics.notesDashboard.tabCount !== 1 || diagnostics.notesDashboard.selectedTabs !== 1 ||
-                diagnostics.notesDashboard.pageTitle !== 'Choose your class') {
-              report.failures.push(`${key}: Notes must open on the class-first workspace with three class choices and one selected Classes tab`);
+                diagnostics.notesDashboard.pageTitle !== 'Choose your class' ||
+                diagnostics.notesDashboard.currentPage !== 'notes-class-picker' ||
+                !diagnostics.notesDashboard.pagesTriggerFound || !diagnostics.notesDashboard.breadcrumbFound ||
+                diagnostics.notesDashboard.hasTabSemantics) {
+              report.failures.push(key + ': Notes must open on the class-first page with three classes, breadcrumbs and Open pages navigation');
+            }
+            if (viewport.width >= 980 && !diagnostics.notesDashboard.sidebarVisible) {
+              report.failures.push(key + ': desktop Notes must show its curriculum sidebar');
+            }
+            if (viewport.width < 980 && diagnostics.notesDashboard.sidebarVisible) {
+              report.failures.push(key + ': compact Notes layouts must collapse the desktop sidebar');
             }
           }
           if (route.name === 'essays' &&
@@ -836,110 +850,166 @@ async function main() {
           if (route.name === 'notes') {
             const workspace = page.locator('#notes-content .notes-workspace');
             const activePanel = page.locator('#notes-content .notes-workspace-panel');
-            const activeTabs = page.locator('#notes-content [role="tab"][aria-selected="true"]');
             const captureNotesStage = async stageName => {
-              const shot = path.join(OUTPUT_DIR, 'screenshots', viewport.name, `notes-${stageName}.png`);
+              const shot = path.join(OUTPUT_DIR, 'screenshots', viewport.name, 'notes-' + stageName + '.png');
               await page.screenshot({ path: shot, fullPage: true, animations: 'disabled' });
               report.screenshots.push(shot);
             };
-            const assertTabPanels = async stageName => {
+            const assertPageNavigation = async stageName => {
               const state = await workspace.evaluate(node => {
-                const tabs = [...node.querySelectorAll('[role="tab"]')];
-                const panels = [...node.querySelectorAll('[role="tabpanel"]')];
-                const panelIds = new Set(panels.map(panel => panel.id));
+                const panel = node.querySelector('.notes-workspace-panel');
+                const sidebar = node.querySelector('.notes-workspace-sidebar');
+                const breadcrumb = node.querySelector('.notes-workspace-breadcrumbs');
                 return {
-                  tabs: tabs.length,
-                  selected: tabs.filter(tab => tab.getAttribute('aria-selected') === 'true').length,
-                  allLinked: tabs.every(tab => panelIds.has(tab.getAttribute('aria-controls'))),
-                  activePanelCount: panels.filter(panel => !panel.hidden).length,
-                  activePanelLabelled: panels.filter(panel => !panel.hidden)
-                    .every(panel => !!panel.getAttribute('aria-labelledby')),
+                  pageId: panel?.getAttribute('data-page-id') || '',
+                  pageKind: panel?.getAttribute('data-page-kind') || '',
+                  breadcrumbCurrent: breadcrumb?.querySelector('[aria-current="page"]')?.textContent?.trim() || '',
+                  hasBackButton: !!node.querySelector('.notes-workspace-back'),
+                  sidebarDisplay: sidebar ? getComputedStyle(sidebar).display : 'missing',
+                  tabSemantics: node.querySelectorAll('[role="tab"],[role="tablist"],[role="tabpanel"]').length
                 };
               });
-              if (state.selected !== 1 || !state.allLinked || state.activePanelCount !== 1 || !state.activePanelLabelled) {
-                report.failures.push(`${viewport.name}/notes-${stageName}: tab and panel accessibility relationship failed (${JSON.stringify(state)})`);
+              if (!state.pageId || !state.pageKind || !state.breadcrumbCurrent || state.tabSemantics) {
+                report.failures.push(viewport.name + '/notes-' + stageName + ': page navigation or breadcrumb state is invalid (' + JSON.stringify(state) + ')');
+              }
+              if (viewport.width >= 980 && state.sidebarDisplay === 'none') {
+                report.failures.push(viewport.name + '/notes-' + stageName + ': desktop curriculum sidebar is hidden');
+              }
+              if (viewport.width < 980 && state.sidebarDisplay !== 'none') {
+                report.failures.push(viewport.name + '/notes-' + stageName + ': compact layout did not collapse the desktop sidebar');
+              }
+              if (state.pageId !== 'notes-class-picker' && !state.hasBackButton) {
+                report.failures.push(viewport.name + '/notes-' + stageName + ': deeper curriculum page has no Back action');
               }
             };
             const openCard = async (label, stageName) => {
               const button = activePanel.locator('.notes-workspace-card-open').filter({ hasText: label }).first();
               if (await button.count() !== 1) {
-                report.failures.push(`${viewport.name}/notes-${stageName}: expected exactly one "${label}" action`);
+                report.failures.push(viewport.name + '/notes-' + stageName + ': expected exactly one "' + label + '" action');
                 return false;
               }
               await button.click();
               await page.waitForTimeout(30);
-              await assertTabPanels(stageName);
+              await assertPageNavigation(stageName);
               return true;
             };
 
             if (!(await workspace.isVisible())) {
-              report.failures.push(`${viewport.name}/notes: class-first Notes workspace is not visible`);
+              report.failures.push(viewport.name + '/notes: class-first Notes workspace is not visible');
             } else {
               const classTitles = await activePanel.locator('.notes-workspace-card-title').allTextContents();
               if (classTitles.map(value => value.trim()).join('|') !== 'JHS 1|JHS 2|JHS 3') {
-                report.failures.push(`${viewport.name}/notes: class selection must precede subjects and show JHS 1–3 only (${classTitles.join(', ')})`);
+                report.failures.push(viewport.name + '/notes: class selection must precede subjects and show JHS 1–3 only (' + classTitles.join(', ') + ')');
               }
-              if (await activeTabs.count() !== 1 || (await activeTabs.first().textContent()).trim() !== 'Classes') {
-                report.failures.push(`${viewport.name}/notes: the root Classes tab is missing or not selected`);
+              const rootNav = await workspace.evaluate(node => ({
+                pageId: node.querySelector('.notes-workspace-panel')?.getAttribute('data-page-id') || '',
+                pageTitle: node.querySelector('.notes-workspace-page-title')?.textContent?.trim() || '',
+                hasPagesTrigger: !!node.querySelector('.notes-workspace-pages-trigger'),
+                hasTabs: !!node.querySelector('[role="tab"],[role="tablist"],[role="tabpanel"]')
+              }));
+              if (rootNav.pageId !== 'notes-class-picker' || rootNav.pageTitle !== 'Choose your class' ||
+                  !rootNav.hasPagesTrigger || rootNav.hasTabs) {
+                report.failures.push(viewport.name + '/notes: root Classes page is missing responsive navigation controls (' + JSON.stringify(rootNav) + ')');
               }
+              await assertPageNavigation('classes');
               await captureNotesStage('01-classes');
+
               await openCard('Open JHS 1', 'class');
-              const subjects = (await activePanel.locator('.notes-workspace-card-title').allTextContents()).map(x => x.trim());
+              const subjects = (await activePanel.locator('.notes-workspace-card-title').allTextContents()).map(value => value.trim());
               if (subjects.join('|') !== 'Mathematics') {
-                report.failures.push(`${viewport.name}/notes: JHS 1 must show Mathematics as its only completed subject (${subjects.join(', ')})`);
+                report.failures.push(viewport.name + '/notes: JHS 1 must show Mathematics as its only completed subject (' + subjects.join(', ') + ')');
               }
               await captureNotesStage('02-subjects');
+
               await openCard('Explore Mathematics', 'subject');
               if (await activePanel.locator('.notes-workspace-card').count() !== 4) {
-                report.failures.push(`${viewport.name}/notes: Mathematics must show all four curriculum strands`);
+                report.failures.push(viewport.name + '/notes: Mathematics must show all four curriculum strands');
               }
               await captureNotesStage('03-strands');
+
               await openCard('Open Number', 'strand');
               if (await activePanel.locator('.notes-workspace-card').count() !== 4 ||
                   !(await activePanel.getByText('Number and Numeration Systems', { exact: true }).count())) {
-                report.failures.push(`${viewport.name}/notes: the Number strand must show its four sub-strands`);
+                report.failures.push(viewport.name + '/notes: the Number strand must show its four sub-strands');
               }
               await captureNotesStage('04-sub-strands');
+
               await openCard('Explore topic', 'topic');
               if (!(await activePanel.getByText('Number and Numeration Systems', { exact: true }).count())) {
-                report.failures.push(`${viewport.name}/notes: the first Number topic did not open`);
+                report.failures.push(viewport.name + '/notes: the first Number topic did not open');
               }
               await captureNotesStage('05-topic');
+
               await openCard('Open subtopic', 'subtopic');
               if (!(await activePanel.getByText('Model quantities greater than one billion', { exact: true }).count())) {
-                report.failures.push(`${viewport.name}/notes: the curriculum subtopic did not open`);
+                report.failures.push(viewport.name + '/notes: the curriculum subtopic did not open');
               }
               await captureNotesStage('06-subtopic');
+
               await openCard('Open lesson overview', 'lesson');
               if (!(await activePanel.locator('.notes-workspace-draft-notice').count()) ||
                   !(await activePanel.locator('.notes-workspace-pacing').count()) ||
                   !(await activePanel.locator('.notes-workspace-outcomes li').count())) {
-                report.failures.push(`${viewport.name}/notes: lesson overview is missing its draft notice, learner-paced guidance or outcomes`);
+                report.failures.push(viewport.name + '/notes: lesson overview is missing its draft notice, learner-paced guidance or outcomes');
               }
               await captureNotesStage('07-lesson-overview');
+
               await openCard('Open Part 1', 'part');
               if (!(await activePanel.locator('.notes-workspace-card').count())) {
-                report.failures.push(`${viewport.name}/notes: first lesson part has no sections`);
+                report.failures.push(viewport.name + '/notes: first lesson part has no sections');
               }
               await captureNotesStage('08-part');
+
               await openCard('Open section', 'section');
               if (!(await activePanel.locator('.notes-reader-page').count()) ||
                   !(await activePanel.locator('.notes-reader-section').count())) {
-                report.failures.push(`${viewport.name}/notes: opening the first section did not render the lesson reader`);
+                report.failures.push(viewport.name + '/notes: opening the first section did not render the lesson reader');
               }
               await captureNotesStage('09-reader');
-              const tabState = await workspace.evaluate(node => {
-                const tabs = [...node.querySelectorAll('[role="tab"]')];
-                return {
-                  labels: tabs.map(tab => tab.textContent.trim()),
-                  count: tabs.length,
-                  selected: tabs.filter(tab => tab.getAttribute('aria-selected') === 'true').map(tab => tab.textContent.trim()),
-                  linked: tabs.every(tab => [...node.querySelectorAll('[role="tabpanel"]')].some(panel =>
-                    panel.id === tab.getAttribute('aria-controls'))),
-                };
-              });
-              if (tabState.count < 9 || tabState.selected.length !== 1 || !tabState.linked) {
-                report.failures.push(`${viewport.name}/notes: opening each learning level must preserve earlier tabs (${JSON.stringify(tabState)})`);
+
+              const openPagesTrigger = page.locator('.notes-workspace-pages-trigger');
+              await openPagesTrigger.click();
+              const dialog = page.getByRole('dialog', { name: 'Open Notes pages' });
+              const openPageButtons = page.locator('.notes-workspace-open-page');
+              const openPageCount = await openPageButtons.count();
+              if (openPageCount < 9 || !(await dialog.isVisible())) {
+                report.failures.push(viewport.name + '/notes: Open pages must retain the full route through Section (found ' + openPageCount + ')');
+              }
+              if (viewport.width < 980) {
+                const sheetBounds = await page.locator('.notes-workspace-open-pages-sheet').evaluate(node => {
+                  const rect = node.getBoundingClientRect();
+                  return {
+                    top: rect.top,
+                    bottom: rect.bottom,
+                    height: rect.height,
+                    viewportHeight: window.innerHeight,
+                    viewportWidth: window.innerWidth,
+                    left: rect.left,
+                    right: rect.right
+                  };
+                });
+                if (sheetBounds.bottom > sheetBounds.viewportHeight + 2 || sheetBounds.height < 180 ||
+                    sheetBounds.left < -2 || sheetBounds.right > sheetBounds.viewportWidth + 2) {
+                  report.failures.push(viewport.name + '/notes: mobile Open pages sheet is clipped or too small (' + JSON.stringify(sheetBounds) + ')');
+                }
+                await page.keyboard.press('Escape');
+                if (await page.locator('.notes-workspace-open-pages').isVisible()) {
+                  report.failures.push(viewport.name + '/notes: Escape did not close the mobile Open pages sheet');
+                }
+                await openPagesTrigger.click();
+                await page.locator('.notes-workspace-open-page').filter({ hasText: 'JHS 1' }).first().click();
+              } else {
+                await page.locator('.notes-workspace-breadcrumb-link').filter({ hasText: 'JHS 1' }).first().click();
+              }
+              if (await activePanel.getAttribute('data-page-id') !== 'class-jhs-1') {
+                report.failures.push(viewport.name + '/notes: choosing the JHS 1 path did not navigate to its page');
+              }
+
+              await page.locator('.notes-workspace-pages-trigger').click();
+              await page.locator('.notes-workspace-open-page[data-page-id^="section-"]').click();
+              if (!(await activePanel.locator('.notes-reader-page').count()) ||
+                  await activePanel.getAttribute('data-page-kind') !== 'section') {
+                report.failures.push(viewport.name + '/notes: Open pages did not restore the previously opened lesson section');
               }
               const readerBounds = await activePanel.evaluate(node => ({
                 scrollWidth: node.scrollWidth,
@@ -949,7 +1019,7 @@ async function main() {
               }));
               if (readerBounds.scrollWidth > readerBounds.clientWidth + 1 ||
                   readerBounds.readerWidth > readerBounds.viewportWidth + 1) {
-                report.failures.push(`${viewport.name}/notes: lesson reader overflows its available width (${JSON.stringify(readerBounds)})`);
+                report.failures.push(viewport.name + '/notes: lesson reader overflows its available width (' + JSON.stringify(readerBounds) + ')');
               }
             }
           }
