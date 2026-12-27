@@ -119,3 +119,28 @@ These are useful starting points for future assistants; check that links and gui
 ---
 
 **Handoff instruction:** Start by reading this document, then inspect the current Notes implementation and the user's latest approved feedback. Continue with previews until the user explicitly approves implementation.
+
+
+## Lesson depth, typography, motion, and pacing (newly approved feedback)
+
+The user has explicitly clarified that a real lesson may take an hour or several hours. Do not force long-form lessons into short, rushed, snack-sized content. Take the time needed to teach a concept properly, with careful pacing, sufficient examples, practice, reflection, and opportunities to revisit difficult ideas. Avoid padding or unnecessary repetition; depth must remain purposeful.
+
+### Mathematical notation
+- Prefer properly typeset mathematical notation over slash-heavy inline number strings.
+- Fractions must visibly stack the numerator above the denominator with a horizontal fraction bar. Use semantic MathML (for example, `<math><mfrac><mn>1</mn><mn>3</mn></mfrac></math>`) or an equivalent high-quality math renderer.
+- Keep equations and calculations visually separated from surrounding prose when that improves comprehension.
+- Avoid mixing many operators, numbers, and fraction expressions into ordinary sentences where the learner must mentally reconstruct the layout.
+- Keep mathematical alignment, spacing, and grouping clear on narrow phone screens.
+
+### Animation and interaction quality
+- The user expects delicate, polished animations, smooth responses, and thoughtful timing throughout the learning experience.
+- Animation must teach or clarify a state change. In answer reveals, visually demonstrate the mathematical reasoning or transformation, not merely pop in the final answer.
+- A suitable answer-reveal sequence can progressively show the operation applied to the numerator and denominator, then reveal the resulting stacked fraction and explain why its value is unchanged.
+- Use restrained easing, deliberate sequencing, and enough time for learners to notice each important step. Avoid overly fast, abrupt, bouncy, flashy, or continuous motion.
+- Motion should reinforce cause and effect: the learner should see what changed, where it changed, and why.
+- Preserve a clear final state after the animation finishes. Provide a way to replay the explanation and a non-motion/reduced-motion path that communicates the same information.
+- Do not animate every decorative element. Prioritise the mathematical object, the learner's action, and meaningful feedback.
+- Use motion as part of teaching, not as a substitute for a clear explanation.
+
+### Preview approval
+The user has approved the guided-discovery direction and interactive feel, but is still refining the visual and motion language through previews. The current request remains preview-only: do not implement in the app or deploy until explicitly approved.
