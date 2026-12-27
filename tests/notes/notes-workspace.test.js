@@ -164,3 +164,52 @@ test('only JHS 1 Mathematics is returned as a completed visible subject', () => 
   assert.deepEqual(api().visibleSubjects(subjects, 'jhs-1'), [{ id: 'mathematics' }]);
   assert.deepEqual(api().visibleSubjects(subjects, 'jhs-2'), []);
 });
+
+test('every open tab controls an existing hidden or active tab panel', () => {
+  const workspaceApi = api();
+  const { root } = makeDom();
+  let state = workspaceApi.createState();
+  state = workspaceApi.openTab(state, {
+    id: 'class-jhs-1', level: 'Class', label: 'JHS 1',
+    kind: 'subjects', payload: { levelId: 'jhs-1' }
+  });
+  workspaceApi.renderWorkspace(root, state, (panel, tab) => {
+    panel.textContent = tab.label;
+  });
+  const nodes = flatten(root);
+  const ids = new Set(nodes.map(node => node.id).filter(Boolean));
+  const tabs = nodes.filter(node => node.attributes.role === 'tab');
+  assert.equal(tabs.length, 2);
+  tabs.forEach(tab => assert.ok(ids.has(tab.attributes['aria-controls'])));
+  assert.ok(nodes.some(node => node.attributes.role === 'tabpanel' && node.hidden === true));
+});
+
+test('workspace tabs persist through the Notes preference adapter without touching reader progress', () => {
+  const workspaceApi = api();
+  const stored = new Map();
+  const storage = {
+    readPreference(key, fallback) { return stored.has(key) ? stored.get(key) : fallback; },
+    writePreference(key, value) { stored.set(key, value); return { saved: true }; }
+  };
+  const first = makeDom();
+  const controller = workspaceApi.mount(first.root, {
+    storage,
+    renderPage(panel, tab) { panel.textContent = tab.label; }
+  });
+  controller.openTab({
+    id: 'subject-mathematics-jhs-1',
+    level: 'Subject',
+    label: 'Mathematics',
+    kind: 'strands',
+    payload: { levelId: 'jhs-1', subjectId: 'mathematics' }
+  });
+  assert.equal(stored.get('workspace-tabs').activeTabId, 'subject-mathematics-jhs-1');
+  assert.equal(stored.has('reader.positions'), false);
+  const second = makeDom();
+  const restored = workspaceApi.mount(second.root, {
+    storage,
+    renderPage(panel, tab) { panel.textContent = tab.label; }
+  });
+  assert.equal(restored.getState().activeTabId, 'subject-mathematics-jhs-1');
+  assert.equal(restored.getState().tabs.length, 2);
+});
