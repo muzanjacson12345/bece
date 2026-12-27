@@ -96,7 +96,7 @@
     page.setAttribute('data-lesson-id', lesson.id);
 
     const topbar = element(documentRef, 'div', 'notes-reader-topbar');
-    const back = clickButton(documentRef, '← Curriculum', 'back', () => {
+    const back = clickButton(documentRef, '← Previous tab', 'back', () => {
       if (typeof actions.onBack === 'function') actions.onBack();
     }, 'notes-reader-back');
     back.setAttribute('aria-label', 'Back to curriculum');
