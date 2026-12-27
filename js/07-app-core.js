@@ -1183,10 +1183,8 @@ function renderNotesWorkspacePage(panel, tab, nav) {
       eyebrow: 'STRAND 0' + (index + 1),
       visualId: strand.id,
       title: strand.title,
-      description: strand.subStrands.length + ' curriculum sub-strands',
-      status: index === 0 ? 'First strand' : 'Curriculum map',
-      statusKind: index === 0 ? 'available' : 'mapped',
-      buttonLabel: 'Open ' + strand.title,
+      description: strand.subStrands.length + ' curriculum areas',
+      buttonLabel: 'Explore',
       onOpen: () => open('strand-' + strand.id, 'Strand', strand.title,
         'sub-strands', { strandId: strand.id, levelId: 'jhs-1', subjectId: 'mathematics' })
     }));
