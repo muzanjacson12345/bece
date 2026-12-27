@@ -129,7 +129,7 @@
                 id: 'one-billion-block-builder',
                 type: 'multi-base-block-builder',
                 unitValue: 100000000,
-                maxBlocks: 12,
+                maxBlocks: 15,
                 label: 'Build one billion, then keep going to model a larger quantity.',
                 initialBlocks: 0
               },
