@@ -222,7 +222,7 @@
         }
         addText(204, 160, '10 blocks = 1,000,000,000', 'notes-diagram-value');
         addText(412, 93, '+', 'notes-diagram-operation');
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < 2; i++) {
           const x = 448 + i * 54;
           addRect(x, 67, 42, 42, 'notes-diagram-block');
         }
@@ -271,7 +271,6 @@
         parts.forEach((part, index) => {
           const row = index < 4 ? 0 : 1;
           const column = row === 0 ? index : index - 4;
-          const rowWidth = row === 0 ? 4 : 3;
           const x = row === 0 ? 16 + column * 158 : 96 + column * 158;
           const y = row === 0 ? 18 : 94;
           addRect(x, y, 136, 58, 'notes-diagram-panel', 8);
