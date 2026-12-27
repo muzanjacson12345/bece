@@ -25,6 +25,7 @@
   const MAX_MATH_NODES = 100;
   const MAX_MATH_TEXT = 10000;
   const MAX_LESSON_TEXT = 50000;
+  const DIAGRAM_VARIANTS = new Set(['tenfold-groups', 'multi-base-hierarchy', 'one-billion', 'beyond-one-billion', 'labelled-blocks', 'equivalent-groupings', 'model-to-number', 'expanded-form', 'number-groups']);
 
   function isRecord(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -217,6 +218,7 @@
       'worked-example': ['id', 'type', 'prompt', 'steps'],
       table: ['id', 'type', 'headers', 'rows'],
       math: ['id', 'type', 'mathml', 'textAlternative'],
+      diagram: ['id', 'type', 'variant', 'title', 'description'],
       'place-value-explorer': ['id', 'type', 'number', 'label'],
       'quick-check': ['id', 'type', 'prompt', 'options', 'correctOptionId', 'explanation', 'solutionVisual'],
       'multi-base-block-builder': ['id', 'type', 'unitValue', 'maxBlocks', 'label', 'initialBlocks']
@@ -290,6 +292,11 @@
         });
         break;
       }
+      case 'diagram':
+        if (!DIAGRAM_VARIANTS.has(block.variant)) addError(errors, path + '.variant', 'Unsupported mathematical diagram variant.');
+        if (checkString(block.title, path + '.title', errors, { max: 180 })) state.textLength += block.title.length;
+        if (checkString(block.description, path + '.description', errors, { max: 500 })) state.textLength += block.description.length;
+        break;
       case 'math':
         if (checkString(block.textAlternative, path + '.textAlternative', errors, { max: 1000 })) {
           state.textLength += block.textAlternative.length;
