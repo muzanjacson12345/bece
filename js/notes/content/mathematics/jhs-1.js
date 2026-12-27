@@ -62,6 +62,14 @@
             title: 'Why model a billion?',
             blocks: [
               {
+                id: 'start-with-place-value-diagram',
+                type: 'diagram',
+                variant: 'tenfold-groups',
+                title: 'Why the model grows by groups of ten',
+                description: 'Ten small units can be exchanged for one unit of the next size; the total value stays equal.'
+              },
+              
+              {
                 id: 'why-model-a-billion',
                 type: 'paragraph',
                 text: 'Writing 1,000,000,000 is useful, but the digits alone do not show how the quantity is built. The NaCCA curriculum asks us to model quantities greater than one billion using graph sheets, isometric paper and multi-base blocks. We will first build exactly one billion, then add more to make a number greater than one billion.'
@@ -82,6 +90,14 @@
             id: 'powers-of-ten',
             title: 'Meet the four multi-base pieces',
             blocks: [
+              {
+                id: 'powers-of-ten-diagram',
+                type: 'diagram',
+                variant: 'multi-base-hierarchy',
+                title: 'Four linked sizes in the multi-base model',
+                description: 'A cube is worth 100,000; each larger piece is ten times the value of the previous piece.'
+              },
+              
               {
                 id: 'nacca-block-values-intro',
                 type: 'paragraph',
@@ -120,6 +136,14 @@
             id: 'build-one-billion',
             title: 'Build one billion, one block at a time',
             blocks: [
+              {
+                id: 'build-one-billion-diagram',
+                type: 'diagram',
+                variant: 'one-billion',
+                title: 'Ten large blocks make one billion',
+                description: 'Each large block represents 100,000,000, so ten equal blocks represent 1,000,000,000.'
+              },
+              
               {
                 id: 'one-billion-block-intro',
                 type: 'paragraph',
@@ -166,6 +190,14 @@
             title: 'Go beyond one billion',
             blocks: [
               {
+                id: 'model-greater-than-one-billion-diagram',
+                type: 'diagram',
+                variant: 'beyond-one-billion',
+                title: 'One billion plus three hundred million',
+                description: 'Ten large blocks make one billion; three additional blocks make 300,000,000.'
+              },
+              
+              {
                 id: 'beyond-one-billion-explanation',
                 type: 'paragraph',
                 text: 'A quantity greater than one billion needs more than ten large blocks. For example, 1,200,000,000 is one billion and another 200,000,000. We can show the first billion with 10 blocks and the extra 200,000,000 with 2 more blocks.'
@@ -210,6 +242,14 @@
             title: 'Draw the same model on paper',
             blocks: [
               {
+                id: 'draw-the-model-diagram',
+                type: 'diagram',
+                variant: 'labelled-blocks',
+                title: 'Label every block with its value',
+                description: 'The labels carry the mathematical meaning; the drawing's physical size does not determine its value.'
+              },
+              
+              {
                 id: 'isometric-model-explanation',
                 type: 'paragraph',
                 text: 'You do not always need physical blocks. On graph sheets or isometric paper, draw the large blocks as equal, clearly labelled shapes. The drawing is a model: its label tells us that each shape represents 100,000,000. Do not rely on the size of the drawing to guess the value.'
@@ -237,6 +277,14 @@
             id: 'other-ways-to-group',
             title: 'One amount can have different groupings',
             blocks: [
+              {
+                id: 'other-ways-to-group-diagram',
+                type: 'diagram',
+                variant: 'equivalent-groupings',
+                title: 'Different groups, one total',
+                description: 'Twenty groups of 200, ten groups of 100, eleven groups of 50 and one group of 10 total 5,560.'
+              },
+              
               {
                 id: 'other-groupings-intro',
                 type: 'paragraph',
@@ -281,6 +329,14 @@
             title: 'Explain what your model proves',
             blocks: [
               {
+                id: 'reflect-on-the-model-diagram',
+                type: 'diagram',
+                variant: 'model-to-number',
+                title: 'Connect the model to the number',
+                description: 'A correct model, numeral and explanation must describe the same quantity.'
+              },
+              
+              {
                 id: 'model-reflection',
                 type: 'paragraph',
                 text: 'Before moving on, explain the model aloud or in your own notes. A strong explanation names the value of one piece, explains how ten pieces are exchanged for the next unit, and shows how the total is built.'
@@ -312,6 +368,14 @@
             id: 'expanded-form',
             title: 'Writing a number in expanded form',
             blocks: [
+              {
+                id: 'expanded-form-diagram',
+                type: 'diagram',
+                variant: 'expanded-form',
+                title: 'Break a large number into place values',
+                description: 'Expanded form adds the non-zero place values to rebuild the original number.'
+              },
+              
               {
                 id: 'expanded-form-explanation',
                 type: 'paragraph',
@@ -364,6 +428,14 @@
             id: 'check-your-understanding',
             title: 'Check your understanding',
             blocks: [
+              {
+                id: 'check-your-understanding-diagram',
+                type: 'diagram',
+                variant: 'number-groups',
+                title: 'Read a large number in groups of three',
+                description: 'Separate digits into groups of three and read each group using its place name.'
+              },
+              
               {
                 id: 'future-curriculum-scope',
                 type: 'paragraph',
