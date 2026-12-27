@@ -228,6 +228,7 @@ test('renderer creates accessible, responsive SVG diagrams from approved mathema
     const svg = collect(nodes[0], node => node.tagName === 'svg')[0];
     assert.ok(svg, variant + ' should render an SVG diagram');
     assert.equal(svg.attributes.role, 'img');
+    assert.equal(svg.attributes['aria-labelledby'], 'notes-diagram-' + index + '-title notes-diagram-' + index + '-description');
     assert.equal(svg.attributes.viewBox, '0 0 640 220');
     assert.equal(svg.attributes['aria-label'], 'A mathematical model. A labelled visual explanation of the model.');
     assert.ok(collect(svg, node => node.tagName === 'title').length === 1);
@@ -247,4 +248,19 @@ test('renderer rejects unknown diagram variants with a visible safe notice', () 
     description: 'Not a supported diagram.'
   }]);
   assert.equal(nodes[0].attributes['data-notes-content-error'], 'true');
+});
+
+
+test('the beyond-one-billion diagram matches the lesson example of 1.2 billion', () => {
+  const document = new FakeDocument();
+  const nodes = requireRenderer().renderBlocks(document, [{
+    id: 'beyond-one-billion',
+    type: 'diagram',
+    variant: 'beyond-one-billion',
+    title: 'One billion plus two hundred million',
+    description: 'Ten large blocks make one billion; two additional blocks make 200,000,000.'
+  }]);
+  const svg = collect(nodes[0], node => node.tagName === 'svg')[0];
+  assert.match(svg.textContent, /2 more = 200,000,000/);
+  assert.match(svg.textContent, /Total: 12 blocks = 1,200,000,000/);
 });
