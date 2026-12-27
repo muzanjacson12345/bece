@@ -224,7 +224,7 @@ test('multi-base block builder uses the NaCCA block values and can build beyond 
   for (let i = 0; i < 12; i += 1) add.click();
   const total = byAttribute(builder, 'data-builder-total', 'true')[0];
   assert.equal(total.textContent, '1,200,000,000');
-  const status = findAll(builder, node => node.getAttribute('aria-live') === 'polite')[0];
+  const status = findAll(builder, node => node.getAttribute('role') === 'status')[0];
   assert.match(status.textContent, /greater than one billion/i);
 });
 
