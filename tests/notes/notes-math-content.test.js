@@ -32,7 +32,7 @@ test('the lesson includes learning outcomes, a prior-knowledge bridge and realis
   assert.ok(lesson.learningOutcomes.every(outcome => typeof outcome === 'string' && outcome.length > 10));
   assert.match(lesson.priorKnowledge, /whole numbers|place value/i);
   assert.ok(Number.isInteger(lesson.estimatedMinutes));
-  assert.ok(lesson.estimatedMinutes >= 8 && lesson.estimatedMinutes <= 30);
+  assert.ok(lesson.estimatedMinutes >= 60 && lesson.estimatedMinutes <= 180);
 });
 
 test('lesson provenance and NaCCA curriculum references are explicit and source tagged', () => {
@@ -59,7 +59,8 @@ test('lesson is structured into ordered parts and sections with original mathema
     assert.ok(Array.isArray(part.sections) && part.sections.length > 0);
   });
   const blocks = lesson.parts.flatMap(part => part.sections.flatMap(section => section.blocks));
-  assert.ok(blocks.some(block => block.type === 'table'));
+  assert.ok(!blocks.some(block => block.type === 'table'), 'this first lesson should avoid a wide table in the mobile reader');
+  assert.ok(blocks.some(block => block.type === 'multi-base-block-builder'));
   assert.ok(blocks.some(block => block.type === 'worked-example'));
   assert.ok(blocks.some(block => block.type === 'math'));
   assert.ok(blocks.some(block => block.type === 'place-value-explorer'));
