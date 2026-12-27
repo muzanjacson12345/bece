@@ -887,9 +887,9 @@ function createNotesWorkspaceButton(documentRef, label, callback, className) {
 
 function createNotesWorkspaceHeading(panel, eyebrow, title, description) {
   const documentRef = panel.ownerDocument;
-  const header = createNotesWorkspaceElement(documentRef, 'header', 'notes-workspace-page-header');
+  const header = createNotesWorkspaceElement(documentRef, 'header', 'notes-workspace-page-header notes-atlas-page-heading');
   if (eyebrow) header.appendChild(createNotesWorkspaceElement(documentRef, 'p', 'notes-workspace-page-eyebrow', eyebrow));
-  header.appendChild(createNotesWorkspaceElement(documentRef, 'h2', 'notes-workspace-page-title', title));
+  header.appendChild(createNotesWorkspaceElement(documentRef, 'h2', 'notes-workspace-page-title notes-atlas-page-title', title));
   if (description) header.appendChild(createNotesWorkspaceElement(documentRef, 'p', 'notes-workspace-page-description', description));
   panel.appendChild(header);
 }
