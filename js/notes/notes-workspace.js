@@ -384,7 +384,9 @@
     const activePage = path[path.length - 1] || state.pages[0];
     const pathIds = new Set(path.map(page => page.id));
     const earlierPages = path.slice(0, -1).reverse();
-    const otherPages = [...state.pages].reverse().filter(page => !pathIds.has(page.id));
+    const otherPages = [...state.pages].reverse()
+      .filter(page => !pathIds.has(page.id))
+      .slice(0, 5);
 
     const currentSection = element(documentRef, 'section', 'notes-workspace-open-pages-section');
     currentSection.setAttribute('aria-label', 'Current page');
@@ -448,10 +450,11 @@
       listNav.appendChild(pathSection);
     }
 
-    const otherSection = element(documentRef, 'section', 'notes-workspace-open-pages-section');
-    otherSection.setAttribute('aria-label', 'Other open pages');
+    const otherSection = element(documentRef, 'section',
+      'notes-workspace-open-pages-section notes-workspace-recent-pages-section');
+    otherSection.setAttribute('aria-label', 'Recently opened pages');
     otherSection.appendChild(element(documentRef, 'p',
-      'notes-workspace-open-pages-section-title', 'OTHER OPEN PAGES'));
+      'notes-workspace-open-pages-section-title', 'RECENTLY OPENED'));
     if (otherPages.length) {
       const otherList = element(documentRef, 'ol',
         'notes-workspace-open-pages-list notes-workspace-other-pages-list');
@@ -473,7 +476,7 @@
       otherSection.appendChild(otherList);
     } else {
       otherSection.appendChild(element(documentRef, 'p',
-        'notes-workspace-open-pages-empty', 'No other pages are open yet.'));
+        'notes-workspace-open-pages-empty', 'No recently opened pages yet.'));
     }
     listNav.appendChild(otherSection);
     sheet.appendChild(listNav);
