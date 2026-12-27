@@ -266,7 +266,11 @@
         const rendered = dependencies.renderer && typeof dependencies.renderer.renderBlocks === 'function'
           ? dependencies.renderer.renderBlocks(documentRef, section.blocks, {
             renderPlaceValueExplorer: dependencies.activities?.renderPlaceValueExplorer,
-            renderQuickCheck: dependencies.activities?.renderQuickCheck
+            renderQuickCheck: dependencies.activities?.renderQuickCheck,
+            renderMultiBaseBlockBuilder: dependencies.activities?.renderMultiBaseBlockBuilder,
+            onRevealSolution: typeof actions.onRevealSolution === 'function'
+              ? actions.onRevealSolution
+              : null
           })
           : [];
         rendered.forEach(node => sectionNode.appendChild(node));
