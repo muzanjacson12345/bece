@@ -3,17 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-let workspace = null;
-try {
-  workspace = require('../../js/notes/notes-workspace.js');
-} catch (error) {
-  if (error.code !== 'MODULE_NOT_FOUND') throw error;
-}
-
-function api() {
-  assert.ok(workspace, 'Notes workspace module must exist before its behavior can be tested');
-  return workspace;
-}
+const workspace = require('../../js/notes/notes-workspace.js');
 
 function makeDom() {
   const document = {
@@ -26,13 +16,22 @@ function makeDom() {
         className: '',
         textContent: '',
         hidden: false,
+        id: '',
         setAttribute(name, value) { this.attributes[name] = String(value); },
         getAttribute(name) { return this.attributes[name] ?? null; },
         append(...nodes) { nodes.forEach(node => this.appendChild(node)); },
         appendChild(node) { this.children.push(node); node.parentNode = this; return node; },
-        replaceChildren(...nodes) { this.children = []; nodes.forEach(node => this.appendChild(node)); },
-        addEventListener(type, handler) { this.listeners[type] = handler; },
-        click() { this.listeners.click?.({ target: this, currentTarget: this }); }
+        replaceChildren(...nodes) {
+          this.children = [];
+          nodes.forEach(node => this.appendChild(node));
+        },
+        addEventListener(type, handler) {
+          this.listeners[type] = handler;
+        },
+        click() {
+          this.listeners.click?.({ target: this, currentTarget: this, preventDefault() {} });
+        },
+        focus() { this.focused = true; }
       };
     }
   };
@@ -51,108 +50,161 @@ function flatten(node) {
   return result;
 }
 
-test('workspace starts at class selection before showing any subject', () => {
-  const state = api().createState();
-  assert.equal(state.tabs.length, 1);
-  assert.equal(state.tabs[0].kind, 'class-picker');
-  assert.equal(state.activeTabId, state.tabs[0].id);
-});
+function byClass(root, className) {
+  return flatten(root).filter(node => node.className === className);
+}
 
-test('opening a deeper level adds a retained tab and selects it', () => {
-  const workspaceApi = api();
-  let state = workspaceApi.createState();
-  state = workspaceApi.openTab(state, {
+function openClassAndSubject() {
+  let state = workspace.createState();
+  state = workspace.openPage(state, {
     id: 'class-jhs-1', level: 'Class', label: 'JHS 1', kind: 'subjects',
     payload: { levelId: 'jhs-1' }
   });
-  state = workspaceApi.openTab(state, {
+  state = workspace.openPage(state, {
     id: 'subject-mathematics-jhs-1', level: 'Subject', label: 'Mathematics',
     kind: 'strands', payload: { subjectId: 'mathematics', levelId: 'jhs-1' }
   });
-  assert.deepEqual(state.tabs.map(tab => tab.id), [
-    'notes-class-picker', 'class-jhs-1', 'subject-mathematics-jhs-1'
+  return state;
+}
+
+test('workspace starts at class selection before showing any subject', () => {
+  const state = workspace.createState();
+  assert.equal(state.pages.length, 1);
+  assert.equal(state.pages[0].kind, 'class-picker');
+  assert.equal(state.activePageId, state.pages[0].id);
+  assert.equal(state.pages[0].parentId, null);
+});
+
+test('opening deeper levels records their parent and creates a usable curriculum path', () => {
+  const state = openClassAndSubject();
+  assert.deepEqual(workspace.getPath(state).map(page => page.id), [
+    'notes-class-picker',
+    'class-jhs-1',
+    'subject-mathematics-jhs-1'
   ]);
-  assert.equal(state.activeTabId, 'subject-mathematics-jhs-1');
+  assert.equal(state.pages[2].parentId, 'class-jhs-1');
+  assert.equal(state.activePageId, 'subject-mathematics-jhs-1');
 });
 
-test('opening an existing tab selects it instead of duplicating it', () => {
-  const workspaceApi = api();
-  let state = workspaceApi.createState();
-  const tab = { id: 'class-jhs-1', level: 'Class', label: 'JHS 1', kind: 'subjects', payload: { levelId: 'jhs-1' } };
-  state = workspaceApi.openTab(state, tab);
-  state = workspaceApi.openTab(state, tab);
-  assert.equal(state.tabs.filter(item => item.id === tab.id).length, 1);
-  assert.equal(state.activeTabId, tab.id);
-  assert.equal(state.tabs.find(item => item.id === tab.id).payload.levelId, 'jhs-1');
-});
-
-test('closing the active tab returns to the nearest earlier retained tab', () => {
-  const workspaceApi = api();
-  let state = workspaceApi.createState();
-  state = workspaceApi.openTab(state, { id: 'class-jhs-1', level: 'Class', label: 'JHS 1', kind: 'subjects' });
-  state = workspaceApi.openTab(state, { id: 'subject-maths', level: 'Subject', label: 'Mathematics', kind: 'strands' });
-  state = workspaceApi.closeTab(state, 'subject-maths');
-  assert.equal(state.activeTabId, 'class-jhs-1');
-  assert.deepEqual(state.tabs.map(tab => tab.id), ['notes-class-picker', 'class-jhs-1']);
-});
-
-test('the root class-selection tab cannot be closed', () => {
-  const workspaceApi = api();
-  const state = workspaceApi.createState();
-  const next = workspaceApi.closeTab(state, 'notes-class-picker');
-  assert.deepEqual(next.tabs.map(tab => tab.id), ['notes-class-picker']);
-});
-
-test('tab selection ignores unknown ids and preserves the active tab', () => {
-  const workspaceApi = api();
-  const state = workspaceApi.createState();
-  const next = workspaceApi.selectTab(state, 'not-a-real-tab');
-  assert.equal(next.activeTabId, state.activeTabId);
-});
-
-test('workspace renders a semantic tablist and one selected tab panel', () => {
-  const workspaceApi = api();
-  const { root } = makeDom();
-  const state = workspaceApi.createState();
-  workspaceApi.renderWorkspace(root, state, (panel, tab) => {
-    const heading = root.ownerDocument.createElement('h1');
-    heading.textContent = tab.label;
-    panel.appendChild(heading);
+test('back navigation follows the curriculum parent, not the most recently opened page', () => {
+  let state = openClassAndSubject();
+  state = workspace.openPage(state, {
+    id: 'strand-number', level: 'Strand', label: 'Number', kind: 'sub-strands',
+    payload: { strandId: 'number' }
   });
-  const nodes = flatten(root);
-  assert.ok(nodes.some(node => node.attributes.role === 'tablist'));
-  assert.ok(nodes.some(node => node.attributes.role === 'tab' && node.attributes['aria-selected'] === 'true'));
-  assert.ok(nodes.some(node => node.attributes.role === 'tabpanel'));
-  assert.match(nodes.map(node => node.textContent).join(' '), /Classes/i);
+  state = workspace.selectPage(state, 'class-jhs-1');
+  state = workspace.openPage(state, {
+    id: 'class-jhs-2', level: 'Class', label: 'JHS 2', kind: 'subjects',
+    payload: { levelId: 'jhs-2' }
+  });
+  state = workspace.selectPage(state, 'strand-number');
+  state = workspace.goBack(state);
+  assert.equal(state.activePageId, 'subject-mathematics-jhs-1');
 });
 
-test('workspace state sanitisation drops malformed or unsafe tab records', () => {
-  const state = api().createState({
+test('opening an existing page selects it without duplicating or changing its parent', () => {
+  let state = openClassAndSubject();
+  state = workspace.openPage(state, {
+    id: 'strand-number', level: 'Strand', label: 'Number', kind: 'sub-strands'
+  });
+  state = workspace.selectPage(state, 'class-jhs-1');
+  state = workspace.openPage(state, {
+    id: 'strand-number', level: 'Strand', label: 'Number', kind: 'sub-strands'
+  });
+  assert.equal(state.pages.filter(page => page.id === 'strand-number').length, 1);
+  assert.equal(state.pages.find(page => page.id === 'strand-number').parentId, 'subject-mathematics-jhs-1');
+  assert.equal(state.activePageId, 'strand-number');
+});
+
+test('closing the active page returns to its parent and reparents retained descendants safely', () => {
+  let state = openClassAndSubject();
+  state = workspace.openPage(state, {
+    id: 'strand-number', level: 'Strand', label: 'Number', kind: 'sub-strands'
+  });
+  state = workspace.openPage(state, {
+    id: 'topic-place-value', level: 'Topic', label: 'Place Value', kind: 'topic'
+  });
+  state = workspace.closePage(state, 'strand-number');
+  assert.equal(state.activePageId, 'subject-mathematics-jhs-1');
+  assert.equal(state.pages.find(page => page.id === 'topic-place-value').parentId, 'subject-mathematics-jhs-1');
+});
+
+test('the root Classes page cannot be closed', () => {
+  const state = workspace.createState();
+  const next = workspace.closePage(state, 'notes-class-picker');
+  assert.deepEqual(next.pages.map(page => page.id), ['notes-class-picker']);
+});
+
+test('invalid page records are dropped and legacy retained-tab preferences migrate safely', () => {
+  const state = workspace.createState({
     tabs: [
-      { id: 'notes-class-picker', level: 'Library', label: 'Notes', kind: 'class-picker' },
+      { id: 'notes-class-picker', level: 'Library', label: 'Classes', kind: 'class-picker' },
+      { id: 'class-jhs-1', level: 'Class', label: 'JHS 1', kind: 'subjects' },
       { id: '../unsafe', level: 'Lesson', label: 'Bad', kind: 'lesson' },
       { id: 'broken', label: '', kind: 'lesson' }
     ],
-    activeTabId: '../unsafe'
+    activeTabId: 'class-jhs-1'
   });
-  assert.deepEqual(state.tabs.map(tab => tab.id), ['notes-class-picker']);
-  assert.equal(state.activeTabId, 'notes-class-picker');
+  assert.deepEqual(state.pages.map(page => page.id), ['notes-class-picker', 'class-jhs-1']);
+  assert.equal(state.pages[1].parentId, 'notes-class-picker');
+  assert.equal(state.activePageId, 'class-jhs-1');
 });
 
-test('reopening an existing solution tab refreshes its saved attempt without duplicating it', () => {
-  const workspaceApi = api();
-  let state = workspaceApi.createState();
-  state = workspaceApi.openTab(state, {
-    id: 'solution-quick-check', level: 'Solution', label: 'Solution',
-    kind: 'solution', payload: { selectedOptionId: 'a' }
+test('workspace renders responsive page navigation rather than a tab interface', () => {
+  const { root } = makeDom();
+  const state = openClassAndSubject();
+  workspace.renderWorkspace(root, state, (panel, page) => {
+    const heading = root.ownerDocument.createElement('h1');
+    heading.textContent = page.label;
+    panel.appendChild(heading);
   });
-  state = workspaceApi.openTab(state, {
-    id: 'solution-quick-check', level: 'Solution', label: 'Solution',
-    kind: 'solution', payload: { selectedOptionId: 'b' }
+
+  const nodes = flatten(root);
+  assert.ok(byClass(root, 'notes-workspace-sidebar').length === 1);
+  assert.ok(byClass(root, 'notes-workspace-topbar').length === 1);
+  assert.ok(byClass(root, 'notes-workspace-breadcrumbs').length === 1);
+  assert.ok(byClass(root, 'notes-workspace-panel').length === 1);
+  assert.ok(nodes.some(node => node.tagName === 'NAV' &&
+    node.getAttribute('aria-label') === 'Curriculum navigation'));
+  assert.ok(nodes.some(node => node.tagName === 'NAV' &&
+    node.getAttribute('aria-label') === 'Breadcrumb'));
+  assert.equal(nodes.filter(node => node.getAttribute('role') === 'tab').length, 0);
+  assert.equal(nodes.filter(node => node.getAttribute('role') === 'tablist').length, 0);
+  assert.ok(nodes.some(node => node.getAttribute('aria-current') === 'page' &&
+    node.textContent.includes('Mathematics')));
+});
+
+test('mobile Open pages control reveals an accessible dialog and Escape closes it', () => {
+  const { root } = makeDom();
+  workspace.renderWorkspace(root, openClassAndSubject(), (panel, page) => {
+    panel.textContent = page.label;
   });
-  assert.equal(state.tabs.length, 2);
-  assert.equal(state.tabs[1].payload.selectedOptionId, 'b');
-  assert.equal(state.activeTabId, 'solution-quick-check');
+  const trigger = byClass(root, 'notes-workspace-pages-trigger')[0];
+  const dialog = byClass(root, 'notes-workspace-open-pages')[0];
+  assert.ok(trigger);
+  assert.ok(dialog);
+  assert.equal(dialog.hidden, true);
+  trigger.click();
+  assert.equal(dialog.hidden, false);
+  assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+  assert.equal(dialog.getAttribute('role'), 'dialog');
+  assert.ok(byClass(dialog, 'notes-workspace-open-page').length >= 3);
+  dialog.listeners.keydown({ key: 'Escape', preventDefault() {} });
+  assert.equal(dialog.hidden, true);
+  assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+});
+
+test('selecting a breadcrumb invokes page navigation for its ancestor', () => {
+  const { root } = makeDom();
+  const selected = [];
+  workspace.renderWorkspace(root, openClassAndSubject(), (panel, page) => {
+    panel.textContent = page.label;
+  }, { onSelect: pageId => selected.push(pageId) });
+  const links = byClass(root, 'notes-workspace-breadcrumb-link');
+  const classLink = links.find(node => node.textContent === 'JHS 1');
+  assert.ok(classLink);
+  classLink.click();
+  assert.deepEqual(selected, ['class-jhs-1']);
 });
 
 test('only JHS 1 Mathematics is returned as a completed visible subject', () => {
@@ -161,55 +213,40 @@ test('only JHS 1 Mathematics is returned as a completed visible subject', () => 
     { id: 'integrated-science' },
     { id: 'ict' }
   ];
-  assert.deepEqual(api().visibleSubjects(subjects, 'jhs-1'), [{ id: 'mathematics' }]);
-  assert.deepEqual(api().visibleSubjects(subjects, 'jhs-2'), []);
+  assert.deepEqual(workspace.visibleSubjects(subjects, 'jhs-1'), [{ id: 'mathematics' }]);
+  assert.deepEqual(workspace.visibleSubjects(subjects, 'jhs-2'), []);
 });
 
-test('every open tab controls an existing hidden or active tab panel', () => {
-  const workspaceApi = api();
-  const { root } = makeDom();
-  let state = workspaceApi.createState();
-  state = workspaceApi.openTab(state, {
-    id: 'class-jhs-1', level: 'Class', label: 'JHS 1',
-    kind: 'subjects', payload: { levelId: 'jhs-1' }
-  });
-  workspaceApi.renderWorkspace(root, state, (panel, tab) => {
-    panel.textContent = tab.label;
-  });
-  const nodes = flatten(root);
-  const ids = new Set(nodes.map(node => node.id).filter(Boolean));
-  const tabs = nodes.filter(node => node.attributes.role === 'tab');
-  assert.equal(tabs.length, 2);
-  tabs.forEach(tab => assert.ok(ids.has(tab.attributes['aria-controls'])));
-  assert.ok(nodes.some(node => node.attributes.role === 'tabpanel' && node.hidden === true));
-});
-
-test('workspace tabs persist through the Notes preference adapter without touching reader progress', () => {
-  const workspaceApi = api();
+test('workspace preferences preserve recently opened pages without touching reader progress', () => {
   const stored = new Map();
   const storage = {
     readPreference(key, fallback) { return stored.has(key) ? stored.get(key) : fallback; },
     writePreference(key, value) { stored.set(key, value); return { saved: true }; }
   };
   const first = makeDom();
-  const controller = workspaceApi.mount(first.root, {
+  const controller = workspace.mount(first.root, {
     storage,
-    renderPage(panel, tab) { panel.textContent = tab.label; }
+    renderPage(panel, page) { panel.textContent = page.label; }
   });
-  controller.openTab({
-    id: 'subject-mathematics-jhs-1',
-    level: 'Subject',
-    label: 'Mathematics',
-    kind: 'strands',
-    payload: { levelId: 'jhs-1', subjectId: 'mathematics' }
+  controller.openPage({
+    id: 'class-jhs-1', level: 'Class', label: 'JHS 1', kind: 'subjects',
+    payload: { levelId: 'jhs-1' }
   });
-  assert.equal(stored.get('workspace-tabs').activeTabId, 'subject-mathematics-jhs-1');
+  controller.openPage({
+    id: 'subject-mathematics-jhs-1', level: 'Subject', label: 'Mathematics',
+    kind: 'strands', payload: { levelId: 'jhs-1', subjectId: 'mathematics' }
+  });
+  assert.equal(stored.get('workspace-tabs').activePageId, 'subject-mathematics-jhs-1');
   assert.equal(stored.has('reader.positions'), false);
+
   const second = makeDom();
-  const restored = workspaceApi.mount(second.root, {
+  const restored = workspace.mount(second.root, {
     storage,
-    renderPage(panel, tab) { panel.textContent = tab.label; }
+    renderPage(panel, page) { panel.textContent = page.label; }
   });
-  assert.equal(restored.getState().activeTabId, 'subject-mathematics-jhs-1');
-  assert.equal(restored.getState().tabs.length, 2);
+  assert.equal(restored.getState().activePageId, 'subject-mathematics-jhs-1');
+  assert.equal(restored.getState().pages.length, 3);
+  assert.deepEqual(workspace.getPath(restored.getState()).map(page => page.label), [
+    'Classes', 'JHS 1', 'Mathematics'
+  ]);
 });
