@@ -1633,6 +1633,43 @@
   min-width: 0;
 }
 .notes-workspace-topbar-actions { position: relative; }
+.notes-atlas-location {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.notes-atlas-location-parent {
+  grid-column: 1 / -1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 850;
+  letter-spacing: .1em;
+  line-height: 1.25;
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notes-atlas-location-level {
+  grid-column: 2;
+  grid-row: 2;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+.notes-atlas-location-current {
+  grid-column: 1;
+  grid-row: 2;
+}
 .notes-workspace-current-label {
   display: block;
   min-width: 0;
@@ -2058,6 +2095,7 @@
   }
   .notes-workspace-breadcrumbs { display: block; min-width: 0; overflow: hidden; }
   .notes-workspace-current-label { display: none; }
+  .notes-atlas-location { display: none; }
   .notes-workspace-open-pages:not([hidden]) {
     position: absolute;
     inset: auto 0 auto auto;
