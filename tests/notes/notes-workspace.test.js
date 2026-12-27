@@ -486,3 +486,14 @@ test('Open pages orders recent destinations by last visit rather than original i
     'recent-visit-topic-2'
   ]);
 });
+
+test('Mathematics Atlas reader uses a focused editorial measure and safe-area-aware controls', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const css = fs.readFileSync(path.join(__dirname, '../../css/notes.css'), 'utf8');
+  assert.match(css, /\.notes-reader-page\s*\{[^}]*max-width:\s*880px/s);
+  assert.match(css, /\.notes-reader-body\s*\{[^}]*max-width:\s*74ch/s);
+  assert.match(css, /\.notes-reader-topbar\s*\{[^}]*top:\s*env\(safe-area-inset-top,\s*0px\)/s);
+  assert.match(css, /\.notes-workspace-topbar\s*\{[^}]*padding-top:\s*max\(9px,\s*env\(safe-area-inset-top,\s*0px\)\)/s);
+  assert.match(css, /\.notes-workspace-card-open:focus-visible/);
+});
