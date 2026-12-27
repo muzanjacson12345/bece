@@ -1108,7 +1108,7 @@ function renderNotesWorkspacePage(panel, tab, nav) {
 
   if (tab.kind === 'class-picker') {
     addHeading('NOTES LIBRARY', 'Choose your class',
-      'Start with your class. Your subjects and lessons will open in their own tabs.');
+      'Start with your class. Your pages stay available in Open pages as you explore.');
     [
       { id: 'jhs-1', label: 'JHS 1', sub: 'Basic 7 · Mathematics is ready to explore', status: 'Available', kind: 'available' },
       { id: 'jhs-2', label: 'JHS 2', sub: 'Basic 8 · Subject content is being prepared', status: 'In preparation', kind: 'preparing' },
@@ -1173,7 +1173,7 @@ function renderNotesWorkspacePage(panel, tab, nav) {
     const strand = curriculum?.strands?.find(item => item.id === payload.strandId);
     if (!strand) { unavailable('This curriculum strand could not be found.'); return; }
     addHeading('JHS 1 · MATHEMATICS · STRAND',
-      strand.title, 'Choose a topic. Each topic opens in its own tab.');
+      strand.title, 'Choose a topic. Your curriculum path stays visible as you explore.');
     (strand.subStrands || []).forEach((subStrand, index) => {
       const hasDraft = !!(subStrand.draftPreview && subStrand.draftPreview.lessonId);
       createNotesWorkspaceCard(panel, {
@@ -1267,7 +1267,7 @@ function renderNotesWorkspacePage(panel, tab, nav) {
     outcomes.appendChild(list);
     panel.appendChild(outcomes);
     createNotesWorkspaceHeading(panel, 'LESSON CONTENT',
-      'Choose a part', 'Each part opens in a new tab. You can return to this overview whenever you need.');
+      'Choose a part', 'Open a part when you are ready. Use Back or Open pages to revisit the lesson overview.');
     currentLesson.parts.forEach((part, index) => createNotesWorkspaceCard(panel, {
       eyebrow: 'PART 0' + (index + 1),
       title: part.title,
@@ -1292,7 +1292,7 @@ function renderNotesWorkspacePage(panel, tab, nav) {
       return;
     }
     addHeading('LESSON · PART', part.title,
-      'Choose one section at a time. Each section opens in its own tab.');
+      'Choose a section to focus on. Use Back or Open pages to return to your learning path.');
     part.sections.forEach((section, index) => createNotesWorkspaceCard(panel, {
       eyebrow: 'SECTION 0' + (index + 1),
       title: section.title,
@@ -1327,7 +1327,7 @@ function renderNotesWorkspacePage(panel, tab, nav) {
     );
     if (activityBlocks.length) {
       createNotesWorkspaceHeading(panel, 'INTERACTIVE LEARNING',
-        'Try an activity', 'Activities open separately so the explanation stays easy to follow.');
+        'Try an activity', 'Activities open as focused learning pages so the explanation stays easy to follow.');
       activityBlocks.forEach((block, index) => createNotesWorkspaceCard(panel, {
         eyebrow: 'ACTIVITY 0' + (index + 1),
         title: block.type === 'quick-check' ? 'Quick check' :
