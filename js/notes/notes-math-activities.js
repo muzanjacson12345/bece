@@ -191,6 +191,7 @@
       { id: 'flat', name: 'Flat', value: '10,000,000', relation: '10 flats make 1 large block.', equation: '10 × 10,000,000 = 100,000,000' },
       { id: 'block', name: 'Large block', value: '100,000,000', relation: '10 large blocks make one billion.', equation: '10 × 100,000,000 = 1,000,000,000' }
     ];
+    const unitRowNodes = new Map();
     const unitDetail = element(documentRef, 'p', 'notes-math-builder-unit-detail',
       'Select a piece to explore the next exchange.');
     unitDetail.setAttribute('data-builder-unit-detail', 'true');
@@ -200,9 +201,7 @@
     function selectUnit(unitId) {
       const selected = unitRows.find(unit => unit.id === unitId) || unitRows[0];
       unitRows.forEach(unit => {
-        const row = ladder.querySelector
-          ? ladder.querySelector('[data-builder-unit="' + unit.id + '"]')
-          : null;
+        const row = unitRowNodes.get(unit.id);
         if (row) row.setAttribute('aria-pressed', String(unit.id === selected.id));
       });
       unitDetail.textContent = selected.relation;
@@ -219,6 +218,7 @@
         element(documentRef, 'span', 'notes-math-builder-ladder-relation', unit.id === 'cube' ? 'smallest piece' : unit.relation)
       );
       row.addEventListener('click', () => selectUnit(unit.id));
+      unitRowNodes.set(unit.id, row);
       ladder.appendChild(row);
     });
     group.append(ladder, unitDetail, unitEquation);
