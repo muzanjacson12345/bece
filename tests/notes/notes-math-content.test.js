@@ -137,3 +137,17 @@ test('the first lesson is paced for a substantial guided lesson rather than an 1
   assert.ok(lesson.parts[0].sections.length >= 6);
   assert.match(lesson.summary, /multi-base block values/i);
 });
+
+
+test('every Mathematics lesson section begins with its own meaningful mathematical diagram', () => {
+  const lesson = requireMathContent().getLessonById('math-jhs1-place-value-large-numbers');
+  const sections = lesson.parts.flatMap(part => part.sections);
+  const diagrams = sections.map(section => section.blocks[0]);
+  assert.ok(sections.length >= 8);
+  assert.ok(diagrams.every(block => block && block.type === 'diagram'));
+  assert.equal(new Set(diagrams.map(block => block.variant)).size, sections.length);
+  assert.ok(diagrams.every(block =>
+    typeof block.title === 'string' && block.title.length > 5 &&
+    typeof block.description === 'string' && block.description.length > 20
+  ));
+});
