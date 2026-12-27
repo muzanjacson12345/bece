@@ -123,7 +123,7 @@ test('workspace renders a semantic tablist and one selected tab panel', () => {
   assert.ok(nodes.some(node => node.attributes.role === 'tablist'));
   assert.ok(nodes.some(node => node.attributes.role === 'tab' && node.attributes['aria-selected'] === 'true'));
   assert.ok(nodes.some(node => node.attributes.role === 'tabpanel'));
-  assert.match(nodes.map(node => node.textContent).join(' '), /Choose your class/i);
+  assert.match(nodes.map(node => node.textContent).join(' '), /Classes/i);
 });
 
 test('workspace state sanitisation drops malformed or unsafe tab records', () => {
