@@ -374,3 +374,15 @@ test('Mathematics Atlas resolves distinct strand identities from canonical curri
   assert.equal(new Set(visuals.map(item => item.label)).size, 4);
   assert.equal(workspace.getStrandVisual('unknown-strand').illustration, 'neutral');
 });
+
+test('mobile workspace location identifies both the parent and current curriculum level', () => {
+  const { root } = makeDom();
+  workspace.renderWorkspace(root, openClassAndSubject(), (panel, page) => {
+    panel.textContent = page.label;
+  });
+  const location = byClass(root, 'notes-atlas-location')[0];
+  assert.ok(location);
+  assert.ok(byClass(location, 'notes-atlas-location-parent').some(node => node.textContent === 'JHS 1'));
+  assert.ok(byClass(location, 'notes-atlas-location-current').some(node => node.textContent === 'Mathematics'));
+  assert.ok(byClass(location, 'notes-atlas-location-level').some(node => node.textContent === 'Subject'));
+});
