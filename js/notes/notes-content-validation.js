@@ -218,7 +218,8 @@
       table: ['id', 'type', 'headers', 'rows'],
       math: ['id', 'type', 'mathml', 'textAlternative'],
       'place-value-explorer': ['id', 'type', 'number', 'label'],
-      'quick-check': ['id', 'type', 'prompt', 'options', 'correctOptionId', 'explanation']
+      'quick-check': ['id', 'type', 'prompt', 'options', 'correctOptionId', 'explanation'],
+      'multi-base-block-builder': ['id', 'type', 'unitValue', 'maxBlocks', 'label', 'initialBlocks']
     };
     const allowed = shapes[block.type];
     if (!allowed) {
@@ -301,6 +302,23 @@
         })) state.textLength += block.number.length;
         if (checkString(block.label, path + '.label', errors, { max: 240 })) state.textLength += block.label.length;
         break;
+      case 'multi-base-block-builder': {
+        if (!Number.isSafeInteger(block.unitValue) || block.unitValue < 1 || block.unitValue > 1000000000) {
+          addError(errors, path + '.unitValue', 'Block unit value must be a positive safe integer no greater than one billion.');
+        }
+        if (!Number.isInteger(block.maxBlocks) || block.maxBlocks < 1 || block.maxBlocks > 20) {
+          addError(errors, path + '.maxBlocks', 'Block count must be an integer from 1 to 20.');
+        }
+        if (block.initialBlocks !== undefined &&
+            (!Number.isInteger(block.initialBlocks) || block.initialBlocks < 0 ||
+             !Number.isInteger(block.maxBlocks) || block.initialBlocks > block.maxBlocks)) {
+          addError(errors, path + '.initialBlocks', 'Initial blocks must be between zero and the maximum block count.');
+        }
+        if (block.label !== undefined && checkString(block.label, path + '.label', errors, { max: 240 })) {
+          state.textLength += block.label.length;
+        }
+        break;
+      }
       case 'quick-check': {
         if (checkString(block.prompt, path + '.prompt', errors)) state.textLength += block.prompt.length;
         if (checkString(block.explanation, path + '.explanation', errors)) state.textLength += block.explanation.length;
