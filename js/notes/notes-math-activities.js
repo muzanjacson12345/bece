@@ -87,7 +87,7 @@
     return group;
   }
 
-  function renderQuickCheck(documentRef, config = {}) {
+  function renderQuickCheck(documentRef, config = {}, callbacks = {}) {
     if (!documentRef || typeof documentRef.createElement !== 'function') return null;
     const options = config && config.options;
     const optionIds = new Set();
@@ -140,28 +140,124 @@
         feedback.textContent = 'Choose an answer before checking.';
         return;
       }
+      if (submitted) return;
       submitted = true;
+      const selectedOption = options.find(option => option.id === selectedId);
+      const correctOption = options.find(option => option.id === config.correctOptionId);
       const correct = selectedId === config.correctOptionId;
-      feedback.textContent = (correct ? 'Correct. ' : 'Not quite. ') + config.explanation;
-      const retry = element(documentRef, 'button', 'notes-math-quick-check-retry', 'Try again');
-      retry.type = 'button';
-      retry.setAttribute('data-quiz-action', 'retry');
-      retry.addEventListener('click', () => {
-        selectedId = null;
-        submitted = false;
-        optionButtons.forEach(item => item.setAttribute('aria-pressed', 'false'));
-        feedback.textContent = 'Choose an answer, then check it.';
-        actions.replaceChildren(submit);
-      });
-      actions.appendChild(retry);
+      feedback.textContent = 'Your attempt is ready. Opening the worked solution.';
+      if (typeof callbacks.onRevealSolution === 'function') {
+        callbacks.onRevealSolution({
+          blockId: typeof config.id === 'string' ? config.id : '',
+          prompt: config.prompt,
+          options: options.map(option => ({ id: option.id, text: option.text })),
+          selectedOptionId: selectedId,
+          selectedOptionText: selectedOption ? selectedOption.text : '',
+          correctOptionId: config.correctOptionId,
+          correctOptionText: correctOption ? correctOption.text : '',
+          correct,
+          explanation: config.explanation,
+          visual: config.solutionVisual || null
+        });
+      } else {
+        feedback.textContent = 'Your attempt has been checked. The worked solution is not available in this view.';
+      }
     });
     actions.appendChild(submit);
     fieldset.append(optionList, feedback, actions);
     return fieldset;
   }
 
+  function renderMultiBaseBlockBuilder(documentRef, config = {}) {
+    if (!documentRef || typeof documentRef.createElement !== 'function') return null;
+    const unitValue = Number(config.unitValue);
+    const maxBlocks = Number(config.maxBlocks);
+    if (!Number.isSafeInteger(unitValue) || unitValue < 1 || unitValue > 1000000000 ||
+        !Number.isInteger(maxBlocks) || maxBlocks < 1 || maxBlocks > 20) {
+      return unavailable(documentRef, 'This block model is unavailable because its values are invalid.');
+    }
+
+    const group = element(documentRef, 'section', 'notes-math-multi-base-builder');
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', 'Interactive multi-base block model');
+    group.appendChild(element(documentRef, 'p', 'notes-math-builder-label',
+      config.label || 'Build a large number using multi-base blocks.'));
+    group.appendChild(element(documentRef, 'p', 'notes-math-builder-unit',
+      'Each large block represents ' + formatInteger(unitValue) + '.'));
+
+    const blocks = element(documentRef, 'div', 'notes-math-builder-blocks');
+    blocks.setAttribute('aria-label', 'Your large blocks');
+    const tiles = [];
+    for (let index = 0; index < maxBlocks; index += 1) {
+      const tile = element(documentRef, 'div', 'notes-math-builder-block');
+      tile.setAttribute('data-builder-block', String(index + 1));
+      tile.setAttribute('data-selected', 'false');
+      tile.appendChild(element(documentRef, 'span', 'notes-math-builder-block-mark', '▦'));
+      tile.appendChild(element(documentRef, 'span', 'notes-math-builder-block-value', '100M'));
+      tiles.push(tile);
+      blocks.appendChild(tile);
+    }
+
+    let count = Number.isInteger(config.initialBlocks)
+      ? Math.max(0, Math.min(maxBlocks, config.initialBlocks))
+      : 0;
+    const total = element(documentRef, 'output', 'notes-math-builder-total', '0');
+    total.setAttribute('data-builder-total', 'true');
+    total.setAttribute('aria-live', 'polite');
+    const status = element(documentRef, 'p', 'notes-math-builder-status',
+      'Add blocks one at a time and watch the total grow.');
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    status.setAttribute('aria-atomic', 'true');
+
+    function update() {
+      const amount = count * unitValue;
+      total.textContent = formatInteger(amount);
+      tiles.forEach((tile, index) => {
+        const selected = index < count;
+        tile.setAttribute('data-selected', String(selected));
+        tile.setAttribute('aria-hidden', 'true');
+      });
+      if (amount < 1000000000) {
+        status.textContent = 'You have ' + formatInteger(amount) +
+          '. Keep adding blocks to reach one billion.';
+      } else if (amount === 1000000000) {
+        status.textContent = 'You have built exactly one billion: ten blocks of one hundred million.';
+      } else {
+        status.textContent = 'You have more than one billion by ' +
+          formatInteger(amount - 1000000000) + '. Your model contains ' +
+          count + ' large blocks.';
+      }
+      add.disabled = count >= maxBlocks;
+      remove.disabled = count <= 0;
+    }
+
+    const controls = element(documentRef, 'div', 'notes-math-builder-controls');
+    const remove = element(documentRef, 'button', 'notes-math-builder-remove', 'Remove one');
+    remove.type = 'button';
+    remove.setAttribute('data-builder-action', 'remove');
+    remove.addEventListener('click', () => {
+      count = Math.max(0, count - 1);
+      update();
+    });
+    const add = element(documentRef, 'button', 'notes-math-builder-add', 'Add one block');
+    add.type = 'button';
+    add.setAttribute('data-builder-action', 'add');
+    add.addEventListener('click', () => {
+      count = Math.min(maxBlocks, count + 1);
+      update();
+    });
+    controls.append(remove, add);
+
+    const totalLabel = element(documentRef, 'p', 'notes-math-builder-total-label', 'Total value');
+    group.append(totalLabel, total, blocks, controls, status);
+    update();
+    return group;
+  }
+
   return Object.freeze({
     renderPlaceValueExplorer,
-    renderQuickCheck
+    renderQuickCheck,
+    renderMultiBaseBlockBuilder
   });
 });
