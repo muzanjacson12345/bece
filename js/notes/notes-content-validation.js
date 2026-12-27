@@ -397,8 +397,8 @@
       checkString(lesson.priorKnowledge, 'priorKnowledge', errors, { min: 20, max: 1000 });
     }
     if (lesson.estimatedMinutes !== undefined &&
-        (!Number.isInteger(lesson.estimatedMinutes) || lesson.estimatedMinutes < 1 || lesson.estimatedMinutes > 60)) {
-      addError(errors, 'estimatedMinutes', 'Estimated reading time must be an integer from 1 to 60 minutes.');
+        (!Number.isInteger(lesson.estimatedMinutes) || lesson.estimatedMinutes < 1 || lesson.estimatedMinutes > 180)) {
+      addError(errors, 'estimatedMinutes', 'Estimated lesson time must be an integer from 1 to 180 minutes.');
     }
 
     validateCurriculumReferences(lesson.curriculumReferences, errors);
