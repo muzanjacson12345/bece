@@ -183,7 +183,7 @@
       : globalActivities && globalActivities[adapterKey];
     if (typeof adapter !== 'function') return errorNotice(documentRef);
     try {
-      const activity = adapter(documentRef, block);
+      const activity = adapter(documentRef, block, options);
       if (!activity || typeof activity !== 'object' || typeof activity.nodeType !== 'number') {
         return errorNotice(documentRef);
       }
@@ -220,6 +220,8 @@
           return renderMath(documentRef, block);
         case 'place-value-explorer':
           return renderActivity(documentRef, block, options, 'Place Value Explorer', 'renderPlaceValueExplorer');
+        case 'multi-base-block-builder':
+          return renderActivity(documentRef, block, options, 'Multi-base Block Builder', 'renderMultiBaseBlockBuilder');
         case 'quick-check':
           return renderActivity(documentRef, block, options, 'Quick Check', 'renderQuickCheck');
         default:
