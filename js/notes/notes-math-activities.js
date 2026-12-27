@@ -187,7 +187,7 @@
     const ladder = element(documentRef, 'div', 'notes-math-builder-ladder');
     const unitRows = [
       { id: 'cube', name: 'Cube', value: '100,000', relation: '10 cubes make 1 rod.', equation: '10 × 100,000 = 1,000,000' },
-      { id: 'rod', name: 'Rod', value: '1,000,000', relation: '10 rods make 1 flat.', equation: '10 × 1,000,000 = 10,000,000' },
+      { id: 'rod', name: 'Rod', value: '1,000,000', relation: '10 rods make one flat.', equation: '10 × 1,000,000 = 10,000,000' },
       { id: 'flat', name: 'Flat', value: '10,000,000', relation: '10 flats make 1 large block.', equation: '10 × 10,000,000 = 100,000,000' },
       { id: 'block', name: 'Large block', value: '100,000,000', relation: '10 large blocks make one billion.', equation: '10 × 100,000,000 = 1,000,000,000' }
     ];
