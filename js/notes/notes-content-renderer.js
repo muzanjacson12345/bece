@@ -122,15 +122,19 @@
     }
 
     const figure = element(documentRef, 'figure', 'notes-content-diagram');
+    const safeDiagramId = String(block.id || 'visual').replace(/[^A-Za-z0-9_-]/g, '-');
+    const titleId = 'notes-' + safeDiagramId + '-title';
+    const descriptionId = 'notes-' + safeDiagramId + '-description';
     const svg = svgNode(documentRef, 'svg', {
       viewBox: '0 0 640 220',
       role: 'img',
+      'aria-labelledby': titleId + ' ' + descriptionId,
       'aria-label': block.title + '. ' + block.description,
       focusable: 'false',
       preserveAspectRatio: 'xMidYMid meet'
     });
-    svg.appendChild(svgNode(documentRef, 'title', {}, block.title));
-    svg.appendChild(svgNode(documentRef, 'desc', {}, block.description));
+    svg.appendChild(svgNode(documentRef, 'title', { id: titleId }, block.title));
+    svg.appendChild(svgNode(documentRef, 'desc', { id: descriptionId }, block.description));
 
     const addText = (x, y, text, className = 'notes-diagram-label', anchor = 'middle') => {
       svg.appendChild(svgNode(documentRef, 'text', {
@@ -155,7 +159,7 @@
     const addPill = (x, y, width, label, value) => {
       addRect(x, y, width, 72, 'notes-diagram-panel', 12);
       addText(x + width / 2, y + 26, label, 'notes-diagram-kicker');
-      addText(x + width / 2, y + 51, value, 'notes-diagram-value');
+      addText(x + width / 2, y + 51, value, value.length > 10 ? 'notes-diagram-compact-value' : 'notes-diagram-value');
     };
 
     switch (block.variant) {
@@ -222,8 +226,8 @@
           const x = 448 + i * 54;
           addRect(x, 67, 42, 42, 'notes-diagram-block');
         }
-        addText(520, 137, '3 more = 300,000,000', 'notes-diagram-kicker');
-        addText(320, 196, 'Total: 13 blocks = 1,300,000,000', 'notes-diagram-result');
+        addText(520, 137, '2 more = 200,000,000', 'notes-diagram-kicker');
+        addText(320, 196, 'Total: 12 blocks = 1,200,000,000', 'notes-diagram-result');
         break;
       }
       case 'labelled-blocks': {
