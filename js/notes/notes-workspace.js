@@ -190,6 +190,91 @@
     };
   }
 
+  const STRAND_VISUALS = Object.freeze({
+    number: Object.freeze({
+      label: 'Number models',
+      accent: 'number',
+      illustration: 'place-value',
+      description: 'Place-value columns and a number line'
+    }),
+    algebra: Object.freeze({
+      label: 'Algebra models',
+      accent: 'algebra',
+      illustration: 'equation-balance',
+      description: 'A balanced equation with equal sides'
+    }),
+    'geometry-and-measurement': Object.freeze({
+      label: 'Geometry models',
+      accent: 'geometry',
+      illustration: 'geometry-grid',
+      description: 'A measured shape on a coordinate grid'
+    }),
+    'handling-data': Object.freeze({
+      label: 'Data models',
+      accent: 'data',
+      illustration: 'data-distribution',
+      description: 'A chart showing a data distribution'
+    })
+  });
+
+  function getStrandVisual(strandId) {
+    return STRAND_VISUALS[strandId] || Object.freeze({
+      label: 'Mathematics',
+      accent: 'neutral',
+      illustration: 'neutral',
+      description: 'Mathematics curriculum area'
+    });
+  }
+
+  function renderStrandVisual(documentRef, strandId) {
+    if (!documentRef || typeof documentRef.createElementNS !== 'function') return null;
+    const visual = getStrandVisual(strandId);
+    const svg = documentRef.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 120 88');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', visual.description);
+    svg.setAttribute('focusable', 'false');
+    const title = documentRef.createElementNS('http://www.w3.org/2000/svg', 'title');
+    title.textContent = visual.description;
+    svg.appendChild(title);
+
+    function shape(tag, attributes) {
+      const node = documentRef.createElementNS('http://www.w3.org/2000/svg', tag);
+      Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, String(value)));
+      svg.appendChild(node);
+      return node;
+    }
+
+    if (visual.illustration === 'place-value') {
+      [0, 1, 2].forEach((column, index) => {
+        const height = [22, 38, 56][index];
+        shape('rect', { x: 13 + column * 22, y: 70 - height, width: 15, height, rx: 3, 'data-fill': index === 2 ? 'soft' : 'surface', 'data-ink': 'primary', 'stroke-width': 2 });
+      });
+      shape('path', { d: 'M 10 73 H 82 M 10 78 H 82', 'data-ink': 'secondary', 'stroke-width': 1.5, fill: 'none', 'stroke-linecap': 'round' });
+      shape('path', { d: 'M 91 65 V 22 M 86 27 L 91 22 L 96 27', 'data-ink': 'primary', 'stroke-width': 2, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    } else if (visual.illustration === 'equation-balance') {
+      shape('path', { d: 'M 60 17 V 68 M 39 69 H 81 M 60 20 L 27 29 M 60 20 L 93 29 M 18 30 H 36 M 84 30 H 102 M 27 30 L 17 53 H 37 Z M 93 30 L 83 53 H 103 Z', 'data-ink': 'primary', 'stroke-width': 2.5, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+      shape('circle', { cx: 60, cy: 17, r: 4, 'data-fill': 'soft', 'data-ink': 'primary', 'stroke-width': 2 });
+    } else if (visual.illustration === 'geometry-grid') {
+      for (let i = 0; i < 5; i += 1) {
+        shape('path', { d: 'M ' + (17 + i * 18) + ' 12 V 76 M 12 ' + (17 + i * 14) + ' H 94', 'data-ink': 'secondary', 'stroke-width': 1, fill: 'none', opacity: .55 });
+      }
+      shape('path', { d: 'M 27 63 L 48 21 L 83 63 Z', 'data-ink': 'primary', 'data-fill': 'soft', 'stroke-width': 2.5, 'stroke-linejoin': 'round' });
+      shape('path', { d: 'M 48 21 V 63 H 83', 'data-ink': 'primary', 'stroke-width': 1.5, fill: 'none', 'stroke-dasharray': '3 3' });
+    } else if (visual.illustration === 'data-distribution') {
+      shape('path', { d: 'M 15 72 H 105 M 15 72 V 14', 'data-ink': 'secondary', 'stroke-width': 2, fill: 'none', 'stroke-linecap': 'round' });
+      [18, 31, 47, 64, 77, 91].forEach((x, i) => {
+        const heights = [13, 25, 42, 51, 33, 18];
+        shape('rect', { x, y: 72 - heights[i], width: 9, height: heights[i], rx: 2, 'data-fill': i === 3 ? 'soft' : 'surface', 'data-ink': 'primary', 'stroke-width': 1.8 });
+      });
+      shape('path', { d: 'M 18 49 Q 53 3 96 50', 'data-ink': 'primary', 'stroke-width': 1.8, fill: 'none', 'stroke-dasharray': '3 3' });
+    } else {
+      shape('circle', { cx: 60, cy: 44, r: 27, 'data-fill': 'soft', 'data-ink': 'primary', 'stroke-width': 2 });
+      shape('path', { d: 'M 45 44 H 75 M 60 29 V 59', 'data-ink': 'primary', 'stroke-width': 2.5, fill: 'none', 'stroke-linecap': 'round' });
+    }
+    return svg;
+  }
+
   function visibleSubjects(subjects, levelId) {
     if (levelId !== 'jhs-1' || !Array.isArray(subjects)) return [];
     return subjects.filter(subject => isRecord(subject) && subject.id === 'mathematics');
@@ -649,6 +734,8 @@
     closePage,
     goBack,
     visibleSubjects,
+    getStrandVisual,
+    renderStrandVisual,
     renderWorkspace,
     mount,
     getState,
