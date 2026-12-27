@@ -51,7 +51,7 @@ function flatten(node) {
 }
 
 function byClass(root, className) {
-  return flatten(root).filter(node => node.className === className);
+  return flatten(root).filter(node => String(node.className || '').split(/\s+/).includes(className));
 }
 
 function openClassAndSubject() {
@@ -116,7 +116,7 @@ test('opening an existing page selects it without duplicating or changing its pa
   assert.equal(state.activePageId, 'strand-number');
 });
 
-test('closing the active page returns to its parent and reparents retained descendants safely', () => {
+test('closing an ancestor keeps the active descendant and reparents it safely', () => {
   let state = openClassAndSubject();
   state = workspace.openPage(state, {
     id: 'strand-number', level: 'Strand', label: 'Number', kind: 'sub-strands'
@@ -125,7 +125,7 @@ test('closing the active page returns to its parent and reparents retained desce
     id: 'topic-place-value', level: 'Topic', label: 'Place Value', kind: 'topic'
   });
   state = workspace.closePage(state, 'strand-number');
-  assert.equal(state.activePageId, 'subject-mathematics-jhs-1');
+  assert.equal(state.activePageId, 'topic-place-value');
   assert.equal(state.pages.find(page => page.id === 'topic-place-value').parentId, 'subject-mathematics-jhs-1');
 });
 
