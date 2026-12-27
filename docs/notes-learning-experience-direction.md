@@ -106,6 +106,10 @@ Use Superpowers brainstorming to clarify and review substantial design decisions
 
 The name **“PapaOS”** did not match a connected tool or installed skill in the checked environment. Do not claim to have used it or silently substitute another product; ask the user to clarify the name if it becomes necessary.
 
+## Detailed mathematical animation specification
+
+Before designing a worked-solution reveal or math animation, read [Mathematical Motion & Answer Animation Guidelines](notes-mathematical-animation-guidelines.md). This is the authoritative, user-directed choreography for answer reveals: navigate to a dedicated solution page, animate the numerator relationship, move the original denominator into the missing slot, place the multiplier beside it, combine the calculation into the result, and settle the fully typeset equation. Do not replace this with an inline panel or a simple answer pop-in.
+
 ## Research starting points
 
 These are useful starting points for future assistants; check that links and guidance remain current when doing further research.
