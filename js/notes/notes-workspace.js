@@ -361,8 +361,10 @@
     const header = element(documentRef, 'header', 'notes-workspace-open-pages-header');
     const heading = element(documentRef, 'h2', 'notes-workspace-open-pages-title', 'Open pages');
     heading.id = dialogId + '-title';
+    const focusableControls = [];
     const close = makeButton(documentRef, 'notes-workspace-open-pages-close',
       'Close', () => closeDialog(), { 'aria-label': 'Close open pages' });
+    focusableControls.push(close);
     header.append(heading, close);
     sheet.appendChild(header);
 
@@ -405,6 +407,7 @@
         'aria-expanded': 'false',
         'aria-controls': pathListId
       });
+      focusableControls.push(pathToggle);
       pathToggle.append(
         element(documentRef, 'span', 'notes-workspace-path-toggle-label', 'Earlier in this path'),
         element(documentRef, 'span', 'notes-workspace-path-count', earlierPages.length)
@@ -429,6 +432,7 @@
         );
         button.appendChild(element(documentRef, 'span',
           'notes-workspace-open-page-level', page.level));
+        focusableControls.push(button);
         item.appendChild(button);
         pathList.appendChild(item);
       });
@@ -460,6 +464,7 @@
         });
         button.appendChild(element(documentRef, 'span',
           'notes-workspace-open-page-level', page.level));
+        focusableControls.push(button);
         item.appendChild(button);
         otherList.appendChild(item);
       });
@@ -516,6 +521,27 @@
       if (event.key === 'Escape') {
         if (typeof event.preventDefault === 'function') event.preventDefault();
         closeDialog();
+        return;
+      }
+      if (event.key === 'Tab' && focusableControls.length) {
+        const visibleControls = focusableControls.filter(control => {
+          let current = control;
+          while (current && current !== overlay) {
+            if (current.hidden) return false;
+            current = current.parentNode;
+          }
+          return current === overlay;
+        });
+        if (!visibleControls.length) return;
+        const first = visibleControls[0];
+        const last = visibleControls[visibleControls.length - 1];
+        if (event.shiftKey && event.target === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && event.target === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     });
     return overlay;
