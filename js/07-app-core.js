@@ -896,15 +896,37 @@ function createNotesWorkspaceHeading(panel, eyebrow, title, description) {
 
 function createNotesWorkspaceCard(panel, options) {
   const documentRef = panel.ownerDocument;
-  const card = createNotesWorkspaceElement(documentRef, 'article', 'notes-workspace-card');
-  if (options.eyebrow) card.appendChild(createNotesWorkspaceElement(documentRef, 'p', 'notes-workspace-card-eyebrow', options.eyebrow));
-  card.appendChild(createNotesWorkspaceElement(documentRef, 'h3', 'notes-workspace-card-title', options.title));
-  if (options.description) card.appendChild(createNotesWorkspaceElement(documentRef, 'p', 'notes-workspace-card-description', options.description));
+  const hasAtlasVisual = typeof options.visualId === 'string';
+  const card = createNotesWorkspaceElement(
+    documentRef,
+    'article',
+    'notes-workspace-card' + (hasAtlasVisual ? ' notes-atlas-destination' : '')
+  );
+  if (hasAtlasVisual) {
+    const visual = window.BECE?.NotesWorkspace?.renderStrandVisual?.(documentRef, options.visualId);
+    if (visual) {
+      const visualFrame = createNotesWorkspaceElement(documentRef, 'div', 'notes-atlas-strand-visual');
+      visualFrame.appendChild(visual);
+      card.appendChild(visualFrame);
+    }
+  }
+  const copy = createNotesWorkspaceElement(documentRef, 'div',
+    hasAtlasVisual ? 'notes-atlas-destination-copy' : 'notes-workspace-card-copy');
+  if (options.eyebrow) copy.appendChild(createNotesWorkspaceElement(documentRef, 'p',
+    'notes-workspace-card-eyebrow', options.eyebrow));
+  const title = createNotesWorkspaceElement(documentRef, 'h3',
+    hasAtlasVisual ? 'notes-workspace-card-title notes-atlas-destination-title' : 'notes-workspace-card-title',
+    options.title);
+  copy.appendChild(title);
+  if (options.description) copy.appendChild(createNotesWorkspaceElement(documentRef, 'p',
+    hasAtlasVisual ? 'notes-workspace-card-description notes-atlas-destination-meta' : 'notes-workspace-card-description',
+    options.description));
   if (options.status) {
     const status = createNotesWorkspaceElement(documentRef, 'span', 'notes-workspace-card-status', options.status);
     if (options.statusKind) status.setAttribute('data-status', options.statusKind);
-    card.appendChild(status);
+    copy.appendChild(status);
   }
+  card.appendChild(copy);
   if (typeof options.onOpen === 'function') {
     card.appendChild(createNotesWorkspaceButton(documentRef, options.buttonLabel || 'Open',
       options.onOpen, 'notes-workspace-card-open'));
@@ -1158,6 +1180,7 @@ function renderNotesWorkspacePage(panel, tab, nav) {
     }
     curriculum.strands.forEach((strand, index) => createNotesWorkspaceCard(panel, {
       eyebrow: 'STRAND 0' + (index + 1),
+      visualId: strand.id,
       title: strand.title,
       description: strand.subStrands.length + ' curriculum sub-strands',
       status: index === 0 ? 'First strand' : 'Curriculum map',
