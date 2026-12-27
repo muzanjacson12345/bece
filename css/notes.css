@@ -2126,7 +2126,7 @@
 .notes-atlas-destination {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: clamp(64px, 12vw, 88px) minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   min-width: 0;
@@ -2202,6 +2202,11 @@
 .notes-atlas-strand-visual svg [data-fill="surface"] {
   fill: var(--surface);
 }
+.notes-atlas-destination > .notes-workspace-card-open {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: center;
+}
 .notes-atlas-destination-list {
   display: grid;
   gap: 10px;
@@ -2212,9 +2217,15 @@
 }
 @media (max-width: 380px) {
   .notes-atlas-destination {
+    grid-template-columns: 58px minmax(0, 1fr);
     min-height: 68px;
     padding: 12px;
     gap: 9px;
+  }
+  .notes-atlas-destination > .notes-workspace-card-open {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
   }
   .notes-atlas-strand-visual {
     width: 58px;
