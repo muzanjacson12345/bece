@@ -2278,4 +2278,11 @@
     transform: none;
   }
 }
-
+.notes-workspace-tree-link.is-ancestor {
+  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
+  background: color-mix(in srgb, var(--accent-soft) 58%, transparent);
+  color: var(--ink);
+}
+.notes-workspace-tree-link.is-ancestor .notes-workspace-tree-level {
+  color: var(--accent);
+}
