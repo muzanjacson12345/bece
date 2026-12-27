@@ -185,21 +185,44 @@
     group.appendChild(element(documentRef, 'p', 'notes-math-builder-unit',
       'Each large block represents ' + formatInteger(unitValue) + '.'));
     const ladder = element(documentRef, 'div', 'notes-math-builder-ladder');
-    [
-      { name: 'Cube', value: '100,000', relation: 'smallest piece' },
-      { name: 'Rod', value: '1,000,000', relation: '10 cubes' },
-      { name: 'Flat', value: '10,000,000', relation: '10 rods' },
-      { name: 'Large block', value: '100,000,000', relation: '10 flats' }
-    ].forEach(unit => {
-      const row = element(documentRef, 'div', 'notes-math-builder-ladder-row');
+    const unitRows = [
+      { id: 'cube', name: 'Cube', value: '100,000', relation: '10 cubes make 1 rod.', equation: '10 × 100,000 = 1,000,000' },
+      { id: 'rod', name: 'Rod', value: '1,000,000', relation: '10 rods make 1 flat.', equation: '10 × 1,000,000 = 10,000,000' },
+      { id: 'flat', name: 'Flat', value: '10,000,000', relation: '10 flats make 1 large block.', equation: '10 × 10,000,000 = 100,000,000' },
+      { id: 'block', name: 'Large block', value: '100,000,000', relation: '10 large blocks make one billion.', equation: '10 × 100,000,000 = 1,000,000,000' }
+    ];
+    const unitDetail = element(documentRef, 'p', 'notes-math-builder-unit-detail',
+      'Select a piece to explore the next exchange.');
+    unitDetail.setAttribute('data-builder-unit-detail', 'true');
+    unitDetail.setAttribute('aria-live', 'polite');
+    const unitEquation = element(documentRef, 'p', 'notes-math-builder-unit-equation', '');
+    unitEquation.setAttribute('data-builder-unit-equation', 'true');
+    function selectUnit(unitId) {
+      const selected = unitRows.find(unit => unit.id === unitId) || unitRows[0];
+      unitRows.forEach(unit => {
+        const row = ladder.querySelector
+          ? ladder.querySelector('[data-builder-unit="' + unit.id + '"]')
+          : null;
+        if (row) row.setAttribute('aria-pressed', String(unit.id === selected.id));
+      });
+      unitDetail.textContent = selected.relation;
+      unitEquation.textContent = selected.equation;
+    }
+    unitRows.forEach(unit => {
+      const row = element(documentRef, 'button', 'notes-math-builder-ladder-row');
+      row.type = 'button';
+      row.setAttribute('data-builder-unit', unit.id);
+      row.setAttribute('aria-pressed', 'false');
       row.append(
         element(documentRef, 'strong', 'notes-math-builder-ladder-name', unit.name),
         element(documentRef, 'span', 'notes-math-builder-ladder-value', unit.value),
-        element(documentRef, 'span', 'notes-math-builder-ladder-relation', unit.relation)
+        element(documentRef, 'span', 'notes-math-builder-ladder-relation', unit.id === 'cube' ? 'smallest piece' : unit.relation)
       );
+      row.addEventListener('click', () => selectUnit(unit.id));
       ladder.appendChild(row);
     });
-    group.appendChild(ladder);
+    group.append(ladder, unitDetail, unitEquation);
+    selectUnit('cube');
 
     const blocks = element(documentRef, 'div', 'notes-math-builder-blocks');
     blocks.setAttribute('aria-label', 'Your large blocks');
