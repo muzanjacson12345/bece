@@ -260,19 +260,22 @@
       }
       case 'expanded-form': {
         const parts = [
-          ['3B', '3,000,000,000'], ['500M', '500,000,000'],
-          ['7M', '7,000,000'], ['200K', '200,000'],
-          ['4K', '4,000'], ['10', '10'], ['8', '8']
+          ['3B', 'billions'], ['500M', 'millions'],
+          ['7M', 'millions'], ['200K', 'thousands'],
+          ['4K', 'thousands'], ['10', 'tens'], ['8', 'ones']
         ];
         parts.forEach((part, index) => {
-          const x = 10 + index * 89;
-          addRect(x, 46, 78, 70, 'notes-diagram-panel', 8);
-          addText(x + 39, 74, part[0], 'notes-diagram-kicker');
-          addText(x + 39, 96, part[1], 'notes-diagram-tiny-value');
-          if (index < parts.length - 1) addText(x + 84, 88, '+', 'notes-diagram-operation');
+          const row = index < 4 ? 0 : 1;
+          const column = row === 0 ? index : index - 4;
+          const rowWidth = row === 0 ? 4 : 3;
+          const x = row === 0 ? 16 + column * 158 : 96 + column * 158;
+          const y = row === 0 ? 18 : 94;
+          addRect(x, y, 136, 58, 'notes-diagram-panel', 8);
+          addText(x + 68, y + 25, part[0], 'notes-diagram-value');
+          addText(x + 68, y + 46, part[1], 'notes-diagram-kicker');
         });
-        addText(320, 165, 'Add the non-zero place values to rebuild the number.', 'notes-diagram-caption');
-        addText(320, 194, '3,507,204,018', 'notes-diagram-result');
+        addText(320, 184, '3B + 500M + 7M + 200K + 4K + 10 + 8', 'notes-diagram-equation');
+        addText(320, 210, '3,507,204,018', 'notes-diagram-result');
         break;
       }
       case 'number-groups': {
