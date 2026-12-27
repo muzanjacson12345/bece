@@ -2085,3 +2085,148 @@
 @media (prefers-reduced-motion: reduce) {
   .notes-workspace-open-pages-sheet { animation: none !important; }
 }
+
+/* Mathematics Atlas visual foundations */
+.notes-atlas-page-heading {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+}
+.notes-atlas-page-heading > :first-child {
+  margin: 0;
+  color: var(--ink);
+  font-size: clamp(25px, 4vw, 38px);
+  font-weight: 850;
+  letter-spacing: -.035em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.notes-atlas-location {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 9px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.notes-atlas-location > * { min-width: 0; }
+.notes-atlas-location-current {
+  color: var(--ink-soft);
+  font-weight: 750;
+}
+.notes-atlas-divider {
+  width: 100%;
+  height: 1px;
+  border: 0;
+  background: var(--line);
+}
+.notes-atlas-destination {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 76px;
+  padding: 15px 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: start;
+  transition: border-color .18s ease, background-color .18s ease, transform .18s ease, box-shadow .18s ease;
+}
+.notes-atlas-destination:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+  transform: translateY(-1px);
+}
+.notes-atlas-destination:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+.notes-atlas-destination.is-current {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.notes-atlas-destination-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.notes-atlas-destination-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.notes-atlas-destination-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.notes-atlas-strand-visual {
+  display: grid;
+  place-items: center;
+  width: clamp(64px, 15vw, 92px);
+  aspect-ratio: 1.25;
+  min-width: 0;
+  border-radius: 13px;
+  background: var(--surface-2);
+  color: var(--accent);
+}
+.notes-atlas-strand-visual svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: 92px;
+  overflow: visible;
+}
+.notes-atlas-strand-visual svg [data-ink="primary"] {
+  stroke: currentColor;
+}
+.notes-atlas-strand-visual svg [data-ink="secondary"] {
+  stroke: var(--muted);
+}
+.notes-atlas-strand-visual svg [data-fill="soft"] {
+  fill: var(--accent-soft);
+}
+.notes-atlas-strand-visual svg [data-fill="surface"] {
+  fill: var(--surface);
+}
+.notes-atlas-destination-list {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (max-width: 380px) {
+  .notes-atlas-destination {
+    min-height: 68px;
+    padding: 12px;
+    gap: 9px;
+  }
+  .notes-atlas-strand-visual {
+    width: 58px;
+    border-radius: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notes-atlas-destination {
+    transition: none;
+  }
+  .notes-atlas-destination:hover {
+    transform: none;
+  }
+}
+
