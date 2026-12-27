@@ -910,8 +910,10 @@ function createNotesWorkspaceCard(panel, options) {
       card.appendChild(visualFrame);
     }
   }
-  const copy = createNotesWorkspaceElement(documentRef, 'div',
-    hasAtlasVisual ? 'notes-atlas-destination-copy' : 'notes-workspace-card-copy');
+  const copy = hasAtlasVisual
+    ? createNotesWorkspaceElement(documentRef, 'div', 'notes-atlas-destination-copy')
+    : card;
+  if (hasAtlasVisual) card.appendChild(copy);
   if (options.eyebrow) copy.appendChild(createNotesWorkspaceElement(documentRef, 'p',
     'notes-workspace-card-eyebrow', options.eyebrow));
   const title = createNotesWorkspaceElement(documentRef, 'h3',
@@ -926,7 +928,6 @@ function createNotesWorkspaceCard(panel, options) {
     if (options.statusKind) status.setAttribute('data-status', options.statusKind);
     copy.appendChild(status);
   }
-  card.appendChild(copy);
   if (typeof options.onOpen === 'function') {
     card.appendChild(createNotesWorkspaceButton(documentRef, options.buttonLabel || 'Open',
       options.onOpen, 'notes-workspace-card-open'));
