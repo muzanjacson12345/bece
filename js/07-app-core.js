@@ -948,7 +948,7 @@ function renderNotesWorkspaceReader(panel, lesson, nav, payload) {
     return;
   }
 
-  const scopedLesson = { ...lesson, parts };
+  const scopedLesson = { ...lesson, parts, estimatedMinutes: undefined };
   const readerState = stateFactory();
   const sectionIds = lesson.parts.flatMap(part =>
     (part.sections || []).map(section => section.id)
@@ -1256,6 +1256,9 @@ function renderNotesWorkspacePage(panel, tab, nav) {
       'Draft preview only. This lesson is not published to learners.');
     notice.setAttribute('role', 'status');
     panel.appendChild(notice);
+    panel.appendChild(createNotesWorkspaceElement(documentRef, 'p',
+      'notes-workspace-pacing',
+      'Long-form learning · no countdown. Pause, revisit a section and continue whenever you are ready.'));
     const outcomes = createNotesWorkspaceElement(documentRef, 'section', 'notes-workspace-outcomes');
     outcomes.appendChild(createNotesWorkspaceElement(documentRef, 'h3', '', 'What you will learn'));
     const list = createNotesWorkspaceElement(documentRef, 'ul', '');
