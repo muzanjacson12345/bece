@@ -246,7 +246,7 @@
                 type: 'diagram',
                 variant: 'labelled-blocks',
                 title: 'Label every block with its value',
-                description: 'The labels carry the mathematical meaning; the drawing's physical size does not determine its value.'
+                description: 'The labels carry the mathematical meaning; the size of the drawing does not determine its value.'
               },
               
               {
