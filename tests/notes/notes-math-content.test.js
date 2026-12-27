@@ -151,3 +151,12 @@ test('every Mathematics lesson section begins with its own meaningful mathematic
     typeof block.description === 'string' && block.description.length > 20
   ));
 });
+
+
+test('the greater-than-one-billion lesson section uses the same 1.2-billion example as its explanation', () => {
+  const lesson = requireMathContent().getLessonById('math-jhs1-place-value-large-numbers');
+  const section = lesson.parts[0].sections.find(item => item.id === 'model-greater-than-one-billion');
+  const diagram = section.blocks.find(block => block.type === 'diagram');
+  assert.equal(diagram.title, 'One billion plus two hundred million');
+  assert.match(diagram.description, /two additional blocks make 200,000,000/);
+});
