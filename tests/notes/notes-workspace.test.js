@@ -348,3 +348,17 @@ test('Open pages groups the active destination, its ancestors and other opened p
     'all earlier destinations remain available when the path is expanded');
   assert.ok(byClass(pathList, 'notes-workspace-path-page').some(button => button.textContent === 'Classes'));
 });
+
+test('Atlas visual foundations expose semantic navigation hooks and accessible states', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const css = fs.readFileSync(path.join(__dirname, '../../css/notes.css'), 'utf8');
+  [
+    '.notes-atlas-page-title',
+    '.notes-atlas-context',
+    '.notes-atlas-selected',
+    '.notes-atlas-separator',
+    '.notes-atlas-focus'
+  ].forEach(selector => assert.ok(css.includes(selector), selector + ' must be defined'));
+  assert.match(css, /prefers-reduced-motion:\s*reduce/);
+});
