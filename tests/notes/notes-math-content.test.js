@@ -104,3 +104,35 @@ test('curriculum lookup returns the exact reviewed reference without publishing 
     publicationState: 'draft'
   });
 });
+
+test('Part 1 teaches the exact NaCCA multi-base values and models quantities above one billion', () => {
+  const lesson = requireMathContent().getLessonById('math-jhs1-place-value-large-numbers');
+  const part = lesson.parts[0];
+  assert.equal(part.title, 'Building a billion with multi-base blocks');
+  const blocks = part.sections.flatMap(section => section.blocks);
+  const builder = blocks.find(block => block.type === 'multi-base-block-builder');
+  assert.deepEqual({
+    unitValue: builder.unitValue,
+    maxBlocks: builder.maxBlocks,
+    initialBlocks: builder.initialBlocks
+  }, { unitValue: 100000000, maxBlocks: 12, initialBlocks: 0 });
+  const valueText = blocks.filter(block => block.type === 'list')
+    .flatMap(block => block.items).join(' ');
+  assert.match(valueText, /cube represents 100,000/i);
+  assert.match(valueText, /rod represents 10 cubes.*1,000,000/i);
+  assert.match(valueText, /flat represents 10 rods.*10,000,000/i);
+  assert.match(valueText, /large block represents 10 flats.*100,000,000/i);
+  const billionExample = blocks.find(block => block.id === 'ten-blocks-worked-example');
+  assert.match(billionExample.steps.map(step => step.text).join(' '), /10 large blocks make exactly one billion/i);
+  const beyond = blocks.find(block => block.id === 'blocks-for-thirteen-hundred-million');
+  assert.equal(beyond.correctOptionId, 'thirteen-blocks');
+  assert.equal(beyond.solutionVisual.blockCount, 13);
+  assert.equal(13 * 100000000, 1300000000);
+});
+
+test('the first lesson is paced for a substantial guided lesson rather than an 18-minute skim', () => {
+  const lesson = requireMathContent().getLessonById('math-jhs1-place-value-large-numbers');
+  assert.ok(lesson.estimatedMinutes >= 60);
+  assert.ok(lesson.parts[0].sections.length >= 6);
+  assert.match(lesson.summary, /multi-base block values/i);
+});
