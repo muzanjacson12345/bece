@@ -13,13 +13,15 @@
     'class-picker', 'subjects', 'strands', 'sub-strands', 'topic',
     'subtopic', 'lesson', 'part', 'section', 'activity', 'solution'
   ]);
-  const ROOT_TAB = Object.freeze({
+  const ROOT_PAGE = Object.freeze({
     id: 'notes-class-picker',
     level: 'Library',
     label: 'Classes',
     kind: 'class-picker',
+    parentId: null,
     payload: {}
   });
+  const MAX_OPEN_PAGES = 24;
   const controllers = new WeakMap();
 
   function isRecord(value) {
@@ -34,76 +36,158 @@
     if (!isRecord(value)) return null;
     const result = {};
     Object.keys(value).slice(0, 30).forEach(key => {
-      if (/^[a-zA-Z][a-zA-Z0-9_-]{0,49}$/.test(key)) result[key] = cloneSafe(value[key], depth + 1);
+      if (/^[a-zA-Z][a-zA-Z0-9_-]{0,49}$/.test(key)) {
+        result[key] = cloneSafe(value[key], depth + 1);
+      }
     });
     return result;
   }
 
-  function normaliseTab(tab) {
-    if (!isRecord(tab) || typeof tab.id !== 'string' || !ID_PATTERN.test(tab.id) ||
-        typeof tab.label !== 'string' || !tab.label.trim() || tab.label.length > 90 ||
-        typeof tab.level !== 'string' || !tab.level.trim() || tab.level.length > 40 ||
-        !ALLOWED_KINDS.has(tab.kind)) return null;
+  function validId(value) {
+    return typeof value === 'string' && ID_PATTERN.test(value);
+  }
+
+  function normalisePage(page) {
+    if (!isRecord(page) || !validId(page.id) ||
+        typeof page.label !== 'string' || !page.label.trim() || page.label.length > 90 ||
+        typeof page.level !== 'string' || !page.level.trim() || page.level.length > 40 ||
+        !ALLOWED_KINDS.has(page.kind)) return null;
     return {
-      id: tab.id,
-      level: tab.level,
-      label: tab.label.trim(),
-      kind: tab.kind,
-      payload: cloneSafe(isRecord(tab.payload) ? tab.payload : {}) || {}
+      id: page.id,
+      level: page.level,
+      label: page.label.trim(),
+      kind: page.kind,
+      parentId: validId(page.parentId) ? page.parentId : null,
+      payload: cloneSafe(isRecord(page.payload) ? page.payload : {}) || {}
     };
   }
 
   function createState(initialState) {
-    const tabs = [];
+    const source = isRecord(initialState)
+      ? (Array.isArray(initialState.pages) ? initialState.pages
+        : Array.isArray(initialState.tabs) ? initialState.tabs : [])
+      : [];
+    const pages = [];
     const seen = new Set();
-    if (isRecord(initialState) && Array.isArray(initialState.tabs)) {
-      initialState.tabs.slice(0, 24).forEach(candidate => {
-        const tab = normaliseTab(candidate);
-        if (tab && !seen.has(tab.id)) {
-          seen.add(tab.id);
-          tabs.push(tab);
-        }
-      });
-    }
-    if (!seen.has(ROOT_TAB.id)) tabs.unshift(normaliseTab(ROOT_TAB));
-    const boundedTabs = [tabs[0], ...tabs.slice(1)].filter(Boolean).slice(0, 24);
-    const requestedActive = isRecord(initialState) ? initialState.activeTabId : null;
-    const activeTabId = boundedTabs.some(tab => tab.id === requestedActive)
+    const rootCandidate = source.find(candidate =>
+      isRecord(candidate) && candidate.id === ROOT_PAGE.id
+    );
+    const rootPage = normalisePage(rootCandidate) || {
+      ...ROOT_PAGE,
+      payload: {}
+    };
+    rootPage.parentId = null;
+    pages.push(rootPage);
+    seen.add(rootPage.id);
+
+    source.slice(0, MAX_OPEN_PAGES).forEach(candidate => {
+      const page = normalisePage(candidate);
+      if (!page || seen.has(page.id) || page.id === ROOT_PAGE.id) return;
+      if (!page.parentId || !seen.has(page.parentId) || page.parentId === page.id) {
+        page.parentId = pages[pages.length - 1].id;
+      }
+      seen.add(page.id);
+      pages.push(page);
+    });
+
+    const requestedActive = isRecord(initialState)
+      ? (initialState.activePageId || initialState.activeTabId)
+      : null;
+    const activePageId = pages.some(page => page.id === requestedActive)
       ? requestedActive
-      : boundedTabs[0].id;
-    return { tabs: boundedTabs, activeTabId };
+      : ROOT_PAGE.id;
+    return { pages: pages.slice(0, MAX_OPEN_PAGES), activePageId };
   }
 
-  function openTab(state, candidate) {
+  function getPath(state, pageId) {
     const current = createState(state);
-    const tab = normaliseTab(candidate);
-    if (!tab) return current;
-    const existingIndex = current.tabs.findIndex(item => item.id === tab.id);
-    if (existingIndex >= 0) {
-      const tabs = current.tabs.map((item, index) => index === existingIndex ? tab : item);
-      return { tabs, activeTabId: tab.id };
+    const targetId = validId(pageId) ? pageId : current.activePageId;
+    const byId = new Map(current.pages.map(page => [page.id, page]));
+    const path = [];
+    const visited = new Set();
+    let page = byId.get(targetId);
+    while (page && !visited.has(page.id) && path.length < MAX_OPEN_PAGES) {
+      visited.add(page.id);
+      path.unshift(page);
+      page = page.parentId ? byId.get(page.parentId) : null;
     }
-    const tabs = current.tabs.length >= 24
-      ? [...current.tabs.slice(0, 1), ...current.tabs.slice(2), tab]
-      : [...current.tabs, tab];
-    return { tabs, activeTabId: tab.id };
+    return path.length ? path : [current.pages[0]];
   }
 
-  function selectTab(state, tabId) {
+  function selectPage(state, pageId) {
     const current = createState(state);
-    if (!current.tabs.some(tab => tab.id === tabId)) return current;
-    return { tabs: current.tabs, activeTabId: tabId };
+    if (!current.pages.some(page => page.id === pageId)) return current;
+    return { pages: current.pages, activePageId: pageId };
   }
 
-  function closeTab(state, tabId) {
+  function openPage(state, candidate) {
     const current = createState(state);
-    if (tabId === ROOT_TAB.id || !current.tabs.some(tab => tab.id === tabId)) return current;
-    const index = current.tabs.findIndex(tab => tab.id === tabId);
-    const tabs = current.tabs.filter(tab => tab.id !== tabId);
-    const activeTabId = current.activeTabId === tabId
-      ? tabs[Math.max(0, index - 1)].id
-      : current.activeTabId;
-    return { tabs, activeTabId };
+    const page = normalisePage(candidate);
+    if (!page) return current;
+    if (page.id === ROOT_PAGE.id) return selectPage(current, ROOT_PAGE.id);
+
+    const existingIndex = current.pages.findIndex(item => item.id === page.id);
+    if (existingIndex >= 0) {
+      const existing = current.pages[existingIndex];
+      const proposedParent = page.parentId && current.pages.some(item => item.id === page.parentId)
+        ? page.parentId
+        : existing.parentId;
+      page.parentId = proposedParent && proposedParent !== page.id
+        ? proposedParent
+        : existing.parentId;
+      const pages = current.pages.map((item, index) =>
+        index === existingIndex ? page : item
+      );
+      return { pages, activePageId: page.id };
+    }
+
+    let parentId = page.parentId && current.pages.some(item => item.id === page.parentId)
+      ? page.parentId
+      : current.activePageId;
+    if (!parentId || parentId === page.id) parentId = ROOT_PAGE.id;
+    page.parentId = parentId;
+
+    let pages = [...current.pages, page];
+    if (pages.length > MAX_OPEN_PAGES) {
+      const evicted = pages[1];
+      const fallbackParent = evicted.parentId || ROOT_PAGE.id;
+      pages = pages.filter(item => item.id !== evicted.id).map(item => ({
+        ...item,
+        parentId: item.parentId === evicted.id ? fallbackParent : item.parentId
+      }));
+      if (page.parentId === evicted.id) page.parentId = fallbackParent;
+      pages = pages.map(item => item.id === page.id ? page : item);
+    }
+    return { pages, activePageId: page.id };
+  }
+
+  function goBack(state) {
+    const current = createState(state);
+    const active = current.pages.find(page => page.id === current.activePageId);
+    return active && active.parentId
+      ? selectPage(current, active.parentId)
+      : current;
+  }
+
+  function closePage(state, pageId) {
+    const current = createState(state);
+    if (pageId === ROOT_PAGE.id || !current.pages.some(page => page.id === pageId)) return current;
+    const closing = current.pages.find(page => page.id === pageId);
+    const fallbackParent = closing.parentId || ROOT_PAGE.id;
+    const pages = current.pages
+      .filter(page => page.id !== pageId)
+      .map(page => page.parentId === pageId
+        ? { ...page, parentId: fallbackParent }
+        : page);
+    const activePageId = current.activePageId === pageId
+      ? fallbackParent
+      : current.activePageId;
+    return {
+      pages,
+      activePageId: pages.some(page => page.id === activePageId)
+        ? activePageId
+        : ROOT_PAGE.id
+    };
   }
 
   function visibleSubjects(subjects, levelId) {
@@ -118,97 +202,211 @@
     return node;
   }
 
+  function makeButton(documentRef, className, label, callback, attributes = {}) {
+    const button = element(documentRef, 'button', className, label);
+    button.type = 'button';
+    Object.entries(attributes).forEach(([name, value]) => button.setAttribute(name, value));
+    if (typeof callback === 'function') button.addEventListener('click', callback);
+    return button;
+  }
+
+  function renderPageTree(documentRef, pages, parentId, activePageId, onSelect) {
+    const list = element(documentRef, 'ol', 'notes-workspace-tree-list');
+    pages.filter(page => page.parentId === parentId).forEach(page => {
+      const item = element(documentRef, 'li', 'notes-workspace-tree-item');
+      const active = page.id === activePageId;
+      const button = makeButton(
+        documentRef,
+        'notes-workspace-tree-link' + (active ? ' is-current' : ''),
+        page.label,
+        () => { if (typeof onSelect === 'function') onSelect(page.id); },
+        { 'data-page-id': page.id }
+      );
+      if (active) button.setAttribute('aria-current', 'page');
+      const kind = element(documentRef, 'span', 'notes-workspace-tree-level', page.level);
+      button.appendChild(kind);
+      item.appendChild(button);
+      const children = pages.filter(child => child.parentId === page.id);
+      if (children.length) {
+        item.appendChild(renderPageTree(documentRef, pages, page.id, activePageId, onSelect));
+      }
+      list.appendChild(item);
+    });
+    return list;
+  }
+
+  function renderBreadcrumbs(documentRef, path, onSelect) {
+    const nav = element(documentRef, 'nav', 'notes-workspace-breadcrumbs');
+    nav.setAttribute('aria-label', 'Breadcrumb');
+    const list = element(documentRef, 'ol', 'notes-workspace-breadcrumb-list');
+    path.forEach((page, index) => {
+      const item = element(documentRef, 'li', 'notes-workspace-breadcrumb-item');
+      if (index === path.length - 1) {
+        const current = element(documentRef, 'span', 'notes-workspace-breadcrumb-current', page.label);
+        current.setAttribute('aria-current', 'page');
+        item.appendChild(current);
+      } else {
+        item.appendChild(makeButton(
+          documentRef,
+          'notes-workspace-breadcrumb-link',
+          page.label,
+          () => { if (typeof onSelect === 'function') onSelect(page.id); },
+          { 'data-page-id': page.id }
+        ));
+      }
+      list.appendChild(item);
+    });
+    nav.appendChild(list);
+    return nav;
+  }
+
+  function renderOpenPagesDialog(documentRef, state, trigger, onSelect) {
+    const dialogId = 'notes-open-pages-' + state.activePageId;
+    const overlay = element(documentRef, 'div', 'notes-workspace-open-pages');
+    overlay.id = dialogId;
+    overlay.hidden = true;
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'Open Notes pages');
+    trigger.setAttribute('aria-controls', dialogId);
+    trigger.setAttribute('aria-haspopup', 'dialog');
+    trigger.setAttribute('aria-expanded', 'false');
+
+    const sheet = element(documentRef, 'section', 'notes-workspace-open-pages-sheet');
+    const header = element(documentRef, 'header', 'notes-workspace-open-pages-header');
+    const heading = element(documentRef, 'h2', 'notes-workspace-open-pages-title', 'Open pages');
+    const close = makeButton(documentRef, 'notes-workspace-open-pages-close',
+      'Close', () => closeDialog(), { 'aria-label': 'Close open pages' });
+    header.append(heading, close);
+    sheet.appendChild(header);
+    sheet.appendChild(element(documentRef, 'p', 'notes-workspace-open-pages-intro',
+      'Return to a page you have already opened.'));
+
+    const listNav = element(documentRef, 'nav', 'notes-workspace-open-pages-nav');
+    listNav.setAttribute('aria-label', 'Open Notes pages');
+    const list = element(documentRef, 'ol', 'notes-workspace-open-pages-list');
+    [...state.pages].reverse().forEach(page => {
+      const item = element(documentRef, 'li', 'notes-workspace-open-pages-item');
+      const button = makeButton(documentRef,
+        'notes-workspace-open-page' + (page.id === state.activePageId ? ' is-current' : ''),
+        page.label,
+        () => {
+          closeDialog();
+          if (typeof onSelect === 'function') onSelect(page.id);
+        },
+        { 'data-page-id': page.id }
+      );
+      button.appendChild(element(documentRef, 'span', 'notes-workspace-open-page-level', page.level));
+      if (page.id === state.activePageId) button.setAttribute('aria-current', 'page');
+      item.appendChild(button);
+      list.appendChild(item);
+    });
+    listNav.appendChild(list);
+    sheet.appendChild(listNav);
+    overlay.appendChild(sheet);
+
+    function closeDialog() {
+      overlay.hidden = true;
+      trigger.setAttribute('aria-expanded', 'false');
+      if (typeof trigger.focus === 'function') trigger.focus();
+    }
+
+    trigger.addEventListener('click', () => {
+      overlay.hidden = !overlay.hidden;
+      trigger.setAttribute('aria-expanded', String(!overlay.hidden));
+      if (!overlay.hidden && typeof close.focus === 'function') close.focus();
+    });
+    overlay.addEventListener('click', event => {
+      if (event.target === overlay) closeDialog();
+    });
+    overlay.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        closeDialog();
+      }
+    });
+    return overlay;
+  }
+
   function renderWorkspace(root, state, renderPage, actions = {}) {
     if (!root || typeof root.replaceChildren !== 'function') return;
     const documentRef = root.ownerDocument ||
       (typeof document !== 'undefined' ? document : null);
     if (!documentRef || typeof documentRef.createElement !== 'function') return;
+
     const safeState = createState(state);
-    const page = element(documentRef, 'section', 'notes-workspace');
-    page.setAttribute('aria-label', 'Notes learning workspace');
+    const activePage = safeState.pages.find(page => page.id === safeState.activePageId) ||
+      safeState.pages[0];
+    const path = getPath(safeState, activePage.id);
+    const parent = activePage.parentId
+      ? safeState.pages.find(page => page.id === activePage.parentId)
+      : null;
+    const workspace = element(documentRef, 'section', 'notes-workspace');
+    workspace.setAttribute('aria-label', 'Notes learning workspace');
 
-    const header = element(documentRef, 'header', 'notes-workspace-header');
-    header.append(
-      element(documentRef, 'p', 'notes-workspace-eyebrow', 'YOUR LEARNING SPACE'),
-      element(documentRef, 'h1', 'notes-workspace-title', 'Learn one step at a time'),
-      element(documentRef, 'p', 'notes-workspace-intro',
-        'Open a new tab as you explore. Your earlier pages stay here when you need them.')
+    const layout = element(documentRef, 'div', 'notes-workspace-layout');
+    const sidebar = element(documentRef, 'aside', 'notes-workspace-sidebar');
+    sidebar.setAttribute('aria-label', 'Notes curriculum sidebar');
+    const sidebarHeader = element(documentRef, 'header', 'notes-workspace-sidebar-header');
+    sidebarHeader.append(
+      element(documentRef, 'p', 'notes-workspace-sidebar-eyebrow', 'BECE HUB'),
+      element(documentRef, 'h2', 'notes-workspace-sidebar-title', 'Notes'),
+      element(documentRef, 'p', 'notes-workspace-sidebar-caption', 'Your curriculum')
     );
-    page.appendChild(header);
+    sidebar.appendChild(sidebarHeader);
+    const sidebarNav = element(documentRef, 'nav', 'notes-workspace-sidebar-nav');
+    sidebarNav.setAttribute('aria-label', 'Curriculum navigation');
+    sidebarNav.appendChild(renderPageTree(
+      documentRef, safeState.pages, null, activePage.id, actions.onSelect
+    ));
+    sidebar.appendChild(sidebarNav);
 
-    const tabScroller = element(documentRef, 'div', 'notes-workspace-tab-scroller');
-    const tabList = element(documentRef, 'div', 'notes-workspace-tablist');
-    tabList.setAttribute('role', 'tablist');
-    tabList.setAttribute('aria-label', 'Your open Notes pages');
-    tabList.setAttribute('aria-orientation', 'horizontal');
-    const tabButtons = [];
+    const main = element(documentRef, 'div', 'notes-workspace-main');
+    const topbar = element(documentRef, 'header', 'notes-workspace-topbar');
+    const topbarLeft = element(documentRef, 'div', 'notes-workspace-topbar-left');
+    if (parent) {
+      topbarLeft.appendChild(makeButton(
+        documentRef,
+        'notes-workspace-back',
+        'Back',
+        () => {
+          if (typeof actions.onBack === 'function') actions.onBack(parent.id);
+          else if (typeof actions.onSelect === 'function') actions.onSelect(parent.id);
+        },
+        { 'aria-label': 'Back to ' + parent.label }
+      ));
+    }
+    topbarLeft.appendChild(element(documentRef,
+      'span', 'notes-workspace-current-label', activePage.label));
+    topbarLeft.appendChild(renderBreadcrumbs(documentRef, path, actions.onSelect));
 
-    safeState.tabs.forEach((tab, index) => {
-      const wrapper = element(documentRef, 'div', 'notes-workspace-tab-item');
-      wrapper.setAttribute('role', 'presentation');
-      const button = element(documentRef, 'button', 'notes-workspace-tab', tab.label);
-      button.type = 'button';
-      button.id = 'notes-tab-' + tab.id;
-      button.setAttribute('role', 'tab');
-      button.setAttribute('data-workspace-tab', tab.id);
-      button.setAttribute('aria-controls', 'notes-panel-' + tab.id);
-      button.setAttribute('aria-selected', String(tab.id === safeState.activeTabId));
-      button.tabIndex = tab.id === safeState.activeTabId ? 0 : -1;
-      button.addEventListener('click', () => {
-        if (typeof actions.onSelect === 'function') actions.onSelect(tab.id);
-      });
-      tabButtons.push(button);
-      wrapper.appendChild(button);
+    const topbarActions = element(documentRef, 'div', 'notes-workspace-topbar-actions');
+    const trigger = makeButton(
+      documentRef,
+      'notes-workspace-pages-trigger',
+      'Open pages',
+      null
+    );
+    trigger.appendChild(element(documentRef, 'span', 'notes-workspace-pages-count',
+      safeState.pages.length));
+    topbarActions.appendChild(trigger);
+    const dialog = renderOpenPagesDialog(documentRef, safeState, trigger, actions.onSelect);
+    topbarActions.appendChild(dialog);
+    topbar.append(topbarLeft, topbarActions);
 
-      if (index > 0) {
-        const close = element(documentRef, 'button', 'notes-workspace-tab-close', '×');
-        close.type = 'button';
-        close.setAttribute('data-close-tab', tab.id);
-        close.setAttribute('aria-label', 'Close ' + tab.label + ' tab');
-        close.addEventListener('click', () => {
-          if (typeof actions.onClose === 'function') actions.onClose(tab.id);
-        });
-        wrapper.appendChild(close);
-      }
-      tabList.appendChild(wrapper);
-    });
-
-    tabList.addEventListener('keydown', event => {
-      const currentIndex = tabButtons.findIndex(button =>
-        button === event.target || button === event.currentTarget
-      );
-      if (currentIndex < 0) return;
-      let nextIndex = currentIndex;
-      if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabButtons.length;
-      else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabButtons.length) % tabButtons.length;
-      else if (event.key === 'Home') nextIndex = 0;
-      else if (event.key === 'End') nextIndex = tabButtons.length - 1;
-      else return;
-      if (typeof event.preventDefault === 'function') event.preventDefault();
-      if (typeof tabButtons[nextIndex].focus === 'function') tabButtons[nextIndex].focus();
-    });
-
-    tabScroller.appendChild(tabList);
-    page.appendChild(tabScroller);
-
-    const activeTab = safeState.tabs.find(tab => tab.id === safeState.activeTabId) || safeState.tabs[0];
-    safeState.tabs.filter(tab => tab.id !== activeTab.id).forEach(tab => {
-      const placeholder = element(documentRef, 'div', 'notes-workspace-panel-placeholder');
-      placeholder.id = 'notes-panel-' + tab.id;
-      placeholder.setAttribute('role', 'tabpanel');
-      placeholder.setAttribute('aria-labelledby', 'notes-tab-' + tab.id);
-      placeholder.hidden = true;
-      page.appendChild(placeholder);
-    });
     const panel = element(documentRef, 'div', 'notes-workspace-panel');
-    panel.id = 'notes-panel-' + activeTab.id;
-    panel.setAttribute('role', 'tabpanel');
-    panel.setAttribute('aria-labelledby', 'notes-tab-' + activeTab.id);
-    panel.tabIndex = 0;
-    if (typeof renderPage === 'function') renderPage(panel, activeTab);
-    else panel.appendChild(element(documentRef, 'p', '', 'Choose a class to begin.'));
-    page.appendChild(panel);
-    root.replaceChildren(page);
+    panel.id = 'notes-panel-' + activePage.id;
+    panel.setAttribute('aria-label', activePage.label);
+    panel.setAttribute('data-page-kind', activePage.kind);
+    panel.setAttribute('data-page-id', activePage.id);
+    if (typeof renderPage === 'function') renderPage(panel, activePage);
+    else panel.appendChild(element(documentRef, 'p', 'notes-workspace-unavailable',
+      'Choose a class to begin.'));
+
+    main.append(topbar, panel);
+    layout.append(sidebar, main);
+    workspace.appendChild(layout);
+    root.replaceChildren(workspace);
   }
 
   function mount(root, options = {}) {
@@ -241,64 +439,91 @@
 
     function render() {
       const navActions = {
-        openTab(tab) {
-          controller.state = openTab(controller.state, tab);
+        openPage(page) {
+          controller.state = openPage(controller.state, page);
           persist();
           render();
         },
-        selectTab(tabId) {
-          controller.state = selectTab(controller.state, tabId);
+        openTab(page) {
+          controller.state = openPage(controller.state, page);
           persist();
           render();
         },
-        closeTab(tabId) {
-          controller.state = closeTab(controller.state, tabId);
+        selectPage(pageId) {
+          controller.state = selectPage(controller.state, pageId);
+          persist();
+          render();
+        },
+        selectTab(pageId) {
+          controller.state = selectPage(controller.state, pageId);
+          persist();
+          render();
+        },
+        closePage(pageId) {
+          controller.state = closePage(controller.state, pageId);
+          persist();
+          render();
+        },
+        closeTab(pageId) {
+          controller.state = closePage(controller.state, pageId);
+          persist();
+          render();
+        },
+        goBack() {
+          controller.state = goBack(controller.state);
           persist();
           render();
         },
         selectPrevious() {
-          const index = controller.state.tabs.findIndex(tab => tab.id === controller.state.activeTabId);
-          const previous = controller.state.tabs[Math.max(0, index - 1)];
-          if (previous) {
-            controller.state = selectTab(controller.state, previous.id);
-            persist();
-            render();
-          }
+          controller.state = goBack(controller.state);
+          persist();
+          render();
         }
       };
+
       renderWorkspace(root, controller.state,
-        (panel, tab) => {
+        (panel, page) => {
           if (typeof controller.options.renderPage === 'function') {
-            controller.options.renderPage(panel, tab, navActions);
+            controller.options.renderPage(panel, page, navActions);
           }
         },
         {
-          onSelect: navActions.selectTab,
-          onClose: navActions.closeTab
+          onSelect: navActions.selectPage,
+          onBack: navActions.selectPage
         }
       );
     }
 
     controller.render = render;
     controller.getState = () => createState(controller.state);
-    controller.openTab = tab => {
-      controller.state = openTab(controller.state, tab);
+    controller.openPage = page => {
+      controller.state = openPage(controller.state, page);
       persist();
       render();
       return controller.getState();
     };
-    controller.selectTab = tabId => {
-      controller.state = selectTab(controller.state, tabId);
+    controller.openTab = controller.openPage;
+    controller.selectPage = pageId => {
+      controller.state = selectPage(controller.state, pageId);
       persist();
       render();
       return controller.getState();
     };
-    controller.closeTab = tabId => {
-      controller.state = closeTab(controller.state, tabId);
+    controller.selectTab = controller.selectPage;
+    controller.closePage = pageId => {
+      controller.state = closePage(controller.state, pageId);
       persist();
       render();
       return controller.getState();
     };
+    controller.closeTab = controller.closePage;
+    controller.goBack = () => {
+      controller.state = goBack(controller.state);
+      persist();
+      render();
+      return controller.getState();
+    };
+    controller.selectPrevious = controller.goBack;
     render();
     return controller;
   }
@@ -310,12 +535,18 @@
 
   return Object.freeze({
     createState,
-    openTab,
-    selectTab,
-    closeTab,
+    getPath,
+    openPage,
+    selectPage,
+    closePage,
+    goBack,
     visibleSubjects,
     renderWorkspace,
     mount,
-    getState
+    getState,
+    // Compatibility aliases let existing lesson actions use the new page history.
+    openTab: openPage,
+    selectTab: selectPage,
+    closeTab: closePage
   });
 });
