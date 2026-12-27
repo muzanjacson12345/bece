@@ -240,7 +240,7 @@
       } else if (amount === 1000000000) {
         status.textContent = 'You have built exactly one billion: ten blocks of one hundred million.';
       } else {
-        status.textContent = 'You have more than one billion by ' +
+        status.textContent = 'Your model is greater than one billion by '
           formatInteger(amount - 1000000000) + '. Your model contains ' +
           count + ' large blocks.';
       }
