@@ -184,6 +184,22 @@
       config.label || 'Build a large number using multi-base blocks.'));
     group.appendChild(element(documentRef, 'p', 'notes-math-builder-unit',
       'Each large block represents ' + formatInteger(unitValue) + '.'));
+    const ladder = element(documentRef, 'div', 'notes-math-builder-ladder');
+    [
+      { name: 'Cube', value: '100,000', relation: 'smallest piece' },
+      { name: 'Rod', value: '1,000,000', relation: '10 cubes' },
+      { name: 'Flat', value: '10,000,000', relation: '10 rods' },
+      { name: 'Large block', value: '100,000,000', relation: '10 flats' }
+    ].forEach(unit => {
+      const row = element(documentRef, 'div', 'notes-math-builder-ladder-row');
+      row.append(
+        element(documentRef, 'strong', 'notes-math-builder-ladder-name', unit.name),
+        element(documentRef, 'span', 'notes-math-builder-ladder-value', unit.value),
+        element(documentRef, 'span', 'notes-math-builder-ladder-relation', unit.relation)
+      );
+      ladder.appendChild(row);
+    });
+    group.appendChild(ladder);
 
     const blocks = element(documentRef, 'div', 'notes-math-builder-blocks');
     blocks.setAttribute('aria-label', 'Your large blocks');
