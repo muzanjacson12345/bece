@@ -395,7 +395,7 @@
     overlay.id = dialogId;
     overlay.hidden = true;
     overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-modal', 'false');
     overlay.setAttribute('aria-label', 'Open Notes pages');
     trigger.setAttribute('aria-controls', dialogId);
     trigger.setAttribute('aria-haspopup', 'dialog');
@@ -534,7 +534,16 @@
       ? documentRef.defaultView.matchMedia('(max-width: 979px)')
       : null;
     const useMobilePortal = !!body && (!matchMedia || matchMedia.matches);
+    overlay.setAttribute('aria-modal', useMobilePortal ? 'true' : 'false');
     let previousBodyOverflow = null;
+    let previouslyInertNodes = [];
+
+    function restoreBackground() {
+      previouslyInertNodes.forEach(({ node, inert }) => {
+        if (node) node.inert = inert;
+      });
+      previouslyInertNodes = [];
+    }
 
     function closeDialog() {
       overlay.hidden = true;
@@ -543,18 +552,29 @@
           typeof localParent.appendChild === 'function') {
         localParent.appendChild(overlay);
       }
-      if (useMobilePortal && body.style) {
-        body.style.overflow = previousBodyOverflow || '';
-        previousBodyOverflow = null;
+      if (useMobilePortal) {
+        restoreBackground();
+        if (body.style) {
+          body.style.overflow = previousBodyOverflow || '';
+          previousBodyOverflow = null;
+        }
       }
       if (typeof trigger.focus === 'function') trigger.focus();
     }
 
     function openDialog() {
       if (useMobilePortal && overlay.parentNode !== body) body.appendChild(overlay);
-      if (useMobilePortal && body.style) {
-        previousBodyOverflow = body.style.overflow || '';
-        body.style.overflow = 'hidden';
+      if (useMobilePortal) {
+        previouslyInertNodes = [];
+        Array.from(body.children || []).forEach(node => {
+          if (node === overlay || node.inert === true) return;
+          previouslyInertNodes.push({ node, inert: Boolean(node.inert) });
+          node.inert = true;
+        });
+        if (body.style) {
+          previousBodyOverflow = body.style.overflow || '';
+          body.style.overflow = 'hidden';
+        }
       }
       overlay.hidden = false;
       trigger.setAttribute('aria-expanded', 'true');
@@ -574,7 +594,7 @@
         closeDialog();
         return;
       }
-      if (event.key === 'Tab' && focusableControls.length) {
+      if (useMobilePortal && event.key === 'Tab' && focusableControls.length) {
         const visibleControls = focusableControls.filter(control => {
           let current = control;
           while (current && current !== overlay) {
