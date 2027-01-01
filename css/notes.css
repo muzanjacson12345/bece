@@ -2748,3 +2748,43 @@
     font-size: 11px;
   }
 }
+
+/* On phones, keep the Mathematics title readable and place its action below the copy. */
+@media (max-width: 600px) {
+  .notes-workspace-panel[data-page-kind="subjects"] .notes-atlas-destination {
+    grid-template-columns: 62px minmax(0, 1fr);
+    grid-template-areas:
+      "visual copy"
+      "action action";
+    align-items: center;
+    gap: 11px 13px;
+    min-height: 0;
+    padding: 16px;
+  }
+  .notes-workspace-panel[data-page-kind="subjects"] .notes-atlas-strand-visual {
+    grid-area: visual;
+    align-self: start;
+    width: 62px;
+    aspect-ratio: 1;
+    border-radius: 12px;
+  }
+  .notes-workspace-panel[data-page-kind="subjects"] .notes-atlas-destination-copy {
+    grid-area: copy;
+    min-width: 0;
+    gap: 6px;
+  }
+  .notes-workspace-panel[data-page-kind="subjects"] .notes-atlas-destination-title {
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: none;
+  }
+  .notes-workspace-panel[data-page-kind="subjects"] .notes-workspace-card-open {
+    grid-area: action;
+    justify-self: stretch;
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    margin-top: 2px;
+    white-space: normal;
+  }
+}
