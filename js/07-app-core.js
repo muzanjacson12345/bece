@@ -1161,6 +1161,7 @@ function renderNotesWorkspacePage(panel, tab, nav) {
     }
     subjects.forEach(subject => createNotesWorkspaceCard(panel, {
       eyebrow: 'SUBJECT',
+      visualId: 'number',
       title: subject.title,
       description: 'Explore the four Mathematics curriculum strands and the available lesson previews.',
       status: 'Available',
