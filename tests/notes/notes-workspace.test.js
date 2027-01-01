@@ -565,3 +565,14 @@ test('Open pages exposes modal semantics only on compact layouts and locks the p
   });
   assert.equal(desktopTabPrevented, false, 'the desktop popover must not trap the page tab sequence');
 });
+
+test('the Mathematics subject entry stacks its action below readable copy on narrow phones', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const css = fs.readFileSync(path.join(__dirname, '../../css/notes.css'), 'utf8');
+
+  assert.match(css, /@media\s*\(max-width:\s*600px\)/);
+  assert.match(css, /\.notes-workspace-panel\[data-page-kind="subjects"\] \.notes-atlas-destination\s*\{[^}]*grid-template-areas:\s*"visual copy"\s*"action action"/s);
+  assert.match(css, /\.notes-workspace-panel\[data-page-kind="subjects"\] \.notes-atlas-destination-copy\s*\{[^}]*grid-area:\s*copy/s);
+  assert.match(css, /\.notes-workspace-panel\[data-page-kind="subjects"\] \.notes-workspace-card-open\s*\{[^}]*grid-area:\s*action/s);
+});
