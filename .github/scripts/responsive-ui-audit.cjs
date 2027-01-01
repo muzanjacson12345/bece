@@ -5846,7 +5846,7 @@ sample.remove();
           const viewportHeight = window.visualViewport?.height || window.innerHeight;
           return !!overlay && !!sheet && !!nav
             && overlay.getAttribute('role') === 'dialog'
-            && overlay.getAttribute('aria-modal') === 'true'
+            && overlay.getAttribute('aria-modal') === (mobile ? 'true' : 'false')
             && (mobile
               ? overlay.parentElement === document.body
                 && rect.top >= 0 && rect.bottom <= viewportHeight + 1
