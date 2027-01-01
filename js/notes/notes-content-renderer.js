@@ -94,6 +94,212 @@
     return node;
   }
 
+
+  const DIAGRAM_VARIANTS = new Set([
+    'tenfold-groups',
+    'multi-base-hierarchy',
+    'one-billion',
+    'beyond-one-billion',
+    'labelled-blocks',
+    'equivalent-groupings',
+    'model-to-number',
+    'expanded-form',
+    'number-groups'
+  ]);
+
+  function svgNode(documentRef, tagName, attributes = {}, text) {
+    const node = documentRef.createElementNS('http://www.w3.org/2000/svg', tagName);
+    Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, String(value)));
+    if (text !== undefined) node.textContent = String(text);
+    return node;
+  }
+
+  function renderDiagram(documentRef, block) {
+    if (!DIAGRAM_VARIANTS.has(block.variant) ||
+        typeof block.title !== 'string' || !block.title.trim() ||
+        typeof block.description !== 'string' || !block.description.trim()) {
+      return errorNotice(documentRef);
+    }
+
+    const figure = element(documentRef, 'figure', 'notes-content-diagram');
+    const safeDiagramId = String(block.id || 'visual').replace(/[^A-Za-z0-9_-]/g, '-');
+    const titleId = 'notes-' + safeDiagramId + '-title';
+    const descriptionId = 'notes-' + safeDiagramId + '-description';
+    const svg = svgNode(documentRef, 'svg', {
+      viewBox: '0 0 640 220',
+      role: 'img',
+      'aria-labelledby': titleId + ' ' + descriptionId,
+      'aria-label': block.title + '. ' + block.description,
+      focusable: 'false',
+      preserveAspectRatio: 'xMidYMid meet'
+    });
+    svg.appendChild(svgNode(documentRef, 'title', { id: titleId }, block.title));
+    svg.appendChild(svgNode(documentRef, 'desc', { id: descriptionId }, block.description));
+
+    const addText = (x, y, text, className = 'notes-diagram-label', anchor = 'middle') => {
+      svg.appendChild(svgNode(documentRef, 'text', {
+        x, y, 'text-anchor': anchor, class: className
+      }, text));
+    };
+    const addRect = (x, y, width, height, className = 'notes-diagram-block', radius = 8) => {
+      svg.appendChild(svgNode(documentRef, 'rect', {
+        x, y, width, height, rx: radius, class: className
+      }));
+    };
+    const addLine = (x1, y1, x2, y2, className = 'notes-diagram-connector') => {
+      svg.appendChild(svgNode(documentRef, 'line', { x1, y1, x2, y2, class: className }));
+    };
+    const addArrow = (x1, y1, x2, y2) => {
+      addLine(x1, y1, x2, y2, 'notes-diagram-connector');
+      svg.appendChild(svgNode(documentRef, 'path', {
+        d: 'M ' + (x2 - 8) + ' ' + (y2 - 5) + ' L ' + x2 + ' ' + y2 + ' L ' + (x2 - 8) + ' ' + (y2 + 5),
+        class: 'notes-diagram-arrow'
+      }));
+    };
+    const addPill = (x, y, width, label, value) => {
+      addRect(x, y, width, 72, 'notes-diagram-panel', 12);
+      addText(x + width / 2, y + 26, label, 'notes-diagram-kicker');
+      addText(x + width / 2, y + 51, value, value.length > 10 ? 'notes-diagram-compact-value' : 'notes-diagram-value');
+    };
+
+    switch (block.variant) {
+      case 'tenfold-groups': {
+        const labels = ['10 cubes', '1 rod', '1 flat', '1 large block'];
+        const values = ['1,000,000', '1,000,000', '10,000,000', '100,000,000'];
+        labels.forEach((label, index) => {
+          const x = 16 + index * 158;
+          addRect(x, 46, 126, 76, 'notes-diagram-panel', 10);
+          const count = index === 0 ? 10 : 1;
+          for (let item = 0; item < count; item++) {
+            const size = index === 0 ? 8 : 20;
+            const perRow = index === 0 ? 5 : 1;
+            const gap = index === 0 ? 4 : 0;
+            const xx = x + (index === 0 ? 22 + (item % perRow) * (size + gap) : 53);
+            const yy = index === 0 ? 57 + Math.floor(item / perRow) * 14 : 66;
+            addRect(xx, yy, size, index === 0 ? 8 : 20, 'notes-diagram-block', 2);
+          }
+          addText(x + 63, 143, label, 'notes-diagram-kicker');
+          addText(x + 63, 166, values[index], 'notes-diagram-value');
+          if (index < 3) addText(x + 143, 88, index === 0 ? '=' : '×10', 'notes-diagram-operation');
+        });
+        break;
+      }
+      case 'multi-base-hierarchy': {
+        const levels = [
+          ['CUBE', '100,000'],
+          ['ROD', '1,000,000'],
+          ['FLAT', '10,000,000'],
+          ['BLOCK', '100,000,000']
+        ];
+        levels.forEach((level, index) => {
+          const x = 22 + index * 158;
+          addPill(x, 60, 128, level[0], level[1]);
+          if (index < 3) {
+            addArrow(x + 132, 96, x + 151, 96);
+            addText(x + 142, 48, '×10', 'notes-diagram-operation');
+          }
+        });
+        addText(320, 184, 'Each step is ten times the value before it.', 'notes-diagram-caption');
+        break;
+      }
+      case 'one-billion': {
+        for (let i = 0; i < 10; i++) {
+          const x = 66 + (i % 5) * 76;
+          const y = 28 + Math.floor(i / 5) * 54;
+          addRect(x, y, 58, 38, 'notes-diagram-block');
+          addText(x + 29, y + 24, '100m', 'notes-diagram-small-value');
+        }
+        addText(320, 154, '10 × 100,000,000', 'notes-diagram-equation');
+        addText(320, 188, '= 1,000,000,000  (one billion)', 'notes-diagram-result');
+        break;
+      }
+      case 'beyond-one-billion': {
+        addRect(28, 35, 352, 104, 'notes-diagram-panel', 12);
+        for (let i = 0; i < 10; i++) {
+          const x = 44 + (i % 5) * 64;
+          const y = 47 + Math.floor(i / 5) * 43;
+          addRect(x, y, 48, 30, 'notes-diagram-block');
+        }
+        addText(204, 160, '10 blocks = 1,000,000,000', 'notes-diagram-value');
+        addText(412, 93, '+', 'notes-diagram-operation');
+        for (let i = 0; i < 2; i++) {
+          const x = 448 + i * 54;
+          addRect(x, 67, 42, 42, 'notes-diagram-block');
+        }
+        addText(520, 137, '2 more = 200,000,000', 'notes-diagram-kicker');
+        addText(320, 196, 'Total: 12 blocks = 1,200,000,000', 'notes-diagram-result');
+        break;
+      }
+      case 'labelled-blocks': {
+        for (let i = 0; i < 10; i++) {
+          const x = 30 + i * 58;
+          addRect(x, 55, 48, 56, 'notes-diagram-block');
+          addText(x + 24, 88, '100m', 'notes-diagram-small-value');
+        }
+        addLine(30, 128, 600, 128, 'notes-diagram-bracket');
+        addText(320, 157, '10 equal blocks', 'notes-diagram-kicker');
+        addText(320, 190, 'Every shape represents 100,000,000', 'notes-diagram-result');
+        break;
+      }
+      case 'equivalent-groupings': {
+        const groups = [
+          ['20 × 200', '4,000'],
+          ['10 × 100', '1,000'],
+          ['11 × 50', '550'],
+          ['1 × 10', '10']
+        ];
+        groups.forEach((group, index) => addPill(16 + index * 158, 54, 132, group[0], group[1]));
+        addText(320, 166, '4,000 + 1,000 + 550 + 10', 'notes-diagram-equation');
+        addText(320, 196, '= 5,560', 'notes-diagram-result');
+        break;
+      }
+      case 'model-to-number': {
+        addPill(22, 58, 170, 'MODEL', 'grouped blocks');
+        addArrow(202, 94, 260, 94);
+        addPill(268, 58, 150, 'NUMERAL', '1,200,000,000');
+        addArrow(428, 94, 486, 94);
+        addPill(494, 58, 124, 'MEANING', '1.2 billion');
+        addText(320, 178, 'The drawing, written number and explanation must agree.', 'notes-diagram-caption');
+        break;
+      }
+      case 'expanded-form': {
+        const parts = [
+          ['3B', 'billions'], ['500M', 'millions'],
+          ['7M', 'millions'], ['200K', 'thousands'],
+          ['4K', 'thousands'], ['10', 'tens'], ['8', 'ones']
+        ];
+        parts.forEach((part, index) => {
+          const row = index < 4 ? 0 : 1;
+          const column = row === 0 ? index : index - 4;
+          const x = row === 0 ? 16 + column * 158 : 96 + column * 158;
+          const y = row === 0 ? 18 : 94;
+          addRect(x, y, 136, 58, 'notes-diagram-panel', 8);
+          addText(x + 68, y + 25, part[0], 'notes-diagram-value');
+          addText(x + 68, y + 46, part[1], 'notes-diagram-kicker');
+        });
+        addText(320, 184, '3B + 500M + 7M + 200K + 4K + 10 + 8', 'notes-diagram-equation');
+        addText(320, 210, '3,507,204,018', 'notes-diagram-result');
+        break;
+      }
+      case 'number-groups': {
+        const groups = ['3', '507', '204', '018'];
+        const names = ['billions', 'millions', 'thousands', 'ones'];
+        groups.forEach((group, index) => {
+          const x = 42 + index * 145;
+          addRect(x, 52, 112, 70, 'notes-diagram-panel', 10);
+          addText(x + 56, 91, group, 'notes-diagram-value');
+          addText(x + 56, 147, names[index], 'notes-diagram-kicker');
+        });
+        addText(320, 190, 'Read each group from left to right, largest to smallest.', 'notes-diagram-caption');
+        break;
+      }
+    }
+
+    figure.appendChild(svg);
+    figure.appendChild(element(documentRef, 'figcaption', 'notes-content-diagram-caption', block.title));
+    return markBlock(figure, block);
+  }
+
   function renderParagraph(documentRef, block) {
     return markBlock(element(documentRef, 'p', 'notes-content-paragraph', block.text), block);
   }
@@ -183,7 +389,7 @@
       : globalActivities && globalActivities[adapterKey];
     if (typeof adapter !== 'function') return errorNotice(documentRef);
     try {
-      const activity = adapter(documentRef, block);
+      const activity = adapter(documentRef, block, options);
       if (!activity || typeof activity !== 'object' || typeof activity.nodeType !== 'number') {
         return errorNotice(documentRef);
       }
@@ -218,8 +424,12 @@
           return renderTable(documentRef, block);
         case 'math':
           return renderMath(documentRef, block);
+        case 'diagram':
+          return renderDiagram(documentRef, block);
         case 'place-value-explorer':
           return renderActivity(documentRef, block, options, 'Place Value Explorer', 'renderPlaceValueExplorer');
+        case 'multi-base-block-builder':
+          return renderActivity(documentRef, block, options, 'Multi-base Block Builder', 'renderMultiBaseBlockBuilder');
         case 'quick-check':
           return renderActivity(documentRef, block, options, 'Quick Check', 'renderQuickCheck');
         default:

@@ -1,0 +1,36 @@
+name: Notes quality
+
+on:
+  push:
+    branches: [feature/notes-learning-experience-implementation-2026-12-27, test/bug-reporting-centre-preview]
+    paths:
+      - 'js/notes/**'
+      - 'tests/notes/**'
+      - 'css/notes.css'
+      - 'index.html'
+      - 'js/07-app-core.js'
+      - '.github/workflows/notes-quality.yml'
+  pull_request:
+    branches: [test/bug-reporting-centre-preview]
+    paths:
+      - 'js/notes/**'
+      - 'tests/notes/**'
+      - 'css/notes.css'
+      - 'index.html'
+      - 'js/07-app-core.js'
+      - '.github/workflows/notes-quality.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  notes-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run all Notes tests
+        run: node --test tests/notes/*.test.js

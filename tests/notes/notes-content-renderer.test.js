@@ -202,3 +202,83 @@ test('renderer degrades unknown blocks and missing activity adapters into visibl
   assert.match(nodes[0].textContent, /unavailable/i);
   assert.match(nodes[1].textContent, /unavailable/i);
 });
+
+
+test('renderer creates accessible, responsive SVG diagrams from approved mathematical variants', () => {
+  const document = new FakeDocument();
+  const variants = [
+    'tenfold-groups',
+    'multi-base-hierarchy',
+    'one-billion',
+    'beyond-one-billion',
+    'labelled-blocks',
+    'equivalent-groupings',
+    'model-to-number',
+    'expanded-form',
+    'number-groups'
+  ];
+  variants.forEach((variant, index) => {
+    const nodes = requireRenderer().renderBlocks(document, [{
+      id: 'diagram-' + index,
+      type: 'diagram',
+      variant,
+      title: 'A mathematical model',
+      description: 'A labelled visual explanation of the model.'
+    }]);
+    const svg = collect(nodes[0], node => node.tagName === 'svg')[0];
+    assert.ok(svg, variant + ' should render an SVG diagram');
+    assert.equal(svg.attributes.role, 'img');
+    assert.equal(svg.attributes['aria-labelledby'], 'notes-diagram-' + index + '-title notes-diagram-' + index + '-description');
+    assert.equal(svg.attributes.viewBox, '0 0 640 220');
+    assert.equal(svg.attributes['aria-label'], 'A mathematical model. A labelled visual explanation of the model.');
+    assert.ok(collect(svg, node => node.tagName === 'title').length === 1);
+    assert.ok(collect(svg, node => node.tagName === 'desc').length === 1);
+    assert.ok(collect(svg, node => node.tagName === 'rect' || node.tagName === 'line' || node.tagName === 'text').length > 0);
+    assert.equal(nodes[0].attributes['data-notes-block-id'], 'diagram-' + index);
+  });
+});
+
+test('renderer rejects unknown diagram variants with a visible safe notice', () => {
+  const document = new FakeDocument();
+  const nodes = requireRenderer().renderBlocks(document, [{
+    id: 'unknown-diagram',
+    type: 'diagram',
+    variant: 'arbitrary-markup',
+    title: 'Unknown',
+    description: 'Not a supported diagram.'
+  }]);
+  assert.equal(nodes[0].attributes['data-notes-content-error'], 'true');
+});
+
+
+test('the beyond-one-billion diagram matches the lesson example of 1.2 billion', () => {
+  const document = new FakeDocument();
+  const nodes = requireRenderer().renderBlocks(document, [{
+    id: 'beyond-one-billion',
+    type: 'diagram',
+    variant: 'beyond-one-billion',
+    title: 'One billion plus two hundred million',
+    description: 'Ten large blocks make one billion; two additional blocks make 200,000,000.'
+  }]);
+  const svg = collect(nodes[0], node => node.tagName === 'svg')[0];
+  assert.match(svg.textContent, /2 more = 200,000,000/);
+  assert.match(svg.textContent, /Total: 12 blocks = 1,200,000,000/);
+  assert.equal(collect(svg, node => node.tagName === 'rect').length, 13, 'one group frame plus twelve blocks');
+});
+
+
+test('tenfold diagram shows ten cubes and one rod as equal-value groupings', () => {
+  const document = new FakeDocument();
+  const nodes = requireRenderer().renderBlocks(document, [{
+    id: 'tenfold-equivalence',
+    type: 'diagram',
+    variant: 'tenfold-groups',
+    title: 'Ten cubes make one rod',
+    description: 'Ten cubes, each worth 100,000, have the same total value as one rod worth 1,000,000.'
+  }]);
+  const svg = collect(nodes[0], node => node.tagName === 'svg')[0];
+  const labels = collect(svg, node => node.tagName === 'text').map(node => node.textContent);
+  assert.deepEqual(labels.slice(0, 6), [
+    '10 cubes', '1,000,000', '=', '1 rod', '1,000,000', '×10'
+  ]);
+});

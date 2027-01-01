@@ -642,15 +642,24 @@ async function main() {
               })(),
               notesDashboard: (() => {
                 const host = document.querySelector('#notes-content');
-                const essays = document.querySelector('#notes-essay-view');
+                const workspace = host?.querySelector('.notes-workspace');
+                const panel = workspace?.querySelector('.notes-workspace-panel');
+                const sidebar = workspace?.querySelector('.notes-workspace-sidebar');
+                const pagesTrigger = workspace?.querySelector('.notes-workspace-pages-trigger');
+                const breadcrumb = workspace?.querySelector('.notes-workspace-breadcrumbs');
                 return {
                   found: !!host,
-                  visible: !!host && !host.hidden,
-                  cardCount: host?.querySelectorAll('.notes-subject-card').length || 0,
-                  startButtons: [...(host?.querySelectorAll('button') || [])]
-                    .filter(button => /^(start lesson|start topic)$/i.test(button.textContent.trim())).length,
-                  emptyNotice: !!host?.querySelector('.notes-dashboard-notice'),
-                  essaysVisible: !!essays && !essays.hidden,
+                  visible: !!host && !host.hidden && !!workspace,
+                  cardCount: panel?.querySelectorAll('.notes-workspace-card').length || 0,
+                  pageTitle: panel?.querySelector('.notes-workspace-page-title')?.textContent?.trim() || '',
+                  currentPage: panel?.getAttribute('data-page-id') || '',
+                  sidebarFound: !!sidebar,
+                  sidebarVisible: !!sidebar && getComputedStyle(sidebar).display !== 'none',
+                  pagesTriggerFound: !!pagesTrigger,
+                  breadcrumbFound: !!breadcrumb,
+                  hasTabSemantics: !!workspace?.querySelector('[role="tab"], [role="tablist"], [role="tabpanel"]'),
+                  essaysVisible: !!document.querySelector('#notes-essay-view') &&
+                    !document.querySelector('#notes-essay-view').hidden,
                 };
               })(),
             };
@@ -669,11 +678,18 @@ async function main() {
           }
           if (diagnostics.zoomDisabled) report.failures.push(`${key}: mobile zoom is disabled by the viewport meta tag`);
           if (route.name === 'notes') {
-            if (!diagnostics.notesDashboard?.visible || diagnostics.notesDashboard.cardCount !== 8) {
-              report.failures.push(`${key}: Notes dashboard must show all eight approved subject shells`);
+            if (!diagnostics.notesDashboard?.visible || diagnostics.notesDashboard.cardCount !== 3 ||
+                diagnostics.notesDashboard.pageTitle !== 'Choose your class' ||
+                diagnostics.notesDashboard.currentPage !== 'notes-class-picker' ||
+                !diagnostics.notesDashboard.pagesTriggerFound || !diagnostics.notesDashboard.breadcrumbFound ||
+                diagnostics.notesDashboard.hasTabSemantics) {
+              report.failures.push(key + ': Notes must open on the class-first page with three classes, breadcrumbs and Open pages navigation');
             }
-            if (diagnostics.notesDashboard.startButtons !== 0 || !diagnostics.notesDashboard.emptyNotice) {
-              report.failures.push(`${key}: unpublished subjects must not expose lesson-start actions and must show the honest empty-content notice`);
+            if (viewport.width >= 980 && !diagnostics.notesDashboard.sidebarVisible) {
+              report.failures.push(key + ': desktop Notes must show its curriculum sidebar');
+            }
+            if (viewport.width < 980 && diagnostics.notesDashboard.sidebarVisible) {
+              report.failures.push(key + ': compact Notes layouts must collapse the desktop sidebar');
             }
           }
           if (route.name === 'essays' &&
@@ -832,129 +848,182 @@ async function main() {
           }
 
           if (route.name === 'notes') {
-            if (viewport.name === 'phone-320') {
-              const mathTitle = page.locator('.notes-subject-grid [data-notes-sub="maths"] .notes-subject-title');
-              const titleLayout = await mathTitle.evaluate(node => {
-                const range = document.createRange();
-                range.selectNodeContents(node);
+            const workspace = page.locator('#notes-content .notes-workspace');
+            const activePanel = page.locator('#notes-content .notes-workspace-panel');
+            const captureNotesStage = async stageName => {
+              const shot = path.join(OUTPUT_DIR, 'screenshots', viewport.name, 'notes-' + stageName + '.png');
+              await page.screenshot({ path: shot, fullPage: true, animations: 'disabled' });
+              report.screenshots.push(shot);
+            };
+            const assertPageNavigation = async stageName => {
+              const state = await workspace.evaluate(node => {
+                const panel = node.querySelector('.notes-workspace-panel');
+                const sidebar = node.querySelector('.notes-workspace-sidebar');
+                const breadcrumb = node.querySelector('.notes-workspace-breadcrumbs');
                 return {
-                  text: node.textContent.trim(),
-                  lineCount: range.getClientRects().length,
-                  overflowWrap: getComputedStyle(node).overflowWrap,
-                  wordBreak: getComputedStyle(node).wordBreak,
+                  pageId: panel?.getAttribute('data-page-id') || '',
+                  pageKind: panel?.getAttribute('data-page-kind') || '',
+                  breadcrumbCurrent: breadcrumb?.querySelector('[aria-current="page"]')?.textContent?.trim() || '',
+                  hasBackButton: !!node.querySelector('.notes-workspace-back'),
+                  sidebarDisplay: sidebar ? getComputedStyle(sidebar).display : 'missing',
+                  tabSemantics: node.querySelectorAll('[role="tab"],[role="tablist"],[role="tabpanel"]').length
                 };
               });
-              if (titleLayout.text !== 'Mathematics' || titleLayout.lineCount !== 1
-                || titleLayout.overflowWrap !== 'normal' || titleLayout.wordBreak !== 'normal') {
-                report.failures.push(`phone-320/notes: Mathematics title must stay on one natural line without mid-word wrapping (${JSON.stringify(titleLayout)})`);
+              if (!state.pageId || !state.pageKind || !state.breadcrumbCurrent || state.tabSemantics) {
+                report.failures.push(viewport.name + '/notes-' + stageName + ': page navigation or breadcrumb state is invalid (' + JSON.stringify(state) + ')');
               }
-            }
-            const subjectKeys = ['social', 'arts', 'maths', 'computing', 'rme', 'integratedScience', 'french', 'careerTechnology'];
-            const subjectButtons = page.locator('.notes-subject-grid [data-notes-sub]');
-            if (await subjectButtons.count() !== subjectKeys.length) {
-              report.failures.push(`${viewport.name}/notes: the new subject grid does not show all eight subjects`);
-            }
-            for (const key of subjectKeys) {
-              const subjectButton = page.locator(`.notes-subject-grid [data-notes-sub="${key}"]`);
-              await subjectButton.click();
-              if (await subjectButton.getAttribute('aria-pressed') !== 'true') {
-                report.failures.push(`${viewport.name}/notes: ${key} does not become the selected subject`);
+              if (viewport.width >= 980 && state.sidebarDisplay === 'none') {
+                report.failures.push(viewport.name + '/notes-' + stageName + ': desktop curriculum sidebar is hidden');
               }
-              const topicCount = await page.locator('#notes-sidebar .notes-topic-item').count();
-              if (topicCount !== 0) {
-                report.failures.push(`${viewport.name}/notes: legacy topic records remain after the clean restart`);
+              if (viewport.width < 980 && state.sidebarDisplay !== 'none') {
+                report.failures.push(viewport.name + '/notes-' + stageName + ': compact layout did not collapse the desktop sidebar');
               }
-              const emptyState = page.locator('#notes-sidebar .notes-empty-state');
-              const emptyCopy = (await emptyState.textContent().catch(() => '')) || '';
-              if (!(await emptyState.isVisible()) || !/fresh set of notes is on the way/i.test(emptyCopy)) {
-                report.failures.push(`${viewport.name}/notes: the new empty-library state is not visible`);
+              if (state.pageId !== 'notes-class-picker' && !state.hasBackButton) {
+                report.failures.push(viewport.name + '/notes-' + stageName + ': deeper curriculum page has no Back action');
               }
-              const heading = (await page.locator('#notes-current-heading').textContent()) || '';
-              if (!heading.trim()) report.failures.push(`${viewport.name}/notes: subject heading is empty`);
-            }
+            };
+            const openCard = async (label, stageName) => {
+              const button = activePanel.locator('.notes-workspace-card-open').filter({ hasText: label }).first();
+              if (await button.count() !== 1) {
+                report.failures.push(viewport.name + '/notes-' + stageName + ': expected exactly one "' + label + '" action');
+                return false;
+              }
+              await button.click();
+              await page.waitForTimeout(30);
+              await assertPageNavigation(stageName);
+              return true;
+            };
 
-            const levelSelect = page.locator('#notes-content .notes-level-select');
-            for (const level of ['jhs-1', 'jhs-2', 'jhs-3']) {
-              await levelSelect.selectOption(level);
-              if (await levelSelect.inputValue() !== level) {
-                report.failures.push(`${viewport.name}/notes: ${level} is not selected in the dashboard level control`);
-              }
-            }
-            await levelSelect.selectOption('jhs-1');
-            const exploreCurriculum = page.locator('#notes-content .notes-subject-open').filter({ hasText: 'Explore curriculum' }).first();
-            if (await exploreCurriculum.count() !== 1) {
-              report.failures.push(`${viewport.name}/notes: Mathematics JHS 1 does not expose its curriculum browser`);
+            if (!(await workspace.isVisible())) {
+              report.failures.push(viewport.name + '/notes: class-first Notes workspace is not visible');
             } else {
-              await exploreCurriculum.click();
-              const curriculumPage = page.locator('#notes-content .notes-curriculum-page');
-              if (!(await curriculumPage.isVisible())) {
-                report.failures.push(`${viewport.name}/notes: Maths curriculum browser did not open`);
-              } else {
-                if (await curriculumPage.locator('.notes-curriculum-strand').count() !== 4) {
-                  report.failures.push(`${viewport.name}/notes: Maths curriculum does not show all four strands`);
-                }
-                if (await curriculumPage.locator('.notes-curriculum-substrand').count() !== 12) {
-                  report.failures.push(`${viewport.name}/notes: Maths curriculum does not show all twelve sub-strands`);
-                }
-                const draftPreview = curriculumPage.locator('.notes-curriculum-lesson[data-action="preview-draft"]');
-                const publishedLessonButtons = curriculumPage.locator('.notes-curriculum-lesson:not([data-action="preview-draft"])');
-                if (await draftPreview.count() !== 1 || await publishedLessonButtons.count() !== 0) {
-                  report.failures.push(`${viewport.name}/notes: Maths curriculum must expose only its clearly labelled draft preview`);
-                }
-                const curriculumBounds = await curriculumPage.evaluate(node => ({
-                  scrollWidth: node.scrollWidth,
-                  clientWidth: node.clientWidth
-                }));
-                if (curriculumBounds.scrollWidth > curriculumBounds.clientWidth + 1) {
-                  report.failures.push(`${viewport.name}/notes: Maths curriculum browser overflows horizontally`);
-                }
-                if (await draftPreview.count() === 1) {
-                  await draftPreview.click();
-                  const readerPage = page.locator('#notes-content .notes-reader-page');
-                  if (!(await readerPage.isVisible())) {
-                    report.failures.push(`${viewport.name}/notes: Maths draft preview did not open in the reader`);
-                  } else {
-                    if (!(await readerPage.locator('.notes-reader-draft-notice').textContent()).toLowerCase().includes('not published')) {
-                      report.failures.push(`${viewport.name}/notes: draft preview does not clearly state that it is unpublished`);
-                    }
-                    if (await readerPage.locator('.notes-reader-section').count() < 3) {
-                      report.failures.push(`${viewport.name}/notes: Maths draft preview is missing its lesson sections`);
-                    }
-                    await readerPage.locator('.notes-reader-back').click();
-                    if (!(await page.locator('#notes-content .notes-curriculum-page').isVisible())) {
-                      report.failures.push(`${viewport.name}/notes: Back from the Maths reader did not restore the curriculum view`);
-                    }
-                  }
-                }
-                await page.locator('#notes-content .notes-curriculum-back').click();
-                if (!(await page.locator('#notes-content .notes-dashboard').isVisible())) {
-                  report.failures.push(`${viewport.name}/notes: Back from Maths curriculum did not restore the dashboard`);
-                }
+              const classTitles = await activePanel.locator('.notes-workspace-card-title').allTextContents();
+              if (classTitles.map(value => value.trim()).join('|') !== 'JHS 1|JHS 2|JHS 3') {
+                report.failures.push(viewport.name + '/notes: class selection must precede subjects and show JHS 1–3 only (' + classTitles.join(', ') + ')');
               }
-            }
-            if (await page.locator('#notes-sidebar .notes-topic-item').count() !== 0) {
-              report.failures.push(`${viewport.name}/notes: legacy topic records remain in the new dashboard`);
-            }
-            if (await page.locator('#note-reader').isVisible()) {
-              report.failures.push(`${viewport.name}/notes: the reader opens without a published lesson`);
-            }
-            const layout = await page.locator('.notes-subject-grid').evaluate(node => {
-              const style = getComputedStyle(node);
-              return {
-                columns: style.gridTemplateColumns.split(' ').length,
+              const rootNav = await workspace.evaluate(node => ({
+                pageId: node.querySelector('.notes-workspace-panel')?.getAttribute('data-page-id') || '',
+                pageTitle: node.querySelector('.notes-workspace-page-title')?.textContent?.trim() || '',
+                hasPagesTrigger: !!node.querySelector('.notes-workspace-pages-trigger'),
+                hasTabs: !!node.querySelector('[role="tab"],[role="tablist"],[role="tabpanel"]')
+              }));
+              if (rootNav.pageId !== 'notes-class-picker' || rootNav.pageTitle !== 'Choose your class' ||
+                  !rootNav.hasPagesTrigger || rootNav.hasTabs) {
+                report.failures.push(viewport.name + '/notes: root Classes page is missing responsive navigation controls (' + JSON.stringify(rootNav) + ')');
+              }
+              await assertPageNavigation('classes');
+              await captureNotesStage('01-classes');
+
+              await openCard('Open JHS 1', 'class');
+              const subjects = (await activePanel.locator('.notes-workspace-card-title').allTextContents()).map(value => value.trim());
+              if (subjects.join('|') !== 'Mathematics') {
+                report.failures.push(viewport.name + '/notes: JHS 1 must show Mathematics as its only completed subject (' + subjects.join(', ') + ')');
+              }
+              await captureNotesStage('02-subjects');
+
+              await openCard('Explore Mathematics', 'subject');
+              if (await activePanel.locator('.notes-workspace-card').count() !== 4) {
+                report.failures.push(viewport.name + '/notes: Mathematics must show all four curriculum strands');
+              }
+              await captureNotesStage('03-strands');
+
+              await openCard('Open Number', 'strand');
+              if (await activePanel.locator('.notes-workspace-card').count() !== 4 ||
+                  !(await activePanel.getByText('Number and Numeration Systems', { exact: true }).count())) {
+                report.failures.push(viewport.name + '/notes: the Number strand must show its four sub-strands');
+              }
+              await captureNotesStage('04-sub-strands');
+
+              await openCard('Explore topic', 'topic');
+              if (!(await activePanel.getByText('Number and Numeration Systems', { exact: true }).count())) {
+                report.failures.push(viewport.name + '/notes: the first Number topic did not open');
+              }
+              await captureNotesStage('05-topic');
+
+              await openCard('Open subtopic', 'subtopic');
+              if (!(await activePanel.getByText('Model quantities greater than one billion', { exact: true }).count())) {
+                report.failures.push(viewport.name + '/notes: the curriculum subtopic did not open');
+              }
+              await captureNotesStage('06-subtopic');
+
+              await openCard('Open lesson overview', 'lesson');
+              if (!(await activePanel.locator('.notes-workspace-draft-notice').count()) ||
+                  !(await activePanel.locator('.notes-workspace-pacing').count()) ||
+                  !(await activePanel.locator('.notes-workspace-outcomes li').count())) {
+                report.failures.push(viewport.name + '/notes: lesson overview is missing its draft notice, learner-paced guidance or outcomes');
+              }
+              await captureNotesStage('07-lesson-overview');
+
+              await openCard('Open Part 1', 'part');
+              if (!(await activePanel.locator('.notes-workspace-card').count())) {
+                report.failures.push(viewport.name + '/notes: first lesson part has no sections');
+              }
+              await captureNotesStage('08-part');
+
+              await openCard('Open section', 'section');
+              if (!(await activePanel.locator('.notes-reader-page').count()) ||
+                  !(await activePanel.locator('.notes-reader-section').count())) {
+                report.failures.push(viewport.name + '/notes: opening the first section did not render the lesson reader');
+              }
+              await captureNotesStage('09-reader');
+
+              const openPagesTrigger = page.locator('.notes-workspace-pages-trigger');
+              await openPagesTrigger.click();
+              const dialog = page.getByRole('dialog', { name: 'Open pages' });
+              const ancestorPageCount = await page.locator('.notes-workspace-path-page').count();
+              const currentPageCount = await page.locator('.notes-workspace-current-page[aria-current="page"]').count();
+              const retainedPageCount = ancestorPageCount + currentPageCount;
+              if (retainedPageCount < 9 || !(await dialog.isVisible())) {
+                report.failures.push(viewport.name + '/notes: Open pages must retain the full route through Section (found ' + retainedPageCount + ')');
+              }
+              if (viewport.width < 980) {
+                const sheetBounds = await page.locator('.notes-workspace-open-pages-sheet').evaluate(node => {
+                  const rect = node.getBoundingClientRect();
+                  return {
+                    top: rect.top,
+                    bottom: rect.bottom,
+                    height: rect.height,
+                    viewportHeight: window.innerHeight,
+                    viewportWidth: window.innerWidth,
+                    left: rect.left,
+                    right: rect.right
+                  };
+                });
+                if (sheetBounds.bottom > sheetBounds.viewportHeight + 2 || sheetBounds.height < 180 ||
+                    sheetBounds.left < -2 || sheetBounds.right > sheetBounds.viewportWidth + 2) {
+                  report.failures.push(viewport.name + '/notes: mobile Open pages sheet is clipped or too small (' + JSON.stringify(sheetBounds) + ')');
+                }
+                await page.keyboard.press('Escape');
+                if (await page.locator('.notes-workspace-open-pages').isVisible()) {
+                  report.failures.push(viewport.name + '/notes: Escape did not close the mobile Open pages sheet');
+                }
+                await openPagesTrigger.click();
+                const pathToggle = page.locator('.notes-workspace-path-toggle');
+                if (await pathToggle.count()) await pathToggle.click();
+                await page.locator('.notes-workspace-open-page').filter({ hasText: 'JHS 1' }).first().click();
+              } else {
+                await page.locator('.notes-workspace-breadcrumb-link').filter({ hasText: 'JHS 1' }).first().click();
+              }
+              if (await activePanel.getAttribute('data-page-id') !== 'class-jhs-1') {
+                report.failures.push(viewport.name + '/notes: choosing the JHS 1 path did not navigate to its page');
+              }
+
+              await page.locator('.notes-workspace-pages-trigger').click();
+              await page.locator('.notes-workspace-open-page[data-page-id^="section-"]').click();
+              if (!(await activePanel.locator('.notes-reader-page').count()) ||
+                  await activePanel.getAttribute('data-page-kind') !== 'section') {
+                report.failures.push(viewport.name + '/notes: Open pages did not restore the previously opened lesson section');
+              }
+              const readerBounds = await activePanel.evaluate(node => ({
                 scrollWidth: node.scrollWidth,
                 clientWidth: node.clientWidth,
-                buttons: [...node.querySelectorAll('button')].map(button => {
-                  const rect = button.getBoundingClientRect();
-                  return { width: rect.width, right: rect.right };
-                })
-              };
-            });
-            if (layout.scrollWidth > layout.clientWidth + 1 || layout.buttons.some(item => item.width < 1 || item.right > viewport.width + 1)) {
-              report.failures.push(`${viewport.name}/notes: subject grid overflows its viewport`);
-            }
-            if (viewport.width <= 760 && layout.columns !== 2) {
-              report.failures.push(`${viewport.name}/notes: phone subject grid is not a balanced two-column layout`);
+                readerWidth: node.querySelector('.notes-reader-page')?.getBoundingClientRect().width || 0,
+                viewportWidth: window.innerWidth
+              }));
+              if (readerBounds.scrollWidth > readerBounds.clientWidth + 1 ||
+                  readerBounds.readerWidth > readerBounds.viewportWidth + 1) {
+                report.failures.push(viewport.name + '/notes: lesson reader overflows its available width (' + JSON.stringify(readerBounds) + ')');
+              }
             }
           }
 
@@ -1693,50 +1762,51 @@ sample.remove();
           } catch {}
         }
       }
-      // Direct-load, refresh, in-page tab, browser history, route-away/return,
-      // level preference persistence and theme modes are Notes-specific regressions.
+      // Verify the retained Notes page history survives refresh without using tab semantics
+      // or touching learner progress and lesson records.
       try {
-        const waitForNotesView = async expected => page.waitForFunction(view => {
-          const notes = document.querySelector('#notes-content');
-          const essays = document.querySelector('#notes-essay-view');
-          if (!notes || !essays || document.body?.dataset?.screen !== 'notes') return false;
-          return view === 'notes'
-            ? !notes.hidden && essays.hidden && notes.querySelectorAll('.notes-subject-card').length === 8
-            : notes.hidden && !essays.hidden;
-        }, expected, { timeout: 20000 });
-
-        await page.goto(`${BASE}/#/notes`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-        await waitForNotesView('notes');
-        const levelSelect = page.locator('#notes-content .notes-level-select');
-        await levelSelect.selectOption('jhs-2');
-        await page.waitForFunction(() => document.querySelector('#notes-content .notes-level-select')?.value === 'jhs-2');
-        await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
-        await waitForNotesView('notes');
-        if (await page.locator('#notes-content .notes-level-select').inputValue() !== 'jhs-2') {
-          report.failures.push(`${viewport.name}/notes-history: selected JHS level did not survive a refresh`);
+        await page.goto(BASE + '/#/notes', { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await page.waitForFunction(() => document.body?.dataset?.screen === 'notes' &&
+          !!document.querySelector('#notes-content .notes-workspace'), null, { timeout: 20000 });
+        const readWorkspaceState = async () => page.evaluate(() => {
+          const host = document.querySelector('#notes-content');
+          const panel = host?.querySelector('.notes-workspace-panel');
+          const state = window.BECE?.NotesWorkspace?.getState?.(host);
+          return {
+            activePageId: state?.activePageId || panel?.getAttribute('data-page-id') || '',
+            pageId: panel?.getAttribute('data-page-id') || '',
+            pages: Array.isArray(state?.pages) ? state.pages.map(page => ({
+              id: page.id,
+              label: page.label,
+              kind: page.kind,
+              parentId: page.parentId
+            })) : [],
+            hasTabSemantics: !!host?.querySelector('[role="tab"],[role="tablist"],[role="tabpanel"]')
+          };
+        });
+        const beforeReload = await readWorkspaceState();
+        const pageIds = new Set(beforeReload.pages.map(page => page.id));
+        const parentLinksValid = beforeReload.pages.length > 0 &&
+          beforeReload.pages[0].id === 'notes-class-picker' &&
+          beforeReload.pages[0].parentId === null &&
+          beforeReload.pages.slice(1).every(page => !!page.parentId && pageIds.has(page.parentId));
+        if (!beforeReload.pages.length ||
+            beforeReload.pages[0].id !== 'notes-class-picker' ||
+            beforeReload.pages.length < 9 ||
+            beforeReload.activePageId !== beforeReload.pageId ||
+            !beforeReload.pages.some(page => page.id === beforeReload.activePageId) ||
+            !parentLinksValid ||
+            beforeReload.hasTabSemantics) {
+          report.failures.push(viewport.name + '/notes-history: retained page history is missing its Classes root, parent links, active page, or valid page-navigation semantics (' + JSON.stringify(beforeReload) + ')');
         }
-        await page.locator('#notes-content .notes-level-select').selectOption('jhs-1');
-        await page.waitForFunction(() => document.querySelector('#notes-content .notes-level-select')?.value === 'jhs-1');
-
-        await page.locator('[data-notes-view="essays"]').click();
-        await waitForNotesView('essays');
-        await page.goBack({ waitUntil: 'domcontentloaded', timeout: 20000 });
-        await waitForNotesView('notes');
-        await page.goForward({ waitUntil: 'domcontentloaded', timeout: 20000 });
-        await waitForNotesView('essays');
-
-        await page.goto(`${BASE}/#/`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-        await page.waitForFunction(() => document.body?.dataset?.screen === 'home', null, { timeout: 20000 });
-        await page.goBack({ waitUntil: 'domcontentloaded', timeout: 20000 });
-        await waitForNotesView('essays');
-        await page.goBack({ waitUntil: 'domcontentloaded', timeout: 20000 });
-        await waitForNotesView('notes');
-
-        await page.goto(`${BASE}/#/notes?view=essays`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-        await waitForNotesView('essays');
         await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
-        await waitForNotesView('essays');
-
+        await page.waitForFunction(() => document.body?.dataset?.screen === 'notes' &&
+          !!document.querySelector('#notes-content .notes-workspace'), null, { timeout: 20000 });
+        const afterReload = await readWorkspaceState();
+        if (JSON.stringify(beforeReload) !== JSON.stringify(afterReload)) {
+          report.failures.push(viewport.name + '/notes-history: opened curriculum pages or the active page changed after refresh (' +
+            JSON.stringify({ before: beforeReload, after: afterReload }) + ')');
+        }
         const themeCheck = await page.evaluate(() => {
           const original = window.BeceTheme?.pref || 'auto';
           window.BeceTheme?.set('light');
@@ -1750,20 +1820,16 @@ sample.remove();
         });
         if (!themeCheck.lightInk || !themeCheck.darkInk || themeCheck.lightInk === themeCheck.darkInk ||
             themeCheck.autoPref !== 'auto') {
-          report.failures.push(`${viewport.name}/notes-history: Notes theme variables did not respond to light, dark and auto modes`);
+          report.failures.push(viewport.name + '/notes-history: Notes theme variables did not respond to light, dark and auto modes');
         }
         report.checks.push({
-          key: `${viewport.name}/notes-history`,
-          directLoad: true,
-          refresh: true,
-          essaysTab: true,
-          backForward: true,
-          routeAwayReturn: true,
-          levelPreference: 'jhs-2 persisted and reset to jhs-1',
-          themeModes: themeCheck
+          viewport: viewport.name,
+          notesTheme: themeCheck,
+          workspacePagesPersist: true,
+          retainedPageCount: afterReload.pages.length
         });
       } catch (error) {
-        report.failures.push(`${viewport.name}/notes-history: ${String(error)}`);
+        report.failures.push(viewport.name + '/notes-history: ' + String(error));
       }
 
       // Live on-screen capture is paused. Continue testing manual image upload,
@@ -4319,7 +4385,7 @@ sample.remove();
         };
       });
       const motionPage = await motionContext.newPage();
-      const check = { viewport: viewport.name, reducedMotion: false, screen: false, homeHero: false, toastEnter: false, toastExit: false, overlayExit: false, overlayPanelExit: false, overlayReducedMotion: false, announcementEnter: false, announcementExit: false, rewardClaimFeedback: false, rewardClaimReducedMotion: false, challengeCompletionFeedback: false, challengeCompletionReducedMotion: false, newAchievementFeedback: false, newAchievementReducedMotion: false, bookmarkSaveFeedback: false, bookmarkRemoveFeedback: false, bookmarkReducedMotion: false, boardFilterFeedback: false, boardFilterReducedMotion: false, duelModeFeedback: false, duelOptionFeedback: false, duelReducedMotion: false, duelResultHeading: false, duelResultReducedMotion: false, adminSectionMotion: false, adminSectionReducedMotion: false, noteStudyFeedback: false, noteStudyReducedMotion: false, profileStatusMotion: false, profileStatusReducedMotion: false, appearanceModeFeedback: false, appearanceModeReducedMotion: false, repeatEntrySuppressed: false, targetedRewardMotionPreserved: false, duelAnswerFeedback: false, duelAnswerReducedMotion: false, notesTopicFeedback: false, notesTopicReducedMotion: false, noteContentEntrance: false, noteContentReducedMotion: false, noteFontFeedback: false, noteFontReducedMotion: false, noteSubjectFeedback: false, noteSubjectReducedMotion: false, noteLevelFeedback: false, noteLevelReducedMotion: false, setupCountFeedback: false, setupSubjectFeedback: false, setupLengthFeedback: false, setupModeFeedback: false, lessonAnswerFeedback: false, lessonNumericFeedback: false, workedStepFeedback: false, labSolvedFeedback: false, shopConfirmationFeedback: false, profilePhotoSaveFeedback: false, essayDraftFeedback: false, adminActionConfirmationFeedback: false, duelLifecycleFeedback: false, flashConfidenceFeedback: false, achievementProgressFeedback: false, dailyStreakMilestoneFeedback: false, quizSessionEntryFeedback: false, topicCompletionFeedback: false, resultsTopicBreakdownFeedback: false, dailyChallengeProgressFeedback: false, reviewExplanationFeedback: false, reviewFilterFeedback: false, notesOutlineFocusFeedback: false, learningAidRevealFeedback: false, questionMapSelectionFeedback: false, duelInviteShareFeedback: false, duelSetupPaneFeedback: false, recallPromptFeedback: false, unansweredWarningFeedback: false, questionMapExpansionFeedback: false, dailyChallengeSummaryFeedback: false, flashcardFilterFeedback: false, quizQuestionNumberFeedback: false, navigationIcon: false, mobileHeaderPinned: false, coinFlightVisible: false, coinFlightParticles: false, queuedCoinFlightVisible: false, quizStart: false, quizWalletMarkup: false, question: false, answerFeedback: false, results: false, notesEmptyState: false, notesPanel: false, essaysPanel: false, coinsPanel: false, gemsPanel: false, flashcard: false };
+      const check = { viewport: viewport.name, reducedMotion: false, screen: false, homeHero: false, toastEnter: false, toastExit: false, overlayExit: false, overlayPanelExit: false, overlayReducedMotion: false, announcementEnter: false, announcementExit: false, rewardClaimFeedback: false, rewardClaimReducedMotion: false, challengeCompletionFeedback: false, challengeCompletionReducedMotion: false, newAchievementFeedback: false, newAchievementReducedMotion: false, bookmarkSaveFeedback: false, bookmarkRemoveFeedback: false, bookmarkReducedMotion: false, boardFilterFeedback: false, boardFilterReducedMotion: false, duelModeFeedback: false, duelOptionFeedback: false, duelReducedMotion: false, duelResultHeading: false, duelResultReducedMotion: false, adminSectionMotion: false, adminSectionReducedMotion: false, noteStudyFeedback: false, noteStudyReducedMotion: false, profileStatusMotion: false, profileStatusReducedMotion: false, appearanceModeFeedback: false, appearanceModeReducedMotion: false, repeatEntrySuppressed: false, targetedRewardMotionPreserved: false, duelAnswerFeedback: false, duelAnswerReducedMotion: false, notesTopicFeedback: false, notesTopicReducedMotion: false, noteContentEntrance: false, noteContentReducedMotion: false, noteFontFeedback: false, noteFontReducedMotion: false, noteSubjectFeedback: false, noteSubjectReducedMotion: false, noteLevelFeedback: false, noteLevelReducedMotion: false, setupCountFeedback: false, setupSubjectFeedback: false, setupLengthFeedback: false, setupModeFeedback: false, lessonAnswerFeedback: false, lessonNumericFeedback: false, workedStepFeedback: false, labSolvedFeedback: false, shopConfirmationFeedback: false, profilePhotoSaveFeedback: false, essayDraftFeedback: false, adminActionConfirmationFeedback: false, duelLifecycleFeedback: false, flashConfidenceFeedback: false, achievementProgressFeedback: false, dailyStreakMilestoneFeedback: false, quizSessionEntryFeedback: false, topicCompletionFeedback: false, resultsTopicBreakdownFeedback: false, dailyChallengeProgressFeedback: false, reviewExplanationFeedback: false, reviewFilterFeedback: false, notesOutlineFocusFeedback: false, learningAidRevealFeedback: false, questionMapSelectionFeedback: false, duelInviteShareFeedback: false, duelSetupPaneFeedback: false, recallPromptFeedback: false, unansweredWarningFeedback: false, questionMapExpansionFeedback: false, dailyChallengeSummaryFeedback: false, flashcardFilterFeedback: false, quizQuestionNumberFeedback: false, navigationIcon: false, mobileHeaderPinned: false, coinFlightVisible: false, coinFlightParticles: false, queuedCoinFlightVisible: false, quizStart: false, quizWalletMarkup: false, question: false, answerFeedback: false, results: false, notesWorkspaceNavigation: false, notesPanel: false, essaysPanel: false, coinsPanel: false, gemsPanel: false, flashcard: false };
       let stage = 'quiz setup';
       try {
         await motionPage.goto(`${BASE}/#/practice`, { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -5764,28 +5830,32 @@ sample.remove();
         check.notesPanel = await notesPage.evaluate(() =>
           getComputedStyle(document.querySelector('#notes-content')).animationName === 'motion-tab-panel-enter'
         );
-        const alternateNotesSubject = notesPage.locator('[data-notes-sub]:not([data-notes-sub="social"])').first();
-        if (await alternateNotesSubject.count()) await alternateNotesSubject.click();
-        await notesPage.locator('[data-notes-sub="social"]').click();
+        const openPagesTrigger = notesPage.locator('.notes-workspace-pages-trigger');
+        await openPagesTrigger.click();
         await notesPage.waitForFunction(() => {
-          const empty = document.querySelector('#notes-sidebar .notes-empty-state');
-          const title = empty?.querySelector('h3')?.textContent?.trim() || '';
-          return title === 'A fresh set of notes is on the way'
-            && document.querySelector('#note-reader')?.hidden === true
-            && !document.querySelector('#note-body > .note-section');
+          const overlay = document.querySelector('.notes-workspace-open-pages');
+          return !!overlay && !overlay.hidden;
         }, null, { timeout: 10000 });
         await notesPage.waitForTimeout(50);
-        check.notesEmptyState = await notesPage.evaluate(() => {
-          const empty = document.querySelector('#notes-sidebar .notes-empty-state');
-          const title = empty?.querySelector('h3')?.textContent?.trim() || '';
-          const description = empty?.querySelector('p')?.textContent || '';
-          const selectedSubject = document.querySelector('[data-notes-sub="social"]')?.getAttribute('aria-pressed');
-          return title === 'A fresh set of notes is on the way'
-            && description.includes('fresh set of revision notes')
-            && selectedSubject === 'true'
-            && document.querySelector('#note-reader')?.hidden === true
-            && !document.querySelector('#note-body > .note-section');
+        check.notesWorkspaceNavigation = await notesPage.evaluate(() => {
+          const overlay = document.querySelector('.notes-workspace-open-pages:not([hidden])');
+          const sheet = overlay?.querySelector('.notes-workspace-open-pages-sheet');
+          const nav = overlay?.querySelector('.notes-workspace-open-pages-nav');
+          const mobile = matchMedia('(max-width: 979px)').matches;
+          const rect = sheet?.getBoundingClientRect();
+          const viewportHeight = window.visualViewport?.height || window.innerHeight;
+          return !!overlay && !!sheet && !!nav
+            && overlay.getAttribute('role') === 'dialog'
+            && overlay.getAttribute('aria-modal') === (mobile ? 'true' : 'false')
+            && (mobile
+              ? overlay.parentElement === document.body
+                && rect.top >= 0 && rect.bottom <= viewportHeight + 1
+                && document.elementFromPoint(8, Math.max(8, viewportHeight - 8)) === overlay
+              : !!overlay.parentElement?.closest('.notes-workspace-topbar-actions'))
+            && getComputedStyle(nav).minHeight === '0px'
+            && getComputedStyle(nav).overflowY === 'auto';
         });
+        await notesPage.locator('.notes-workspace-open-pages-close').click();
         await notesPage.close();
 
         stage = 'Coins and Gems shop tab transitions';

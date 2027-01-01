@@ -25,6 +25,7 @@
   const MAX_MATH_NODES = 100;
   const MAX_MATH_TEXT = 10000;
   const MAX_LESSON_TEXT = 50000;
+  const DIAGRAM_VARIANTS = new Set(['tenfold-groups', 'multi-base-hierarchy', 'one-billion', 'beyond-one-billion', 'labelled-blocks', 'equivalent-groupings', 'model-to-number', 'expanded-form', 'number-groups']);
 
   function isRecord(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -217,8 +218,10 @@
       'worked-example': ['id', 'type', 'prompt', 'steps'],
       table: ['id', 'type', 'headers', 'rows'],
       math: ['id', 'type', 'mathml', 'textAlternative'],
+      diagram: ['id', 'type', 'variant', 'title', 'description'],
       'place-value-explorer': ['id', 'type', 'number', 'label'],
-      'quick-check': ['id', 'type', 'prompt', 'options', 'correctOptionId', 'explanation']
+      'quick-check': ['id', 'type', 'prompt', 'options', 'correctOptionId', 'explanation', 'solutionVisual'],
+      'multi-base-block-builder': ['id', 'type', 'unitValue', 'maxBlocks', 'label', 'initialBlocks']
     };
     const allowed = shapes[block.type];
     if (!allowed) {
@@ -289,6 +292,11 @@
         });
         break;
       }
+      case 'diagram':
+        if (!DIAGRAM_VARIANTS.has(block.variant)) addError(errors, path + '.variant', 'Unsupported mathematical diagram variant.');
+        if (checkString(block.title, path + '.title', errors, { max: 180 })) state.textLength += block.title.length;
+        if (checkString(block.description, path + '.description', errors, { max: 500 })) state.textLength += block.description.length;
+        break;
       case 'math':
         if (checkString(block.textAlternative, path + '.textAlternative', errors, { max: 1000 })) {
           state.textLength += block.textAlternative.length;
@@ -301,6 +309,23 @@
         })) state.textLength += block.number.length;
         if (checkString(block.label, path + '.label', errors, { max: 240 })) state.textLength += block.label.length;
         break;
+      case 'multi-base-block-builder': {
+        if (!Number.isSafeInteger(block.unitValue) || block.unitValue < 1 || block.unitValue > 1000000000) {
+          addError(errors, path + '.unitValue', 'Block unit value must be a positive safe integer no greater than one billion.');
+        }
+        if (!Number.isInteger(block.maxBlocks) || block.maxBlocks < 1 || block.maxBlocks > 20) {
+          addError(errors, path + '.maxBlocks', 'Block count must be an integer from 1 to 20.');
+        }
+        if (block.initialBlocks !== undefined &&
+            (!Number.isInteger(block.initialBlocks) || block.initialBlocks < 0 ||
+             !Number.isInteger(block.maxBlocks) || block.initialBlocks > block.maxBlocks)) {
+          addError(errors, path + '.initialBlocks', 'Initial blocks must be between zero and the maximum block count.');
+        }
+        if (block.label !== undefined && checkString(block.label, path + '.label', errors, { max: 240 })) {
+          state.textLength += block.label.length;
+        }
+        break;
+      }
       case 'quick-check': {
         if (checkString(block.prompt, path + '.prompt', errors)) state.textLength += block.prompt.length;
         if (checkString(block.explanation, path + '.explanation', errors)) state.textLength += block.explanation.length;
@@ -325,6 +350,18 @@
         });
         if (!optionIds.has(block.correctOptionId)) {
           addError(errors, path + '.correctOptionId', 'Correct option must match one of the option IDs.');
+        }
+        if (block.solutionVisual !== undefined) {
+          const visual = block.solutionVisual;
+          if (!isRecord(visual) || visual.type !== 'multi-base-blocks' ||
+              !Number.isSafeInteger(visual.unitValue) || visual.unitValue < 1 ||
+              !Number.isInteger(visual.blockCount) || visual.blockCount < 1 ||
+              visual.blockCount > 20 ||
+              (visual.firstGroupCount !== undefined &&
+                (!Number.isInteger(visual.firstGroupCount) || visual.firstGroupCount < 1 ||
+                 visual.firstGroupCount > visual.blockCount))) {
+            addError(errors, path + '.solutionVisual', 'Solution visual must describe a safe multi-base block model.');
+          }
         }
         break;
       }
@@ -367,8 +404,8 @@
       checkString(lesson.priorKnowledge, 'priorKnowledge', errors, { min: 20, max: 1000 });
     }
     if (lesson.estimatedMinutes !== undefined &&
-        (!Number.isInteger(lesson.estimatedMinutes) || lesson.estimatedMinutes < 1 || lesson.estimatedMinutes > 60)) {
-      addError(errors, 'estimatedMinutes', 'Estimated reading time must be an integer from 1 to 60 minutes.');
+        (!Number.isInteger(lesson.estimatedMinutes) || lesson.estimatedMinutes < 1 || lesson.estimatedMinutes > 180)) {
+      addError(errors, 'estimatedMinutes', 'Estimated lesson time must be an integer from 1 to 180 minutes.');
     }
 
     validateCurriculumReferences(lesson.curriculumReferences, errors);

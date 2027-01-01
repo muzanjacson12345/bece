@@ -870,31 +870,539 @@ function renderNotesPublishedLesson(lessonId) {
   renderNotesReaderLesson(lessonId, 'published');
 }
 
+function createNotesWorkspaceElement(documentRef, tagName, className, text) {
+  const node = documentRef.createElement(tagName);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function createNotesWorkspaceButton(documentRef, label, callback, className) {
+  const button = createNotesWorkspaceElement(documentRef, 'button',
+    className || 'notes-workspace-action', label);
+  button.type = 'button';
+  if (typeof callback === 'function') button.addEventListener('click', callback);
+  return button;
+}
+
+function createNotesWorkspaceHeading(panel, eyebrow, title, description) {
+  const documentRef = panel.ownerDocument;
+  const header = createNotesWorkspaceElement(documentRef, 'header', 'notes-workspace-page-header notes-atlas-page-heading');
+  if (eyebrow) header.appendChild(createNotesWorkspaceElement(documentRef, 'p', 'notes-workspace-page-eyebrow', eyebrow));
+  header.appendChild(createNotesWorkspaceElement(documentRef, 'h2', 'notes-workspace-page-title notes-atlas-page-title', title));
+  if (description) header.appendChild(createNotesWorkspaceElement(documentRef, 'p', 'notes-workspace-page-description', description));
+  panel.appendChild(header);
+}
+
+function createNotesWorkspaceCard(panel, options) {
+  const documentRef = panel.ownerDocument;
+  const hasAtlasVisual = typeof options.visualId === 'string';
+  const card = createNotesWorkspaceElement(
+    documentRef,
+    'article',
+    'notes-workspace-card' + (hasAtlasVisual ? ' notes-atlas-destination' : '')
+  );
+  if (hasAtlasVisual) {
+    const visual = window.BECE?.NotesWorkspace?.renderStrandVisual?.(documentRef, options.visualId);
+    if (visual) {
+      const visualFrame = createNotesWorkspaceElement(documentRef, 'div', 'notes-atlas-strand-visual');
+      visualFrame.appendChild(visual);
+      card.appendChild(visualFrame);
+    }
+  }
+  const copy = hasAtlasVisual
+    ? createNotesWorkspaceElement(documentRef, 'div', 'notes-atlas-destination-copy')
+    : card;
+  if (hasAtlasVisual) card.appendChild(copy);
+  if (options.eyebrow) copy.appendChild(createNotesWorkspaceElement(documentRef, 'p',
+    'notes-workspace-card-eyebrow', options.eyebrow));
+  const title = createNotesWorkspaceElement(documentRef, 'h3',
+    hasAtlasVisual ? 'notes-workspace-card-title notes-atlas-destination-title' : 'notes-workspace-card-title',
+    options.title);
+  copy.appendChild(title);
+  if (options.description) copy.appendChild(createNotesWorkspaceElement(documentRef, 'p',
+    hasAtlasVisual ? 'notes-workspace-card-description notes-atlas-destination-meta' : 'notes-workspace-card-description',
+    options.description));
+  if (options.status) {
+    const status = createNotesWorkspaceElement(documentRef, 'span', 'notes-workspace-card-status', options.status);
+    if (options.statusKind) status.setAttribute('data-status', options.statusKind);
+    copy.appendChild(status);
+  }
+  if (typeof options.onOpen === 'function') {
+    card.appendChild(createNotesWorkspaceButton(documentRef, options.buttonLabel || 'Open',
+      options.onOpen, 'notes-workspace-card-open'));
+  }
+  panel.appendChild(card);
+  return card;
+}
+
+function findNotesMathLesson(lessonId) {
+  const mathContent = window.BECE?.NotesMathContent?.Jhs1;
+  return mathContent?.getLessonById?.(lessonId) || null;
+}
+
+function renderNotesWorkspaceReader(panel, lesson, nav, payload) {
+  const reader = window.BECE?.NotesReader;
+  const stateFactory = window.BECE?.NotesReaderState?.createReaderStateApi;
+  if (!lesson || !reader || typeof reader.renderReader !== 'function' ||
+      typeof stateFactory !== 'function') {
+    panel.replaceChildren(createNotesWorkspaceElement(panel.ownerDocument, 'p',
+      'notes-workspace-unavailable', 'This lesson part is unavailable right now.'));
+    return;
+  }
+
+  const partId = payload.partId;
+  const sectionId = payload.sectionId;
+  const blockId = payload.blockId;
+  const parts = lesson.parts.filter(part => !partId || part.id === partId).map(part => ({
+    ...part,
+    sections: (part.sections || []).filter(section => !sectionId || section.id === sectionId)
+      .map(section => ({
+        ...section,
+        blocks: (section.blocks || [])
+          .filter(block => !blockId || block.id === blockId)
+          .filter(block => !payload.excludeActivities ||
+            !['place-value-explorer', 'quick-check', 'multi-base-block-builder'].includes(block.type))
+      }))
+  })).filter(part => part.sections.length);
+  if (!parts.length) {
+    panel.replaceChildren(createNotesWorkspaceElement(panel.ownerDocument, 'p',
+      'notes-workspace-unavailable', 'This part or section is unavailable right now.'));
+    return;
+  }
+
+  const scopedLesson = { ...lesson, parts, estimatedMinutes: undefined };
+  const readerState = stateFactory();
+  const sectionIds = lesson.parts.flatMap(part =>
+    (part.sections || []).map(section => section.id)
+  );
+  reader.renderReader(panel, scopedLesson, readerState.getLessonState(lesson.id), {
+    onBack: nav.selectPrevious,
+    onFontSizeChange: size => readerState.setFontSize(size),
+    onBookmarkToggle: () => readerState.toggleBookmark(lesson.id),
+    onPositionChange: (currentLessonId, currentSectionId) =>
+      readerState.setPosition(currentLessonId, currentSectionId, sectionIds),
+    onAnnotationSave: (currentLessonId, currentSectionId, text) =>
+      readerState.saveAnnotation(currentLessonId, currentSectionId, text),
+    onAnnotationRemove: (currentLessonId, currentSectionId) =>
+      readerState.removeAnnotation(currentLessonId, currentSectionId),
+    onRevealSolution: result => nav.openTab({
+      id: 'solution-' + lesson.id + '-' + (result.blockId || 'answer'),
+      level: 'Solution',
+      label: 'Solution',
+      kind: 'solution',
+      payload: {
+        lessonId: lesson.id,
+        partId: partId,
+        sectionId: sectionId,
+        result: result
+      }
+    })
+  });
+}
+
+function renderNotesWorkspaceSolution(panel, payload, nav) {
+  const documentRef = panel.ownerDocument;
+  const result = payload && payload.result;
+  if (!result || typeof result.prompt !== 'string') {
+    panel.appendChild(createNotesWorkspaceElement(documentRef, 'p',
+      'notes-workspace-unavailable', 'The worked solution is unavailable. Return to your activity and try again.'));
+    return;
+  }
+  createNotesWorkspaceHeading(panel, 'WORKED SOLUTION', 'Let’s work it out',
+    'Your original question and answer are kept here so you can follow the reasoning.');
+  const question = createNotesWorkspaceElement(documentRef, 'section', 'notes-solution-question');
+  question.appendChild(createNotesWorkspaceElement(documentRef, 'p', 'notes-solution-label', 'YOUR QUESTION'));
+  question.appendChild(createNotesWorkspaceElement(documentRef, 'p', 'notes-solution-prompt', result.prompt));
+  question.appendChild(createNotesWorkspaceElement(documentRef, 'p', 'notes-solution-attempt',
+    'Your answer: ' + (result.selectedOptionText || 'No answer recorded')));
+  question.appendChild(createNotesWorkspaceElement(documentRef, 'p', 'notes-solution-answer',
+    'Correct answer: ' + (result.correctOptionText || 'Not available')));
+  question.appendChild(createNotesWorkspaceElement(documentRef, 'p', 'notes-solution-explanation',
+    result.explanation || 'Review the place-value model and compare it with your answer.'));
+  panel.appendChild(question);
+
+  const visual = result.visual;
+  if (visual && visual.type === 'multi-base-blocks' &&
+      Number.isInteger(visual.blockCount) && visual.blockCount > 0 &&
+      visual.blockCount <= 20 && Number.isInteger(visual.unitValue) && visual.unitValue > 0) {
+    const firstGroup = Math.max(1, Math.min(visual.blockCount,
+      Number.isInteger(visual.firstGroupCount) ? visual.firstGroupCount : 10));
+    const model = createNotesWorkspaceElement(documentRef, 'section', 'notes-solution-block-model');
+    model.appendChild(createNotesWorkspaceElement(documentRef, 'h3', 'notes-solution-model-title',
+      'Watch the blocks build the number'));
+    const groups = [
+      { count: firstGroup, label: 'First group · 1,000,000,000' },
+      { count: visual.blockCount - firstGroup, label: 'Additional blocks · ' +
+        (visual.blockCount - firstGroup) * visual.unitValue }
+    ];
+    const tiles = [];
+    let offset = 0;
+    groups.forEach((group, groupIndex) => {
+      if (!group.count) return;
+      const groupNode = createNotesWorkspaceElement(documentRef, 'div', 'notes-solution-block-group');
+      groupNode.appendChild(createNotesWorkspaceElement(documentRef, 'p', 'notes-solution-group-label', group.label));
+      const grid = createNotesWorkspaceElement(documentRef, 'div', 'notes-solution-block-grid');
+      for (let index = 0; index < group.count; index += 1) {
+        const tile = createNotesWorkspaceElement(documentRef, 'div', 'notes-solution-block-tile', '100M');
+        tile.setAttribute('data-solution-block', String(offset + index + 1));
+        tile.setAttribute('data-visible', 'false');
+        grid.appendChild(tile);
+        tiles.push(tile);
+      }
+      offset += group.count;
+      groupNode.appendChild(grid);
+      model.appendChild(groupNode);
+    });
+    model.appendChild(createNotesWorkspaceElement(documentRef, 'p', 'notes-solution-equation',
+      visual.blockCount + ' × ' + Number(visual.unitValue).toLocaleString('en-US') +
+      ' = ' + (visual.blockCount * visual.unitValue).toLocaleString('en-US')));
+    panel.appendChild(model);
+
+    function revealAll() {
+      tiles.forEach(tile => {
+        if (typeof tile.getAnimations === 'function') tile.getAnimations().forEach(animation => animation.cancel());
+        tile.setAttribute('data-visible', 'true');
+      });
+    }
+    function play() {
+      const reduced = typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduced) {
+        revealAll();
+        return;
+      }
+      tiles.forEach((tile, index) => {
+        if (typeof tile.getAnimations === 'function') tile.getAnimations().forEach(animation => animation.cancel());
+        tile.setAttribute('data-visible', 'true');
+        if (typeof tile.animate === 'function') {
+          const delay = index < firstGroup
+            ? index * 115
+            : firstGroup * 115 + 720 + (index - firstGroup) * 185;
+          tile.animate([
+            { opacity: 0, transform: 'translateY(10px) scale(.96)' },
+            { opacity: 1, transform: 'translateY(0) scale(1)' }
+          ], {
+            duration: 440,
+            delay: delay,
+            easing: 'cubic-bezier(.2,.7,.2,1)',
+            fill: 'both'
+          });
+        }
+      });
+    }
+    const controls = createNotesWorkspaceElement(documentRef, 'div', 'notes-solution-controls');
+    controls.appendChild(createNotesWorkspaceButton(documentRef, 'Replay the model', play,
+      'notes-solution-replay'));
+    controls.appendChild(createNotesWorkspaceButton(documentRef, 'Show all blocks', revealAll,
+      'notes-solution-skip'));
+    panel.appendChild(controls);
+    if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(play);
+    else play();
+  }
+
+  const resultStatus = createNotesWorkspaceElement(documentRef, 'p',
+    result.correct ? 'notes-solution-result notes-solution-result-correct' :
+      'notes-solution-result notes-solution-result-review',
+    result.correct ? 'You got it right. Now review why the model works.' :
+      'Not quite yet. Use the model to see how the correct answer is built.');
+  resultStatus.setAttribute('role', 'status');
+  panel.appendChild(resultStatus);
+  panel.appendChild(createNotesWorkspaceButton(documentRef, 'Return to the activity',
+    nav.selectPrevious, 'notes-solution-back'));
+}
+
+function renderNotesWorkspacePage(panel, tab, nav) {
+  const documentRef = panel.ownerDocument;
+  const catalogue = window.BECE?.NotesCatalog?.getCatalogue?.();
+  const curriculum = window.BECE?.NotesMathCurriculum?.getJhs1?.();
+  const mathContent = window.BECE?.NotesMathContent?.Jhs1;
+  const lesson = mathContent?.getLessonById?.('math-jhs1-place-value-large-numbers') || null;
+  const payload = tab.payload || {};
+  const addHeading = (eyebrow, title, description) =>
+    createNotesWorkspaceHeading(panel, eyebrow, title, description);
+  const open = (id, level, label, kind, nextPayload) =>
+    nav.openTab({ id, level, label, kind, payload: nextPayload || {} });
+  const unavailable = message => {
+    const notice = createNotesWorkspaceElement(documentRef, 'p', 'notes-workspace-unavailable', message);
+    notice.setAttribute('role', 'status');
+    panel.appendChild(notice);
+  };
+
+  if (tab.kind === 'class-picker') {
+    addHeading('NOTES LIBRARY', 'Choose your class',
+      'Start with your class. Your pages stay available in Open pages as you explore.');
+    [
+      { id: 'jhs-1', label: 'JHS 1', sub: 'Basic 7 · Mathematics is ready to explore', status: 'Available', kind: 'available' },
+      { id: 'jhs-2', label: 'JHS 2', sub: 'Basic 8 · Subject content is being prepared', status: 'In preparation', kind: 'preparing' },
+      { id: 'jhs-3', label: 'JHS 3', sub: 'Basic 9 · Subject content is being prepared', status: 'In preparation', kind: 'preparing' }
+    ].forEach(level => createNotesWorkspaceCard(panel, {
+      eyebrow: 'CLASS',
+      title: level.label,
+      description: level.sub,
+      status: level.status,
+      statusKind: level.kind,
+      buttonLabel: 'Open ' + level.label,
+      onOpen: () => open('class-' + level.id, 'Class', level.label, 'subjects', { levelId: level.id })
+    }));
+    return;
+  }
+
+  if (tab.kind === 'subjects') {
+    const levelId = payload.levelId;
+    addHeading('CLASS · ' + String(levelId || '').toUpperCase().replace('-', ' '),
+      'Your subjects', 'Only subjects with completed Notes content appear here.');
+    const subjects = window.BECE?.NotesWorkspace?.visibleSubjects?.(
+      catalogue?.subjects || [], levelId
+    ) || [];
+    if (!subjects.length) {
+      unavailable('Mathematics Notes for this class are still being prepared. JHS 1 Mathematics is available now.');
+      return;
+    }
+    subjects.forEach(subject => createNotesWorkspaceCard(panel, {
+      eyebrow: 'SUBJECT',
+      visualId: 'number',
+      title: subject.title,
+      description: 'Explore the four Mathematics curriculum strands and the available lesson previews.',
+      status: 'Available',
+      statusKind: 'available',
+      buttonLabel: 'Explore Mathematics',
+      onOpen: () => open('subject-mathematics-' + levelId, 'Subject', 'Mathematics',
+        'strands', { subjectId: subject.id, levelId: levelId })
+    }));
+    return;
+  }
+
+  if (tab.kind === 'strands') {
+    addHeading('JHS 1 · MATHEMATICS', 'Explore Mathematics',
+      'All four strands are visible. Open one strand to explore its topics.');
+    if (!curriculum || !Array.isArray(curriculum.strands) || curriculum.strands.length !== 4) {
+      unavailable('The Mathematics curriculum is unavailable right now. Return to Classes and try again.');
+      return;
+    }
+    curriculum.strands.forEach((strand, index) => createNotesWorkspaceCard(panel, {
+      eyebrow: 'STRAND 0' + (index + 1),
+      visualId: strand.id,
+      title: strand.title,
+      description: strand.subStrands.length + ' curriculum areas',
+      buttonLabel: 'Open ' + strand.title,
+      onOpen: () => open('strand-' + strand.id, 'Strand', strand.title,
+        'sub-strands', { strandId: strand.id, levelId: 'jhs-1', subjectId: 'mathematics' })
+    }));
+    return;
+  }
+
+  if (tab.kind === 'sub-strands') {
+    const strand = curriculum?.strands?.find(item => item.id === payload.strandId);
+    if (!strand) { unavailable('This curriculum strand could not be found.'); return; }
+    addHeading('JHS 1 · MATHEMATICS · STRAND',
+      strand.title, 'Choose a topic. Your curriculum path stays visible as you explore.');
+    (strand.subStrands || []).forEach((subStrand, index) => {
+      const hasDraft = !!(subStrand.draftPreview && subStrand.draftPreview.lessonId);
+      createNotesWorkspaceCard(panel, {
+        eyebrow: 'TOPIC 0' + (index + 1),
+        title: subStrand.title,
+        description: hasDraft
+          ? 'The first lesson has a detailed draft preview.'
+          : 'Curriculum content is being prepared and reviewed.',
+        status: hasDraft ? 'Draft preview available' : 'In preparation',
+        statusKind: hasDraft ? 'draft' : 'preparing',
+        buttonLabel: hasDraft ? 'Explore topic' : 'View curriculum area',
+        onOpen: () => open('topic-' + subStrand.id, 'Topic', subStrand.title,
+          'topic', {
+            strandId: strand.id,
+            subStrandId: subStrand.id,
+            levelId: 'jhs-1',
+            subjectId: 'mathematics'
+          })
+      });
+    });
+    return;
+  }
+
+  if (tab.kind === 'topic') {
+    const strand = curriculum?.strands?.find(item => item.id === payload.strandId);
+    const subStrand = strand?.subStrands?.find(item => item.id === payload.subStrandId);
+    if (!subStrand) { unavailable('This topic could not be found in the Mathematics curriculum.'); return; }
+    addHeading(strand.title.toUpperCase() + ' · TOPIC', subStrand.title,
+      'Explore the first learning indicator and its lesson.');
+    const draft = subStrand.draftPreview;
+    if (draft && draft.lessonId) {
+      createNotesWorkspaceCard(panel, {
+        eyebrow: 'SUBTOPIC · B7.1.1.1.1',
+        visualId: strand.id,
+        title: 'Model quantities greater than one billion',
+        description: 'Use graph sheets, isometric paper and multi-base blocks to model very large quantities.',
+        status: 'Lesson draft',
+        statusKind: 'draft',
+        buttonLabel: 'Open subtopic',
+        onOpen: () => open('subtopic-model-over-one-billion', 'Subtopic',
+          'Over one billion', 'subtopic', {
+            strandId: strand.id,
+            subStrandId: subStrand.id,
+            lessonId: draft.lessonId
+          })
+      });
+    } else {
+      unavailable('Lessons for this topic are being prepared and reviewed.');
+    }
+    return;
+  }
+
+  if (tab.kind === 'subtopic') {
+    const strand = curriculum?.strands?.find(item => item.id === payload.strandId);
+    addHeading((strand?.title || 'Mathematics').toUpperCase() + ' · SUBTOPIC',
+      'Model quantities greater than one billion',
+      'NaCCA indicator B7.1.1.1.1 asks learners to model quantities above one billion using graph sheets, isometric paper and multi-base blocks.');
+    createNotesWorkspaceCard(panel, {
+      eyebrow: 'FIRST MATHEMATICS LESSON',
+      visualId: strand?.id || 'number',
+      title: lesson ? lesson.title : 'Place Value and Large Numbers',
+      description: lesson ? lesson.summary : 'This lesson is being prepared.',
+      status: 'Draft preview · not published',
+      statusKind: 'draft',
+      buttonLabel: 'Open lesson overview',
+      onOpen: () => open('lesson-' + (lesson?.id || 'math-jhs1-place-value-large-numbers'),
+        'Lesson', lesson?.title || 'Place Value and Large Numbers', 'lesson',
+        { lessonId: lesson?.id || 'math-jhs1-place-value-large-numbers' })
+    });
+    return;
+  }
+
+  if (tab.kind === 'lesson') {
+    const currentLesson = findNotesMathLesson(payload.lessonId);
+    if (!currentLesson || currentLesson.status !== 'draft') {
+      unavailable('This lesson preview is unavailable or has not been approved for release.');
+      return;
+    }
+    addHeading('JHS 1 · MATHEMATICS · DRAFT PREVIEW', currentLesson.title,
+      currentLesson.summary);
+    const notice = createNotesWorkspaceElement(documentRef, 'aside',
+      'notes-workspace-draft-notice',
+      'Draft preview only. This lesson is not published to learners.');
+    notice.setAttribute('role', 'status');
+    panel.appendChild(notice);
+    panel.appendChild(createNotesWorkspaceElement(documentRef, 'p',
+      'notes-workspace-pacing',
+      'Long-form learning · no countdown. Pause, revisit a section and continue whenever you are ready.'));
+    const outcomes = createNotesWorkspaceElement(documentRef, 'section', 'notes-workspace-outcomes');
+    outcomes.appendChild(createNotesWorkspaceElement(documentRef, 'h3', '', 'What you will learn'));
+    const list = createNotesWorkspaceElement(documentRef, 'ul', '');
+    currentLesson.learningOutcomes.forEach(outcome =>
+      list.appendChild(createNotesWorkspaceElement(documentRef, 'li', '', outcome)));
+    outcomes.appendChild(list);
+    panel.appendChild(outcomes);
+    createNotesWorkspaceHeading(panel, 'LESSON CONTENT',
+      'Choose a part', 'Open a part when you are ready. Use Back or Open pages to revisit the lesson overview.');
+    currentLesson.parts.forEach((part, index) => createNotesWorkspaceCard(panel, {
+      eyebrow: 'PART 0' + (index + 1),
+      title: part.title,
+      description: part.sections.length + ' learning sections · read at your own pace',
+      status: index === 0 ? 'Start here' : 'Next part',
+      statusKind: index === 0 ? 'available' : 'next',
+      buttonLabel: 'Open Part ' + (index + 1),
+      onOpen: () => open('part-' + currentLesson.id + '-' + part.id,
+        'Part', 'Part ' + (index + 1), 'part', {
+          lessonId: currentLesson.id,
+          partId: part.id
+        })
+    }));
+    return;
+  }
+
+  if (tab.kind === 'part') {
+    const currentLesson = findNotesMathLesson(payload.lessonId);
+    const part = currentLesson?.parts?.find(item => item.id === payload.partId);
+    if (!currentLesson || currentLesson.status !== 'draft' || !part) {
+      unavailable('This lesson part is unavailable.');
+      return;
+    }
+    addHeading('LESSON · PART', part.title,
+      'Choose a section to focus on. Use Back or Open pages to return to your learning path.');
+    part.sections.forEach((section, index) => createNotesWorkspaceCard(panel, {
+      eyebrow: 'SECTION 0' + (index + 1),
+      title: section.title,
+      description: section.blocks.length + ' learning elements',
+      status: 'Open section',
+      statusKind: 'available',
+      buttonLabel: 'Open section',
+      onOpen: () => open('section-' + currentLesson.id + '-' + section.id,
+        'Section', section.title, 'section', {
+          lessonId: currentLesson.id,
+          partId: part.id,
+          sectionId: section.id
+        })
+    }));
+    return;
+  }
+
+  if (tab.kind === 'section') {
+    const currentLesson = findNotesMathLesson(payload.lessonId);
+    const part = currentLesson?.parts?.find(item => item.id === payload.partId);
+    const section = part?.sections?.find(item => item.id === payload.sectionId);
+    if (!currentLesson || currentLesson.status !== 'draft' || !section) {
+      unavailable('This lesson section is unavailable.');
+      return;
+    }
+    renderNotesWorkspaceReader(panel, currentLesson, nav, {
+      ...payload,
+      excludeActivities: true
+    });
+    const activityBlocks = section.blocks.filter(block =>
+      ['place-value-explorer', 'quick-check', 'multi-base-block-builder'].includes(block.type)
+    );
+    if (activityBlocks.length) {
+      createNotesWorkspaceHeading(panel, 'INTERACTIVE LEARNING',
+        'Try an activity', 'Activities open as focused learning pages so the explanation stays easy to follow.');
+      activityBlocks.forEach((block, index) => createNotesWorkspaceCard(panel, {
+        eyebrow: 'ACTIVITY 0' + (index + 1),
+        title: block.type === 'quick-check' ? 'Quick check' :
+          block.type === 'multi-base-block-builder' ? 'Build with multi-base blocks' : 'Explore place value',
+        description: block.prompt || block.label || 'Explore the mathematical model.',
+        status: 'Interactive',
+        statusKind: 'available',
+        buttonLabel: 'Open activity',
+        onOpen: () => open('activity-' + currentLesson.id + '-' + block.id,
+          'Activity', block.type === 'quick-check' ? 'Quick check' : 'Activity',
+          'activity', {
+            lessonId: currentLesson.id,
+            partId: part.id,
+            sectionId: section.id,
+            blockId: block.id
+          })
+      }));
+    }
+    return;
+  }
+
+  if (tab.kind === 'activity') {
+    const currentLesson = findNotesMathLesson(payload.lessonId);
+    if (!currentLesson || currentLesson.status !== 'draft') {
+      unavailable('This activity is unavailable.');
+      return;
+    }
+    renderNotesWorkspaceReader(panel, currentLesson, nav, payload);
+    return;
+  }
+
+  if (tab.kind === 'solution') {
+    renderNotesWorkspaceSolution(panel, payload, nav);
+    return;
+  }
+
+  unavailable('This Notes page is unavailable. Return to an earlier tab and try again.');
+}
+
 function renderNotesDashboard() {
-  const dashboard = window.BECE?.NotesDashboard;
-  const catalogue = window.BECE?.NotesCatalog?.getCatalogue();
-  if (!dashboard || !catalogue) {
+  const workspace = window.BECE?.NotesWorkspace;
+  const root = $('notes-content');
+  if (!workspace || typeof workspace.mount !== 'function') {
     Notes.enter();
     return;
   }
-  const preferences = {
-    selectedLevelId: window.BECE?.NotesStorage?.readPreference('selected-level', 'jhs-1') || 'jhs-1',
-    selectedSubjectId: window.BECE?.NotesStorage?.readPreference('selected-subject', 'mathematics') || 'mathematics'
-  };
-  const model = dashboard.buildDashboardModel(catalogue, preferences, {});
-  dashboard.renderDashboard($('notes-content'), model, {
-    selectLevel(levelId) {
-      window.BECE?.NotesStorage?.writePreference('selected-level', levelId);
-      renderNotesDashboard();
-    },
-    selectSubject(subjectId) {
-      window.BECE?.NotesStorage?.writePreference('selected-subject', subjectId);
-      renderNotesDashboard();
-    },
-    openSubject(subjectId, levelId) {
-      if (subjectId !== 'mathematics' || levelId !== 'jhs-1') return;
-      renderNotesCurriculum();
-    }
+  workspace.mount(root, {
+    storage: window.BECE?.NotesStorage,
+    renderPage: renderNotesWorkspacePage
   });
 }
 

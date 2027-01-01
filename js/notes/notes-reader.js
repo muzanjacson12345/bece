@@ -96,7 +96,7 @@
     page.setAttribute('data-lesson-id', lesson.id);
 
     const topbar = element(documentRef, 'div', 'notes-reader-topbar');
-    const back = clickButton(documentRef, '← Curriculum', 'back', () => {
+    const back = clickButton(documentRef, '← Previous tab', 'back', () => {
       if (typeof actions.onBack === 'function') actions.onBack();
     }, 'notes-reader-back');
     back.setAttribute('aria-label', 'Back to curriculum');
@@ -266,7 +266,11 @@
         const rendered = dependencies.renderer && typeof dependencies.renderer.renderBlocks === 'function'
           ? dependencies.renderer.renderBlocks(documentRef, section.blocks, {
             renderPlaceValueExplorer: dependencies.activities?.renderPlaceValueExplorer,
-            renderQuickCheck: dependencies.activities?.renderQuickCheck
+            renderQuickCheck: dependencies.activities?.renderQuickCheck,
+            renderMultiBaseBlockBuilder: dependencies.activities?.renderMultiBaseBlockBuilder,
+            onRevealSolution: typeof actions.onRevealSolution === 'function'
+              ? actions.onRevealSolution
+              : null
           })
           : [];
         rendered.forEach(node => sectionNode.appendChild(node));
