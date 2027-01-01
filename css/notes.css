@@ -2548,3 +2548,203 @@
     transform: none;
   }
 }
+
+/* Curriculum-specific compositions: give each level its own visual rhythm. */
+.notes-workspace-panel[data-page-kind="class-picker"] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.notes-workspace-panel[data-page-kind="class-picker"] .notes-workspace-card {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "eyebrow status"
+    "title action"
+    "description action";
+  align-items: center;
+  gap: 5px 14px;
+  padding: 14px 16px;
+  border-radius: 15px;
+  box-shadow: none;
+}
+.notes-workspace-panel[data-page-kind="class-picker"] .notes-workspace-card-eyebrow {
+  grid-area: eyebrow;
+  align-self: end;
+}
+.notes-workspace-panel[data-page-kind="class-picker"] .notes-workspace-card-title {
+  grid-area: title;
+  font-size: clamp(20px, 4vw, 24px);
+  line-height: 1.12;
+}
+.notes-workspace-panel[data-page-kind="class-picker"] .notes-workspace-card-description {
+  grid-area: description;
+  max-width: 42ch;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.notes-workspace-panel[data-page-kind="class-picker"] .notes-workspace-card-status {
+  grid-area: status;
+  justify-self: end;
+  align-self: end;
+  white-space: nowrap;
+}
+.notes-workspace-panel[data-page-kind="class-picker"] .notes-workspace-card-open {
+  grid-area: action;
+  align-self: center;
+  justify-self: end;
+  width: auto;
+  min-width: 104px;
+  min-height: 40px;
+  padding: 8px 11px;
+  white-space: nowrap;
+  background: var(--surface-2);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.notes-workspace-panel[data-page-kind="subjects"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.notes-workspace-panel[data-page-kind="subjects"] .notes-atlas-destination {
+  min-height: 112px;
+  padding: clamp(15px, 3vw, 22px);
+  border-radius: 19px;
+  border-inline-start: 3px solid var(--accent);
+  box-shadow: var(--shadow);
+}
+.notes-workspace-panel[data-page-kind="subjects"] .notes-atlas-strand-visual {
+  width: clamp(70px, 15vw, 100px);
+  aspect-ratio: 1.12;
+  border-radius: 15px;
+}
+
+.notes-workspace-panel[data-page-kind="sub-strands"] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.notes-workspace-panel[data-page-kind="sub-strands"] .notes-workspace-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "eyebrow action"
+    "title action"
+    "description description"
+    "status status";
+  align-items: center;
+  gap: 5px 14px;
+  padding: 16px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.notes-workspace-panel[data-page-kind="sub-strands"] .notes-workspace-card:first-of-type {
+  border-top: 1px solid var(--line);
+}
+.notes-workspace-panel[data-page-kind="sub-strands"] .notes-workspace-card-eyebrow {
+  grid-area: eyebrow;
+}
+.notes-workspace-panel[data-page-kind="sub-strands"] .notes-workspace-card-title {
+  grid-area: title;
+  font-size: clamp(17px, 3vw, 19px);
+}
+.notes-workspace-panel[data-page-kind="sub-strands"] .notes-workspace-card-description {
+  grid-area: description;
+  max-width: 56ch;
+}
+.notes-workspace-panel[data-page-kind="sub-strands"] .notes-workspace-card-status {
+  grid-area: status;
+}
+.notes-workspace-panel[data-page-kind="sub-strands"] .notes-workspace-card-open {
+  grid-area: action;
+  align-self: center;
+  justify-self: end;
+  width: auto;
+  min-width: 112px;
+  min-height: 40px;
+  padding: 8px 11px;
+  background: var(--surface-2);
+  color: var(--ink);
+  border-color: var(--line);
+}
+@media (hover: hover) and (pointer: fine) {
+  .notes-workspace-panel[data-page-kind="sub-strands"] .notes-workspace-card:hover {
+    transform: none;
+    border-color: transparent;
+    border-bottom-color: var(--line-strong);
+    box-shadow: none;
+    background: var(--surface-2);
+  }
+}
+
+.notes-workspace-panel[data-page-kind="lesson"] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.notes-workspace-panel[data-page-kind="lesson"] .notes-workspace-card {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "eyebrow status"
+    "title action"
+    "description action";
+  align-items: center;
+  gap: 5px 14px;
+  padding: 15px 16px;
+  border-radius: 14px;
+  border-inline-start: 3px solid var(--line-strong);
+  box-shadow: none;
+}
+.notes-workspace-panel[data-page-kind="lesson"] .notes-workspace-card:first-of-type {
+  border-inline-start-color: var(--accent);
+  background: var(--surface-2);
+}
+.notes-workspace-panel[data-page-kind="lesson"] .notes-workspace-card-eyebrow {
+  grid-area: eyebrow;
+}
+.notes-workspace-panel[data-page-kind="lesson"] .notes-workspace-card-title {
+  grid-area: title;
+  font-size: clamp(17px, 3vw, 19px);
+}
+.notes-workspace-panel[data-page-kind="lesson"] .notes-workspace-card-description {
+  grid-area: description;
+  max-width: 56ch;
+}
+.notes-workspace-panel[data-page-kind="lesson"] .notes-workspace-card-status {
+  grid-area: status;
+  justify-self: end;
+}
+.notes-workspace-panel[data-page-kind="lesson"] .notes-workspace-card-open {
+  grid-area: action;
+  align-self: center;
+  justify-self: end;
+  width: auto;
+  min-width: 104px;
+  min-height: 40px;
+  padding: 8px 11px;
+  background: var(--surface-2);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+@media (max-width: 380px) {
+  .notes-workspace-panel[data-page-kind="class-picker"] .notes-workspace-card,
+  .notes-workspace-panel[data-page-kind="lesson"] .notes-workspace-card {
+    gap: 5px 9px;
+    padding: 13px 11px;
+  }
+  .notes-workspace-panel[data-page-kind="class-picker"] .notes-workspace-card-open,
+  .notes-workspace-panel[data-page-kind="lesson"] .notes-workspace-card-open {
+    min-width: 92px;
+    padding-inline: 8px;
+    font-size: 11px;
+  }
+  .notes-workspace-panel[data-page-kind="sub-strands"] .notes-workspace-card {
+    gap: 6px 9px;
+    padding-inline: 6px;
+  }
+  .notes-workspace-panel[data-page-kind="sub-strands"] .notes-workspace-card-open {
+    min-width: 96px;
+    padding-inline: 8px;
+    font-size: 11px;
+  }
+}
