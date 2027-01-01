@@ -515,3 +515,53 @@ test('Notes curriculum levels use distinct editorial layouts rather than repeati
   assert.match(css, /\.notes-workspace-panel\[data-page-kind="lesson"\]\s*\{/);
   assert.match(css, /\.notes-workspace-panel\[data-page-kind="lesson"\] \.notes-workspace-card\s*\{[^}]*grid-template-areas:/s);
 });
+
+test('Open pages exposes modal semantics only on compact layouts and locks the phone background', () => {
+  const phone = makeDom();
+  const phoneBackground = phone.document.createElement('div');
+  phoneBackground.inert = false;
+  phone.document.body.appendChild(phoneBackground);
+  workspace.renderWorkspace(phone.root, openClassAndSubject(), (panel, page) => {
+    panel.textContent = page.label;
+  });
+  const phoneTrigger = byClass(phone.root, 'notes-workspace-pages-trigger')[0];
+  const phoneDialog = byClass(phone.root, 'notes-workspace-open-pages')[0];
+
+  assert.equal(phoneDialog.getAttribute('aria-modal'), 'true');
+  phoneTrigger.click();
+  assert.equal(phoneBackground.inert, true, 'the mobile sheet must make the background inert');
+
+  let phoneEscapePrevented = false;
+  phoneDialog.listeners.keydown({
+    key: 'Escape',
+    target: byClass(phoneDialog, 'notes-workspace-open-pages-close')[0],
+    preventDefault() { phoneEscapePrevented = true; }
+  });
+  assert.equal(phoneEscapePrevented, true);
+  assert.equal(phoneBackground.inert, false, 'closing the mobile sheet restores prior background state');
+
+  const desktop = makeDom();
+  desktop.document.defaultView.matchMedia = () => ({ matches: false });
+  const desktopBackground = desktop.document.createElement('div');
+  desktopBackground.inert = false;
+  desktop.document.body.appendChild(desktopBackground);
+  workspace.renderWorkspace(desktop.root, openClassAndSubject(), (panel, page) => {
+    panel.textContent = page.label;
+  });
+  const desktopTrigger = byClass(desktop.root, 'notes-workspace-pages-trigger')[0];
+  const desktopDialog = byClass(desktop.root, 'notes-workspace-open-pages')[0];
+  assert.equal(desktopDialog.getAttribute('aria-modal'), 'false',
+    'the anchored desktop page picker must not claim to be modal');
+
+  desktopTrigger.click();
+  assert.equal(desktopBackground.inert, false, 'the desktop popover leaves the rest of the page available');
+  let desktopTabPrevented = false;
+  const desktopPathToggle = byClass(desktopDialog, 'notes-workspace-path-toggle')[0];
+  desktopDialog.listeners.keydown({
+    key: 'Tab',
+    shiftKey: false,
+    target: desktopPathToggle,
+    preventDefault() { desktopTabPrevented = true; }
+  });
+  assert.equal(desktopTabPrevented, false, 'the desktop popover must not trap the page tab sequence');
+});
