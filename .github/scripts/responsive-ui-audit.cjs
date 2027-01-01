@@ -969,7 +969,7 @@ async function main() {
 
               const openPagesTrigger = page.locator('.notes-workspace-pages-trigger');
               await openPagesTrigger.click();
-              const dialog = page.getByRole('dialog', { name: 'Open Notes pages' });
+              const dialog = page.getByRole('dialog', { name: 'Open pages' });
               const ancestorPageCount = await page.locator('.notes-workspace-path-page').count();
               const currentPageCount = await page.locator('.notes-workspace-current-page[aria-current="page"]').count();
               const retainedPageCount = ancestorPageCount + currentPageCount;
