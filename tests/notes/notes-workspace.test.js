@@ -497,3 +497,21 @@ test('Mathematics Atlas reader uses a focused editorial measure and safe-area-aw
   assert.match(css, /\.notes-workspace-topbar\s*\{[^}]*padding-top:\s*max\(9px,\s*env\(safe-area-inset-top,\s*0px\)\)/s);
   assert.match(css, /\.notes-workspace-card-open:focus-visible/);
 });
+
+test('Notes curriculum levels use distinct editorial layouts rather than repeating the same card grid', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const css = fs.readFileSync(path.join(__dirname, '../../css/notes.css'), 'utf8');
+
+  assert.match(css, /\.notes-workspace-panel\[data-page-kind="class-picker"\]\s*\{/);
+  assert.match(css, /\.notes-workspace-panel\[data-page-kind="class-picker"\] \.notes-workspace-card\s*\{[^}]*grid-template-areas:/s);
+
+  assert.match(css, /\.notes-workspace-panel\[data-page-kind="subjects"\]\s*\{/);
+  assert.match(css, /\.notes-workspace-panel\[data-page-kind="subjects"\] \.notes-atlas-destination\s*\{/);
+
+  assert.match(css, /\.notes-workspace-panel\[data-page-kind="sub-strands"\]\s*\{/);
+  assert.match(css, /\.notes-workspace-panel\[data-page-kind="sub-strands"\] \.notes-workspace-card\s*\{[^}]*border-bottom:/s);
+
+  assert.match(css, /\.notes-workspace-panel\[data-page-kind="lesson"\]\s*\{/);
+  assert.match(css, /\.notes-workspace-panel\[data-page-kind="lesson"\] \.notes-workspace-card\s*\{[^}]*grid-template-areas:/s);
+});
